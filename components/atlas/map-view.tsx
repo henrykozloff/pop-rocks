@@ -7,6 +7,7 @@ import type { AtlasData } from "@/lib/data";
 import type { SiteReport } from "@/lib/score";
 import type { Bounds, Spot } from "@/lib/spots";
 import { fmtKv, fmtMi, fmtMw } from "@/lib/score";
+import { capacityGeojson, fmtCap } from "@/lib/capacity";
 import { FUELS, UNKNOWN_KV_COLOR, US_BOUNDS, VOLTAGE_TIERS } from "@/lib/constants";
 
 export type LayerState = {
@@ -17,6 +18,7 @@ export type LayerState = {
   highways: boolean;
   urban: boolean;
   counties: boolean;
+  capacity: boolean;
 };
 
 export type MapViewProps = {
@@ -111,6 +113,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         lines: { type: "geojson", data: data.lines },
         substations: { type: "geojson", data: data.substations },
         plants: { type: "geojson", data: data.plants },
+        capacity: { type: "geojson", data: data.capacity ? capacityGeojson(data.capacity) : empty },
         radius: { type: "geojson", data: empty },
         connectors: { type: "geojson", data: empty },
       },
@@ -166,6 +169,18 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
               0.9, "rgba(255,110,70,0.85)",
               1, "rgba(255,240,220,0.95)",
             ],
+          },
+        },
+        {
+          // Spare capacity on SCE's local lines: pink is nearly full, blue has room.
+          id: "capacity",
+          type: "circle",
+          source: "capacity",
+          minzoom: 8,
+          paint: {
+            "circle-color": ["case", ["<", ["get", "mw"], 1], "#ff6b8a", ["<", ["get", "mw"], 5], "#ffc93d", "#4b9cd3"],
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 11, 1.6, 14, 4],
+            "circle-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.3, 11, 0.6, 14, 0.8],
           },
         },
         {
@@ -311,7 +326,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.on("click", (e: MapMouseEvent) => cb.current.onPick(e.lngLat.lng, e.lngLat.lat));
     map.on("mousemove", (e: MapMouseEvent) => {
       cb.current.onCursor({ lon: e.lngLat.lng, lat: e.lngLat.lat, zoom: map.getZoom() });
-      const hits = map.queryRenderedFeatures(e.point, { layers: ["plants", "substations", "lines-hit"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none") });
+      const hits = map.queryRenderedFeatures(e.point, { layers: ["plants", "substations", "lines-hit", "capacity"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none") });
       if (!hits.length) {
         popup.remove();
         return;
@@ -323,6 +338,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">${esc(p.fuel)} plant, ${esc(fmtMw(Number(p.mw)))}${p.year ? `, since ${esc(p.year)}` : ""}</div>${p.owner && p.owner !== "null" ? `<div style="color:#9aa4b8">${esc(p.owner)}</div>` : ""}`;
       } else if (f.layer.id === "substations") {
         html = `<div style="font-weight:600">Substation (estimated)</div><div style="color:#9aa4b8">${esc(fmtKv(Number(p.kv)))}${Number(p.minKv) > 0 && p.minKv !== p.kv ? ` / ${esc(fmtKv(Number(p.minKv)))}` : ""}, ${esc(p.n)} line ${Number(p.n) === 1 ? "end" : "ends"}</div>`;
+      } else if (f.layer.id === "capacity") {
+        html = `<div style="font-weight:600">${esc(fmtCap(Number(p.mw)))} of spare load</div><div style="color:#9aa4b8">SCE line ${esc(p.circuit)}, ${esc(p.kv)} kV</div>`;
       } else {
         const st = { in: "In service", uc: "Under construction", off: "Inactive", na: "Status not reported" }[String(p.s)] ?? "";
         html = `<div style="font-weight:600">Transmission line, ${esc(fmtKv(Number(p.kv)))}</div><div style="color:#9aa4b8">${esc(st)}</div>`;
@@ -351,6 +368,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       vis("highways", layers.highways);
       vis("urban", layers.urban);
       vis("counties", layers.counties);
+      vis("capacity", layers.capacity);
       const kvFilter: ExpressionSpecification = minKv < 0 ? ["literal", true] as unknown as ExpressionSpecification : [">=", ["get", "kv"], minKv];
       map.setFilter("lines", kvFilter);
       map.setFilter("lines-hit", kvFilter);

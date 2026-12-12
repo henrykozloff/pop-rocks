@@ -70,6 +70,12 @@ export const SOURCES = [
     url: "https://datasets.wri.org/dataset/globalpowerplantdatabase",
   },
   {
+    layer: "Spare capacity (SCE area)",
+    name: "SCE Integration Capacity Analysis, circuit segments (DRPEP)",
+    detail: "June 2026 refresh. The load capacity column: MW of new load each stretch of SCE line can take without upgrades. SCE publishes it for information only.",
+    url: "https://drpep.sce.com/drpep/",
+  },
+  {
     layer: "Highways and urban areas",
     name: "Natural Earth 1:10m roads and urban areas",
     detail: "Major highways and built up areas, public domain.",

@@ -1,4 +1,5 @@
 import { fmtKv, fmtMi, type SiteReport } from "./score";
+import { fmtCap } from "./capacity";
 
 // Which kinds of industrial real estate the grid at a spot can likely support.
 // Rules of thumb from typical loads and the voltage a utility serves them at.
@@ -70,7 +71,18 @@ export function assetFits(r: SiteReport): AssetFit[] {
         ? { id: "heavy", level: "maybe", reason: ehvMi <= 6 ? `345 kV+ line ${fmtMi(ehvMi)} away` : `${fmtKv(strongKv)} substation ${fmtMi(strongMi)} away` }
         : { id: "heavy", level: "poor", reason: "No 230 kV+ grid close enough" };
 
-  return [kitchen, warehouse, fleet, factory, heavy];
+  return [withCapacity(kitchen, r, 0.5), withCapacity(warehouse, r, 1), withCapacity(fleet, r, 2), factory, heavy];
+}
+
+// Inside SCE's area we know how much new load the local lines can take.
+// Smaller uses run off those lines, so a line that is already full drops them
+// a level. Factories and heavy plants need a new substation tap either way.
+function withCapacity(f: AssetFit, r: SiteReport, minMw: number): AssetFit {
+  const cap = r.capacity;
+  if (!cap || f.level === "poor") return f;
+  const mw = cap.best.mw;
+  if (mw < minMw) return { ...f, level: "maybe", reason: `SCE lines here can take only ${fmtCap(mw)} of new load` };
+  return { ...f, reason: `${f.reason}. SCE lines can take ${fmtCap(mw)} more` };
 }
 
 // The biggest use the grid here likely supports, for the headline.

@@ -6,6 +6,7 @@ import { plantGroupOf } from "@/lib/constants";
 import { ASSETS, assetFits, bestFit, type AssetId, type FitLevel } from "@/lib/fit";
 import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "@/lib/score";
 import { cn } from "@/lib/utils";
+import { fmtCap } from "@/lib/capacity";
 import type { ModelResult, SiteModel } from "@/lib/model";
 import { ChatCard, MemoCard, ModelCard } from "./site-intel";
 
@@ -92,6 +93,36 @@ function FitCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
   );
 }
 
+function capColor(mw: number) {
+  return mw < 1 ? "#ff6b8a" : mw < 5 ? "#ffc93d" : "#4b9cd3";
+}
+
+// Spare capacity on the nearest SCE line. Only shown inside SCE's data.
+function CapacityCard({ report }: { report: SiteReport }) {
+  const cap = report.capacity;
+  if (!cap) return null;
+  const { nearest, best } = cap;
+  return (
+    <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
+      <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className="text-[22px] leading-none font-semibold tabular-nums" style={{ color: capColor(nearest.mw) }}>
+          {fmtCap(nearest.mw)}
+        </span>
+        <span className="text-[12px] text-muted-foreground">of new load the nearest SCE line can take</span>
+      </div>
+      <div className="mt-2">
+        <Row label="Line" sub={`${nearest.kv} kV, ${fmtMi(nearest.mi)} away`} value={nearest.circuit} />
+        <Row label="Fed by substation" sub={nearest.subKv} value={nearest.sub} />
+        <Row label="Most within half a mile" sub={best.circuit === nearest.circuit && best.mi === nearest.mi ? "Same line" : `${best.circuit}, ${fmtMi(best.mi)} away`} value={fmtCap(best.mw)} />
+      </div>
+      <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+        From SCE&apos;s integration capacity map, June 2026 refresh. SCE says it is for information only, and a load study confirms it.
+      </p>
+    </div>
+  );
+}
+
 function Fold({ title, aside, children, open = false }: { title: string; aside?: React.ReactNode; children: React.ReactNode; open?: boolean }) {
   return (
     <details className="group border-t" open={open}>
@@ -133,6 +164,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <FitCard report={report} focus={focus} />
+        <CapacityCard report={report} />
 
         <div className="mx-4 mb-4 grid grid-cols-2 gap-4">
           <div className="flex items-center gap-3">
@@ -162,7 +194,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
 
         <Fold title="How the power score is built">
           <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
-            0 to 100, from distance to the grid, grid voltage and nearby power plants. It does not confirm spare capacity.
+            0 to 100, from distance to the grid, grid voltage and nearby power plants. It does not confirm spare capacity on its own.
           </p>
           <div className="grid gap-2.5">
             {report.parts.map((p) => (

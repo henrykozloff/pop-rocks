@@ -28,7 +28,7 @@ export function SiteAtlas() {
   const [data, setData] = useState<AtlasData | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [layers, setLayers] = useState<LayerState>({ hotspots: true, lines: true, substations: true, plants: true, highways: false, urban: true, counties: false });
+  const [layers, setLayers] = useState<LayerState>({ hotspots: true, lines: true, substations: true, plants: true, highways: false, urban: true, counties: false, capacity: true });
   const [focus, setFocus] = useState<AssetId>("factory");
   const [sideOpen, setSideOpen] = useState(true);
   const [minKv, setMinKv] = useState(-1);

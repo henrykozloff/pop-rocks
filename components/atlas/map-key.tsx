@@ -64,6 +64,19 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             text="Where a site would plug into the grid. Zoom in to see them. Estimated from where lines meet."
           />
           <div className="flex gap-3">
+            <div className="flex w-7 shrink-0 items-start justify-center gap-0.5 pt-1.5">
+              <span className="size-1.5 rounded-full bg-[#ff6b8a]" />
+              <span className="size-1.5 rounded-full bg-[#ffc93d]" />
+              <span className="size-1.5 rounded-full bg-[#4b9cd3]" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[12px] font-medium">Small dots: spare capacity (SCE)</div>
+              <div className="text-[11px] leading-snug text-muted-foreground">
+                How much new load each local SCE line can take, from SCE&apos;s own capacity map. Pink is under 1 MW, gold 1 to 5 MW, blue over 5 MW. Southern California outside the City of LA only.
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-3">
             <div className="flex w-7 shrink-0 items-end justify-center gap-0.5 pt-1">
               <span className="size-1.5 rounded-full bg-[#ff7a2f]" />
               <span className="size-3 rounded-full bg-[#b18cff]" />

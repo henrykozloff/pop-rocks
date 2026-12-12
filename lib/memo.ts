@@ -1,6 +1,7 @@
 import type { ModelResult } from "./model";
 import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "./score";
 import { ASSETS, assetFits, bestFit } from "./fit";
+import { fmtCap } from "./capacity";
 
 // Local AI memo. Pop Rocks talks to Ollama on this Mac; nothing leaves the machine.
 // The desktop app proxies Ollama at ./ollama, and dev mode can reach it directly.
@@ -92,9 +93,17 @@ export function facts(r: SiteReport, m: ModelResult | null) {
     `Nearest 220 kV+ line: ${fmtMi(r.nearestHv?.mi)}; nearest 345 kV+ line: ${fmtMi(r.nearestEhv?.mi)}`,
     `Generation within ${r.radiusMi} miles: ${fmtMw(r.gen.totalMw)} across ${r.gen.count} plants (${r.gen.byFuel.slice(0, 3).map((f) => `${f.fuel} ${fmtMw(f.mw)}`).join(", ") || "none"})`,
     `Nearest major highway: ${fmtMi(r.highway?.mi)}${r.highway?.name ? ` (${r.highway.name})` : ""}`,
+    capLine(r),
     m ? `Biggest model factors: ${m.factors.slice(0, 4).map((f) => `${f.label} ${f.value} (${f.effect >= 0 ? "helps" : "hurts"})`).join("; ")}` : "",
   ];
   return lines.filter(Boolean).join("\n");
+}
+
+// Spare capacity from SCE's own map, when the site is in SCE's area.
+export function capLine(r: SiteReport) {
+  const c = r.capacity;
+  if (!c) return "";
+  return `Spare capacity (SCE's integration capacity map): the nearest SCE line, ${c.nearest.circuit} (${c.nearest.kv} kV, fed by ${c.nearest.sub} substation), ${fmtMi(c.nearest.mi)} away, can take ${fmtCap(c.nearest.mw)} of new load; the most on any line within half a mile is ${fmtCap(c.best.mw)}`;
 }
 
 export function memoPrompt(r: SiteReport, m: ModelResult | null) {
@@ -119,7 +128,8 @@ export function builtInMemo(r: SiteReport, m: ModelResult | null) {
   const power =
     `The closest estimated substation is ${fmtMi(r.nearestSub?.mi)} away` +
     (r.strongestSub ? `, and the strongest within 5 miles runs at ${fmtKv(r.strongestSub.props.kv)}.` : ", with no substation found within 5 miles.") +
-    ` The nearest 220 kV or higher line is ${fmtMi(hv)} away, and ${fmtMw(r.gen.totalMw)} of generation sits within ${r.radiusMi} miles.`;
+    ` The nearest 220 kV or higher line is ${fmtMi(hv)} away, and ${fmtMw(r.gen.totalMw)} of generation sits within ${r.radiusMi} miles.` +
+    (r.capacity ? ` SCE's own capacity map says the lines within half a mile can take up to ${fmtCap(r.capacity.best.mw)} of new load without upgrades.` : "");
   const next =
     (hv < 3 ? "Ask the utility for a load study on the nearby high voltage line" : "Ask the utility what a new service extension would cost and how long it would take") +
     ". Then check zoning, parcel size and title, which this screen does not cover" +

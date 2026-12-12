@@ -1,4 +1,5 @@
 import type { SiteModel } from "./model";
+import { decodeCapacity, type Capacity } from "./capacity";
 import type { FeatureCollection, LineString, Point, Geometry } from "geojson";
 
 export type LineProps = { id: number; kv: number; s: "in" | "uc" | "off" | "na" };
@@ -18,6 +19,7 @@ export type AtlasData = {
   meta: { built: string; states: string[]; counts: Record<string, number> };
   model: SiteModel;
   warehouseModel?: SiteModel;
+  capacity?: Capacity;
   index: SpatialIndex;
 };
 
@@ -42,6 +44,9 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   const raw = Object.fromEntries(entries) as Record<string, unknown>;
   // Second model, trained on Amazon fulfillment centers. Optional, so older builds still load.
   raw.warehouseModel = await fetch("data/warehouse_model.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
+  // Spare capacity on SCE's local lines (Southern California only). Optional.
+  const cap = await fetch("data/capacity.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
+  raw.capacity = cap ? decodeCapacity(cap) : undefined;
   // Tidy Natural Earth names like "Ft.  Worth"
   raw.places = (raw.places as Place[]).map((p) => ({ ...p, name: p.name.replace(/\s+/g, " ").replace(/^Ft\. /, "Fort ") }));
   const d = {

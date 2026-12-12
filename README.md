@@ -28,6 +28,7 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 ## Features
 
 - **The whole grid on one map**: 92,000 transmission lines colored by voltage, 54,000 substations, 9,500 power plants, highways and built up areas for the lower 48 states
+- **Spare capacity in Southern California**: SCE's own capacity map, showing how many MW of new load each local line can take, for about 3,000 circuits across LA County and the Inland Empire
 - **Pick what you're building**: Kitchen, Warehouse, Fleet depot, Factory or Heavy plant, each with the power it draws and the grid it needs
 - **Best spots**: one button tests about 100 points across the current view and pins the top five for what you're building
 - **Ask the local AI**: chat about the site, like "what's the closest big power plant?" or "what should I ask the utility?" A model on your Mac answers from the site's facts
@@ -71,7 +72,7 @@ Each release also has a plain .zip of the app if you prefer that.
 | Factory | 10 to 50 MW | A 115 kV or stronger substation close by | Robot and component assembly lines |
 | Heavy plant | 50 MW and up | A 230 kV+ substation or a 345 kV line next door | Large scale manufacturing or AI compute |
 
-These are rules of thumb from typical loads. Only the utility can confirm real capacity.
+These are rules of thumb from typical loads. Inside SCE's area, Kitchen, Warehouse and Fleet depot also check SCE's spare capacity: a site whose nearby lines can't take the building's load drops from a good fit to possible. Only the utility can confirm real capacity.
 
 ## The local AI
 
@@ -133,6 +134,7 @@ These scores are screening tools built from public data. They do not confirm ava
 | Power plants | [WRI Global Power Plant Database v1.3.0](https://github.com/wri/global-power-plant-database), US data from EIA-860 | 2019 |
 | Data center sites (model training) | [ATLAS data center map](https://github.com/Ringmast4r/Global-Data-Center-Map) `datacenters.geojson`, exact coordinates only | Downloaded December 2026 |
 | Warehouse sites (model training) | [Amazon distribution center locations](https://gist.github.com/alexwoolford/13c12ab92d8d63cb225e), lower 48 only, kept where the point matches the address's state | Gist from about 2014, saved as `python/data/amazon_fc_us.csv` |
+| Spare capacity (SCE area) | SCE Integration Capacity Analysis, circuit segments, from SCE's [DRPEP](https://drpep.sce.com/drpep/) portal. Pop Rocks uses the load capacity column, grouped into cells about 300 m wide per circuit | June 2026 refresh |
 | Highways, urban areas, cities | [Natural Earth](https://github.com/nvkelso/natural-earth-vector) 1:10m | v5 |
 | States and counties | US Census boundaries via [us-atlas](https://github.com/topojson/us-atlas) | 2017 |
 | Address search | [US Census Bureau Geocoder](https://geocoding.geo.census.gov/geocoder/), looked up live when you search an address | Live |
@@ -142,6 +144,7 @@ These scores are screening tools built from public data. They do not confirm ava
 - **Substations are estimated.** Public substation data is not free to redistribute, so Pop Rocks marks a substation wherever transmission lines end together. Most real substations show up, but voltages and locations are approximate.
 - **Power plant data is from 2019.** Newer plants, especially solar and batteries, are missing.
 - **No distribution lines.** Free data covers transmission (69 kV and up) only, so small loads are judged by distance to the nearest substation.
+- **Spare capacity covers SCE only.** That is most of LA County and the Inland Empire. The City of LA (LADWP) and the rest of the country have no public line by line capacity map in the app yet. SCE says its numbers are for information only and change monthly. Field names in SCE's download are cut short, so the load column is Pop Rocks' reading of them.
 - **Nothing here confirms capacity.** A site that looks strong still needs a utility load study, and the queue for large loads can take years.
 
 ## Build it yourself
@@ -175,6 +178,8 @@ streamlit run explorer.py           # explore the model and score any point
 
 `scripts/build_data.py` turns the raw public files into the compact files in `public/data`. See the top of that script for the inputs.
 
+For spare capacity, download SCE's "ICA - Circuit Segments" shapefile from DRPEP, run `python tools/shrink_ica.py` to cut it down to CSVs in `python/raw/sce_ica/`, then `python scripts/build_capacity.py` to write `public/data/capacity.json`.
+
 ### Project layout
 
 | Folder | What's in it |
@@ -191,7 +196,7 @@ Ideas and fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to r
 
 ## Acknowledgments
 
-Built with [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [MapLibre GL](https://maplibre.org), [Electron](https://www.electronjs.org), [XGBoost](https://xgboost.ai) and [Ollama](https://ollama.com), on public data from HIFLD, WRI, EIA, Natural Earth and the US Census Bureau.
+Built with [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [MapLibre GL](https://maplibre.org), [Electron](https://www.electronjs.org), [XGBoost](https://xgboost.ai) and [Ollama](https://ollama.com), on public data from HIFLD, WRI, EIA, SCE, Natural Earth and the US Census Bureau.
 
 ## Why "Pop Rocks"?
 

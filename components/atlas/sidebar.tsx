@@ -89,6 +89,7 @@ export function Sidebar(p: Props) {
   const switches: { key: keyof LayerState; label: string }[] = [
     { key: "hotspots", label: "Glow where the grid fits" },
     { key: "substations", label: "Substations (zoom in to see them)" },
+    { key: "capacity", label: "Spare capacity, SCE area (zoom in)" },
     { key: "highways", label: "Major highways" },
     { key: "urban", label: "Built up areas" },
     { key: "counties", label: "County lines" },

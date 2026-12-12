@@ -1,4 +1,5 @@
 import type { AtlasData, PlantProps, SubProps } from "./data";
+import { capacityAt, type SiteCapacity } from "./capacity";
 
 const MI_PER_DEG = 69.0;
 
@@ -31,6 +32,7 @@ export type SiteReport = {
   place: { name: string; state: string; mi: number; lon: number; lat: number } | null;
   county: string | null;
   urban?: boolean;
+  capacity: SiteCapacity;
 };
 
 // Nearest point on a polyline (flat [x0,y0,x1,y1,...]) using a local flat projection.
@@ -183,6 +185,7 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     highway,
     place,
     county: null,
+    capacity: capacityAt(data.capacity, lon, lat),
   };
 }
 
