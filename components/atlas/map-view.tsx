@@ -1,0 +1,440 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, Map as MLMap, StyleSpecification, ExpressionSpecification, MapMouseEvent } from "maplibre-gl";
+import type { AtlasData } from "@/lib/data";
+import type { SiteReport } from "@/lib/score";
+import type { Bounds, Spot } from "@/lib/spots";
+import { fmtKv, fmtMi, fmtMw } from "@/lib/score";
+import { FUELS, UNKNOWN_KV_COLOR, US_BOUNDS, VOLTAGE_TIERS } from "@/lib/constants";
+
+export type LayerState = {
+  hotspots: boolean;
+  lines: boolean;
+  substations: boolean;
+  plants: boolean;
+  highways: boolean;
+  urban: boolean;
+  counties: boolean;
+};
+
+export type MapViewProps = {
+  data: AtlasData;
+  layers: LayerState;
+  minKv: number;
+  fuels: string[];
+  minMw: number;
+  hotspotKv: number;
+  report: SiteReport | null;
+  flyTo: { bounds?: [number, number, number, number]; center?: [number, number]; zoom?: number; key: number } | null;
+  onPick: (lon: number, lat: number) => void;
+  onCursor: (info: { lon: number; lat: number; zoom: number } | null) => void;
+  onView?: (b: Bounds) => void;
+  spots?: Spot[];
+};
+
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+const kvColor: ExpressionSpecification = [
+  "step",
+  ["get", "kv"],
+  UNKNOWN_KV_COLOR,
+  0, VOLTAGE_TIERS[2].color,
+  115, VOLTAGE_TIERS[1].color,
+  345, VOLTAGE_TIERS[0].color,
+];
+
+const fuelColor = ["match", ["get", "fuel"], ...FUELS.flatMap((f) => [f.id, f.color]), "#94a3b8"] as unknown as ExpressionSpecification;
+
+function circlePolygon(lon: number, lat: number, miles: number, steps = 96) {
+  const coords: [number, number][] = [];
+  const dLat = miles / 69;
+  const dLon = miles / (69 * Math.cos((lat * Math.PI) / 180));
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    coords.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
+  }
+  return { type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [coords] } };
+}
+
+const empty = { type: "FeatureCollection" as const, features: [] };
+
+// Start MapLibre's worker from a blob URL. The "#.cjs" suffix tells MapLibre
+// to run it as a classic worker, which works on any host, including sandboxed previews.
+let workerReady: Promise<void> | null = null;
+function prepareWorker() {
+  workerReady ??= fetch("vendor/maplibre-worker.js")
+    .then((r) => r.text())
+    .then((code) => {
+      const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      maplibregl.setWorkerUrl(`${url}#worker.cjs`);
+    });
+  return workerReady;
+}
+
+export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, flyTo, onPick, onCursor, onView, spots }: MapViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const readyRef = useRef(false);
+  const siteMarker = useRef<maplibregl.Marker | null>(null);
+  const labelMarkers = useRef<maplibregl.Marker[]>([]);
+  const spotMarkers = useRef<maplibregl.Marker[]>([]);
+  const cb = useRef({ onPick, onCursor, onView });
+  cb.current = { onPick, onCursor, onView };
+
+  // Create the map once
+  useEffect(() => {
+    let cancelled = false;
+    let map: MLMap | null = null;
+    prepareWorker().then(() => {
+      if (!cancelled && containerRef.current) map = init(containerRef.current);
+    });
+    return () => {
+      cancelled = true;
+      map?.remove();
+      mapRef.current = null;
+      readyRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  function init(container: HTMLDivElement) {
+    const style: StyleSpecification = {
+      version: 8,
+      sources: {
+        states: { type: "geojson", data: data.states },
+        counties: { type: "geojson", data: data.counties },
+        urban: { type: "geojson", data: data.urban },
+        highways: { type: "geojson", data: data.highways },
+        lines: { type: "geojson", data: data.lines },
+        substations: { type: "geojson", data: data.substations },
+        plants: { type: "geojson", data: data.plants },
+        radius: { type: "geojson", data: empty },
+        connectors: { type: "geojson", data: empty },
+      },
+      layers: [
+        { id: "bg", type: "background", paint: { "background-color": "#0b0e14" } },
+        {
+          id: "states-fill",
+          type: "fill",
+          source: "states",
+          paint: { "fill-color": ["case", ["get", "covered"], "#161b25", "#11151c"] },
+        },
+        { id: "urban", type: "fill", source: "urban", paint: { "fill-color": "#222a38", "fill-opacity": 0.85 } },
+        {
+          id: "counties",
+          type: "line",
+          source: "counties",
+          minzoom: 5.5,
+          paint: { "line-color": "#262e3c", "line-width": 0.6 },
+        },
+        {
+          id: "states-line",
+          type: "line",
+          source: "states",
+          paint: { "line-color": ["case", ["get", "covered"], "#4a5468", "#2b3240"], "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.4] },
+        },
+        {
+          id: "highways",
+          type: "line",
+          source: "highways",
+          minzoom: 5,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#3a4252", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 2.2, 14, 4] },
+        },
+        {
+          id: "hotspots",
+          type: "heatmap",
+          source: "substations",
+          maxzoom: 14,
+          filter: [">=", ["get", "kv"], 115],
+          paint: {
+            "heatmap-weight": ["interpolate", ["linear"], ["get", "kv"], 115, 0.15, 230, 0.45, 345, 0.8, 500, 1],
+            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 10, 1.6],
+            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 6, 7, 18, 10, 45, 13, 90],
+            "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.85, 11, 0.6, 14, 0],
+            "heatmap-color": [
+              "interpolate",
+              ["linear"],
+              ["heatmap-density"],
+              0, "rgba(0,0,0,0)",
+              0.15, "rgba(30,90,110,0.35)",
+              0.4, "rgba(40,170,170,0.55)",
+              0.65, "rgba(255,190,60,0.7)",
+              0.9, "rgba(255,110,70,0.85)",
+              1, "rgba(255,240,220,0.95)",
+            ],
+          },
+        },
+        {
+          id: "lines",
+          type: "line",
+          source: "lines",
+          layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "kv"] },
+          paint: {
+            "line-color": kvColor,
+            "line-opacity": [
+              "interpolate", ["linear"], ["zoom"],
+              4, ["case", [">=", ["get", "kv"], 115], 0.9, 0],
+              6.5, ["case", [">=", ["get", "kv"], 115], 0.85, 0.15],
+              8, ["case", [">=", ["get", "kv"], 345], 0.9, [">=", ["get", "kv"], 115], 0.7, 0.5],
+            ],
+            "line-width": [
+              "interpolate", ["linear"], ["zoom"],
+              4, ["case", [">=", ["get", "kv"], 345], 1.2, [">=", ["get", "kv"], 220], 0.8, 0.35],
+              10, ["case", [">=", ["get", "kv"], 345], 3, [">=", ["get", "kv"], 220], 2.2, 1.2],
+              14, ["case", [">=", ["get", "kv"], 345], 5, [">=", ["get", "kv"], 220], 4, 2.5],
+            ],
+          },
+        },
+        {
+          id: "lines-hit",
+          type: "line",
+          source: "lines",
+          minzoom: 7,
+          paint: { "line-color": "#000", "line-opacity": 0, "line-width": 10 },
+        },
+        {
+          id: "radius-fill",
+          type: "fill",
+          source: "radius",
+          paint: { "fill-color": "#4b9cd3", "fill-opacity": 0.06 },
+        },
+        {
+          id: "radius-line",
+          type: "line",
+          source: "radius",
+          paint: { "line-color": "#4b9cd3", "line-width": 1.2, "line-dasharray": [3, 3], "line-opacity": 0.7 },
+        },
+        {
+          id: "plants",
+          type: "circle",
+          source: "plants",
+          paint: {
+            "circle-color": fuelColor,
+            "circle-opacity": [
+              "interpolate", ["linear"], ["zoom"],
+              4, ["case", [">=", ["get", "mw"], 300], 0.9, 0.12],
+              7, ["case", [">=", ["get", "mw"], 50], 0.9, 0.45],
+              9, 0.9,
+            ],
+            "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0, 7, 1],
+            "circle-stroke-color": "#0b0e14",
+            "circle-stroke-width": 0.8,
+            "circle-radius": [
+              "interpolate", ["linear"], ["zoom"],
+              4, ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 1, 1.2, 70, 7],
+              10, ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 1, 3, 70, 18],
+            ],
+          },
+        },
+        {
+          id: "substations",
+          type: "circle",
+          source: "substations",
+          minzoom: 7,
+          paint: {
+            "circle-opacity": ["interpolate", ["linear"], ["zoom"], 8, ["case", [">=", ["get", "kv"], 115], 1, 0], 10, 1],
+            "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 8, ["case", [">=", ["get", "kv"], 115], 1, 0], 10, 1],
+            "circle-color": "#0b0e14",
+            "circle-stroke-color": kvColor,
+            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 7, 1, 12, 2],
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, ["case", [">=", ["get", "kv"], 220], 2.5, 1.5], 12, ["case", [">=", ["get", "kv"], 220], 6, 4]],
+          },
+        },
+        {
+          id: "connectors",
+          type: "line",
+          source: "connectors",
+          paint: { "line-color": "#e6fffb", "line-width": 1.6, "line-dasharray": [2, 2] },
+        },
+      ],
+    };
+
+    const map = new maplibregl.Map({
+      container,
+      style,
+      bounds: [-123, 28, -72, 44],
+      fitBoundsOptions: { padding: 40 },
+      maxBounds: [US_BOUNDS[0] - 15, US_BOUNDS[1] - 10, US_BOUNDS[2] + 15, US_BOUNDS[3] + 8],
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+    mapRef.current = map;
+    map.on("error", (e) => console.error("map error", e.error?.message ?? e));
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true, customAttribution: "HIFLD, WRI GPPD, Natural Earth, US Census" }),
+      "bottom-right",
+    );
+
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "260px" });
+
+    map.on("load", () => {
+      readyRef.current = true;
+      map.getCanvas().style.cursor = "crosshair";
+
+      // City labels as HTML so the map needs no font server
+      labelMarkers.current = data.places
+        .filter((p) => p.kind === "city" && p.pop >= 60000)
+        .map((p) => {
+          const el = document.createElement("div");
+          el.className = "pointer-events-none select-none whitespace-nowrap text-[11px] font-medium tracking-wide text-[#9aa4b8]";
+          el.style.textShadow = "0 0 3px #0b0e14, 0 0 6px #0b0e14";
+          el.textContent = p.name;
+          el.dataset.pop = String(p.pop);
+          return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
+        });
+      const updateLabels = () => {
+        const z = map.getZoom();
+        const minPop = z < 5 ? 3_000_000 : z < 6.5 ? 900_000 : z < 8 ? 300_000 : z < 9.5 ? 120_000 : 0;
+        for (const m of labelMarkers.current) {
+          const el = m.getElement();
+          el.style.display = Number(el.dataset.pop) >= minPop ? "" : "none";
+        }
+      };
+      updateLabels();
+      map.on("zoomend", updateLabels);
+    });
+
+    const sendView = () => {
+      const b = map.getBounds();
+      cb.current.onView?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+    };
+    map.on("load", sendView);
+    map.on("moveend", sendView);
+    map.on("click", (e: MapMouseEvent) => cb.current.onPick(e.lngLat.lng, e.lngLat.lat));
+    map.on("mousemove", (e: MapMouseEvent) => {
+      cb.current.onCursor({ lon: e.lngLat.lng, lat: e.lngLat.lat, zoom: map.getZoom() });
+      const hits = map.queryRenderedFeatures(e.point, { layers: ["plants", "substations", "lines-hit"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none") });
+      if (!hits.length) {
+        popup.remove();
+        return;
+      }
+      const f = hits[0];
+      const p = f.properties as Record<string, unknown>;
+      let html = "";
+      if (f.layer.id === "plants") {
+        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">${esc(p.fuel)} plant, ${esc(fmtMw(Number(p.mw)))}${p.year ? `, since ${esc(p.year)}` : ""}</div>${p.owner && p.owner !== "null" ? `<div style="color:#9aa4b8">${esc(p.owner)}</div>` : ""}`;
+      } else if (f.layer.id === "substations") {
+        html = `<div style="font-weight:600">Substation (estimated)</div><div style="color:#9aa4b8">${esc(fmtKv(Number(p.kv)))}${Number(p.minKv) > 0 && p.minKv !== p.kv ? ` / ${esc(fmtKv(Number(p.minKv)))}` : ""}, ${esc(p.n)} line ${Number(p.n) === 1 ? "end" : "ends"}</div>`;
+      } else {
+        const st = { in: "In service", uc: "Under construction", off: "Inactive", na: "Status not reported" }[String(p.s)] ?? "";
+        html = `<div style="font-weight:600">Transmission line, ${esc(fmtKv(Number(p.kv)))}</div><div style="color:#9aa4b8">${esc(st)}</div>`;
+      }
+      popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
+    });
+    map.on("mouseout", () => {
+      popup.remove();
+      cb.current.onCursor(null);
+    });
+
+    return map;
+  }
+
+  // Layer visibility and filters
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      const vis = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+      vis("hotspots", layers.hotspots);
+      vis("lines", layers.lines);
+      vis("lines-hit", layers.lines);
+      vis("substations", layers.substations);
+      vis("plants", layers.plants);
+      vis("highways", layers.highways);
+      vis("urban", layers.urban);
+      vis("counties", layers.counties);
+      const kvFilter: ExpressionSpecification = minKv < 0 ? ["literal", true] as unknown as ExpressionSpecification : [">=", ["get", "kv"], minKv];
+      map.setFilter("lines", kvFilter);
+      map.setFilter("lines-hit", kvFilter);
+      map.setFilter("substations", kvFilter);
+      map.setFilter("hotspots", [">=", ["get", "kv"], Math.max(hotspotKv, 1)]);
+      map.setFilter("plants", ["all", ["in", ["get", "fuel"], ["literal", fuels]], [">=", ["get", "mw"], minMw]]);
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+  }, [layers, minKv, fuels, minMw, hotspotKv]);
+
+  // Selected site: pin, radius ring and connector lines
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      siteMarker.current?.remove();
+      document.querySelectorAll("[data-connector-label]").forEach((n) => n.remove());
+      const radius = map.getSource("radius") as GeoJSONSource | undefined;
+      const conn = map.getSource("connectors") as GeoJSONSource | undefined;
+      if (!report) {
+        radius?.setData(empty);
+        conn?.setData(empty);
+        return;
+      }
+      const el = document.createElement("div");
+      el.innerHTML = `<div style="position:relative;width:22px;height:22px"><span style="position:absolute;inset:0;border-radius:999px;background:#4b9cd3;opacity:.4;animation:pin-pulse 1.8s ease-out infinite"></span><span style="position:absolute;inset:5px;border-radius:999px;background:#4b9cd3;border:2px solid #0b0e14;box-shadow:0 0 0 1.5px #4b9cd3"></span></div>`;
+      siteMarker.current = new maplibregl.Marker({ element: el }).setLngLat([report.lon, report.lat]).addTo(map);
+      radius?.setData({ type: "FeatureCollection", features: [circlePolygon(report.lon, report.lat, report.radiusMi)] });
+      const targets: { lon: number; lat: number; label: string }[] = [];
+      if (report.nearestSub) targets.push({ lon: report.nearestSub.lon, lat: report.nearestSub.lat, label: `Substation ${fmtMi(report.nearestSub.mi)}` });
+      if (report.nearestHv) targets.push({ lon: report.nearestHv.lon, lat: report.nearestHv.lat, label: `${fmtKv(report.nearestHv.kv)} line ${fmtMi(report.nearestHv.mi)}` });
+      conn?.setData({
+        type: "FeatureCollection",
+        features: targets.map((t) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[report.lon, report.lat], [t.lon, t.lat]] } })),
+      });
+      for (const t of targets) {
+        const lab = document.createElement("div");
+        lab.dataset.connectorLabel = "1";
+        lab.className = "pointer-events-none whitespace-nowrap rounded border border-[#2f3a4a] bg-[#0b0e14]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#e6fffb]";
+        lab.textContent = t.label;
+        new maplibregl.Marker({ element: lab, anchor: "bottom", offset: [0, -6] }).setLngLat([t.lon, t.lat]).addTo(map);
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+  }, [report]);
+
+  // Small markers for the best spots
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      spotMarkers.current.forEach((m) => m.remove());
+      spotMarkers.current = (spots ?? []).map((sp) => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.title = sp.name;
+        el.className = "grid size-4 cursor-pointer place-items-center";
+        // The diamond is an inner span: a rotate on the marker itself would also turn the map's position offset.
+        const dot = document.createElement("span");
+        dot.className = "block size-3 rotate-45 border border-[#0b0e14]";
+        dot.style.background = sp.level === "good" ? "#4b9cd3" : "#ffc93d";
+        el.appendChild(dot);
+        for (const ev of ["mousedown", "mouseup", "click", "dblclick"]) el.addEventListener(ev, (e) => e.stopPropagation());
+        el.addEventListener("click", () => cb.current.onPick(sp.lon, sp.lat));
+        return new maplibregl.Marker({ element: el }).setLngLat([sp.lon, sp.lat]).addTo(map);
+      });
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+  }, [spots]);
+
+  // Camera moves requested by the app (regions, search)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !flyTo) return;
+    if (flyTo.bounds) map.fitBounds(flyTo.bounds, { padding: 60, duration: 1400 });
+    else if (flyTo.center) map.flyTo({ center: flyTo.center, zoom: flyTo.zoom ?? 10, duration: 1400 });
+  }, [flyTo]);
+
+  return (
+    <div className="absolute inset-0">
+      <div ref={containerRef} className="h-full w-full" style={{ position: "absolute", inset: 0 }} />
+    </div>
+  );
+}

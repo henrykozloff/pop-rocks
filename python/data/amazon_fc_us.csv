@@ -1,0 +1,87 @@
+code,address,sqft,lat,lon
+PHX3,"6835 West Buckeye Road, Phoenix, Arizona, 85043",1000000,33.433216,-112.206618
+PHX5,"16920 W. Commerce Dr. , Goodyear, Arizona, 85338",1200000,33.4117195,-112.4218145
+PHX6/TFC1,"4750 & 5050 West Mohave Street, Phoenix, Arizona, 85043",1207000,34.2872296,-114.142989
+PHX7,"800 N. 75th Ave, Phoenix, Arizona, 85043",1200000,33.4569392,-112.2209766
+ONT2,"1910 E. Central Ave., Southgate Building 3, San Bernardino, California, 92408-0123",951700,34.1172638,-117.5743247
+ONT5,"2020 E. Central Ave., Southgate Building 4, San Bernardino, California, 92408-2606",514600,34.1172638,-117.5743247
+OAK3,"255 Park Center Drive, Patterson, California, 95363-8876",1000000,37.4697219,-121.1643091
+OAK4,"1555 N. Chrisman Rd, Tracy, California, 95304-9370",1000000,37.7456511,-121.3983168
+XUSD,"1909 Zephyr Street, Stockton, California",508000,37.918005,-121.251009
+OAK5,"3811 Cherry Street, Newark, California, 94560",574650,37.526631,-122.0215786
+ONT6,"24208 San Michele Rd, Moreno Valley, California, 92551",1200000,33.8720124,-117.2380732
+ONT7,"2125 W. San Bernardino Ave., Redlands, California, 92374",700000,34.077382,-117.2011493
+BDL1,"801 Day Hill Road, Windsor, Connecticut, 06095",1000000,41.87359,-72.707534
+PHL1,"1 Centerpoint Blvd, New Castle, Delaware, 19720",202000,39.663906,-75.590247
+PHL7,"560 Merrimac Ave, Middletown, Delaware, 19709-4652",1200000,39.4405621,-75.735213
+MCO1,"205 Deen Still Road , Davenport, Florida, 33897",270000,28.2536662,-81.6603075
+TPA1,"351 30th Street NE (Southshore Corporate Park), Ruskin, Florida, 33570",1100000,27.7208633,-82.4331495
+LAL1,"1760 County Line Rd. , Lakeland, Florida, 33811",1000000,28.0206686,-82.0549637
+MIA1,"1900 NW 132nd Place, Doral (Miami), Florida, 33182",335800,25.7781633,-80.4101658
+ATL6,"4200 North Commerce, East Point, Georgia, 30344",301200,33.6374323,-84.4938602
+IND1,"4255 Anson Blvd, Whitestown, Indiana, 46075",1000000,39.979971,-86.382883
+IND2/IND3,"715 & 717 Airtech Parkway, Plainfield, Indiana, 46168",947300,39.6998638,-86.3449754
+IND4,"710 S. Girls School Road, Indianapolis, Indiana, 46231",902850,39.755251,-86.293718
+IND5,"800 Perry Road, Plainfield, Indiana, 46168",925800,39.696324,-86.356122
+SDF8,"900 Patrol Road, Jeffersonville, Indiana, 47130-771",1200000,38.3791066,-85.6903948
+XUSE,"5100 S. Indianapolis Road, Whitestown, Indiana, 46075",624000,39.9661718,-86.3820026
+TUL1,"2654 North US Highway 169, Coffeyville, Kansas, 67337",915000,37.1045989,-95.5858513
+MCI1,"Lenexa Logistics Centre, Corner of W. 113th Street and Renner Boulevard, Lenexa, Kansas, 66219",260700,38.9511049,-94.7796278
+SDF1,"1050 South Columbia Avenue, Campbellsville, Kentucky, 42718",770000,37.3282433,-85.3513986
+SDF2,"4360 Robards Ln, Louisville, Kentucky,40218",110000,38.1956236,-85.6921217
+CVG1,"Bldg. F Park W Int’l,, 1155 Worldwide Blvd., Hebron, Kentucky, 41048",484000,39.083022,-84.71416
+CVG2,"1600 Worldwide Blvd., Hebron, Kentucky, 41048",543000,39.087344,-84.725506
+CVG3,"3680 Langley Dr., Hebron, Kentucky, 41048",711400,39.0629501,-84.7175259
+CVG5/7,"Hebron Building 2, 2285 Litton Lane, Hebron, Kentucky, 41048-8435",598000,39.0745859,-84.7183249
+LEX1,"1850 Mercer Drive, Lexington, Kentucky, 40511",604000,38.076589,-84.5328963
+LEX2,"172 Trade St., Lexington, Kentucky, 40511",380000,38.074688,-84.549251
+SDF4,"376 Zappos.com Blvd, Shepherdsville, Kentucky, 40165",823000,37.9818612,-85.6839653
+SDF6,"271 Omega Pkwy, Shepherdsville, Kentucky, 40165",118000,37.971907,-85.682165
+SDF7,"300 Omicron Court,  Shepherdsville, Kentucky, 40165",281000,37.9654672,-85.6766379
+SDF9,"100 W. Thomas P. Echols Lane, Shepherdsville, Kentucky, 40165",600000,37.9841354,-85.6874208
+BWI1,"2010 Broening Highway, Baltimore, Maryland, 21224",1017550,39.2693584,-76.5431397
+BWI2,"5001 Holabird Ave., Baltimore, Maryland, 21224",345000,39.2718241,-76.5522669
+BOS2,"1000 Tech Center Drive, Stoughton, Massachusetts, 02072",332700,42.125,-71.102778
+RN01,"1600 East Newlands Dr., Fernley, Nevada, 89408",786000,39.610682,-119.2120997
+LAS2,"3837 Bay Lake Trail, North Las Vegas, Nevada, 89030",283920,36.2286721,-115.1036186
+RN02,"8000 North Virginia Street, Reno, Nevada, 85906",634000,39.612414,-119.867046
+BOS1,"10 State Street, Nashua, New Hampshire, 03063",63750,42.791972,-71.529531
+EWR5,"301 Blair Road #100, Woodbridge (Avenel), New Jersey, 07001",565400,40.5837053,-74.2548354
+EWR4,"50 New Canton Way, Robbinsville, New Jersey, 08691",1200000,40.191618,-74.576419
+EWR6,"2277 Center Square Rd, Swedesboro, New Jersey, 08085",202900,39.7757335,-75.3805896
+CLT1,"7035 Northwinds Drive, Concord, North Carolina, 28027",222500,35.392346,-80.7159
+PHL4,"21 Roadway Drive, Carlisle, Pennsylvania, 17015",558700,40.2268326,-77.1142999
+PHL5,"500 McCarthy Dr., Fairview Business Park, Lewisberry, Pennsylvania, 17339",750000,40.1350928,-76.8596945
+PHL6,"675 Allen Rd. , Carlisle, Pennsylvania, 17015",1206500,40.1751182,-77.2313788
+PHL9,"2 Ames Drive, Building #2, Carlisle, Pennsylvania, 17015",700000,40.210426,-77.2007649
+AVP1,"550 Oak Ridge Road, Hazleton, Pennsylvania, 18202",750000,40.9219603,-76.0498309
+ABE2,"705 Boulder Drive, Breinigsville, Pennsylvania, 18031",600000,40.5568537,-75.6179035
+ABE3,"650 Boulder Drive, Breinigsville, Pennsylvania, 18031",997400,40.556289,-75.621695
+ABE5,"6455 Allentown Boulevard, Harrisburg, Pennsylvania, 17112",200000,40.325288,-76.772454
+XUSC,"40 Logistics Drive, Carlisle, Pennsylvania, 17013",421200,40.1893474,-77.2257383
+PIT1,"2250 Roswell Drive, Pittsburgh, Pennsylvania, 15205",200000,40.444364,-80.082876
+CAE1,"4400 12 Street Extension, West Columbia, South Carolina, 29172",1250000,33.9115303,-81.047665
+GSP1,"402 John Dodd Road, Spartanburg, South Carolina, 29303-6312",1016100,35.0045876,-82.0387555
+CHA1,"7200 Discovery Drive, Chattanooga, Tennessee, 37416-1757",1000000,35.0688,-85.1425059
+CHA2,"225 Infinity Dr NW, Charleston, Tennessee, 37310",1200000,35.2828007,-84.8129606
+BNA1,"14840 Central Pike, Lebanon, Tennessee, 37090",449000,36.130911,-86.406073
+BNA2,"500 Duke Dr, Lebanon, Tennessee, 37090",1000000,36.1266491,-86.4051552
+BNA3,"2020 Joe B Jackson Pkwy, Murfreesboro, Tennessee, 37127",1000000,35.7778344,-86.3648223
+BNA4,"50 Airways Blvd. , Nashville, Tennessee, 37217",214000,36.12976,-86.6921459
+DFW6,"940 W. Bethel Road , Coppell, Texas, 75019-4424",1000000,32.955805,-97.0172015
+DFW7,"700 Westport Parkway, Fort Worth, Texas, 76177-4513",1100000,32.971844,-97.334816
+DFW8,"2700 Regent Blvd, Dallas, Texas, 75261",428500,32.8939315,-96.8703024
+XUSB,"14900 Frye Road, Fort Worth, Texas, 76155",495000,32.818379,-97.04308
+HOU1,"8120 Humble Westfield Rd, Humble, Texas, 77338",240000,30.0017609,-95.304618
+SAT1,"6000 Enterprise Avenue,  Schertz, TX 78154-1461",1260000,29.5934055,-98.2903375
+RIC1,"5000 Commerce Way, Petersburg, Virginia, 23803-6917",1100000,37.1941408,-77.4944504
+RIC2,"1901 Meadowville Technology Parkway, Chester, Virginia, 23836-2841",1200000,37.3509871,-77.3269272
+RIC3,"Across the Street from 1901 Meadowville Technology Parkway, Chesterfield, Virginia, 23836",404200,37.3509871,-77.3269272
+BFI1,"1800 140th Avenue E., Sumner, Washington, 98390",492000,47.2406664,-122.2427395
+SEA6/SEA8,"1227 124th Avenue Northeast, Bellevue, Washington, 98004",313300,47.6236863,-122.1768172
+BFI3,"2700 Center Drive, DuPont, Washington, 98327",1000000,47.1106783,-122.6390052
+BFI4,"Kent, Washington",1000000,47.3809335,-122.2348431
+BFI5,"20526 59th Place South, Kent, Washington, 98032",318200,47.4192898,-122.2625516
+MKE1,"Kenosha Enterprise Park, 38th Street (near I-94), Kenosha, Wisconsin, 53144",1100000,42.6292743,-87.8746146
+MKE2,"Kenosha Enterprise Park, 2nd Building to be attached by sky-bridge to 1st Kenosha facility, (East of  I-94), Kenosha, Wisconsin, 53144",500000,42.6292743,-87.8746146
+YYZ3,"7995 Winston Churchill Boulevard, Brampton, Ontario, L6Y 0B2",521620,43.6073772,-79.7974194

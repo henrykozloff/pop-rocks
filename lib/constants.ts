@@ -1,0 +1,102 @@
+export type Region = {
+  id: string;
+  name: string;
+  state: string;
+  bounds: [number, number, number, number];
+  note: string;
+};
+
+// Starter metros. Each one sits in a state whose full grid data ships with the app.
+// Preset views: US cities where Atoms lists an office or has announced work
+// (company profile, Oct 2026). The map itself covers the lower 48 states.
+export const REGIONS: Region[] = [
+  { id: "la", name: "Los Angeles", state: "CA", bounds: [-118.75, 33.6, -117.55, 34.3], note: "Atoms headquarters, ports of LA and Long Beach" },
+  { id: "sf", name: "SF Bay Area", state: "CA", bounds: [-122.65, 37.2, -121.55, 38.15], note: "San Francisco and Mountain View offices" },
+  { id: "sea", name: "Seattle", state: "WA", bounds: [-122.75, 47.15, -121.85, 47.85], note: "Seattle office, cheap hydro power" },
+  { id: "dfw", name: "Dallas Fort Worth", state: "TX", bounds: [-97.65, 32.5, -96.45, 33.25], note: "Dallas office, biggest US industrial market" },
+  { id: "aus", name: "Austin", state: "TX", bounds: [-98.2, 29.95, -97.3, 30.65], note: "Austin office, Picnic expansion in 2025" },
+  { id: "hou", name: "Houston", state: "TX", bounds: [-95.85, 29.45, -94.85, 30.15], note: "Picnic expansion, port and heavy power belt" },
+  { id: "pit", name: "Pittsburgh", state: "PA", bounds: [-80.35, 40.2, -79.6, 40.75], note: "Pittsburgh office, robotics talent from CMU" },
+  { id: "ind", name: "Indianapolis", state: "IN", bounds: [-86.55, 39.5, -85.75, 40.05], note: "Indianapolis office, central logistics hub" },
+  { id: "mia", name: "Miami", state: "FL", bounds: [-80.6, 25.55, -80.05, 26.15], note: "Miami office, gateway to Latin America" },
+  { id: "nyc", name: "New York metro", state: "NY / NJ", bounds: [-74.45, 40.5, -73.7, 41.0], note: "New York office and real estate team" },
+];
+
+export const US_BOUNDS: [number, number, number, number] = [-125, 24.5, -66.5, 49.5];
+
+// Line and substation color by voltage (kV), in three plain tiers.
+export const VOLTAGE_TIERS = [
+  { id: "backbone", min: 345, name: "Backbone", kv: "345 kV and up", color: "#ff5c8a", meaning: "Long distance lines that can feed the biggest sites" },
+  { id: "regional", min: 115, name: "Regional", kv: "115 to 300 kV", color: "#ffb43d", meaning: "The usual supply for factories and big warehouses" },
+  { id: "local", min: 0, name: "Local", kv: "Under 115 kV", color: "#7c8aa8", meaning: "Neighborhood scale, enough for small sites" },
+] as const;
+export const UNKNOWN_KV_COLOR = "#46506a";
+
+export function tierOf(kv: number) {
+  return VOLTAGE_TIERS.find((t) => kv >= t.min) ?? null;
+}
+
+// Power plants: eleven fuels shown as four easy groups.
+export const PLANT_GROUPS = [
+  { id: "fossil", name: "Gas, coal and oil", color: "#ff7a2f", fuels: ["Gas", "Coal", "Oil"] },
+  { id: "steady", name: "Nuclear and hydro", color: "#b18cff", fuels: ["Nuclear", "Hydro", "Geothermal"] },
+  { id: "renewable", name: "Solar, wind and batteries", color: "#4ade80", fuels: ["Solar", "Wind", "Storage"] },
+  { id: "other", name: "Other", color: "#94a3b8", fuels: ["Biomass", "Other"] },
+] as const;
+
+export const FUELS = PLANT_GROUPS.flatMap((g) => g.fuels.map((id) => ({ id, color: g.color as string, group: g.id as string })));
+
+export function plantGroupOf(fuel: string) {
+  return PLANT_GROUPS.find((g) => (g.fuels as readonly string[]).includes(fuel)) ?? PLANT_GROUPS[3];
+}
+
+export const SOURCES = [
+  {
+    layer: "Transmission lines",
+    name: "HIFLD Electric Power Transmission Lines (US Dept. of Homeland Security)",
+    detail: "Each line has its voltage and status. State extracts taken from a public mirror of the HIFLD open dataset.",
+    url: "https://hifld-geoplatform.hub.arcgis.com/",
+  },
+  {
+    layer: "Substations",
+    name: "Estimated from HIFLD line endpoints",
+    detail: "Places where line ends meet within about 400 m. Voltage is the highest line that connects there.",
+    url: "https://hifld-geoplatform.hub.arcgis.com/",
+  },
+  {
+    layer: "Power plants",
+    name: "WRI Global Power Plant Database v1.3.0",
+    detail: "US plants come from EIA Form 860 data. Capacity as of 2019.",
+    url: "https://datasets.wri.org/dataset/globalpowerplantdatabase",
+  },
+  {
+    layer: "Highways and urban areas",
+    name: "Natural Earth 1:10m roads and urban areas",
+    detail: "Major highways and built up areas, public domain.",
+    url: "https://www.naturalearthdata.com/",
+  },
+  {
+    layer: "State and county lines",
+    name: "US Census Bureau cartographic boundaries (via us-atlas)",
+    detail: "2017 boundaries at 1:10m.",
+    url: "https://www.census.gov/geographies/mapping-files/time-series/geo/carto-boundary-file.html",
+  },
+  {
+    layer: "Site model training",
+    name: "ATLAS data center map (public GitHub dataset)",
+    detail: "1,492 US data center sites with exact coordinates, used to train the XGBoost site model.",
+    url: "https://github.com/Ringmast4r/Global-Data-Center-Map",
+  },
+  {
+    layer: "Warehouse model training",
+    name: "Amazon distribution center locations (public GitHub gist)",
+    detail: "80 Amazon fulfillment centers in the lower 48, geocoded from Amazon's published addresses around 2014.",
+    url: "https://gist.github.com/alexwoolford/13c12ab92d8d63cb225e",
+  },
+  {
+    layer: "Address search",
+    name: "US Census Bureau Geocoder",
+    detail: "Free public address lookup. Only the address you type is sent, and only when you search for one.",
+    url: "https://geocoding.geo.census.gov/geocoder/",
+  },
+];

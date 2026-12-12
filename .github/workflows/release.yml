@@ -1,0 +1,25 @@
+# Builds the Mac app as a .dmg and a .zip and attaches them to a GitHub release when you push a tag like v1.0.0.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package:mac
+      - run: node scripts/make-dmg.mjs
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Pop Rocks $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/PopRocks-mac-arm64.dmg dist/PopRocks-mac-x64.dmg dist/PopRocks-mac-arm64.zip dist/PopRocks-mac-x64.zip --clobber

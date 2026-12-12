@@ -1,26 +1,126 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
+@custom-variant dark (&:is(.dark *));
+
+/* Gridsite theme: graphite app shell, electric amber for power, cool teal for selection */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.5rem;
+  --background: oklch(0.17 0.006 260);
+  --foreground: oklch(0.95 0.004 260);
+  --card: oklch(0.205 0.007 260);
+  --card-foreground: oklch(0.95 0.004 260);
+  --popover: oklch(0.22 0.008 260);
+  --popover-foreground: oklch(0.95 0.004 260);
+  --primary: #4b9cd3;
+  --primary-foreground: #06182a;
+  --secondary: oklch(0.26 0.008 260);
+  --secondary-foreground: oklch(0.95 0.004 260);
+  --muted: oklch(0.25 0.008 260);
+  --muted-foreground: oklch(0.68 0.012 260);
+  --accent: oklch(0.28 0.01 260);
+  --accent-foreground: oklch(0.97 0.004 260);
+  --destructive: oklch(0.65 0.2 25);
+  --border: oklch(0.3 0.008 260);
+  --input: oklch(0.32 0.008 260);
+  --ring: #4b9cd3;
+  --teal: oklch(0.78 0.12 190);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-teal: var(--teal);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    @apply h-full overflow-hidden bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.maplibregl-popup-content {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 12px/1.45 var(--font-sans);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+.maplibregl-popup-tip {
+  display: none;
+}
+.maplibregl-ctrl-group {
+  background: var(--card) !important;
+  border: 1px solid var(--border);
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--border) !important;
+}
+.maplibregl-ctrl-group button span {
+  filter: invert(1);
+}
+.maplibregl-ctrl-attrib {
+  background: rgb(0 0 0 / 0.35) !important;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--muted-foreground);
+}
+.maplibregl-ctrl-scale {
+  background: rgb(0 0 0 / 0.35);
+  color: var(--muted-foreground);
+  border-color: var(--muted-foreground);
+  font-size: 10px;
+}
+
+@keyframes pin-pulse {
+  0% { transform: scale(0.6); opacity: 0.5; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; }
+}
+
+/* Mac desktop app: hidden title bar, so the toolbar drags the window and clears the traffic lights */
+html[data-desktop="mac"] header.app-toolbar {
+  padding-left: 84px;
+  -webkit-app-region: drag;
+}
+html[data-desktop="mac"] header.app-toolbar :is(button, input, a, [role="button"]) {
+  -webkit-app-region: no-drag;
+}
+
+/* Keep the zoom buttons clear of the floating site panel */
+[data-panel="open"] .maplibregl-ctrl-bottom-right {
+  right: 392px;
 }
