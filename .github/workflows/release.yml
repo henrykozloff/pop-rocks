@@ -1,6 +1,13 @@
-# Builds the Mac app as a .dmg and a .zip and attaches them to a GitHub release when you push a tag like v1.0.0.
+# Builds the Mac app as a .dmg and a .zip and attaches them to a GitHub release.
+# Run it from the Actions tab (Release, then Run workflow), or push a tag like v1.0.0.
 name: Release
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, like v1.0.0"
+        required: true
+        default: "v1.0.0"
   push:
     tags: ["v*"]
 permissions:
@@ -8,6 +15,8 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
+    env:
+      TAG: ${{ inputs.version || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,5 +30,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Pop Rocks $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/PopRocks-mac-arm64.dmg dist/PopRocks-mac-x64.dmg dist/PopRocks-mac-arm64.zip dist/PopRocks-mac-x64.zip --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Pop Rocks $TAG" --generate-notes
+          gh release upload "$TAG" dist/PopRocks-mac-arm64.dmg dist/PopRocks-mac-x64.dmg dist/PopRocks-mac-arm64.zip dist/PopRocks-mac-x64.zip --clobber
