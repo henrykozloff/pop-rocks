@@ -11,6 +11,8 @@ then score any site and ask a local AI about what's nearby. It all runs on your 
 
 macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) is also available) · Free and open source
 
+<sub>The first time, your Mac will say it can't verify Pop Rocks. Press <b>Done</b>, then go to <b>System Settings &gt; Privacy &amp; Security</b>, press <b>Open Anyway</b> and open the app again. <a href="#getting-started">Details below</a>.</sub>
+
 ![MIT license](https://img.shields.io/badge/license-MIT-4fd1c5)
 &nbsp;
 ![AI runs locally](https://img.shields.io/badge/AI-runs_locally-ff3d9a)
@@ -39,7 +41,16 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 ## Getting started
 
-**1. Install.** Download the .dmg with the button above and open it. Drag **Pop Rocks** onto the **Applications** folder in the window that appears. The app has a local signature but not an Apple developer ID yet, so the first time, open Applications, right click Pop Rocks and choose **Open**. On newer versions of macOS you may need to go to **System Settings > Privacy & Security** and press **Open Anyway**. If macOS still won't open it, run this once in Terminal:
+**1. Install.** Download the .dmg with the button above and open it. Drag **Pop Rocks** onto the **Applications** folder in the window that appears.
+
+Pop Rocks isn't registered with Apple yet, so the first time you open it your Mac says it can't verify the app. To open it:
+
+1. Press **Done** (not Move to Trash).
+2. Open **System Settings**, then **Privacy & Security**, and scroll down to the Security section.
+3. Next to the line about Pop Rocks being blocked, press **Open Anyway** and enter your Mac password.
+4. Open Pop Rocks again and press **Open**. You only do this once.
+
+If macOS still won't open it, run this once in Terminal:
 
 ```bash
 xattr -cr "/Applications/Pop Rocks.app"
