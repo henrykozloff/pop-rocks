@@ -89,7 +89,12 @@ won't work. It needs much better national data, a better map, and the two senten
 - Data download: `scripts/data/fetch.py`, documented in `data/MANIFEST.md`.
 
 Commands: `npm install`, `npm run dev`, `npm run build`, `npm run desktop`,
-`npm run package:mac`, `npx tsc --noEmit`. There is no lint script.
+`npm run package:mac`, `npx tsc --noEmit`, `npm test`. There is no lint script.
+
+Tests live in `tests/` and cover the scoring rules and best spots on a small made up grid
+(`tests/fixtures.ts`). They run with Node's test runner through tsx. `.github/workflows/test.yml`
+runs them, plus a build, on every pull request and on pushes to `main`. If you change a rule or a
+weight, update the test that covers it.
 
 ## Releases
 
