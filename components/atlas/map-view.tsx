@@ -10,6 +10,10 @@ import { fmtKv, fmtMi, fmtMw, monthName } from "@/lib/score";
 import { capacityGeojson, fmtCap } from "@/lib/capacity";
 import { FUELS, UNKNOWN_KV_COLOR, US_BOUNDS, VOLTAGE_TIERS } from "@/lib/constants";
 import { zoningGeojson, zoningIndex } from "@/lib/zoning";
+import { floodGeojson, floodIndex } from "@/lib/flood";
+import { railGeojson, terminalsGeojson } from "@/lib/rail";
+import { brownfieldsGeojson } from "@/lib/brownfields";
+import { boxesMeet } from "@/lib/polygons";
 
 export type LayerState = {
   hotspots: boolean;
@@ -22,10 +26,14 @@ export type LayerState = {
   capacity: boolean;
   utilities: boolean;
   zoning: boolean;
+  rail: boolean;
+  brownfields: boolean;
+  flood: boolean;
 };
 
-// Zoning districts show from this zoom in, so only one or two markets load at a time.
+// Zoning districts and flood zones show from these zooms in, so only one or two markets load at a time.
 const ZONING_ZOOM = 11;
+const FLOOD_ZOOM = 10;
 
 export type MapViewProps = {
   data: AtlasData;
@@ -126,6 +134,10 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         capacity: { type: "geojson", data: data.capacity ? capacityGeojson(data.capacity) : empty },
         utilities: { type: "geojson", data: data.utilitiesGeo ?? empty },
         zoning: { type: "geojson", data: empty },
+        flood: { type: "geojson", data: empty },
+        rail: { type: "geojson", data: data.rail ? railGeojson(data.rail) : empty },
+        terminals: { type: "geojson", data: data.rail ? terminalsGeojson(data.rail) : empty },
+        brownfields: { type: "geojson", data: data.brownfields ? brownfieldsGeojson(data.brownfields) : empty },
         radius: { type: "geojson", data: empty },
         connectors: { type: "geojson", data: empty },
       },
@@ -161,6 +173,21 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           paint: { "line-color": ["case", ["==", ["get", "ind"], 1], "#4b9cd3", "#3a4556"], "line-width": ["case", ["==", ["get", "ind"], 1], 0.9, 0.4] },
         },
         {
+          // FEMA 100 year flood zones in teal, floodways stronger.
+          id: "flood-fill",
+          type: "fill",
+          source: "flood",
+          minzoom: FLOOD_ZOOM,
+          paint: { "fill-color": "#2cc5b5", "fill-opacity": ["case", ["==", ["get", "fw"], 1], 0.32, 0.16] },
+        },
+        {
+          id: "flood-line",
+          type: "line",
+          source: "flood",
+          minzoom: FLOOD_ZOOM,
+          paint: { "line-color": "#2cc5b5", "line-width": 0.5, "line-opacity": 0.6 },
+        },
+        {
           // Who serves the power: utility service territories as thin outlines.
           id: "utilities",
           type: "line",
@@ -181,6 +208,20 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           minzoom: 5,
           layout: { "line-cap": "round", "line-join": "round" },
           paint: { "line-color": "#3a4252", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 2.2, 14, 4] },
+        },
+        {
+          // Freight rail: main lines from mid zoom, spurs, sidings and yards once zoomed in.
+          id: "rail",
+          type: "line",
+          source: "rail",
+          minzoom: 6,
+          filter: ["any", ["==", ["get", "main"], 1], [">=", ["zoom"], 9]],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#a08b72",
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 10, 0.85],
+            "line-width": ["interpolate", ["linear"], ["zoom"], 6, ["case", ["==", ["get", "main"], 1], 0.6, 0.3], 12, ["case", ["==", ["get", "main"], 1], 2.2, 1.2]],
+          },
         },
         {
           id: "hotspots",
@@ -287,6 +328,32 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           },
         },
         {
+          // Rail to truck terminals: sand colored dots with a dark edge.
+          id: "terminals",
+          type: "circle",
+          source: "terminals",
+          minzoom: 5,
+          paint: {
+            "circle-color": "#e8d5b5",
+            "circle-stroke-color": "#0b0e14",
+            "circle-stroke-width": 1,
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 2.5, 10, 5],
+          },
+        },
+        {
+          // EPA brownfields: old industrial land, small ochre dots once zoomed in.
+          id: "brownfields",
+          type: "circle",
+          source: "brownfields",
+          minzoom: 9,
+          paint: {
+            "circle-color": "#c08a4e",
+            "circle-stroke-color": "#0b0e14",
+            "circle-stroke-width": 0.6,
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 5],
+          },
+        },
+        {
           id: "substations",
           type: "circle",
           source: "substations",
@@ -328,7 +395,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       new maplibregl.AttributionControl({
         compact: true,
         // The full list is under "Where the data comes from" in the side panel.
-        customAttribution: "© OpenStreetMap contributors, HIFLD, EIA, Berkeley Lab, utility and city maps",
+        customAttribution: "© OpenStreetMap contributors, HIFLD, EIA, Berkeley Lab, BTS, FEMA, EPA, utility and city maps",
       }),
       "bottom-right",
     );
@@ -372,7 +439,11 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.on("click", (e: MapMouseEvent) => cb.current.onPick(e.lngLat.lng, e.lngLat.lat));
     map.on("mousemove", (e: MapMouseEvent) => {
       cb.current.onCursor({ lon: e.lngLat.lng, lat: e.lngLat.lat, zoom: map.getZoom() });
-      const hits = map.queryRenderedFeatures(e.point, { layers: ["plants", "substations", "lines-hit", "capacity", "zoning-fill"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none") });
+      const hits = map.queryRenderedFeatures(e.point, {
+        layers: ["plants", "substations", "terminals", "brownfields", "lines-hit", "capacity", "rail", "zoning-fill", "flood-fill"].filter(
+          (l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none",
+        ),
+      });
       if (!hits.length) {
         popup.remove();
         return;
@@ -401,6 +472,14 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         html = `<div style="font-weight:600">${esc(fmtCap(Number(p.mw)))} of spare load</div><div style="color:#9aa4b8">${esc(p.utility)} line ${esc(p.circuit)}, ${esc(p.kv)} kV</div>`;
       } else if (f.layer.id === "zoning-fill") {
         html = `<div style="font-weight:600">Zoning ${esc(p.code)}</div><div style="color:#9aa4b8">${esc(p.cls)} district</div>`;
+      } else if (f.layer.id === "flood-fill") {
+        html = `<div style="font-weight:600">FEMA flood zone ${esc(p.zone)}</div><div style="color:#9aa4b8">${Number(p.fw) ? "Floodway, building is very restricted" : "100 year flood zone"}</div>`;
+      } else if (f.layer.id === "rail") {
+        html = `<div style="font-weight:600">Freight rail</div><div style="color:#9aa4b8">${esc(p.owner)} ${esc(p.kind)}</div>`;
+      } else if (f.layer.id === "terminals") {
+        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">Rail to truck terminal, ${esc(p.city)} ${esc(p.state)}${p.railroad ? `, ${esc(p.railroad)}` : ""}</div>`;
+      } else if (f.layer.id === "brownfields") {
+        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">EPA brownfield, ${esc(p.city)} ${esc(p.state)}</div>`;
       } else {
         const st = { in: "In service", uc: "Under construction", off: "Inactive", na: "Status not reported" }[String(p.s)] ?? "";
         html = `<div style="font-weight:600">Transmission line, ${esc(fmtKv(Number(p.kv)))}</div><div style="color:#9aa4b8">${esc(st)}</div>`;
@@ -433,6 +512,11 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       vis("utilities", layers.utilities);
       vis("zoning-fill", layers.zoning);
       vis("zoning-line", layers.zoning);
+      vis("flood-fill", layers.flood);
+      vis("flood-line", layers.flood);
+      vis("rail", layers.rail);
+      vis("terminals", layers.rail);
+      vis("brownfields", layers.brownfields);
       const kvFilter: ExpressionSpecification = minKv < 0 ? ["literal", true] as unknown as ExpressionSpecification : [">=", ["get", "kv"], minKv];
       map.setFilter("lines", kvFilter);
       map.setFilter("lines-hit", kvFilter);
@@ -469,6 +553,31 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       map.off("moveend", load);
     };
   }, [layers.zoning, loaded]);
+
+  // Flood zones for the markets in view, loaded once you zoom in.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !layers.flood) return;
+    let shown = "";
+    const load = async () => {
+      if (map.getZoom() < FLOOD_ZOOM - 0.5) return;
+      const b = map.getBounds();
+      const view = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+      const keys = (await floodIndex()).filter((m) => boxesMeet(m.bbox, view)).map((m) => m.key);
+      const key = keys.join(",");
+      if (!keys.length || key === shown) return;
+      shown = key;
+      const sets = await Promise.all(keys.map(floodGeojson));
+      if (shown !== key) return;
+      (map.getSource("flood") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: sets.flatMap((s) => s?.features ?? []) });
+    };
+    if (!readyRef.current) return;
+    load();
+    map.on("moveend", load);
+    return () => {
+      map.off("moveend", load);
+    };
+  }, [layers.flood, loaded]);
 
   // Selected site: pin, radius ring and connector lines
   useEffect(() => {

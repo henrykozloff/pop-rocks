@@ -72,7 +72,7 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             <div className="min-w-0">
               <div className="text-[12px] font-medium">Small dots: spare capacity</div>
               <div className="text-[11px] leading-snug text-muted-foreground">
-                How much new load each local line can take, from the utility&apos;s own map. Pink is under 1 MW, gold 1 to 5 MW, blue over 5 MW. Only SCE, Con Edison and National Grid in upstate New York publish it so far.
+                How much new load each local line can take, from the utility&apos;s own map. Pink is under 1 MW, gold 1 to 5 MW, blue over 5 MW. Only SCE, Con Edison, National Grid (upstate New York and Massachusetts) and Rhode Island Energy publish it so far.
               </div>
             </div>
           </div>
@@ -98,6 +98,21 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             mark={<span className="size-3 border border-[#4b9cd3] bg-[#4b9cd3]/25" />}
             title="Blue patches: industrial zoning"
             text="Districts zoned for industry, from each city's own zoning map. Zoom in to a city to see them. Ten Atoms markets so far."
+          />
+          <Item
+            mark={<span className="size-3 border border-[#2cc5b5] bg-[#2cc5b5]/25" />}
+            title="Teal patches: flood zones"
+            text="FEMA's 100 year flood zones. Darker teal is a floodway, where building is very restricted. Zoom in to an Atoms market to see them."
+          />
+          <Item
+            mark={<span className="h-0.5 w-6 bg-[#a08b72]" />}
+            title="Brown lines: freight rail"
+            text="Main lines show first; spurs, sidings and yards appear as you zoom in. Sand dots are rail to truck terminals."
+          />
+          <Item
+            mark={<span className="size-2 rounded-full border border-[#0b0e14] bg-[#c08a4e]" />}
+            title="Ochre dots: EPA brownfields"
+            text="Old industrial land assessed or cleaned up with EPA grants. Turn them on in the layer list and zoom in."
           />
           <Item
             mark={<span className="size-3.5 rounded-full border-2 border-[#0b0e14] bg-primary ring-[1.5px] ring-primary" />}
