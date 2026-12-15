@@ -396,6 +396,78 @@ def flood():
                             "maxAllowableOffset": "0.0002"})
 
 
+def gas():
+    """Natural gas: interstate and intrastate pipelines (EIA via USDOT), gas utility territories, hubs, compressors."""
+    d = RAW / "gas"
+    arcgis_layer("https://geo.dot.gov/server/rest/services/hosted/Natural_Gas_Pipelines_US_EIA/FeatureServer/0",
+                 d / "pipelines.geojson", page=2000)
+    for words, name in [(["gas", "service", "territor"], "gas_utility_territories"),
+                        (["gas", "compressor"], "compressor_stations"),
+                        (["gas", "market", "hub"], "market_hubs")]:
+        arcgis_layer(arcgis_find(HIFLD, words), d / f"{name}.geojson", page=2000)
+
+
+def ports():
+    """Top 150 US ports by tonnage (USACE via NOAA) and the National Highway System with STRAHNET and intermodal connectors."""
+    arcgis_layer("https://coast.noaa.gov/arcgis/rest/services/Hosted/PrincipalPorts/FeatureServer/0",
+                 RAW / "ports" / "principal_ports.geojson", page=2000)
+    arcgis_layer(f"{BTS}/NTAD_National_Highway_System/FeatureServer/0",
+                 RAW / "highways" / "national_highway_system.geojson", page=1000,
+                 extra={"maxAllowableOffset": "0.0005"})
+
+
+def rates():
+    """Average residential, commercial and industrial power price per utility, with the zip codes each serves (NREL, 2024)."""
+    for kind in ("iou", "non_iou"):
+        get(f"https://data.openei.org/files/8563/{kind}_zipcodes_2024.csv", RAW / "rates" / f"{kind}_zipcodes_2024.csv")
+    print("  ind_rate is the average industrial price in $/kWh for that utility (from EIA-861).")
+
+
+def qcew():
+    """BLS QCEW: jobs and average weekly wage by county for factories, warehouses, trucking and all private work."""
+    industries = {"31_33": "manufacturing", "493": "warehousing", "484": "trucking", "10": "all"}
+    year, q = date.today().year, None
+    # Newest quarter first. BLS publishes about five months after a quarter ends.
+    tries = [(y, qq) for y in (year, year - 1) for qq in (4, 3, 2, 1)]
+    for y, qq in tries:
+        try:
+            get(f"https://data.bls.gov/cew/data/api/{y}/{qq}/industry/10.csv", RAW / "qcew" / f"{y}q{qq}_10.csv", tries=1)
+            year, q = y, qq
+            break
+        except SystemExit:
+            continue
+    if q is None:
+        raise SystemExit("No QCEW quarter found. Check https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm")
+    out = CLEAN / f"qcew_county_{year}q{q}.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["county_fips", "industry", "jobs", "avg_weekly_wage", "location_quotient"])
+        for code, name in industries.items():
+            src = get(f"https://data.bls.gov/cew/data/api/{year}/{q}/industry/{code}.csv",
+                      RAW / "qcew" / f"{year}q{q}_{code}.csv")
+            for r in csv.DictReader(open(src, newline="")):
+                # Private ownership, county level rows only (agglvl 7x).
+                if r["own_code"] == "5" and r["agglvl_code"].startswith("7") and not r["area_fips"].endswith("999"):
+                    w.writerow([r["area_fips"], name, r["month3_emplvl"], r["avg_wkly_wage"], r["lq_month3_emplvl"]])
+    print(f"  wrote {out.relative_to(ROOT)} for {year} Q{q}")
+
+
+def parcels():
+    """Industrial parcels: New Jersey side of the NY metro (MOD-IV class 4B) and every Allegheny County parcel."""
+    nyc = dict(market_boxes())["nyc"]
+    arcgis_layer("https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",
+                 RAW / "parcels" / "nj_industrial.geojson", where="PROP_CLASS='4B'",
+                 out_fields="PAMS_PIN,PROP_CLASS,COUNTY,MUN_NAME,PROP_LOC,CALC_ACRE,LAND_VAL,IMPRVT_VAL,BLDG_DESC,YR_CONSTR",
+                 page=2000, extra={"geometry": ",".join(map(str, [nyc[0] - 0.4, nyc[1], nyc[2], nyc[3] + 0.2])),
+                                   "geometryType": "esriGeometryEnvelope", "inSR": "4326",
+                                   "spatialRel": "esriSpatialRelIntersects"})
+    get("https://data.wprdc.org/datastore/dump/518b583f-7cc8-4f60-94d0-174cc98310dc",
+        RAW / "parcels" / "allegheny_assessments.csv")
+    print("  Allegheny: filter CLASSDESC to INDUSTRIAL; PARID joins to the county parcel map.")
+    print("  Houston (HCAD) and other Texas counties (TxGIO) are manual downloads: see MANIFEST.")
+
+
 # ---------- zoning ----------
 # There is no free national zoning map. These are the official files for the markets
 # Pop Rocks opens on (lib/constants.ts REGIONS), plus the regional atlases that exist.
@@ -470,7 +542,8 @@ SOURCES = {
     "hifld": hifld, "substations": substations, "osm_substations": osm_substations,
     "osm_industrial": osm_industrial, "cbp": cbp, "frs": frs, "utilities": utilities,
     "ornl_catalog": ornl_catalog, "zoning": zoning, "rail": rail, "intermodal": intermodal,
-    "water": water, "brownfields": brownfields, "flood": flood,
+    "water": water, "brownfields": brownfields, "flood": flood, "gas": gas, "ports": ports,
+    "rates": rates, "qcew": qcew, "parcels": parcels,
 }
 # 'all' skips the two slow OpenStreetMap pulls; ask for them by name.
 DEFAULT = [k for k in SOURCES if not k.startswith("osm_")]
