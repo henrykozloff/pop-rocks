@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ASSETS, type AssetId } from "@/lib/fit";
+import { BUILDINGS, type AssetId } from "@/lib/fit";
 import { REGIONS, type Region } from "@/lib/constants";
 import { DEFAULT_MODEL, pullModel, type LocalAI } from "@/lib/memo";
 import { cn } from "@/lib/utils";
@@ -183,7 +183,7 @@ export function Setup({
               </p>
               <div className="mt-6 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Building type</div>
               <div className="mt-1 grid">
-                {ASSETS.map((a) => (
+                {BUILDINGS.map((a) => (
                   <button
                     key={a.id}
                     onClick={() => setFocus(a.id)}
@@ -197,7 +197,7 @@ export function Setup({
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-[12px] leading-snug text-muted-foreground">{ASSETS.find((a) => a.id === focus)!.atoms}.</p>
+              <p className="mt-2 text-[12px] leading-snug text-muted-foreground">{BUILDINGS.find((a) => a.id === focus)?.atoms}.</p>
               <div className="mt-5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Market</div>
               <div className="mt-1 grid grid-cols-3 gap-x-3">
                 {REGIONS.map((r) => (

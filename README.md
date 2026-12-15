@@ -37,7 +37,7 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 - **Rail, roads and ports**: the nearest freight line with its owner and the railroads that can use it, the nearest rail to truck terminal, the nearest interstate or freeway, and the nearest of the 150 principal US ports with its cargo tonnage
 - **Land, flood and water**: FEMA's 100 year flood zones in the ten markets, the water system that serves the site, EPA brownfields nearby, and industrial parcels on the tax roll within a mile in New Jersey and Allegheny County (Pittsburgh)
 - **Gas and labor**: the nearest natural gas transmission pipeline and who runs it, and jobs, average pay and how concentrated manufacturing, warehousing and trucking work is in the county
-- **Pick what you're building**: Kitchen, Warehouse, Fleet depot, Factory or Heavy plant, each with the power it draws and the grid it needs
+- **Pick what you're building**: Warehouse, Fleet depot, Factory or Heavy plant, each with the power it draws and the grid it needs
 - **Best spots**: one button tests about 100 points across the current view and pins the top five for what you're building
 - **Ask the local AI**: chat about the site, like "what's the closest big power plant?" or "what should I ask the utility?" A model on your Mac answers from the site's facts
 - **Address search**: type a street address to jump to it and check it
@@ -83,13 +83,12 @@ Each release also has a plain .zip of the app if you prefer that.
 
 | Type | Power draw | What it needs from the grid | Example use |
 | --- | --- | --- | --- |
-| Kitchen | Under 1 MW | Local power and a short drive to customers | Robot run delivery kitchens |
 | Warehouse | 1 to 5 MW | A substation within a few miles and a highway | Parts, spares and finished goods near customers |
 | Fleet depot | 2 to 10 MW | A 69 kV+ substation close by, a highway and a city nearby | Charging and service hubs for delivery robots and self driving trucks |
 | Factory | 10 to 50 MW | A 115 kV or stronger substation close by | Robot and component assembly lines |
 | Heavy plant | 50 MW and up | A 230 kV+ substation or a 345 kV line next door | Large scale manufacturing or AI compute |
 
-These are rules of thumb from typical loads. Where a utility publishes spare capacity (SCE, Con Edison, National Grid, Rhode Island Energy), Kitchen, Warehouse and Fleet depot also check it: a site whose nearby lines can't take the building's load drops from a good fit to possible. Only the utility can confirm real capacity.
+These are rules of thumb from typical loads. Where a utility publishes spare capacity (SCE, Con Edison, National Grid, Rhode Island Energy), Warehouse and Fleet depot also check it: a site whose nearby lines can't take the building's load drops from a good fit to possible. Only the utility can confirm real capacity.
 
 Best spots skip any spot whose zoning district Pop Rocks reads as not allowing the building type, where it has the city's zoning.
 
@@ -135,7 +134,7 @@ The sidebar opens on US cities where Atoms, the robotics company, lists offices 
 
 | Model | Used for | Trained on |
 | --- | --- | --- |
-| Warehouse and depot | Kitchen, Warehouse, Fleet depot | 2,253 warehouses and truck terminals from the EPA Facility Registry (NAICS 493 and 484), at most 50 per state |
+| Warehouse and depot | Warehouse, Fleet depot | 2,253 warehouses and truck terminals from the EPA Facility Registry (NAICS 493 and 484), at most 50 per state |
 | Factory | Factory | 2,400 factories from the EPA Facility Registry (NAICS 31 to 33), at most 50 per state |
 | Data center | Heavy plant | 1,492 real data center sites with exact coordinates |
 

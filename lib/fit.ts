@@ -16,6 +16,10 @@ export const ASSETS: { id: AssetId; name: string; load: string; needs: string; a
   { id: "heavy", name: "Heavy plant", load: "50 MW and up", needs: "A 230 kV+ substation or 345 kV line next door", atoms: "Large scale manufacturing, or compute to train Atoms' AI", hotspotKv: 230 },
 ];
 
+// The building types the app offers to pick. Atoms doesn't site kitchens, so they stay out of
+// the pickers and the site report, though the fit rules below still cover them.
+export const BUILDINGS = ASSETS.filter((a) => a.id !== "kitchen");
+
 export type AssetFit = { id: AssetId; level: FitLevel; reason: string };
 
 export function assetFits(r: SiteReport): AssetFit[] {
