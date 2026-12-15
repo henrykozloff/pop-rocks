@@ -99,7 +99,7 @@ function subFact(r: SiteReport) {
   const s = r.nearestSub;
   if (!s) return "Nearest substation: none found";
   const what = s.props.est ? "estimated from where lines end" : s.props.name ? `${s.props.name}, from OpenStreetMap` : "unnamed, from OpenStreetMap";
-  return `Nearest substation: ${fmtMi(s.mi)} away, ${fmtKv(s.props.kv)}, ${what}`;
+  return `Nearest substation: ${fmtMi(s.mi)} away, ${fmtKv(s.props.kv)}, ${what} (December 2026)`;
 }
 
 export function utilityLine(r: SiteReport) {
@@ -129,29 +129,29 @@ export function railLine(r: SiteReport) {
   if (!r.rail) return "";
   const line = l && l.mi <= 60 ? `nearest freight rail ${fmtMi(l.mi)} away (${railLineText(l)})` : "no freight rail within 60 miles";
   const term = t ? `; nearest rail to truck terminal ${t.name} in ${t.city} ${t.state}, ${fmtMi(t.mi)} away` : "";
-  return `Rail: ${line}${term}`;
+  return `Rail (BTS/FRA, October 2026): ${line}${term}`;
 }
 
 // FEMA flood zone, from the market flood maps (only the ten Atoms markets).
 export function floodLine(r: SiteReport) {
   const f = r.flood;
   if (!f || f.status === "none") return "Flood zone: no FEMA flood map loaded for this spot, needs checking";
-  if (f.status === "out") return `Flood zone: outside FEMA's mapped 100 year flood zones (${f.market} maps)`;
-  return `Flood zone: inside FEMA 100 year flood zone ${f.zone}${f.floodway ? ", in the floodway" : ""}. ${f.text}`;
+  if (f.status === "out") return `Flood zone: outside FEMA's mapped 100 year flood zones (${f.market} maps, December 2026)`;
+  return `Flood zone (FEMA, December 2026): inside 100 year flood zone ${f.zone}${f.floodway ? ", in the floodway" : ""}. ${f.text}`;
 }
 
 // Interstates and freeways (FHWA National Highway System).
 export function highwayLine(r: SiteReport) {
   const h = r.highway;
-  if (!h || h.mi > 60) return "Nearest interstate or freeway: over 60 miles away";
-  return `Nearest interstate or freeway: ${fmtMi(h.mi)}${h.name ? ` (${h.name})` : ""}`;
+  if (!h || h.mi > 60) return "Nearest interstate or freeway (FHWA, 2025): over 60 miles away";
+  return `Nearest interstate or freeway (FHWA, 2025): ${fmtMi(h.mi)}${h.name ? `, ${h.name}` : ""}`;
 }
 
 // The nearest of the 150 principal ports (Army Corps of Engineers), to the edge of its port area.
 export function portLine(r: SiteReport) {
   const p = r.port;
   if (!p) return "";
-  return `Nearest principal port: ${portText(p)}, ${p.inside ? "the site is inside its port area" : `${fmtMi(p.mi)} to the edge of its port area`}`;
+  return `Nearest principal port (Army Corps of Engineers): ${portText(p)}, ${p.inside ? "the site is inside its port area" : `${fmtMi(p.mi)} to the edge of its port area`}`;
 }
 
 // The nearest interstate or intrastate gas pipeline (EIA). Not the local gas company's mains.
@@ -172,8 +172,8 @@ export function waterLine(r: SiteReport) {
 export function brownfieldLine(r: SiteReport) {
   const b = r.brownfields;
   if (!b) return "";
-  if (!b.nearest) return "EPA brownfields: none within 3 miles";
-  return `EPA brownfields: ${b.within1} within 1 mile and ${b.within3} within 3 miles; nearest is ${b.nearest.name}, ${fmtMi(b.nearest.mi)} away`;
+  if (!b.nearest) return "EPA brownfields (December 2026): none within 3 miles";
+  return `EPA brownfields (December 2026): ${b.within1} within 1 mile and ${b.within3} within 3 miles; nearest is ${b.nearest.name}, ${fmtMi(b.nearest.mi)} away`;
 }
 
 export function facts(r: SiteReport, m: ModelResult | null) {
@@ -184,9 +184,9 @@ export function facts(r: SiteReport, m: ModelResult | null) {
     `What the grid can likely support: ${assetFits(r).map((f) => `${ASSETS.find((a) => a.id === f.id)!.name} ${f.level === "good" ? "good fit" : f.level === "maybe" ? "possible" : "unlikely"} (${f.reason})`).join("; ")}`,
     m && peers ? `${peers[0]} model match: beats ${m.percentile}% of land 3 to 25 miles from ${peers[1]}` : "",
     subFact(r),
-    `Strongest substation within 5 miles: ${r.strongestSub ? `${fmtKv(r.strongestSub.props.kv)} at ${fmtMi(r.strongestSub.mi)}` : "none"}`,
-    `Nearest 220 kV+ line: ${fmtMi(r.nearestHv?.mi)}; nearest 345 kV+ line: ${fmtMi(r.nearestEhv?.mi)}`,
-    `Generation within ${r.radiusMi} miles: ${fmtMw(r.gen.totalMw)} across ${r.gen.count} plants (${r.gen.byFuel.slice(0, 3).map((f) => `${f.fuel} ${fmtMw(f.mw)}`).join(", ") || "none"})`,
+    `Strongest substation within 5 miles (OpenStreetMap): ${r.strongestSub ? `${fmtKv(r.strongestSub.props.kv)} at ${fmtMi(r.strongestSub.mi)}` : "none"}`,
+    `Nearest 220 kV+ line (HIFLD): ${fmtMi(r.nearestHv?.mi)}; nearest 345 kV+ line: ${fmtMi(r.nearestEhv?.mi)}`,
+    `Generation within ${r.radiusMi} miles (EIA-860M, October 2026): ${fmtMw(r.gen.totalMw)} across ${r.gen.count} plants (${r.gen.byFuel.slice(0, 3).map((f) => `${f.fuel} ${fmtMw(f.mw)}`).join(", ") || "none"})`,
     r.gen.planned.mw > 0 ? `Planned generation within ${r.radiusMi} miles, not yet running: ${fmtMw(r.gen.planned.mw)}, of which ${fmtMw(r.gen.planned.buildingMw)} is under construction` : "",
     highwayLine(r),
     capLine(r),

@@ -122,8 +122,8 @@ test("the site report carries the freeway, gas and port lines for the memo", () 
   data.ports = decodePorts(portsFile);
   const r = analyzeSite(data, -100, 40, 25);
   assert.equal(r.highway?.name, "I-35");
-  assert.match(highwayLine(r), /^Nearest interstate or freeway: 5\.3 mi \(I-35\)$/);
+  assert.match(highwayLine(r), /^Nearest interstate or freeway \(FHWA, 2025\): 5\.3 mi, I-35$/);
   assert.match(gasLine(r), /Transcontinental Gas Pipeline Co \(interstate pipeline, EIA 2020 map/);
-  assert.match(portLine(r), /^Nearest principal port: Houston Port Authority, TX, a seaport ranked 1st/);
+  assert.match(portLine(r), /^Nearest principal port \(Army Corps of Engineers\): Houston Port Authority, TX, a seaport ranked 1st/);
   assert.equal(r.labor, null);
 });

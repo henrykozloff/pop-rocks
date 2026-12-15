@@ -55,7 +55,7 @@ test("rail search keeps going outward until nothing closer can be left", () => {
   // 1.2 degrees west of the main line: several grid rings away.
   const hit = nearestRail(rail, -101.2, 40.5)!;
   assert.ok(Math.abs(hit.mi - 1.2 * Math.cos((40.5 * Math.PI) / 180) * 69) < 1e-6);
-  assert.match(railLine(siteWith({ rail: railAt(rail, -99.98, 40.5) })), /^Rail: nearest freight rail .* \(Union Pacific main line, also used by BNSF\); nearest rail to truck terminal Test Ramp in Testville TS/);
+  assert.match(railLine(siteWith({ rail: railAt(rail, -99.98, 40.5) })), /^Rail \(BTS\/FRA, October 2026\): nearest freight rail .* \(Union Pacific main line, also used by BNSF\); nearest rail to truck terminal Test Ramp in Testville TS/);
 });
 
 test("polygon lookups respect holes and return every polygon that covers a point", () => {
@@ -76,7 +76,7 @@ test("flood zones are explained in plain words, floodways first", () => {
   assert.match(floodText("AO", false), /shallow flooding/);
   assert.match(floodText("A", false), /without a mapped flood height/);
   assert.equal(floodLine(siteWith({ flood: { status: "none" } })), "Flood zone: no FEMA flood map loaded for this spot, needs checking");
-  assert.match(floodLine(siteWith({ flood: { status: "in", zone: "AE", floodway: false, text: floodText("AE", false), market: "Test", source: "", url: "", asOf: "" } })), /^Flood zone: inside FEMA 100 year flood zone AE\./);
+  assert.match(floodLine(siteWith({ flood: { status: "in", zone: "AE", floodway: false, text: floodText("AE", false), market: "Test", source: "", url: "", asOf: "" } })), /^Flood zone \(FEMA, December 2026\): inside 100 year flood zone AE\./);
 });
 
 test("brownfields count within one and three miles and name the nearest", () => {
@@ -92,7 +92,7 @@ test("brownfields count within one and three miles and name the nearest", () => 
   assert.equal(near.within1, 1);
   assert.equal(near.within3, 2);
   assert.equal(near.nearest!.name, "Old Plant");
-  assert.match(brownfieldLine(siteWith({ brownfields: near })), /^EPA brownfields: 1 within 1 mile and 2 within 3 miles; nearest is Old Plant/);
+  assert.match(brownfieldLine(siteWith({ brownfields: near })), /^EPA brownfields \(December 2026\): 1 within 1 mile and 2 within 3 miles; nearest is Old Plant/);
   assert.deepEqual(brownfieldsNear(b, -90, 40), { within1: 0, within3: 0, nearest: null });
 });
 
