@@ -9,7 +9,8 @@ type Pt = [number, number]; // lon, lat
 export type FakeGrid = {
   subs?: { at: Pt; kv: number }[];
   lines?: { path: Pt[]; kv: number; status?: LineProps["s"] }[];
-  plants?: { at: Pt; mw: number; fuel?: string }[];
+  // Plants with the same id are one plant with two fuels. A plan date makes it a planned plant.
+  plants?: { at: Pt; mw: number; fuel?: string; id?: number; plan?: string; stage?: string }[];
   cities?: { name: string; state: string; at: Pt; pop?: number }[];
   highways?: { name: string; path: Pt[] }[];
   // Land the app covers. Defaults to a big box around the middle of the US.
@@ -75,7 +76,16 @@ export function makeAtlas(g: FakeGrid = {}): AtlasData {
       type: "FeatureCollection",
       features: (g.plants ?? []).map((p, i) => ({
         type: "Feature",
-        properties: { name: `Plant ${i + 1}`, mw: p.mw, fuel: p.fuel ?? "Gas", year: 2010, owner: null, gen: null, state: "TS" },
+        properties: {
+          id: p.id ?? i,
+          name: `Plant ${i + 1}`,
+          mw: p.mw,
+          fuel: p.fuel ?? "Gas",
+          year: 2010,
+          operator: null,
+          state: "TS",
+          ...(p.plan ? { plan: p.plan, stage: p.stage ?? "proposed" } : {}),
+        },
         geometry: { type: "Point", coordinates: p.at },
       })),
     },

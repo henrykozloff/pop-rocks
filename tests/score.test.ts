@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeSite, fmtKv, fmtMi, fmtMw, milesBetween, placeLabel } from "../lib/score";
+import { analyzeSite, fmtKv, fmtMi, fmtMw, milesBetween, monthName, placeLabel } from "../lib/score";
 import { east, makeAtlas, north } from "./fixtures";
 
 // Every test looks at the same spot in central Kansas and changes the grid around it.
@@ -123,6 +123,22 @@ test("generation only counts plants inside the radius", () => {
   assert.equal(r.gen.top[0].mw, 700);
 });
 
+test("planned plants are kept out of the totals and summed on their own", () => {
+  const data = makeAtlas({
+    plants: [
+      // One plant with solar and a battery counts as one plant
+      { at: north(SITE, 5), mw: 300, fuel: "Solar", id: 1 },
+      { at: north(SITE, 5), mw: 200, fuel: "Storage", id: 1 },
+      { at: north(SITE, 8), mw: 400, fuel: "Solar", id: 2, plan: "2027-06", stage: "under construction" },
+      { at: north(SITE, 9), mw: 100, fuel: "Storage", id: 3, plan: "2029-01", stage: "proposed" },
+    ],
+  });
+  const r = analyzeSite(data, LON, LAT, 25);
+  assert.equal(r.gen.totalMw, 500);
+  assert.equal(r.gen.count, 1);
+  assert.deepEqual(r.gen.planned, { mw: 500, count: 2, buildingMw: 400 });
+});
+
 test("placeLabel names the nearest city and the direction to it", () => {
   const city = { name: "Testville", state: "TS", at: SITE };
   const data = makeAtlas({ cities: [city] });
@@ -143,4 +159,5 @@ test("number formats read the way the panel shows them", () => {
   assert.equal(fmtMw(1500), "1.5 GW");
   assert.equal(fmtKv(345), "345 kV");
   assert.equal(fmtKv(0), "unknown kV");
+  assert.equal(monthName("2027-06"), "June 2027");
 });
