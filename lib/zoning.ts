@@ -1,12 +1,13 @@
 import type { FeatureCollection, Polygon } from "geojson";
 import type { AssetId } from "./fit";
+import { inBox, indexPolys, polyAt, type PolyIndex, type PolyRow } from "./polygons";
 
 // Zoning districts for the Atoms markets, built by scripts/build_zoning.py from each city's own
 // zoning file. Each market loads the first time a site or the map needs it.
 
 export type ZoningMarket = { key: string; name: string; source: string; url: string; bbox: [number, number, number, number] };
 type CodeRow = [code: string, meaning: string, cls: string, verdict: string, verified: boolean];
-type MarketFile = { key: string; name: string; source: string; url: string; codes: CodeRow[]; polys: (number | number[])[][] };
+type MarketFile = { key: string; name: string; source: string; url: string; codes: CodeRow[]; polys: PolyRow[] };
 
 export type Verdict = "allowed" | "conditional" | "not allowed" | "unlikely" | "check";
 const VERDICT: Record<string, Verdict> = { a: "allowed", c: "conditional", n: "not allowed", u: "unlikely", "?": "check" };
@@ -27,10 +28,8 @@ export type SiteZoning =
     }
   | { status: "unzoned" | "none"; note: string };
 
-type Poly = { code: number; rings: number[][][]; minX: number; minY: number; maxX: number; maxY: number };
-type Market = { file: MarketFile; polys: Poly[]; grid: Map<string, number[]> };
+type Market = { file: MarketFile; ix: PolyIndex };
 
-const CELL = 0.01;
 let index: Promise<ZoningMarket[]> | null = null;
 const markets = new Map<string, Promise<Market | null>>();
 
@@ -42,71 +41,24 @@ export function zoningIndex() {
   return index;
 }
 
-function decodeRing(d: number[]) {
-  const out: number[][] = [];
-  let x = 0, y = 0;
-  for (let i = 0; i < d.length; i += 2) {
-    x += d[i];
-    y += d[i + 1];
-    out.push([x / 1e5, y / 1e5]);
-  }
-  return out;
-}
-
 export function loadMarket(key: string) {
   if (!markets.has(key))
     markets.set(
       key,
       fetch(`data/zoning/${key}.json`)
         .then((r) => (r.ok ? (r.json() as Promise<MarketFile>) : null))
-        .then((file) => {
-          if (!file) return null;
-          const grid = new Map<string, number[]>();
-          const polys: Poly[] = file.polys.map((p, i) => {
-            const rings = (p.slice(1) as number[][]).map(decodeRing);
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            for (const [x, y] of rings[0]) {
-              if (x < minX) minX = x;
-              if (y < minY) minY = y;
-              if (x > maxX) maxX = x;
-              if (y > maxY) maxY = y;
-            }
-            for (let gx = Math.floor(minX / CELL); gx <= Math.floor(maxX / CELL); gx++)
-              for (let gy = Math.floor(minY / CELL); gy <= Math.floor(maxY / CELL); gy++) {
-                const k = `${gx},${gy}`;
-                const list = grid.get(k);
-                if (list) list.push(i);
-                else grid.set(k, [i]);
-              }
-            return { code: p[0] as number, rings, minX, minY, maxX, maxY };
-          });
-          return { file, polys, grid };
-        })
+        .then((file) => (file ? { file, ix: indexPolys(file.polys) } : null))
         .catch(() => null),
     );
   return markets.get(key)!;
 }
 
-function inRing(ring: number[][], x: number, y: number) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
 function districtAt(m: Market, lon: number, lat: number) {
-  for (const i of m.grid.get(`${Math.floor(lon / CELL)},${Math.floor(lat / CELL)}`) ?? []) {
-    const p = m.polys[i];
-    if (lon < p.minX || lon > p.maxX || lat < p.minY || lat > p.maxY) continue;
-    if (inRing(p.rings[0], lon, lat) && !p.rings.slice(1).some((h) => inRing(h, lon, lat))) return m.file.codes[p.code];
-  }
-  return null;
+  const id = polyAt(m.ix, lon, lat);
+  return id === null ? null : m.file.codes[id];
 }
 
 const HOUSTON: [number, number, number, number] = [-95.95, 29.4, -94.9, 30.2];
-const inBox = (b: number[], lon: number, lat: number) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
 
 // state is the two letter code of the site's state, when known.
 export async function zoningAt(lon: number, lat: number, state: string | null): Promise<SiteZoning> {
@@ -139,8 +91,8 @@ export async function zoningGeojson(key: string): Promise<FeatureCollection<Poly
   if (!m) return null;
   return {
     type: "FeatureCollection",
-    features: m.polys.map((p) => {
-      const [code, , cls] = m.file.codes[p.code];
+    features: m.ix.polys.map((p) => {
+      const [code, , cls] = m.file.codes[p.id];
       return {
         type: "Feature",
         properties: { code, cls, ind: cls === "industrial" || cls === "industrial-commercial" ? 1 : 0 },
