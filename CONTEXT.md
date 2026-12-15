@@ -88,8 +88,9 @@ won't work. It needs much better national data, a better map, and the two senten
   the memo and chat prompt, `lib/model.ts` runs the XGBoost trees in the browser.
 - UI lives in `components/atlas/` (`site-atlas.tsx` holds the page, `map-view.tsx` the map,
   `sidebar.tsx` the one side panel, `site-panel.tsx` the site report).
-- Electron wraps the static site: `electron/main.cjs`. `scripts/package-mac.mjs` builds the app
-  (ad hoc signed), `scripts/make-dmg.mjs` the .dmg.
+- Electron wraps the static site: `electron/main.cjs`. `scripts/package-mac.mjs` builds the app,
+  `scripts/make-dmg.mjs` the .dmg. Both sign with a Developer ID and notarize when the Apple
+  settings in `scripts/apple.mjs` are set, and fall back to an ad hoc signature otherwise.
 - Python in `python/`: `build_training.py` and `train.py` (XGBoost, SQLite via SQLAlchemy in
   `poprocks/db.py`), `explorer.py` (Streamlit). `train.py` exports trees to `public/data/`.
 - Data download: `scripts/data/fetch.py`, documented in `data/MANIFEST.md`.
@@ -108,9 +109,11 @@ weight, update the test that covers it.
 - On GitHub, Actions > Release > Run workflow with a tag like `v1.2.0`. It builds arm64 and x64
   .dmg and .zip on macOS and attaches them to the release. The README buttons point at
   `releases/latest/download/`, so they update by themselves.
-- The app is not notarized (no paid Apple Developer account), so the first launch is blocked.
-  The README explains: press Done, System Settings > Privacy & Security > Open Anyway. Keep
-  those steps under the download button.
+- The Release workflow signs and notarizes the app once the five Apple secrets are in the repo
+  (listed under "Signed releases" in the README). That needs a paid Apple Developer account.
+  Without the secrets it builds unsigned and the first launch is blocked. The README explains:
+  press Done, System Settings > Privacy & Security > Open Anyway. Keep those steps under the
+  download button for older releases and local builds.
 
 ## Working rules for this repo
 
