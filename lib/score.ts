@@ -3,6 +3,10 @@ import { capacityAt, type SiteCapacity } from "./capacity";
 import { queueAt, utilityAt, type CountyQueue, type SiteUtility } from "./grid-context";
 import { inUrban } from "./model";
 import type { SiteZoning } from "./zoning";
+import { railAt, type SiteRail } from "./rail";
+import { brownfieldsNear, type SiteBrownfields } from "./brownfields";
+import type { SiteFlood } from "./flood";
+import type { SiteWater } from "./water";
 
 const MI_PER_DEG = 69.0;
 
@@ -44,12 +48,16 @@ export type SiteReport = {
   capacity: SiteCapacity;
   utility: SiteUtility | null;
   queue: CountyQueue | null;
-  // Filled in after the report is built, because zoning files load on demand.
+  rail: SiteRail | null;
+  brownfields: SiteBrownfields | null;
+  // Filled in after the report is built, because these files load on demand.
   zoning?: SiteZoning | null;
+  flood?: SiteFlood | null;
+  water?: SiteWater | null;
 };
 
 // Nearest point on a polyline (flat [x0,y0,x1,y1,...]) using a local flat projection.
-function nearestOnPolyline(coords: number[], lon: number, lat: number) {
+export function nearestOnPolyline(coords: number[], lon: number, lat: number) {
   const kx = Math.cos((lat * Math.PI) / 180);
   let best = Infinity, bx = 0, by = 0;
   for (let i = 0; i < coords.length - 2; i += 2) {
@@ -211,6 +219,8 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     capacity: capacityAt(data.capacity, lon, lat),
     utility: utilityAt(data.utilities, lon, lat),
     queue: queueAt(data.queue, county),
+    rail: railAt(data.rail, lon, lat),
+    brownfields: brownfieldsNear(data.brownfields, lon, lat),
   };
 }
 

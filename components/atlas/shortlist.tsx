@@ -20,6 +20,9 @@ export type SavedSite = {
   utility?: string | null;
   cents?: number | null;
   queueMw?: number | null;
+  flood?: string | null;
+  railMi?: number | null;
+  water?: string | null;
   subMi: number | null;
   subKv: number | null;
   hvMi: number | null;
@@ -29,9 +32,9 @@ export type SavedSite = {
   hwyMi: number | null;
 };
 
-const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Data center model", "Warehouse model", "Factory model", "Zoning", "Utility", "Industrial cents per kWh", "County queue MW", "Substation mi", "Substation kV", "220kV+ line mi", "Line kV", "Gen MW in radius", "Radius mi", "Highway mi"];
+const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Data center model", "Warehouse model", "Factory model", "Zoning", "100 year flood zone", "Utility", "Industrial cents per kWh", "County queue MW", "Water system", "Substation mi", "Substation kV", "220kV+ line mi", "Line kV", "Gen MW in radius", "Radius mi", "Highway mi", "Freight rail mi"];
 const toRows = (sites: SavedSite[]) =>
-  sites.map((s) => [s.name, s.fit ?? "", s.county ?? "", s.lat.toFixed(5), s.lon.toFixed(5), s.score, s.grade, s.match ?? "", s.whMatch ?? "", s.facMatch ?? "", s.zoning ?? "", s.utility ?? "", s.cents ?? "", s.queueMw != null ? Math.round(s.queueMw) : "", s.subMi?.toFixed(2) ?? "", s.subKv ?? "", s.hvMi?.toFixed(2) ?? "", s.hvKv ?? "", Math.round(s.genMw), s.radiusMi, s.hwyMi?.toFixed(2) ?? ""]);
+  sites.map((s) => [s.name, s.fit ?? "", s.county ?? "", s.lat.toFixed(5), s.lon.toFixed(5), s.score, s.grade, s.match ?? "", s.whMatch ?? "", s.facMatch ?? "", s.zoning ?? "", s.flood ?? "", s.utility ?? "", s.cents ?? "", s.queueMw != null ? Math.round(s.queueMw) : "", s.water ?? "", s.subMi?.toFixed(2) ?? "", s.subKv ?? "", s.hvMi?.toFixed(2) ?? "", s.hvKv ?? "", Math.round(s.genMw), s.radiusMi, s.hwyMi?.toFixed(2) ?? "", s.railMi?.toFixed(2) ?? ""]);
 
 export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false }: { panelOpen?: boolean; sites: SavedSite[]; onOpen: (s: SavedSite) => void; onRemove: (id: string) => void; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -91,6 +94,7 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
                 <th className="!text-right">Substation</th>
                 <th className="!text-right">220 kV+ line</th>
                 <th className="!text-right">Highway</th>
+                <th className="!text-right">Rail</th>
                 <th />
               </tr>
             </thead>
@@ -115,6 +119,7 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
                     {fmtMi(s.hvMi)} <span className="text-muted-foreground">{s.hvKv ? fmtKv(s.hvKv) : ""}</span>
                   </td>
                   <td className="text-right tabular-nums">{fmtMi(s.hwyMi)}</td>
+                  <td className="text-right tabular-nums">{s.railMi != null ? fmtMi(s.railMi) : "n/a"}</td>
                   <td className="text-right">
                     <Button
                       size="icon-sm"

@@ -88,6 +88,12 @@ export const SOURCES = [
     url: "https://systemdataportal.nationalgrid.com/NY/",
   },
   {
+    layer: "Spare capacity, Massachusetts and Rhode Island",
+    name: "National Grid MA and Rhode Island Energy System Data Portals, feeder ratings and peaks",
+    detail: "Massachusetts: feeder rating minus this year's peak and queued load. Rhode Island: the utility's potential load per feeder. Both are published in MVA and shown as MW at a 0.9 power factor. For information only.",
+    url: "https://systemdataportal.nationalgrid.com/",
+  },
+  {
     layer: "Utility and power price",
     name: "Electric service territories (PNNL copy of HIFLD) and EIA-861 sales to industrial customers, 2025",
     detail: "Price is industrial revenue over sales for the utility that serves the site. Where the utility only delivers power, the state average is shown.",
@@ -102,8 +108,32 @@ export const SOURCES = [
   {
     layer: "Zoning",
     name: "City zoning maps for ten Atoms markets",
-    detail: "NYC, Los Angeles, San Francisco, Seattle, Austin, Dallas Fort Worth suburbs (Texas Zoning Atlas), Pittsburgh, Indianapolis, Miami and Miami-Dade. What each district allows is Pop Rocks' reading of the code, not yet checked by the cities.",
+    detail: "NYC, Los Angeles city and unincorporated county (county map last fully refreshed in 2014), San Francisco, Seattle, Austin, Dallas Fort Worth suburbs (Texas Zoning Atlas), Pittsburgh, Indianapolis, Miami and Miami-Dade. What each district allows is Pop Rocks' reading of the code, not yet checked by the cities.",
     url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md",
+  },
+  {
+    layer: "Flood zones",
+    name: "FEMA National Flood Hazard Layer, 100 year flood zones",
+    detail: "Special flood hazard areas (zones A and V, with floodways) inside the ten Atoms market boxes, from FEMA's own map service.",
+    url: "https://msc.fema.gov/portal/search",
+  },
+  {
+    layer: "Freight rail",
+    name: "BTS/FRA North American Rail Network, and BTS intermodal terminals",
+    detail: "Every US rail line in service with its owner and the railroads that can run trains on it (October 2026), and the terminals where containers move between trains and trucks.",
+    url: "https://geodata.bts.gov/",
+  },
+  {
+    layer: "Water systems",
+    name: "EPA Community Water System Service Area Boundaries, version 3",
+    detail: "Which water system serves each place. About 25,000 boundaries come from the systems or states; about 19,000 are EPA estimates.",
+    url: "https://www.epa.gov/ground-water-and-drinking-water/community-water-system-service-area-boundaries",
+  },
+  {
+    layer: "Brownfields",
+    name: "EPA brownfield properties (ACRES records in the Facility Registry Service)",
+    detail: "Properties assessed or cleaned up with EPA brownfield grants, with their locations.",
+    url: "https://www.epa.gov/brownfields",
   },
   {
     layer: "Highways and urban areas",

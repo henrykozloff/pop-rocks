@@ -4,6 +4,7 @@ import { ASSETS, assetFits, bestFit } from "./fit";
 import { fmtCap } from "./capacity";
 import { fmtCents } from "./grid-context";
 import { VERDICT_TEXT, zoningLine } from "./zoning";
+import { railLineText } from "./rail";
 
 // Local AI memo. Pop Rocks talks to Ollama on this Mac; nothing leaves the machine.
 // The desktop app proxies Ollama at ./ollama, and dev mode can reach it directly.
@@ -119,6 +120,37 @@ export function queueLine(r: SiteReport) {
   return `Interconnection queue in ${r.county}: ${q.projects} active projects, ${fmtMw(q.mw)} of generators and batteries waiting (${mix}), ${fmtMw(q.signedMw)} with signed agreements, as of ${q.asOf} (Berkeley Lab)`;
 }
 
+// Freight rail and the nearest rail to truck terminal (BTS/FRA).
+export function railLine(r: SiteReport) {
+  const l = r.rail?.line, t = r.rail?.terminal;
+  if (!r.rail) return "";
+  const line = l && l.mi <= 60 ? `nearest freight rail ${fmtMi(l.mi)} away (${railLineText(l)})` : "no freight rail within 60 miles";
+  const term = t ? `; nearest rail to truck terminal ${t.name} in ${t.city} ${t.state}, ${fmtMi(t.mi)} away` : "";
+  return `Rail: ${line}${term}`;
+}
+
+// FEMA flood zone, from the market flood maps (only the ten Atoms markets).
+export function floodLine(r: SiteReport) {
+  const f = r.flood;
+  if (!f || f.status === "none") return "Flood zone: no FEMA flood map loaded for this spot, needs checking";
+  if (f.status === "out") return `Flood zone: outside FEMA's mapped 100 year flood zones (${f.market} maps)`;
+  return `Flood zone: inside FEMA 100 year flood zone ${f.zone}${f.floodway ? ", in the floodway" : ""}. ${f.text}`;
+}
+
+export function waterLine(r: SiteReport) {
+  const w = r.water;
+  if (!w) return "";
+  if (w.status === "none") return `Water: ${w.note}`;
+  return `Water: served by ${w.name}${w.pop ? `, which serves ${w.pop.toLocaleString()} people` : ""} (EPA service area${w.modeled ? ", boundary estimated by EPA" : ""})`;
+}
+
+export function brownfieldLine(r: SiteReport) {
+  const b = r.brownfields;
+  if (!b) return "";
+  if (!b.nearest) return "EPA brownfields: none within 3 miles";
+  return `EPA brownfields: ${b.within1} within 1 mile and ${b.within3} within 3 miles; nearest is ${b.nearest.name}, ${fmtMi(b.nearest.mi)} away`;
+}
+
 export function facts(r: SiteReport, m: ModelResult | null) {
   const peers = m ? (MODEL_PEERS[m.kind ?? "data center"] ?? MODEL_PEERS["data center"]) : null;
   const lines = [
@@ -136,6 +168,10 @@ export function facts(r: SiteReport, m: ModelResult | null) {
     utilityLine(r),
     queueLine(r),
     zoningLine(r.zoning),
+    floodLine(r),
+    railLine(r),
+    waterLine(r),
+    brownfieldLine(r),
     m ? `Biggest model factors: ${m.factors.slice(0, 4).map((f) => `${f.label} ${f.value} (${f.effect >= 0 ? "helps" : "hurts"})`).join("; ")}` : "",
   ];
   return lines.filter(Boolean).join("\n");
@@ -180,6 +216,11 @@ export function builtInMemo(r: SiteReport, m: ModelResult | null) {
     (r.utility ? ` ${r.utility.name} serves the area${r.utility.cents ? `, with industrial power around ${fmtCents(r.utility.cents)}` : ""}.` : "") +
     (r.queue?.projects ? ` ${fmtMw(r.queue.mw)} of new generators and batteries are waiting in the county's interconnection queue.` : "");
   const z = r.zoning;
+  const f = r.flood;
+  const site =
+    (f?.status === "in" ? ` The site sits in FEMA flood zone ${f.zone}${f.floodway ? ", inside the floodway," : ""} so the building must be raised or flood proofed.` : "") +
+    (r.rail?.line && r.rail.line.mi <= 1 ? ` Freight rail runs ${fmtMi(r.rail.line.mi)} away (${railLineText(r.rail.line)}).` : "") +
+    (r.water?.status === "system" ? ` ${r.water.name} supplies water here.` : "");
   const zoningNext =
     z?.status === "district"
       ? `. Zoning is ${z.code} (${z.cls}), which Pop Rocks reads as ${VERDICT_TEXT[z.verdicts.factory ?? "check"].toLowerCase()} for a factory; confirm with the city, then check parcel size and title`
@@ -188,5 +229,5 @@ export function builtInMemo(r: SiteReport, m: ModelResult | null) {
     (hv < 3 ? "Ask the utility for a load study on the nearby high voltage line" : "Ask the utility what a new service extension would cost and how long it would take") +
     zoningNext +
     (r.highway && r.highway.mi > 5 ? `, and budget for road access since the nearest major highway is ${fmtMi(r.highway.mi)} away.` : ".");
-  return `Verdict\n${verdict}\n\nPower\n${power}\n\nNext steps\n${next}`;
+  return `Verdict\n${verdict}${site}\n\nPower\n${power}\n\nNext steps\n${next}`;
 }

@@ -8,6 +8,8 @@ import { loadAtlas, type AtlasData } from "@/lib/data";
 import { analyzeSite, placeLabel } from "@/lib/score";
 import { modelFor, runModel, siteFeatures } from "@/lib/model";
 import { zoningAt, type SiteZoning } from "@/lib/zoning";
+import { floodAt, type SiteFlood } from "@/lib/flood";
+import { waterAt, type SiteWater } from "@/lib/water";
 import { FUELS, type Region } from "@/lib/constants";
 import { ASSETS, assetFits, bestFit, type AssetId } from "@/lib/fit";
 import { findBestSpots, viewTooWide, type Bounds, type Spot } from "@/lib/spots";
@@ -124,26 +126,33 @@ export function SiteAtlas() {
     if (new URLSearchParams(location.search).has("mac")) document.documentElement.dataset.desktop = "mac";
   }, []);
 
-  // Zoning files load on demand, so the district arrives a moment after the rest of the report.
-  const [zoning, setZoning] = useState<{ id: string; z: SiteZoning } | null>(null);
+  // Zoning, flood zone and water files load on demand, so those facts arrive a moment after the
+  // rest of the report.
+  type Extras = { id: string; zoning?: SiteZoning; flood?: SiteFlood; water?: SiteWater };
+  const [extras, setExtras] = useState<Extras | null>(null);
   const siteId = site ? `${site.lat.toFixed(4)},${site.lon.toFixed(4)}` : "";
 
   const baseReport = useMemo(() => (data && site ? analyzeSite(data, site.lon, site.lat, radius) : null), [data, site, radius]);
-  const report = useMemo(
-    () => (baseReport ? { ...baseReport, zoning: zoning?.id === siteId ? zoning.z : undefined } : null),
-    [baseReport, zoning, siteId],
-  );
+  const report = useMemo(() => {
+    if (!baseReport) return null;
+    const x = extras?.id === siteId ? extras : null;
+    return { ...baseReport, zoning: x?.zoning, flood: x?.flood, water: x?.water };
+  }, [baseReport, extras, siteId]);
 
   useEffect(() => {
     if (!baseReport) return;
     const id = siteId;
+    const { lon, lat } = baseReport;
     const state = baseReport.county?.slice(-2) ?? null;
     let live = true;
-    zoningAt(baseReport.lon, baseReport.lat, state).then((z) => live && setZoning({ id, z }));
+    const add = (part: Omit<Extras, "id">) => live && setExtras((e) => ({ ...(e?.id === id ? e : {}), ...part, id }));
+    zoningAt(lon, lat, state).then((zoning) => add({ zoning }));
+    floodAt(lon, lat).then((flood) => add({ flood }));
+    waterAt(lon, lat, state).then((water) => add({ water }));
     return () => {
       live = false;
     };
-    // Zoning does not depend on the generation radius.
+    // These do not depend on the generation radius.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [siteId, data]);
 
@@ -183,6 +192,9 @@ export function SiteAtlas() {
         whMatch: data?.warehouseModel && features ? runModel(data.warehouseModel, features).percentile : null,
         facMatch: data?.factoryModel && features ? runModel(data.factoryModel, features).percentile : null,
         zoning: report.zoning?.status === "district" ? `${report.zoning.code}, ${report.zoning.cls}` : null,
+        flood: report.flood?.status === "in" ? `Zone ${report.flood.zone}${report.flood.floodway ? " floodway" : ""}` : report.flood?.status === "out" ? "No" : null,
+        railMi: report.rail?.line?.mi ?? null,
+        water: report.water?.status === "system" ? report.water.name : null,
         utility: report.utility?.name ?? null,
         cents: report.utility?.cents ?? null,
         queueMw: report.queue?.mw ?? null,

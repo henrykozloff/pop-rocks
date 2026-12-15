@@ -1,6 +1,8 @@
 import type { SiteModel } from "./model";
 import { decodeCapacity, type Capacity } from "./capacity";
 import { indexUtilities, type QueueFile, type Utilities, type UtilityIndex } from "./grid-context";
+import { decodeRail, type Rail } from "./rail";
+import { decodeBrownfields, type Brownfields } from "./brownfields";
 import type { FeatureCollection, LineString, Point, Geometry } from "geojson";
 
 export type LineProps = { id: number; kv: number; s: "in" | "uc" | "off" | "na" };
@@ -39,6 +41,8 @@ export type AtlasData = {
   utilitiesGeo?: Utilities;
   utilities?: UtilityIndex;
   queue?: QueueFile;
+  rail?: Rail;
+  brownfields?: Brownfields;
   index: SpatialIndex;
 };
 
@@ -65,8 +69,10 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   raw.warehouseModel = await fetch("data/warehouse_model.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
   // Optional files, so older data packages still load.
   const optional = (name: string) => fetch(`data/${name}.json`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
-  const [cap, utilities, queue, factoryModel] = await Promise.all([optional("capacity"), optional("utilities"), optional("queue"), optional("factory_model")]);
-  // Spare capacity from the utilities that publish it (SCE, Con Edison, National Grid NY).
+  const [cap, utilities, queue, factoryModel, rail, brownfields] = await Promise.all(
+    ["capacity", "utilities", "queue", "factory_model", "rail", "brownfields"].map(optional),
+  );
+  // Spare capacity from the utilities that publish it (SCE, Con Edison, National Grid in NY, MA and RI).
   raw.capacity = cap ? decodeCapacity(cap) : undefined;
   // Which utility serves each place, with its industrial price (HIFLD territories, EIA-861).
   raw.utilitiesGeo = utilities;
@@ -74,6 +80,9 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   // Generation waiting to connect, by county (Berkeley Lab queues).
   raw.queue = queue;
   raw.factoryModel = factoryModel;
+  // Freight rail and rail to truck terminals (BTS/FRA), and EPA brownfields.
+  raw.rail = rail ? decodeRail(rail) : undefined;
+  raw.brownfields = brownfields ? decodeBrownfields(brownfields) : undefined;
   // Tidy Natural Earth names like "Ft.  Worth"
   raw.places = (raw.places as Place[]).map((p) => ({ ...p, name: p.name.replace(/\s+/g, " ").replace(/^Ft\. /, "Fort ") }));
   const d = {

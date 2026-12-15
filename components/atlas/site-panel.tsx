@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { fmtCap } from "@/lib/capacity";
 import { fmtCents } from "@/lib/grid-context";
 import { VERDICT_TEXT, type Verdict } from "@/lib/zoning";
+import { railLineText, railroadName } from "@/lib/rail";
 import type { SubProps } from "@/lib/data";
 import type { ModelResult, SiteModel } from "@/lib/model";
 import { ChatCard, MemoCard, ModelCard } from "./site-intel";
@@ -191,6 +192,56 @@ function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
         </>
       )}
     </div>
+  );
+}
+
+const fmtPeople = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M people` : `${n.toLocaleString()} people`);
+
+// Flood zone, water system and nearby brownfields. Flood maps and water areas load on demand.
+function LandFold({ report }: { report: SiteReport }) {
+  const { flood, water, brownfields: bf } = report;
+  const inZone = flood?.status === "in";
+  return (
+    <Fold
+      title="Flood, water and brownfields"
+      aside={inZone ? <span className="text-[12px] text-[#ffc93d]">Flood zone {flood.zone}</span> : undefined}
+      open={inZone}
+    >
+      <Row
+        label="FEMA 100 year flood zone"
+        sub={
+          flood === undefined
+            ? "Looking up the flood map"
+            : !flood || flood.status === "none"
+              ? "Pop Rocks has FEMA flood maps for the ten Atoms markets only. Check FEMA's map for this spot."
+              : flood.status === "out"
+                ? `Outside the mapped 100 year zones in FEMA's ${flood.market} maps`
+                : flood.text
+        }
+        value={flood === undefined ? "" : !flood || flood.status === "none" ? "Not loaded" : flood.status === "out" ? "No" : `Zone ${flood.zone}${flood.floodway ? ", floodway" : ""}`}
+      />
+      <Row
+        label="Water system"
+        sub={
+          water === undefined
+            ? "Looking up the water service area"
+            : !water || water.status === "none"
+              ? (water?.note ?? "")
+              : `${water.name}${water.modeled ? ". Boundary estimated by EPA" : ""}${water.others.length ? `. Also mapped here: ${water.others.join(", ")}` : ""}`
+        }
+        value={water === undefined ? "" : water?.status === "system" ? (water.pop ? fmtPeople(water.pop) : "Size not reported") : "None mapped"}
+      />
+      <Row
+        label="EPA brownfields within 1 mile"
+        sub={bf?.nearest ? `Nearest: ${bf.nearest.name}, ${bf.nearest.city}, ${fmtMi(bf.nearest.mi)} away. ${bf.within3} within 3 miles` : "None within 3 miles"}
+        value={bf ? String(bf.within1) : "n/a"}
+      />
+      <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+        Flood zones from FEMA&apos;s National Flood Hazard Layer. Water service areas from EPA (version 3, 2026); about 4 in 10 are EPA
+        estimates, not the utility&apos;s own map. Brownfields are properties assessed or cleaned up with EPA grants: old industrial land
+        that may already have a site study.
+      </p>
+    </Fold>
   );
 }
 
@@ -400,7 +451,25 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
           )}
         </Fold>
 
-        <Fold title="Roads and nearby city" aside={<span className="text-[12px] tabular-nums text-foreground">{fmtMi(report.highway?.mi)}</span>}>
+        <LandFold report={report} />
+
+        <Fold title="Rail, roads and nearby city" aside={<span className="text-[12px] tabular-nums text-foreground">{fmtMi(report.rail?.line?.mi ?? report.highway?.mi)}</span>}>
+          {report.rail && (
+            <>
+              <Row
+                label="Nearest freight rail"
+                sub={report.rail.line ? railLineText(report.rail.line) : "None within 60 miles"}
+                value={report.rail.line && report.rail.line.mi <= 60 ? fmtMi(report.rail.line.mi) : "Over 60 mi"}
+              />
+              {report.rail.terminal && (
+                <Row
+                  label="Nearest rail to truck terminal"
+                  sub={`${report.rail.terminal.name}, ${report.rail.terminal.city} ${report.rail.terminal.state}${report.rail.terminal.railroad ? ` (${report.rail.terminal.railroad.split(/,\s*/).map(railroadName).join(", ")})` : ""}`}
+                  value={fmtMi(report.rail.terminal.mi)}
+                />
+              )}
+            </>
+          )}
           <Row label="Nearest major highway" sub={report.highway?.name || undefined} value={fmtMi(report.highway?.mi)} />
           <Row label="Nearest city" sub={report.place ? `${report.place.name}, ${report.place.state}` : undefined} value={fmtMi(report.place?.mi)} />
         </Fold>
