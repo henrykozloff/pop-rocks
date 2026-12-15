@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (December 2026)
 
 - Rank your own site list: drop a CSV of addresses or coordinates on the window, or pick one from the side panel, and every site is scored and ranked for the chosen building with the same rules and models as the site report. Land zoned against the building drops to the bottom. Switching the building re-ranks the list, and the ranked list exports to CSV. A sample list ships with the app
 - Best spots now cover a whole metro: the top 20 spots in view instead of five, each with its spare capacity and zoning, and a ranked CSV export
