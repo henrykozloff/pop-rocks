@@ -64,7 +64,7 @@ xattr -cr "/Applications/Pop Rocks.app"
 
 Each release also has a plain .zip of the app if you prefer that.
 
-**2. Set up the local AI.** The first time Pop Rocks opens, a short setup walks you through it. It checks for [Ollama](https://ollama.com/download), the free app that runs AI models on your Mac, and downloads Llama 3.2 3B (about 2 GB) with one button. It only downloads once. You can skip this step and Pop Rocks will write site memos with its simpler built-in writer until you come back to it from the **Local AI** button at the bottom of the window.
+**2. Set up the local AI.** The first time Pop Rocks opens, a short setup walks you through it. It checks for [Ollama](https://ollama.com/download), the free app that runs AI models on your Mac, and downloads Llama 3.2 3B (about 2 GB) with one button. It only downloads once. You can skip this step and Pop Rocks will write site memos with its simpler built-in writer until you come back to it from the **Local AI** line at the bottom of the side panel.
 
 <p align="center">
   <img src="docs/setup-welcome.jpg" width="49%" alt="Pop Rocks welcome screen">

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (December 2026)
 
 - A new look from the Figma design: the map fills the window, and the side panel, search, shortlist, map key and site report float over it on see-through navy panels with round corners
 - The site report opens with the power score ring beside the biggest building the grid can likely carry. Below it sit a row of fit bars by building and the four distances that matter most
