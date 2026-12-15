@@ -5,6 +5,9 @@ import { fmtCap } from "./capacity";
 import { fmtCents } from "./grid-context";
 import { VERDICT_TEXT, zoningLine } from "./zoning";
 import { railLineText } from "./rail";
+import { portText } from "./ports";
+import { laborLine } from "./labor";
+import { parcelLine } from "./parcels";
 
 // Local AI memo. Pop Rocks talks to Ollama on this Mac; nothing leaves the machine.
 // The desktop app proxies Ollama at ./ollama, and dev mode can reach it directly.
@@ -137,6 +140,28 @@ export function floodLine(r: SiteReport) {
   return `Flood zone: inside FEMA 100 year flood zone ${f.zone}${f.floodway ? ", in the floodway" : ""}. ${f.text}`;
 }
 
+// Interstates and freeways (FHWA National Highway System).
+export function highwayLine(r: SiteReport) {
+  const h = r.highway;
+  if (!h || h.mi > 60) return "Nearest interstate or freeway: over 60 miles away";
+  return `Nearest interstate or freeway: ${fmtMi(h.mi)}${h.name ? ` (${h.name})` : ""}`;
+}
+
+// The nearest of the 150 principal ports (Army Corps of Engineers), to the edge of its port area.
+export function portLine(r: SiteReport) {
+  const p = r.port;
+  if (!p) return "";
+  return `Nearest principal port: ${portText(p)}, ${p.inside ? "the site is inside its port area" : `${fmtMi(p.mi)} to the edge of its port area`}`;
+}
+
+// The nearest interstate or intrastate gas pipeline (EIA). Not the local gas company's mains.
+export function gasLine(r: SiteReport) {
+  const g = r.gas;
+  if (g === undefined) return "";
+  if (!g) return "Natural gas transmission pipeline: none within 60 miles (local gas mains are not in this data)";
+  return `Nearest natural gas transmission pipeline: ${fmtMi(g.mi)} away, ${g.operator} (${g.kind}, EIA ${g.asOf} map; local gas mains are not in this data)`;
+}
+
 export function waterLine(r: SiteReport) {
   const w = r.water;
   if (!w) return "";
@@ -163,15 +188,19 @@ export function facts(r: SiteReport, m: ModelResult | null) {
     `Nearest 220 kV+ line: ${fmtMi(r.nearestHv?.mi)}; nearest 345 kV+ line: ${fmtMi(r.nearestEhv?.mi)}`,
     `Generation within ${r.radiusMi} miles: ${fmtMw(r.gen.totalMw)} across ${r.gen.count} plants (${r.gen.byFuel.slice(0, 3).map((f) => `${f.fuel} ${fmtMw(f.mw)}`).join(", ") || "none"})`,
     r.gen.planned.mw > 0 ? `Planned generation within ${r.radiusMi} miles, not yet running: ${fmtMw(r.gen.planned.mw)}, of which ${fmtMw(r.gen.planned.buildingMw)} is under construction` : "",
-    `Nearest major highway: ${fmtMi(r.highway?.mi)}${r.highway?.name ? ` (${r.highway.name})` : ""}`,
+    highwayLine(r),
     capLine(r),
     utilityLine(r),
     queueLine(r),
     zoningLine(r.zoning),
     floodLine(r),
     railLine(r),
+    portLine(r),
+    gasLine(r),
     waterLine(r),
     brownfieldLine(r),
+    parcelLine(r.parcels),
+    laborLine(r.labor),
     m ? `Biggest model factors: ${m.factors.slice(0, 4).map((f) => `${f.label} ${f.value} (${f.effect >= 0 ? "helps" : "hurts"})`).join("; ")}` : "",
   ];
   return lines.filter(Boolean).join("\n");
@@ -229,6 +258,6 @@ export function builtInMemo(r: SiteReport, m: ModelResult | null) {
   const next =
     (hv < 3 ? "Ask the utility for a load study on the nearby high voltage line" : "Ask the utility what a new service extension would cost and how long it would take") +
     zoningNext +
-    (r.highway && r.highway.mi > 5 ? `, and budget for road access since the nearest major highway is ${fmtMi(r.highway.mi)} away.` : ".");
+    (r.highway && r.highway.mi > 5 ? `, and budget for road access since the nearest freeway is ${fmtMi(r.highway.mi)} away.` : ".");
   return `Verdict\n${verdict}${site}\n\nPower\n${power}\n\nNext steps\n${next}`;
 }

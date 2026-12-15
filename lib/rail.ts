@@ -1,5 +1,6 @@
 import type { FeatureCollection, LineString, Point } from "geojson";
-import { milesBetween, nearestOnPolyline } from "./score";
+import { milesBetween } from "./score";
+import { decodeChain, nearestPiece, pieceCoords, type ChainHit, type ChainLines } from "./chain";
 
 // Freight rail lines and rail to truck terminals, from public/data/rail.json (built by
 // scripts/build_rail.py from the BTS/FRA North American Rail Network and BTS intermodal
@@ -16,17 +17,14 @@ type CompactRail = {
   terminals: [x: number, y: number, name: string, city: string, state: string, railroad: string][];
 };
 
-type RailLine = { kind: string; owner: string; rights: string[]; coords: number[]; minX: number; minY: number; maxX: number; maxY: number };
+type RailLine = { kind: string; owner: string; rights: string[]; coords: number[] };
 export type Terminal = { name: string; city: string; state: string; railroad: string; lon: number; lat: number };
-export type Rail = { source: string; asOf: string; kinds: Record<string, string>; lines: RailLine[]; grid: Map<string, number[]>; terminals: Terminal[] };
+export type Rail = { source: string; asOf: string; kinds: Record<string, string>; lines: RailLine[]; index: ChainLines; terminals: Terminal[] };
 
 export type SiteRail = {
   line: { mi: number; lon: number; lat: number; kind: string; owner: string; rights: string[] } | null;
   terminal: (Terminal & { mi: number }) | null;
 };
-
-const CELL = 0.1; // lookup grid, about 7 miles
-const MAX_RINGS = 15; // search out to about 60 miles, the cap the model uses
 
 // Reporting marks of the railroads that own the most track. Others show their mark.
 const RAILROADS: Record<string, string> = {
@@ -45,63 +43,18 @@ const RAILROADS: Record<string, string> = {
 export const railroadName = (mark: string) => (mark ? RAILROADS[mark] ?? mark : "owner not listed");
 
 export function decodeRail(c: CompactRail): Rail {
-  const grid = new Map<string, number[]>();
-  const groupOf: number[] = [];
-  c.runs.forEach((n, g) => {
-    for (let k = 0; k < n; k++) groupOf.push(g);
-  });
-  let x = 0, y = 0;
-  const lines: RailLine[] = c.c.map((d, i) => {
-    const coords: number[] = [];
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let k = 0; k < d.length; k += 2) {
-      x += d[k];
-      y += d[k + 1];
-      const lon = x / 1e4, lat = y / 1e4;
-      coords.push(lon, lat);
-      if (lon < minX) minX = lon;
-      if (lat < minY) minY = lat;
-      if (lon > maxX) maxX = lon;
-      if (lat > maxY) maxY = lat;
-    }
-    for (let gx = Math.floor(minX / CELL); gx <= Math.floor(maxX / CELL); gx++)
-      for (let gy = Math.floor(minY / CELL); gy <= Math.floor(maxY / CELL); gy++) {
-        const key = `${gx},${gy}`;
-        const list = grid.get(key);
-        if (list) list.push(i);
-        else grid.set(key, [i]);
-      }
-    const [kind, owner, rights] = c.groups[groupOf[i]];
-    return { kind: c.kinds[kind] ?? "track", owner: c.names[owner], rights: rights.map((r) => c.names[r]), coords, minX, minY, maxX, maxY };
+  const index = decodeChain(c.c, c.runs);
+  const lines = index.pieces.map((p) => {
+    const [kind, owner, rights] = c.groups[p.group];
+    return { kind: c.kinds[kind] ?? "track", owner: c.names[owner], rights: rights.map((r) => c.names[r]), coords: p.coords };
   });
   const terminals = c.terminals.map(([x, y, name, city, state, railroad]) => ({ name, city, state, railroad, lon: x / 1e4, lat: y / 1e4 }));
-  return { source: c.source, asOf: c.asOf, kinds: c.kinds, lines, grid, terminals };
+  return { source: c.source, asOf: c.asOf, kinds: c.kinds, lines, index, terminals };
 }
 
-// Nearest rail line, searching rings of grid cells outward until nothing closer can be left.
-// Same flat distance as python/poprocks/atlas.py, so the model sees the same number.
-type RailHit = { i: number; mi: number; lon: number; lat: number };
-
-export function nearestRail(rail: Rail, lon: number, lat: number): RailHit | null {
-  const kx = Math.cos((lat * Math.PI) / 180);
-  const cx = Math.floor(lon / CELL), cy = Math.floor(lat / CELL);
-  const seen = new Set<number>();
-  let best = null as RailHit | null;
-  for (let r = 0; r <= MAX_RINGS; r++) {
-    for (let dx = -r; dx <= r; dx++)
-      for (let dy = -r; dy <= r; dy++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        for (const i of rail.grid.get(`${cx + dx},${cy + dy}`) ?? []) {
-          if (seen.has(i)) continue;
-          seen.add(i);
-          const hit = nearestOnPolyline(rail.lines[i].coords, lon, lat);
-          if (!best || hit.mi < best.mi) best = { i, ...hit };
-        }
-      }
-    // Cells not yet searched are at least r cells away.
-    if (best && best.mi <= r * CELL * 69 * kx) break;
-  }
-  return best;
+// Nearest rail line (see lib/chain.ts): the same flat distance as python/poprocks/atlas.py.
+export function nearestRail(rail: Rail, lon: number, lat: number): ChainHit | null {
+  return nearestPiece(rail.index, lon, lat);
 }
 
 export function railAt(rail: Rail | undefined, lon: number, lat: number): SiteRail | null {
@@ -128,11 +81,11 @@ export function railLineText(line: NonNullable<SiteRail["line"]>) {
 export function railGeojson(rail: Rail): FeatureCollection<LineString, { main: number; owner: string; kind: string }> {
   return {
     type: "FeatureCollection",
-    features: rail.lines.map((l) => {
-      const coordinates: [number, number][] = [];
-      for (let k = 0; k < l.coords.length; k += 2) coordinates.push([l.coords[k], l.coords[k + 1]]);
-      return { type: "Feature", properties: { main: l.kind === "main line" ? 1 : 0, owner: railroadName(l.owner), kind: l.kind }, geometry: { type: "LineString", coordinates } };
-    }),
+    features: rail.lines.map((l, i) => ({
+      type: "Feature",
+      properties: { main: l.kind === "main line" ? 1 : 0, owner: railroadName(l.owner), kind: l.kind },
+      geometry: { type: "LineString", coordinates: pieceCoords(rail.index.pieces[i]) },
+    })),
   };
 }
 

@@ -21,7 +21,7 @@ FEATURES = [
     "hv220_mi",    # miles to the nearest 220 kV or higher line
     "hv345_mi",    # miles to the nearest 345 kV or higher line
     "gen_mw25",    # log of plant capacity within 25 miles (MW)
-    "hwy_mi",      # miles to the nearest major highway
+    "hwy_mi",      # miles to the nearest interstate, freeway or expressway (FHWA National Highway System)
     "city_mi",     # miles to the nearest city of 100,000 or more
     "urban",       # 1 if the site is inside a built up area
     "queue_gw",    # log of generation waiting to connect in the county (MW, Berkeley Lab queues)
@@ -35,7 +35,7 @@ LABELS = {
     "hv220_mi": "220 kV+ line distance",
     "hv345_mi": "345 kV+ line distance",
     "gen_mw25": "Generation within 25 mi",
-    "hwy_mi": "Highway distance",
+    "hwy_mi": "Freeway distance",
     "city_mi": "Distance to a big city",
     "urban": "Inside a built up area",
     "queue_gw": "Queue in the county",
@@ -83,6 +83,19 @@ class _Lines:
     bbox: np.ndarray  # (n,4) minx miny maxx maxy
 
 
+def _decode_chain(chain):
+    """Lines stored as one delta chain of 1e-4 degree integers, each piece starting from the last
+    point of the piece before (scripts/build_rail.py), decoded the same way as lib/chain.ts."""
+    parts, x, y = [], 0, 0
+    for piece in chain:
+        a = np.asarray(piece, dtype=np.int64).reshape(-1, 2)
+        a[0] += (x, y)
+        xy = np.cumsum(a, axis=0)
+        x, y = int(xy[-1, 0]), int(xy[-1, 1])
+        parts.append(xy / 1e4)
+    return parts
+
+
 class Atlas:
     def __init__(self, data_dir: str | Path):
         d = Path(data_dir)
@@ -90,7 +103,7 @@ class Atlas:
         subs = json.loads((d / "substations.json").read_text())
         # Operating plants only; planned ones (with a "plan" date) are not built yet.
         plants = [f for f in json.loads((d / "plants.json").read_text())["features"] if "plan" not in f["properties"]]
-        highways = json.loads((d / "highways.json").read_text())["features"]
+        highways = json.loads((d / "highways.json").read_text())
         urban = json.loads((d / "urban.json").read_text())["features"]
         places = json.loads((d / "places.json").read_text())
 
@@ -98,27 +111,13 @@ class Atlas:
         for min_kv in (220, 345):
             parts = [_decode_line(c) for c, kv, s in zip(lines["c"], lines["kv"], lines["s"]) if kv >= min_kv and s != "o"]
             self.lines[min_kv] = self._index(parts)
-        hw_parts = []
-        for f in highways:
-            g = f["geometry"]
-            for part in ([g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]):
-                if len(part) >= 2:
-                    hw_parts.append(np.asarray(part, dtype=float)[:, :2])
-        self.highways = self._index(hw_parts)
+        # Interstates, freeways and expressways (scripts/build_highways.py).
+        self.highways = self._index(_decode_chain(highways["c"]))
 
-        # Freight rail: one delta chain, each piece starting from the last point of the one
-        # before (scripts/build_rail.py), decoded the same way as lib/rail.ts.
+        # Freight rail (scripts/build_rail.py).
         self.rail = None
         if (d / "rail.json").exists():
-            chain = json.loads((d / "rail.json").read_text())["c"]
-            rail_parts, x, y = [], 0, 0
-            for piece in chain:
-                a = np.asarray(piece, dtype=np.int64).reshape(-1, 2)
-                a[0] += (x, y)
-                xy = np.cumsum(a, axis=0)
-                x, y = int(xy[-1, 0]), int(xy[-1, 1])
-                rail_parts.append(xy / 1e4)
-            self.rail = self._index(rail_parts)
+            self.rail = self._index(_decode_chain(json.loads((d / "rail.json").read_text())["c"]))
 
         xy = np.asarray(subs["xy"], dtype=float).reshape(-1, 2) / 1e4
         self.sub_xy = xy

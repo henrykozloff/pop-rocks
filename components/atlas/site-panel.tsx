@@ -10,6 +10,9 @@ import { fmtCap } from "@/lib/capacity";
 import { fmtCents } from "@/lib/grid-context";
 import { VERDICT_TEXT, type Verdict } from "@/lib/zoning";
 import { railLineText, railroadName } from "@/lib/rail";
+import { fmtTons } from "@/lib/ports";
+import { fmtJobs, fmtWage, lqText, vsUs } from "@/lib/labor";
+import { fmtAcres } from "@/lib/parcels";
 import type { SubProps } from "@/lib/data";
 import type { ModelResult, SiteModel } from "@/lib/model";
 import { ChatCard, MemoCard, ModelCard } from "./site-intel";
@@ -197,13 +200,13 @@ function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
 
 const fmtPeople = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M people` : `${n.toLocaleString()} people`);
 
-// Flood zone, water system and nearby brownfields. Flood maps and water areas load on demand.
+// Flood zone, water system, industrial parcels and nearby brownfields. Flood maps and water areas load on demand.
 function LandFold({ report }: { report: SiteReport }) {
-  const { flood, water, brownfields: bf } = report;
+  const { flood, water, brownfields: bf, parcels: pc } = report;
   const inZone = flood?.status === "in";
   return (
     <Fold
-      title="Flood, water and brownfields"
+      title="Land, flood and water"
       aside={inZone ? <span className="text-[12px] text-[#ffc93d]">Flood zone {flood.zone}</span> : undefined}
       open={inZone}
     >
@@ -231,6 +234,19 @@ function LandFold({ report }: { report: SiteReport }) {
         }
         value={water === undefined ? "" : water?.status === "system" ? (water.pop ? fmtPeople(water.pop) : "Size not reported") : "None mapped"}
       />
+      {pc && (
+        <Row
+          label="Industrial parcels within 1 mile"
+          sub={
+            !pc.covered
+              ? "Pop Rocks has tax roll parcels for New Jersey and Allegheny County only"
+              : pc.nearest
+                ? `Nearest: ${pc.nearest.use.toLowerCase()}, ${fmtAcres(pc.nearest.acres)}${pc.nearest.address ? `, ${pc.nearest.address}` : ""}, ${pc.nearest.town}, ${fmtMi(pc.nearest.mi)} away. ${fmtAcres(pc.acres1)} in all`
+                : "None on the tax roll within 1 mile"
+          }
+          value={pc.covered ? String(pc.within1) : "Not loaded"}
+        />
+      )}
       <Row
         label="EPA brownfields within 1 mile"
         sub={bf?.nearest ? `Nearest: ${bf.nearest.name}, ${bf.nearest.city}, ${fmtMi(bf.nearest.mi)} away. ${bf.within3} within 3 miles` : "None within 3 miles"}
@@ -238,9 +254,43 @@ function LandFold({ report }: { report: SiteReport }) {
       />
       <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
         Flood zones from FEMA&apos;s National Flood Hazard Layer. Water service areas from EPA (version 3, 2026); about 4 in 10 are EPA
-        estimates, not the utility&apos;s own map. Brownfields are properties assessed or cleaned up with EPA grants: old industrial land
-        that may already have a site study.
+        estimates, not the utility&apos;s own map. Industrial parcels are from the New Jersey and Allegheny County tax rolls. Brownfields
+        are properties assessed or cleaned up with EPA grants: old industrial land that may already have a site study.
       </p>
+    </Fold>
+  );
+}
+
+// Jobs and pay in the county for factory, warehouse and trucking work (BLS QCEW).
+function LaborFold({ report, focus }: { report: SiteReport; focus: AssetId }) {
+  const l = report.labor;
+  const lead = l?.rows.find((r) => r.id === (focus === "factory" || focus === "heavy" ? "manufacturing" : focus === "kitchen" ? "all" : "warehousing"));
+  return (
+    <Fold title="Jobs and pay in the county" aside={lead?.wage ? <span className="text-[12px] tabular-nums text-foreground">{fmtWage(lead.wage)}</span> : undefined}>
+      {l ? (
+        <>
+          {l.rows.map((r) => (
+            <Row
+              key={r.id}
+              label={r.name}
+              sub={
+                r.jobs == null || r.wage == null
+                  ? "Not published by BLS here: too few employers"
+                  : `${fmtWage(r.wage)} on average, ${vsUs(r.wage, r.usWage)}${r.lq != null ? `. ${lqText(r.lq)[0].toUpperCase()}${lqText(r.lq).slice(1)}` : ""}`
+              }
+              value={r.jobs == null ? "Hidden" : `${fmtJobs(r.jobs)} jobs`}
+            />
+          ))}
+          <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+            Private employers in {l.county}, from the BLS Quarterly Census of Employment and Wages, {l.asOf}. Share of jobs compares how much
+            of the county&apos;s work is in that industry with the US as a whole.
+          </p>
+        </>
+      ) : (
+        <p className="text-[12px] text-muted-foreground">
+          No county jobs data for this spot. BLS now reports Connecticut by planning region, which Pop Rocks can&apos;t match to counties yet.
+        </p>
+      )}
     </Fold>
   );
 }
@@ -396,6 +446,19 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
           />
           <Row label="Nearest regional line (220 kV+)" sub={report.nearestHv ? fmtKv(report.nearestHv.kv) : undefined} value={fmtMi(report.nearestHv?.mi)} />
           <Row label="Nearest backbone line (345 kV+)" sub={report.nearestEhv ? fmtKv(report.nearestEhv.kv) : undefined} value={fmtMi(report.nearestEhv?.mi)} />
+          {report.gas !== undefined && (
+            <>
+              <Row
+                label="Nearest gas pipeline"
+                sub={report.gas ? `${report.gas.operator}, ${report.gas.kind}` : "None within 60 miles"}
+                value={report.gas ? fmtMi(report.gas.mi) : "Over 60 mi"}
+              />
+              <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+                Gas pipelines are the big interstate and intrastate lines on EIA&apos;s map. The local gas company&apos;s mains are not in public
+                data.
+              </p>
+            </>
+          )}
         </Fold>
 
         <Fold title={`Power plants within ${report.radiusMi} mi`} aside={<span className="text-[12px] tabular-nums text-foreground">{fmtMw(report.gen.totalMw)}</span>}>
@@ -453,7 +516,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
 
         <LandFold report={report} />
 
-        <Fold title="Rail, roads and nearby city" aside={<span className="text-[12px] tabular-nums text-foreground">{fmtMi(report.rail?.line?.mi ?? report.highway?.mi)}</span>}>
+        <Fold title="Rail, roads and ports" aside={<span className="text-[12px] tabular-nums text-foreground">{fmtMi(report.rail?.line?.mi ?? report.highway?.mi)}</span>}>
           {report.rail && (
             <>
               <Row
@@ -470,9 +533,25 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
               )}
             </>
           )}
-          <Row label="Nearest major highway" sub={report.highway?.name || undefined} value={fmtMi(report.highway?.mi)} />
+          <Row
+            label="Nearest interstate or freeway"
+            sub={report.highway?.name || undefined}
+            value={report.highway && report.highway.mi <= 60 ? fmtMi(report.highway.mi) : "Over 60 mi"}
+          />
+          {report.port && (
+            <Row
+              label="Nearest principal port"
+              sub={`${report.port.name}, ranked ${report.port.rank} in the US by cargo (${fmtTons(report.port.tons)} in ${report.port.asOf})`}
+              value={report.port.inside ? "In port area" : fmtMi(report.port.mi)}
+            />
+          )}
           <Row label="Nearest city" sub={report.place ? `${report.place.name}, ${report.place.state}` : undefined} value={fmtMi(report.place?.mi)} />
+          <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+            Freeways from FHWA&apos;s National Highway System. Ports are the Army Corps of Engineers&apos; 150 principal ports, measured to the
+            edge of the area the Corps counts cargo in.
+          </p>
         </Fold>
+        <LaborFold report={report} focus={focus} />
         <p className="border-t px-4 py-3 text-[10px] leading-snug text-muted-foreground">
           Screening estimate from public data. Substations come from OpenStreetMap, and where it has none they are estimated from where
           transmission lines end. Confirm load capacity with the utility before signing anything.

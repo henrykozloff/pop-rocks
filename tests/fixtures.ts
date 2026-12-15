@@ -1,5 +1,6 @@
 import type { AtlasData, LineProps } from "../lib/data";
 import type { SiteModel } from "../lib/model";
+import { decodeHighways } from "../lib/highways";
 
 // A tiny, made up grid for tests. Every test builds only the pieces it needs,
 // so a test reads like a picture: "a 345 kV substation half a mile north".
@@ -45,6 +46,22 @@ export const TINY_MODEL: SiteModel = {
 
 const BIG_BOX: Pt[] = [[-110, 30], [-90, 30], [-90, 45], [-110, 45], [-110, 30]];
 
+// Lines in the app's compact form: 1e-4 degree integers in one delta chain, one piece per line
+// (scripts/build_rail.py and scripts/build_highways.py write them this way).
+export function chainOf(paths: Pt[][]) {
+  let px = 0, py = 0;
+  return paths.map((path) => {
+    const d: number[] = [];
+    for (const [x, y] of path) {
+      const ix = Math.round(x * 1e4), iy = Math.round(y * 1e4);
+      d.push(ix - px, iy - py);
+      px = ix;
+      py = iy;
+    }
+    return d;
+  });
+}
+
 export function makeAtlas(g: FakeGrid = {}): AtlasData {
   const lines = (g.lines ?? []).map((l, i) => ({
     type: "Feature" as const,
@@ -59,10 +76,16 @@ export function makeAtlas(g: FakeGrid = {}): AtlasData {
     },
     counties: { type: "FeatureCollection", features: [] },
     urban: { type: "FeatureCollection", features: [] },
-    highways: {
-      type: "FeatureCollection",
-      features: (g.highways ?? []).map((h) => ({ type: "Feature", properties: { name: h.name, ex: 0 }, geometry: { type: "LineString", coordinates: h.path } })),
-    },
+    highways: decodeHighways({
+      source: "test",
+      url: "",
+      asOf: "2025",
+      classes: { "1": "interstate" },
+      names: (g.highways ?? []).map((h) => h.name),
+      groups: (g.highways ?? []).map((_, i) => [1, i]),
+      runs: (g.highways ?? []).map(() => 1),
+      c: chainOf((g.highways ?? []).map((h) => h.path)),
+    }),
     lines: { type: "FeatureCollection", features: lines },
     substations: {
       type: "FeatureCollection",

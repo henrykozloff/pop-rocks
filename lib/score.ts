@@ -7,6 +7,11 @@ import { railAt, type SiteRail } from "./rail";
 import { brownfieldsNear, type SiteBrownfields } from "./brownfields";
 import type { SiteFlood } from "./flood";
 import type { SiteWater } from "./water";
+import { highwayNear, type SiteHighway } from "./highways";
+import { gasAt, type SiteGas } from "./gas";
+import { portNear, type SitePort } from "./ports";
+import { laborAt, type SiteLabor } from "./labor";
+import { parcelsNear, type SiteParcels } from "./parcels";
 
 const MI_PER_DEG = 69.0;
 
@@ -41,7 +46,7 @@ export type SiteReport = {
     top: (PlantProps & { mi: number })[];
     planned: { mw: number; count: number; buildingMw: number };
   };
-  highway: { name: string; mi: number; lon: number; lat: number } | null;
+  highway: SiteHighway | null;
   place: { name: string; state: string; mi: number; lon: number; lat: number } | null;
   county: string | null;
   urban?: boolean;
@@ -50,6 +55,10 @@ export type SiteReport = {
   queue: CountyQueue | null;
   rail: SiteRail | null;
   brownfields: SiteBrownfields | null;
+  gas?: SiteGas | null; // undefined when the pipeline file isn't loaded
+  port: SitePort | null;
+  labor: SiteLabor | null;
+  parcels: SiteParcels | null;
   // Filled in after the report is built, because these files load on demand.
   zoning?: SiteZoning | null;
   flood?: SiteFlood | null;
@@ -141,15 +150,7 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
   const totalMw = inRadius.reduce((s, p) => s + p.mw, 0);
 
   // Logistics context
-  let highway: SiteReport["highway"] = null;
-  for (const f of data.highways.features) {
-    const g = f.geometry;
-    const parts = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
-    for (const part of parts) {
-      const hit = nearestOnPolyline(part.flat(), lon, lat);
-      if (!highway || hit.mi < highway.mi) highway = { name: f.properties.name, ...hit };
-    }
-  }
+  const highway = highwayNear(data.highways, lon, lat);
   let place: SiteReport["place"] = null;
   for (const p of data.places) {
     if (p.kind !== "city") continue;
@@ -221,6 +222,10 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     queue: queueAt(data.queue, county),
     rail: railAt(data.rail, lon, lat),
     brownfields: brownfieldsNear(data.brownfields, lon, lat),
+    gas: gasAt(data.gas, lon, lat),
+    port: portNear(data.ports, lon, lat),
+    labor: laborAt(data.labor, county),
+    parcels: parcelsNear(data.parcels, lon, lat, county),
   };
 }
 

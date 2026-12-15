@@ -94,8 +94,10 @@ export function Sidebar(p: Props) {
     { key: "flood", label: "FEMA flood zones (zoom in to a city)" },
     { key: "rail", label: "Freight rail and rail to truck terminals" },
     { key: "brownfields", label: "EPA brownfields (zoom in)" },
+    { key: "parcels", label: "Industrial parcels, NJ and Pittsburgh (zoom in)" },
+    { key: "gas", label: "Natural gas pipelines" },
     { key: "utilities", label: "Utility service areas" },
-    { key: "highways", label: "Major highways" },
+    { key: "highways", label: "Interstates and freeways" },
     { key: "urban", label: "Built up areas" },
     { key: "counties", label: "County lines" },
   ];

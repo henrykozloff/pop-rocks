@@ -32,7 +32,7 @@ export type SavedSite = {
   hwyMi: number | null;
 };
 
-const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Data center model", "Warehouse model", "Factory model", "Zoning", "100 year flood zone", "Utility", "Industrial cents per kWh", "County queue MW", "Water system", "Substation mi", "Substation kV", "220kV+ line mi", "Line kV", "Gen MW in radius", "Radius mi", "Highway mi", "Freight rail mi"];
+const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Data center model", "Warehouse model", "Factory model", "Zoning", "100 year flood zone", "Utility", "Industrial cents per kWh", "County queue MW", "Water system", "Substation mi", "Substation kV", "220kV+ line mi", "Line kV", "Gen MW in radius", "Radius mi", "Freeway mi", "Freight rail mi"];
 const toRows = (sites: SavedSite[]) =>
   sites.map((s) => [s.name, s.fit ?? "", s.county ?? "", s.lat.toFixed(5), s.lon.toFixed(5), s.score, s.grade, s.match ?? "", s.whMatch ?? "", s.facMatch ?? "", s.zoning ?? "", s.flood ?? "", s.utility ?? "", s.cents ?? "", s.queueMw != null ? Math.round(s.queueMw) : "", s.water ?? "", s.subMi?.toFixed(2) ?? "", s.subKv ?? "", s.hvMi?.toFixed(2) ?? "", s.hvKv ?? "", Math.round(s.genMw), s.radiusMi, s.hwyMi?.toFixed(2) ?? "", s.railMi?.toFixed(2) ?? ""]);
 
@@ -93,7 +93,7 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
                 <th>Zoning</th>
                 <th className="!text-right">Substation</th>
                 <th className="!text-right">220 kV+ line</th>
-                <th className="!text-right">Highway</th>
+                <th className="!text-right">Freeway</th>
                 <th className="!text-right">Rail</th>
                 <th />
               </tr>

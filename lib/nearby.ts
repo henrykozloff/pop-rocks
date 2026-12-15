@@ -74,7 +74,8 @@ export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult
     ...planned.slice(0, 5).map((p) => `- ${plannedLine(p)}`),
     "Nearby cities:",
     ...cities.map((c) => `- ${c.name}, ${c.state}: ${c.pop.toLocaleString()} people, ${where(c.lon, c.lat, c.mi)}`),
-    r.highway ? `Nearest major highway: ${r.highway.name || "unnamed"}, ${where(r.highway.lon, r.highway.lat, r.highway.mi)}` : "",
+    r.highway ? `Nearest interstate or freeway: ${r.highway.name || "unnamed"}, ${where(r.highway.lon, r.highway.lat, r.highway.mi)}` : "",
+    r.gas ? `Nearest gas pipeline point: ${r.gas.operator}, ${where(r.gas.lon, r.gas.lat, r.gas.mi)}` : "",
     `Inside a built up area: ${r.urban ? "yes" : "no"}`,
   ]
     .filter((l) => l !== "")

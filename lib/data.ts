@@ -3,6 +3,11 @@ import { decodeCapacity, type Capacity } from "./capacity";
 import { indexUtilities, type QueueFile, type Utilities, type UtilityIndex } from "./grid-context";
 import { decodeRail, type Rail } from "./rail";
 import { decodeBrownfields, type Brownfields } from "./brownfields";
+import { decodeHighways, type Highways } from "./highways";
+import { decodeGas, type Gas } from "./gas";
+import { decodePorts, type Ports } from "./ports";
+import { decodeParcels, type Parcels } from "./parcels";
+import type { LaborFile } from "./labor";
 import type { FeatureCollection, LineString, Point, Geometry } from "geojson";
 
 export type LineProps = { id: number; kv: number; s: "in" | "uc" | "off" | "na" };
@@ -28,7 +33,7 @@ export type AtlasData = {
   states: FeatureCollection<Geometry, { name: string; abbr: string; covered: boolean }>;
   counties: FeatureCollection<Geometry, { name: string; state: string }>;
   urban: FeatureCollection;
-  highways: FeatureCollection<Geometry, { name: string; ex: number }>;
+  highways: Highways;
   lines: FeatureCollection<LineString, LineProps>;
   substations: FeatureCollection<Point, SubProps>;
   plants: FeatureCollection<Point, PlantProps>;
@@ -43,6 +48,10 @@ export type AtlasData = {
   queue?: QueueFile;
   rail?: Rail;
   brownfields?: Brownfields;
+  gas?: Gas;
+  ports?: Ports;
+  labor?: LaborFile;
+  parcels?: Parcels;
   index: SpatialIndex;
 };
 
@@ -69,8 +78,8 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   raw.warehouseModel = await fetch("data/warehouse_model.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
   // Optional files, so older data packages still load.
   const optional = (name: string) => fetch(`data/${name}.json`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
-  const [cap, utilities, queue, factoryModel, rail, brownfields] = await Promise.all(
-    ["capacity", "utilities", "queue", "factory_model", "rail", "brownfields"].map(optional),
+  const [cap, utilities, queue, factoryModel, rail, brownfields, gas, ports, labor, parcels] = await Promise.all(
+    ["capacity", "utilities", "queue", "factory_model", "rail", "brownfields", "gas", "ports", "labor", "parcels"].map(optional),
   );
   // Spare capacity from the utilities that publish it (SCE, Con Edison, National Grid in NY, MA and RI).
   raw.capacity = cap ? decodeCapacity(cap) : undefined;
@@ -83,6 +92,13 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   // Freight rail and rail to truck terminals (BTS/FRA), and EPA brownfields.
   raw.rail = rail ? decodeRail(rail) : undefined;
   raw.brownfields = brownfields ? decodeBrownfields(brownfields) : undefined;
+  // Gas pipelines (EIA), principal ports (Army Corps), county jobs and pay (BLS) and industrial parcels.
+  raw.gas = gas ? decodeGas(gas) : undefined;
+  raw.ports = ports ? decodePorts(ports) : undefined;
+  raw.labor = labor;
+  raw.parcels = parcels ? decodeParcels(parcels) : undefined;
+  // Interstates and freeways (FHWA National Highway System).
+  raw.highways = decodeHighways(raw.highways as Parameters<typeof decodeHighways>[0]);
   // Tidy Natural Earth names like "Ft.  Worth"
   raw.places = (raw.places as Place[]).map((p) => ({ ...p, name: p.name.replace(/\s+/g, " ").replace(/^Ft\. /, "Fort ") }));
   const d = {

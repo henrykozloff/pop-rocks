@@ -136,9 +136,39 @@ export const SOURCES = [
     url: "https://www.epa.gov/brownfields",
   },
   {
-    layer: "Highways and urban areas",
-    name: "Natural Earth 1:10m roads and urban areas",
-    detail: "Major highways and built up areas, public domain.",
+    layer: "Gas pipelines",
+    name: "EIA natural gas interstate and intrastate pipelines (2020 map, hosted by USDOT)",
+    detail: "The big transmission pipelines and who runs them. The local gas company's mains are not public.",
+    url: "https://www.eia.gov/naturalgas/data.php",
+  },
+  {
+    layer: "Interstates and freeways",
+    name: "FHWA National Highway System (BTS), functional classes 1 and 2",
+    detail: "Every interstate and other freeway or expressway in the lower 48 states. The site models measure freeway distance from it.",
+    url: "https://geodata.bts.gov/datasets/usdot::national-highway-system-nhs/about",
+  },
+  {
+    layer: "Ports",
+    name: "U.S. Army Corps of Engineers, Principal Ports of the United States, 2023",
+    detail: "The 150 busiest ports by tons of cargo, each with the area the Corps counts it in.",
+    url: "https://www.iwr.usace.army.mil/About/Technical-Centers/WCSC-Waterborne-Commerce-Statistics-Center/",
+  },
+  {
+    layer: "Jobs and pay",
+    name: "BLS Quarterly Census of Employment and Wages, 2026 Q2",
+    detail: "Private jobs, average weekly wage and share of jobs by county for manufacturing, warehousing and trucking. BLS hides counties with only a few employers.",
+    url: "https://www.bls.gov/cew/",
+  },
+  {
+    layer: "Industrial parcels",
+    name: "New Jersey parcel composite (NJ Office of GIS) and Allegheny County assessments (WPRDC)",
+    detail: "Industrial properties on the tax roll, with acreage, address and use. New Jersey and Allegheny County only so far.",
+    url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md",
+  },
+  {
+    layer: "Urban areas",
+    name: "Natural Earth 1:10m urban areas",
+    detail: "Built up areas, public domain.",
     url: "https://www.naturalearthdata.com/",
   },
   {

@@ -115,6 +115,16 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             text="Old industrial land assessed or cleaned up with EPA grants. Turn them on in the layer list and zoom in."
           />
           <Item
+            mark={<span className="size-2.5 rounded-full border border-[#0b0e14] bg-[#cfd8e3]" />}
+            title="Pale dots: industrial parcels"
+            text="Industrial properties on the tax roll, sized by acreage. New Jersey and Allegheny County (Pittsburgh) only. Zoom in to a city."
+          />
+          <Item
+            mark={<span className="h-0 w-6 border-t-2 border-dashed border-[#a48ad6]" />}
+            title="Dashed violet lines: gas pipelines"
+            text="Interstate and intrastate natural gas pipelines from EIA. Turn them on in the layer list."
+          />
+          <Item
             mark={<span className="size-3.5 rounded-full border-2 border-[#0b0e14] bg-primary ring-[1.5px] ring-primary" />}
             title="Blue pin: your site"
             text="Dashed lines point to its nearest substation and nearest big line."

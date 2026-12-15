@@ -4,13 +4,13 @@ Usage: python3 scripts/build_data.py <raw dir> <out dir>
 
 Raw inputs (see README for where each comes from):
   tl_XX.geojson         HIFLD electric transmission lines, one file per state
-  ne_roads.geojson      Natural Earth 10m roads
   ne_urban.geojson      Natural Earth 10m urban areas
   ne_places.geojson     Natural Earth 10m populated places
   states.raw.geojson    US Census state boundaries (us-atlas)
   counties.raw.geojson  US Census county boundaries (us-atlas)
 
-Power plants are built separately from EIA-860M by scripts/build_plants.py.
+Power plants are built separately from EIA-860M by scripts/build_plants.py, and highways
+(interstates and freeways from the FHWA National Highway System) by scripts/build_highways.py.
 """
 import json, math, sys, collections
 from pathlib import Path
@@ -96,7 +96,7 @@ def state_of(lon, lat):
     return None
 
 
-# ---------- urban areas and highways ----------
+# ---------- urban areas ----------
 urban = []
 for f in json.load(open(RAW / "ne_urban.geojson"))["features"]:
     g = shape(f["geometry"])
@@ -104,17 +104,6 @@ for f in json.load(open(RAW / "ne_urban.geojson"))["features"]:
         urban.append({"type": "Feature", "properties": {}, "geometry": geom_out(g, 0.002, 3)})
 write("urban.json", urban)
 
-roads = []
-for f in json.load(open(RAW / "ne_roads.geojson"))["features"]:
-    p = f["properties"]
-    if p.get("sov_a3") != "USA" or p["type"] not in ("Major Highway", "Beltway", "Bypass"):
-        continue
-    g = shape(f["geometry"])
-    if not g.intersects(bounds_box):
-        continue
-    label = p.get("label") or p.get("name") or ""
-    roads.append({"type": "Feature", "properties": {"name": label, "ex": int(p.get("expressway") or 0)}, "geometry": geom_out(g, 0.001, 4)})
-write("highways.json", roads)
 
 # ---------- transmission lines ----------
 lines, seen = [], set()
