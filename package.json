@@ -11,7 +11,8 @@
     "package:mac": "npm run build && node scripts/package-mac.mjs",
     "package:dmg": "npm run package:mac && node scripts/make-dmg.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "desktop": "npm run build && electron ."
+    "desktop": "npm run build && electron .",
+    "test": "node --import tsx --test --test-reporter=spec \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -38,6 +39,7 @@
     "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "topojson-client": "^3.1.0",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   },
   "description": "Find power-ready industrial sites on a map of the US grid",
