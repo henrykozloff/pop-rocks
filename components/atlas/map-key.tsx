@@ -8,8 +8,8 @@ function Item({ mark, title, text }: { mark: React.ReactNode; title: string; tex
     <div className="flex gap-3">
       <div className="grid w-7 shrink-0 place-items-center pt-0.5">{mark}</div>
       <div className="min-w-0">
-        <div className="text-[12px] font-medium">{title}</div>
-        <div className="text-[11px] leading-snug text-muted-foreground">{text}</div>
+        <div className="text-[12.5px] font-semibold">{title}</div>
+        <div className="text-[11.5px] leading-snug text-muted-foreground">{text}</div>
       </div>
     </div>
   );
@@ -23,10 +23,10 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
     if (collapse) setOpen(false);
   }, [collapse]);
   return (
-    <div className="pointer-events-auto w-[280px] overflow-hidden rounded-md border bg-card/95 backdrop-blur">
-      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left">
-        <span className="flex-1 text-[12px] font-medium">Map key</span>
-        <span className="text-[11px] text-muted-foreground">{open ? "Hide" : "Show"}</span>
+    <div className="pointer-events-auto w-[290px] overflow-hidden rounded-[3px] border border-input bg-card shadow-[0_12px_28px_-16px_rgb(0_0_0/0.9)]">
+      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-baseline gap-2 px-3.5 py-2 text-left">
+        <span className="flex-1 text-[12.5px] font-semibold">Map key</span>
+        <span className="text-[11.5px] text-muted-foreground">{open ? "Hide" : "Show"}</span>
       </button>
       {open && (
         <div className="grid max-h-[46vh] gap-3.5 overflow-y-auto border-t px-3.5 pt-3 pb-3.5">
@@ -42,14 +42,14 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
               ))}
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] font-medium">Lines: the transmission grid</div>
-              <div className="text-[11px] leading-snug text-muted-foreground">
+              <div className="text-[12.5px] font-semibold">Lines: the transmission grid</div>
+              <div className="text-[11.5px] leading-snug text-muted-foreground">
                 The big wires that carry power between towns. Street-level distribution lines on poles are not in free national data.
               </div>
               <div className="mt-1 grid gap-1">
                 {VOLTAGE_TIERS.map((t) => (
-                  <div key={t.id} className="text-[11px] leading-snug text-muted-foreground">
-                    <span className="font-medium" style={{ color: t.color }}>
+                  <div key={t.id} className="text-[11.5px] leading-snug text-muted-foreground">
+                    <span className="font-semibold" style={{ color: t.color }}>
                       {t.name}
                     </span>{" "}
                     ({t.kv}). {t.meaning}.
@@ -70,8 +70,8 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
               <span className="size-1.5 rounded-full bg-[#4b9cd3]" />
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] font-medium">Small dots: spare capacity</div>
-              <div className="text-[11px] leading-snug text-muted-foreground">
+              <div className="text-[12.5px] font-semibold">Small dots: spare capacity</div>
+              <div className="text-[11.5px] leading-snug text-muted-foreground">
                 How much new load each local line can take, from the utility&apos;s own map. Pink is under 1 MW, gold 1 to 5 MW, blue over 5 MW. Only SCE, Con Edison, National Grid (upstate New York and Massachusetts) and Rhode Island Energy publish it so far.
               </div>
             </div>
@@ -82,11 +82,11 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
               <span className="size-3 rounded-full bg-[#b18cff]" />
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] font-medium">Dots: power plants</div>
-              <div className="text-[11px] leading-snug text-muted-foreground">Bigger dot, more power made there. Rings are planned plants that are not running yet.</div>
+              <div className="text-[12.5px] font-semibold">Dots: power plants</div>
+              <div className="text-[11.5px] leading-snug text-muted-foreground">Bigger dot, more power made there. Rings are planned plants that are not running yet.</div>
               <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5">
                 {PLANT_GROUPS.map((g) => (
-                  <span key={g.id} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span key={g.id} className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
                     <span className="size-2 shrink-0 rounded-full" style={{ background: g.color }} />
                     {g.name}
                   </span>

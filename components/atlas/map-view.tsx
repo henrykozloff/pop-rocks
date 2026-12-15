@@ -446,7 +446,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         .filter((p) => p.kind === "city" && p.pop >= 60000)
         .map((p) => {
           const el = document.createElement("div");
-          el.className = "pointer-events-none select-none whitespace-nowrap text-[11px] font-medium tracking-wide text-[#9aa4b8]";
+          el.className = "pointer-events-none select-none whitespace-nowrap text-[11.5px] font-semibold tracking-[0.01em] text-[#9aa4b8]";
           el.style.textShadow = "0 0 3px #0b0e14, 0 0 6px #0b0e14";
           el.textContent = p.name;
           el.dataset.pop = String(p.pop);
@@ -649,7 +649,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       for (const t of targets) {
         const lab = document.createElement("div");
         lab.dataset.connectorLabel = "1";
-        lab.className = "pointer-events-none whitespace-nowrap rounded border border-[#2f3a4a] bg-[#0b0e14]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#e6fffb]";
+        lab.className = "font-mono pointer-events-none whitespace-nowrap rounded-[2px] border border-[#2f3a4a] bg-[#0b0e14]/90 px-1.5 pt-[3px] pb-[1px] text-[10.5px] text-[#e6fffb]";
         lab.textContent = t.label;
         new maplibregl.Marker({ element: lab, anchor: "bottom", offset: [0, -6] }).setLngLat([t.lon, t.lat]).addTo(map);
       }
@@ -672,7 +672,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         // The diamond is an inner span: a rotate on the marker itself would also turn the map's position offset.
         const dot = document.createElement("span");
         dot.className = "block size-3 rotate-45 border border-[#0b0e14]";
-        dot.style.background = sp.level === "good" ? "#4b9cd3" : "#ffc93d";
+        dot.style.background = sp.level === "good" ? "#4b9cd3" : "#f2b544";
         el.appendChild(dot);
         for (const ev of ["mousedown", "mouseup", "click", "dblclick"]) el.addEventListener(ev, (e) => e.stopPropagation());
         el.addEventListener("click", () => cb.current.onPick(sp.lon, sp.lat));

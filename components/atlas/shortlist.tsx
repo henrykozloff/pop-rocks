@@ -59,11 +59,13 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
   };
 
   return (
-    <div className={`absolute bottom-3 left-3 z-30 ${panelOpen ? "right-[395px]" : "right-3"}`}>
-      <div className="max-h-[42vh] overflow-hidden rounded-lg border bg-card/95 shadow-2xl backdrop-blur animate-in slide-in-from-bottom-4 fade-in-0">
-      <div className="flex items-center gap-2 border-b px-4 py-2">
-        <h3 className="text-[13px] font-semibold">Shortlist</h3>
-        <span className="text-[11px] text-muted-foreground">{sites.length} sites, ranked by power readiness. Export adds every column</span>
+    <div className={`absolute bottom-3 left-3 z-30 ${panelOpen ? "right-[396px]" : "right-3"}`}>
+      <div className="max-h-[42vh] overflow-hidden rounded-[3px] border border-input bg-card shadow-[0_18px_40px_-20px_rgb(0_0_0/0.9)] animate-in slide-in-from-bottom-3 fade-in-0">
+      <div className="flex items-baseline gap-3 border-b px-4 py-2">
+        <h3 className="text-[13.5px] font-bold">Shortlist</h3>
+        <span className="text-[11.5px] text-muted-foreground">
+          <span className="num">{sites.length}</span> {sites.length === 1 ? "site" : "sites"}, ranked by power readiness. Export adds every column
+        </span>
         <div className="ml-auto flex gap-1">
           <Button size="xs" variant="ghost" onClick={copy} disabled={!sites.length}>
             {copied ? "Copied" : "Copy table"}
@@ -77,12 +79,12 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
         </div>
       </div>
       {sites.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[12px] text-muted-foreground">Click a spot on the map, then press Add to shortlist to compare sites side by side.</p>
+        <p className="px-4 py-6 text-center text-[12.5px] text-muted-foreground">Click a spot on the map, then press Add to shortlist to compare sites side by side.</p>
       ) : (
         <div className="max-h-[260px] overflow-auto">
-          <table className="w-full text-[12px]">
-            <thead className="sticky top-0 bg-card text-[11px] text-muted-foreground">
-              <tr className="[&>th]:px-3 [&>th]:py-1.5 [&>th]:font-medium [&>th]:text-left [&>th]:whitespace-nowrap">
+          <table className="w-full text-[12.5px]">
+            <thead className="sticky top-0 bg-card text-[11.5px] text-muted-foreground">
+              <tr className="[&>th]:px-3 [&>th]:py-1.5 [&>th]:font-semibold [&>th]:text-left [&>th]:whitespace-nowrap">
                 <th>#</th>
                 <th>Site</th>
                 <th>Best fit</th>
@@ -100,29 +102,29 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
             </thead>
             <tbody>
               {sorted.map((s, i) => (
-                <tr key={s.id} onClick={() => onOpen(s)} className="cursor-pointer border-t hover:bg-accent/60 [&>td]:px-3 [&>td]:py-1.5 [&>td]:whitespace-nowrap">
-                  <td className="text-muted-foreground tabular-nums">{i + 1}</td>
+                <tr key={s.id} onClick={() => onOpen(s)} className="cursor-pointer border-t hover:bg-primary/[0.06] [&>td]:px-3 [&>td]:py-1.5 [&>td]:whitespace-nowrap">
+                  <td className="num text-faint">{i + 1}</td>
                   <td>
-                    <div className="font-medium">{s.name}</div>
-                    <div className="text-[11px] text-muted-foreground">{s.county}</div>
+                    <div className="font-semibold">{s.name}</div>
+                    <div className="text-[11.5px] text-muted-foreground">{s.county}</div>
                   </td>
                   <td className="whitespace-nowrap">{s.fit ?? "n/a"}</td>
-                  <td className="text-right font-semibold tabular-nums">{s.score}</td>
-                  <td className="text-right tabular-nums">{s.match ?? "n/a"}</td>
-                  <td className="text-right tabular-nums">{s.whMatch ?? "n/a"}</td>
-                  <td className="text-right tabular-nums">{s.facMatch ?? "n/a"}</td>
+                  <td className="num text-right font-semibold">{s.score}</td>
+                  <td className="num text-right">{s.match ?? "n/a"}</td>
+                  <td className="num text-right">{s.whMatch ?? "n/a"}</td>
+                  <td className="num text-right">{s.facMatch ?? "n/a"}</td>
                   <td className="whitespace-nowrap">{s.zoning ?? "n/a"}</td>
-                  <td className="text-right tabular-nums">
-                    {fmtMi(s.subMi)} <span className="text-muted-foreground">{s.subKv ? fmtKv(s.subKv) : ""}</span>
+                  <td className="num text-right">
+                    {fmtMi(s.subMi)} <span className="text-faint">{s.subKv ? fmtKv(s.subKv) : ""}</span>
                   </td>
-                  <td className="text-right tabular-nums">
-                    {fmtMi(s.hvMi)} <span className="text-muted-foreground">{s.hvKv ? fmtKv(s.hvKv) : ""}</span>
+                  <td className="num text-right">
+                    {fmtMi(s.hvMi)} <span className="text-faint">{s.hvKv ? fmtKv(s.hvKv) : ""}</span>
                   </td>
-                  <td className="text-right tabular-nums">{fmtMi(s.hwyMi)}</td>
-                  <td className="text-right tabular-nums">{s.railMi != null ? fmtMi(s.railMi) : "n/a"}</td>
+                  <td className="num text-right">{fmtMi(s.hwyMi)}</td>
+                  <td className="num text-right">{s.railMi != null ? fmtMi(s.railMi) : "n/a"}</td>
                   <td className="text-right">
                     <Button
-                      size="icon-sm"
+                      size="xs"
                       variant="ghost"
                       aria-label={`Remove ${s.name}`}
                       onClick={(e) => {

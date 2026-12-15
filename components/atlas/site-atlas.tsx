@@ -239,10 +239,10 @@ export function SiteAtlas() {
           </Button>
           <div className="flex w-[236px] items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="logo.png" alt="" className="size-8 -my-1 rounded-lg" />
-            <div className="leading-tight">
-              <div className="text-[14px] font-semibold tracking-tight">Pop Rocks</div>
-              <div className="text-[10px] text-muted-foreground">Industrial site and power atlas</div>
+            <img src="logo.png" alt="" className="size-8 -my-1 rounded-[5px]" />
+            <div className="leading-none">
+              <div className="text-[16px] font-extrabold tracking-[-0.02em]">Pop Rocks</div>
+              <div className="mt-[3px] text-[10.5px] text-muted-foreground">Industrial site and power atlas</div>
             </div>
           </div>
           {data && (
@@ -256,9 +256,9 @@ export function SiteAtlas() {
             />
           )}
           <div className="ml-auto flex items-center gap-2">
-            <Button size="sm" variant={showList ? "secondary" : "outline"} onClick={() => setShowList((v) => !v)}>
+            <Button size="sm" variant={showList ? "secondary" : "outline"} onClick={() => setShowList((v) => !v)} aria-pressed={showList}>
               Shortlist
-              <span className="rounded bg-muted px-1.5 text-[11px] tabular-nums">{shortlist.length}</span>
+              <span className={`num text-[11.5px] font-normal ${shortlist.length ? "" : "opacity-50"}`}>{shortlist.length}</span>
             </Button>
           </div>
         </header>
@@ -314,12 +314,14 @@ export function SiteAtlas() {
               />
             ) : (
               <div className="absolute inset-0 grid place-items-center">
-                <div className="w-64 text-center">
-                  <p className="text-[13px] font-medium">Loading grid data</p>
-                  <div className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
+                <div className="w-72 text-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="mascot.jpg" alt="" className="mx-auto size-28 mix-blend-lighten" />
+                  <p className="mt-2 text-[14px] font-bold">Loading grid data</p>
+                  <div className="mt-3 h-[3px] bg-muted">
                     <div className="h-full bg-primary transition-[width]" style={{ width: `${Math.max(6, progress * 100)}%` }} />
                   </div>
-                  <p className="mt-2 text-[11px] text-muted-foreground">Transmission lines, substations and plants for the lower 48 states</p>
+                  <p className="mt-2 text-[11.5px] leading-snug text-muted-foreground">Transmission lines, substations and plants for the lower 48 states</p>
                 </div>
               </div>
             )}
@@ -349,25 +351,26 @@ export function SiteAtlas() {
         </div>
 
         {/* Status bar */}
-        <footer className="flex h-6 shrink-0 items-center gap-4 border-t bg-card px-3 text-[10.5px] text-muted-foreground tabular-nums">
-          <span className="flex items-center gap-1.5">
-            <span className={`size-1.5 rounded-full ${data ? "bg-emerald-400" : "bg-amber-400"}`} />
-            {data ? "Data loaded, runs offline" : "Loading"}
-          </span>
+        <footer className="flex h-6 shrink-0 items-center gap-5 border-t bg-card px-3 text-[10.5px] text-faint">
+          <span>{data ? "Runs offline" : "Loading"}</span>
           {data && (
             <span>
-              {data.meta.counts.lines.toLocaleString()} lines · {data.meta.counts.substations.toLocaleString()} substations · {data.meta.counts.plants.toLocaleString()} plants
+              <span className="num">{data.meta.counts.lines.toLocaleString()}</span> lines, <span className="num">{data.meta.counts.substations.toLocaleString()}</span>{" "}
+              substations, <span className="num">{data.meta.counts.plants.toLocaleString()}</span> plants
             </span>
           )}
-          <button
-            onClick={() => setSetupStep(1)}
-            className="flex items-center gap-1.5 rounded px-1.5 hover:bg-accent hover:text-foreground"
-            title="Set up the local AI"
-          >
-            <span className={`size-1.5 rounded-full ${aiName ? "bg-emerald-400" : "bg-muted-foreground/60"}`} />
-            {aiName === undefined ? "Local AI" : aiName ? `Local AI: ${aiName.replace(/^hf\.co\/[^/]+\//, "")}` : "Local AI: not set up"}
+          <button onClick={() => setSetupStep(1)} className="hover:text-foreground" title="Set up the local AI">
+            {aiName === undefined ? (
+              "Local AI"
+            ) : aiName ? (
+              <>
+                Local AI <span className="num text-muted-foreground">{aiName.replace(/^hf\.co\/[^/]+\//, "")}</span>
+              </>
+            ) : (
+              <span className="text-amber">Local AI not set up</span>
+            )}
           </button>
-          <span className="ml-auto">{cursor ? `${cursor.lat.toFixed(4)}, ${cursor.lon.toFixed(4)} · zoom ${cursor.zoom.toFixed(1)}` : ""}</span>
+          <span className="ml-auto font-mono tracking-[-0.02em]">{cursor ? `${cursor.lat.toFixed(4)}, ${cursor.lon.toFixed(4)}  z${cursor.zoom.toFixed(1)}` : ""}</span>
         </footer>
       </div>
       {setupStep !== null && data && (

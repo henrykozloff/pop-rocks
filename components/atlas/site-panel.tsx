@@ -315,7 +315,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
         <h2 className="mt-1 truncate text-[21px] leading-tight font-bold tracking-[-0.015em]">{title}</h2>
         <div className="mt-1 flex items-baseline gap-3 text-[11.5px] text-muted-foreground">
           <span className="truncate">{report.county ?? "County not found"}</span>
-          <span className="num ml-auto shrink-0 text-faint">
+          <span className="ml-auto shrink-0 font-mono text-[11px] tracking-[-0.02em] text-faint">
             {report.lat.toFixed(4)}, {report.lon.toFixed(4)}
           </span>
         </div>
