@@ -99,14 +99,15 @@ owner may want removed.
 
 How the app looks now (December 2026), so it stays custom rather than template-like:
 
-- Type: Overpass for everything (an open cut of US highway sign lettering), with tabular figures
-  for numbers (`num` in `app/globals.css`). Overpass Mono only for coordinates and map callouts.
+- Type: Inter (Henry prefers it to Overpass, which was tried and dropped), with tabular figures
+  for numbers (`num` in `app/globals.css`).
 - Colors: navy shell (`--background` #0b1017, panels #10161f), Carolina blue for what matters,
   amber for "possible", coral for "no", candy red (#ee2a3c) only for the brand.
-- Shapes: 3px corners, hairline rules between sections and rows, no boxed cards, no blur or glass,
-  no pill switches, badges, ring gauges or step dots. Shared pieces live in
-  `components/atlas/parts.tsx` (Heading, Fold, Row, Meter, Choice, Toggle).
-- The site report is docked flush right. The welcome screen leads with the mascot.
+- Side panel: 3px corners, hairline rules between sections, On and Off text instead of pill
+  switches, no badges or step dots. Shared pieces live in `components/atlas/parts.tsx`
+  (Heading, Fold, Choice, Toggle).
+- Henry likes the site report floating over the map with the round score gauge and rounded bars,
+  and the welcome as one centered card with a small logo. Keep those.
 
 ## How it's built
 

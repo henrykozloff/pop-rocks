@@ -18,7 +18,7 @@
 - Highways now come from FHWA's National Highway System: every interstate and freeway, named by route. The site models measure freeway distance from it and were retrained (warehouse and depot now ships LightGBM)
 - The site report adds the nearest natural gas pipeline and its operator (EIA), the nearest of the 150 principal US ports with its cargo tonnage (Army Corps of Engineers), and a section on county jobs and pay for manufacturing, warehousing and trucking (BLS)
 - Industrial parcels on the New Jersey and Allegheny County tax rolls: on the map once you zoom in, and counted within a mile of a site in the report
-- A look of its own: Overpass type (an open cut of US highway sign lettering), a navy shell with Carolina blue, sections ruled with hairlines instead of boxed cards, layer switches written as On and Off, a meter style power score, the site report docked on the right, and the mascot on the welcome screen, which no longer shows step dots
+- A cleaner look: a navy shell with Carolina blue, a side panel ruled with hairlines, layer switches written as On and Off, and no step dots on the welcome screen
 - Utility names read cleanly ("City of Garland", not "City Of Garland - (Tx)"), and the shortlist's Remove button is no longer cut off
 - A natural gas pipeline map layer
 - Three site models (data centers, warehouses and depots, factories), trained on national data and benchmarked across XGBoost, LightGBM and a random forest with whole regions held out. The Amazon list from 2014 is gone
