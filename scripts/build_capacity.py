@@ -14,6 +14,14 @@ Inputs, one per utility (any that are missing are skipped):
   Con Edison   data/raw/utilities/coned_nyc.geojson (fetch.py utilities). SC_SECTION is MW of new
                load per 3 phase feeder section.
   National Grid NY  data/raw/utilities/nationalgrid_ny_load.geojson. load_capacity_headroom is MW.
+  National Grid MA  data/raw/utilities/nationalgrid_ma_feeders.geojson. Feeder rating (SN__MVA_) minus
+               this year's peak with the load already waiting to connect (MVA_LOAD_IN_QUEUE2, which is
+               the peak plus queued load), 3 phase feeders only.
+  Rhode Island Energy  data/raw/utilities/nationalgrid_ri_feeders.geojson. Potential_Load, which the
+               utility computes the same way: summer rating minus this year's peak.
+
+MA and RI publish MVA, not MW. They are converted at a 0.9 power factor (MW = MVA x 0.9), a
+common planning value for commercial and industrial load, so every number in the app is MW.
 
 Output is compact: points on a ~300 m grid, one per circuit, keeping the highest value.
 
@@ -39,7 +47,14 @@ SOURCES = {
                    "url": "https://www.coned.com/en/business-partners/hosting-capacity"},
     "National Grid": {"name": "National Grid (upstate New York)", "source": "National Grid NY System Data Portal, EV load serving capacity",
                       "url": "https://systemdataportal.nationalgrid.com/NY/"},
+    "National Grid MA": {"name": "National Grid (Massachusetts)",
+                         "source": "National Grid MA System Data Portal, feeder rating minus peak and queued load, MVA shown as MW at 0.9 power factor",
+                         "url": "https://systemdataportal.nationalgrid.com/MA/"},
+    "Rhode Island Energy": {"name": "Rhode Island Energy",
+                            "source": "Rhode Island System Data Portal, potential load per feeder, MVA shown as MW at 0.9 power factor",
+                            "url": "https://systemdataportal.nationalgrid.com/"},
 }
+POWER_FACTOR = 0.9  # MW = MVA x 0.9
 
 
 def num(s):
@@ -99,9 +114,34 @@ def nationalgrid():
                          "substation_kv": None})
 
 
+def nationalgrid_ma():
+    path = RAW / "nationalgrid_ma_feeders.geojson"
+    if not path.exists():
+        return None
+    d = line_points(path)
+    d = d[num(d["phases"]) == 3]  # a factory or depot needs a 3 phase line
+    peak = pd.concat([num(d["peak_mva_current_year"]), num(d["mva_load_in_queue2"])], axis=1).max(axis=1)
+    room = num(d["sn__mva_"]) - peak
+    return pd.DataFrame({"utility": "National Grid MA", "lon": d["lon"], "lat": d["lat"], "mw": room * POWER_FACTOR,
+                         "circuit": d["master_cdf"], "kv": num(d["voltage__kv_"]),
+                         "substation": d["substation"].str.replace(r"\s+", " ", regex=True).str.strip().str.title(),
+                         "substation_kv": None})
+
+
+def rhode_island():
+    path = RAW / "nationalgrid_ri_feeders.geojson"
+    if not path.exists():
+        return None
+    d = line_points(path)
+    return pd.DataFrame({"utility": "Rhode Island Energy", "lon": d["lon"], "lat": d["lat"], "mw": num(d["potential_load"]) * POWER_FACTOR,
+                         "circuit": d["master_cdf"], "kv": num(d["voltage"]), "substation": d["substation"].str.title(),
+                         "substation_kv": None})
+
+
 def main():
     CLEAN.mkdir(parents=True, exist_ok=True)
-    for key, fn in (("sce", sce), ("coned", coned), ("nationalgrid_ny", nationalgrid)):
+    for key, fn in (("sce", sce), ("coned", coned), ("nationalgrid_ny", nationalgrid),
+                    ("nationalgrid_ma", nationalgrid_ma), ("rhode_island", rhode_island)):
         d = fn()
         out = CLEAN / f"load_capacity_{key}.csv"
         if d is None:
