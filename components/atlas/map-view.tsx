@@ -85,6 +85,8 @@ function prepareWorker() {
 export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, flyTo, onPick, onCursor, onView, spots }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
+  // True once the map's "load" event has fired. map.isStyleLoaded() is not used for this: it stays
+  // false while large sources are still loading, and "load" never fires a second time.
   const readyRef = useRef(false);
   const siteMarker = useRef<maplibregl.Marker | null>(null);
   const labelMarkers = useRef<maplibregl.Marker[]>([]);
@@ -325,7 +327,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution: "© OpenStreetMap contributors, HIFLD, PNNL, EIA, Berkeley Lab, SCE, Con Edison, National Grid, city zoning maps, Natural Earth, US Census",
+        // The full list is under "Where the data comes from" in the side panel.
+        customAttribution: "© OpenStreetMap contributors, HIFLD, EIA, Berkeley Lab, utility and city maps",
       }),
       "bottom-right",
     );
@@ -437,7 +440,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       map.setFilter("hotspots", [">=", ["get", "kv"], Math.max(hotspotKv, 1)]);
       map.setFilter("plants", ["all", ["in", ["get", "fuel"], ["literal", fuels]], [">=", ["get", "mw"], minMw]]);
     };
-    if (map.isStyleLoaded()) apply();
+    if (readyRef.current) apply();
     else map.once("load", apply);
   }, [layers, minKv, fuels, minMw, hotspotKv, loaded]);
 
@@ -459,12 +462,9 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       if (shown !== key) return;
       (map.getSource("zoning") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: sets.flatMap((s) => s?.features ?? []) });
     };
-    const start = () => {
-      load();
-      map.on("moveend", load);
-    };
-    if (map.isStyleLoaded()) start();
-    else map.once("load", start);
+    if (!readyRef.current) return;
+    load();
+    map.on("moveend", load);
     return () => {
       map.off("moveend", load);
     };
@@ -503,7 +503,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         new maplibregl.Marker({ element: lab, anchor: "bottom", offset: [0, -6] }).setLngLat([t.lon, t.lat]).addTo(map);
       }
     };
-    if (map.isStyleLoaded()) apply();
+    if (readyRef.current) apply();
     else map.once("load", apply);
   }, [report]);
 
@@ -528,7 +528,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         return new maplibregl.Marker({ element: el }).setLngLat([sp.lon, sp.lat]).addTo(map);
       });
     };
-    if (map.isStyleLoaded()) apply();
+    if (readyRef.current) apply();
     else map.once("load", apply);
   }, [spots]);
 

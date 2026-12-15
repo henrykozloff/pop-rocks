@@ -120,7 +120,7 @@ function CapacityCard({ report }: { report: SiteReport }) {
     <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
       <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
       <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-[22px] leading-none font-semibold tabular-nums" style={{ color: capColor(nearest.mw) }}>
+        <span className="text-[22px] leading-none font-semibold whitespace-nowrap tabular-nums" style={{ color: capColor(nearest.mw) }}>
           {fmtCap(nearest.mw)}
         </span>
         <span className="text-[12px] text-muted-foreground">of new load the nearest {u.id} line can take</span>
