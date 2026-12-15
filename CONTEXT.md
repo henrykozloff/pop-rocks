@@ -97,6 +97,17 @@ owner may want removed.
 - Colors: Carolina blue (#4B9CD3) accent, the red candy mascot in `brand/`.
 - Writing in the app: plain words, no em dashes.
 
+How the app looks now (December 2026), so it stays custom rather than template-like:
+
+- Type: Overpass for everything (an open cut of US highway sign lettering), with tabular figures
+  for numbers (`num` in `app/globals.css`). Overpass Mono only for coordinates and map callouts.
+- Colors: navy shell (`--background` #0b1017, panels #10161f), Carolina blue for what matters,
+  amber for "possible", coral for "no", candy red (#ee2a3c) only for the brand.
+- Shapes: 3px corners, hairline rules between sections and rows, no boxed cards, no blur or glass,
+  no pill switches, badges, ring gauges or step dots. Shared pieces live in
+  `components/atlas/parts.tsx` (Heading, Fold, Row, Meter, Choice, Toggle).
+- The site report is docked flush right. The welcome screen leads with the mascot.
+
 ## How it's built
 
 - Next.js 16 (App Router, static export to `out/`), React, MapLibre GL, shadcn/ui, Tailwind.
