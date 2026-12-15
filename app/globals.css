@@ -5,9 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Pop Rocks look. Night map navy for the shell, Carolina blue for whatever matters on screen,
-   candy red only for the brand. Type is Overpass, an open cut of the lettering on US highway signs,
-   with Overpass Mono for coordinates and map callouts. Corners stay tight (3px),
-   sections are ruled with hairlines instead of boxed in cards, and nothing is glassy or blurred. */
+   candy red only for the brand. Type is Inter with even-width figures. Corners stay tight (3px)
+   and the side panel is ruled with hairlines. The site report floats over the map. */
 :root {
   --radius: 3px;
   --background: #0b1017;
@@ -63,12 +62,10 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 1px);
   --radius-xl: calc(var(--radius) + 2px);
-  --font-sans: "Overpass Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Overpass Mono Variable", ui-monospace, "SF Mono", monospace;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Figures: miles, kV, MW and scores, with even-width digits so columns line up.
-   Coordinates and map callouts use the mono face (font-mono). */
+/* Figures: miles, kV, MW and scores, with even-width digits so columns line up. */
 @utility num {
   font-variant-numeric: tabular-nums;
 }
@@ -81,6 +78,7 @@
   body {
     @apply h-full overflow-hidden bg-background text-foreground;
     font-size: 13px;
+    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
@@ -148,9 +146,9 @@ html[data-desktop="mac"] header.app-toolbar :is(button, input, a, [role="button"
   -webkit-app-region: no-drag;
 }
 
-/* Keep the zoom buttons clear of the site report docked on the right */
+/* Keep the zoom buttons clear of the floating site report */
 [data-panel="open"] .maplibregl-ctrl-bottom-right {
-  right: 384px;
+  right: 392px;
 }
 
 /* Thin scroll bars in the panels */

@@ -370,7 +370,7 @@ export function SiteAtlas() {
               <span className="text-amber">Local AI not set up</span>
             )}
           </button>
-          <span className="ml-auto font-mono tracking-[-0.02em]">{cursor ? `${cursor.lat.toFixed(4)}, ${cursor.lon.toFixed(4)}  z${cursor.zoom.toFixed(1)}` : ""}</span>
+          <span className="num ml-auto">{cursor ? `${cursor.lat.toFixed(4)}, ${cursor.lon.toFixed(4)}  z${cursor.zoom.toFixed(1)}` : ""}</span>
         </footer>
       </div>
       {setupStep !== null && data && (

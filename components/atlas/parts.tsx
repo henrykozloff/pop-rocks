@@ -2,12 +2,8 @@
 
 import { cn } from "@/lib/utils";
 
-// Small building blocks shared by the side panel, the site report and the first run screens.
-// Sections are labelled with a hairline rule instead of boxed cards; values that are figures are
-// set in the mono face so they line up down a column.
-
-// "2.9 mi", "345 kV", "< 0.1 mi", "$1,306/wk", "6.5¢/kWh" read as figures; "In port area" does not.
-export const isFigure = (v: string) => /^[<>~$−-]?\s?\d/.test(v);
+// Small building blocks for the side panel. Sections are labelled with a hairline rule
+// instead of boxed cards.
 
 export function Heading({ children, right, className }: { children: React.ReactNode; right?: React.ReactNode; className?: string }) {
   return (
@@ -42,33 +38,6 @@ export function Fold({
       </summary>
       <div className="px-5 pb-4">{children}</div>
     </details>
-  );
-}
-
-// One fact: what it is on the left, the figure on the right, the detail underneath.
-export function Row({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="flex items-baseline gap-4 border-b border-border/70 py-[7px] last:border-b-0">
-      <div className="min-w-0 flex-1">
-        <div className="text-[12.5px] text-foreground/90">{label}</div>
-        {sub && <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{sub}</div>}
-      </div>
-      <div className={cn("max-w-[48%] shrink-0 text-right text-[12.5px]", isFigure(value) ? "num font-medium" : "font-semibold")}>{value}</div>
-    </div>
-  );
-}
-
-// A 0 to 100 reading on a ruled scale, like the dial on a meter laid flat.
-export function Meter({ value, color = "var(--primary)", className }: { value: number; color?: string; className?: string }) {
-  const v = Math.max(0, Math.min(100, value));
-  return (
-    <div className={cn("relative h-[9px]", className)} role="img" aria-label={`${Math.round(v)} out of 100`}>
-      <span className="absolute inset-x-0 bottom-0 h-px bg-input" />
-      {Array.from({ length: 11 }, (_, i) => (
-        <span key={i} className="absolute bottom-0 w-px bg-input" style={{ left: `calc(${i * 10}% - ${i === 10 ? 1 : 0}px)`, height: i % 5 === 0 ? 8 : 4 }} />
-      ))}
-      <span className="absolute bottom-0 left-0 h-[3px] transition-[width] duration-500" style={{ width: `${v}%`, background: color }} />
-    </div>
   );
 }
 

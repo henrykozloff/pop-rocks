@@ -649,7 +649,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       for (const t of targets) {
         const lab = document.createElement("div");
         lab.dataset.connectorLabel = "1";
-        lab.className = "font-mono pointer-events-none whitespace-nowrap rounded-[2px] border border-[#2f3a4a] bg-[#0b0e14]/90 px-1.5 pt-[3px] pb-[1px] text-[10.5px] text-[#e6fffb]";
+        lab.className = "num pointer-events-none whitespace-nowrap rounded-[2px] border border-[#2f3a4a] bg-[#0b0e14]/90 px-1.5 pt-[3px] pb-[1px] text-[10.5px] text-[#e6fffb]";
         lab.textContent = t.label;
         new maplibregl.Marker({ element: lab, anchor: "bottom", offset: [0, -6] }).setLngLat([t.lon, t.lat]).addTo(map);
       }
