@@ -138,15 +138,17 @@ def eia860():
 def eia861():
     """EIA-861 annual: sales, customers and revenue by utility and class, incl. industrial rates."""
     d = RAW / "eia861"
+    # The newest final year sits in zip/. Once a newer year comes out, EIA moves the old one to archive/zip/.
     for year in (2025, 2024, 2023):
-        try:
-            z = get(f"https://www.eia.gov/electricity/data/eia861/zip/f861{year}.zip", d / f"f861{year}.zip", tries=2)
-            with zipfile.ZipFile(z) as zf:
-                zf.extractall(d / str(year))
-            print(f"  EIA-861 {year} unpacked. Sales_Ult_Cust_{year}.xlsx has industrial MWh and revenue per utility.")
-            return
-        except (SystemExit, zipfile.BadZipFile):
-            continue
+        for folder in ("zip", "archive/zip"):
+            try:
+                z = get(f"https://www.eia.gov/electricity/data/eia861/{folder}/f861{year}.zip", d / f"f861{year}.zip", tries=2)
+                with zipfile.ZipFile(z) as zf:
+                    zf.extractall(d / str(year))
+                print(f"  EIA-861 {year} unpacked. Sales_Ult_Cust_{year}.xlsx has industrial MWh and revenue per utility.")
+                return
+            except (SystemExit, zipfile.BadZipFile):
+                continue
     raise SystemExit("No EIA-861 zip found. Check https://www.eia.gov/electricity/data/eia861/")
 
 
@@ -196,11 +198,17 @@ def hifld():
 
 def substations():
     """Substations: the last HIFLD substation file (2017), as published by NOAA's Marine Cadastre."""
-    z = get("https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip",
-            RAW / "substations" / "ElectricPowerSubstation.zip")
-    with zipfile.ZipFile(z) as zf:
-        zf.extractall(RAW / "substations" / "noaa_2017")
-    print("  Unpacked. Read with geopandas (shapefile or geodatabase inside).")
+    try:
+        z = get("https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip",
+                RAW / "substations" / "ElectricPowerSubstation.zip")
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(RAW / "substations" / "noaa_2017")
+        print("  Unpacked. Read with geopandas (shapefile or geodatabase inside).")
+    except (SystemExit, zipfile.BadZipFile) as e:
+        # Same 2017 data, served by NOAA's Ocean Reports map service.
+        print(f"  zip failed ({e}), trying NOAA's map service")
+        svc = "https://imagery.coast.noaa.gov/arcgis/rest/services/OceanReports/ElectricPowerSubstations/MapServer"
+        arcgis_layer(arcgis_find(svc, ["substation"]), RAW / "substations" / "noaa_2017.geojson", page=1000)
 
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
@@ -294,6 +302,14 @@ UTILITY_LAYERS = {
                              "National Grid upstate NY (Buffalo, Albany, Syracuse). load_capacity_headroom is MW of new load."),
     "nationalgrid_ny_substations": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/Hosting_Capacity_Data/MapServer/1",
                                     "National Grid NY substation banks. Rating minus peak gives load room per bank."),
+    "nationalgrid_ma_feeders": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/MASDP/MASDP_Feeders/MapServer/0",
+                                "National Grid Massachusetts (Boston suburbs, Worcester). SN__MVA_ is the feeder rating, "
+                                "Peak_MVA_* the peak by year, Peak_Pct_Current_Year the loading. Rating minus peak is the room."),
+    "nationalgrid_ri_feeders": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/RISDP_feeders/MapServer/0",
+                                "Rhode Island Energy (all of RI). Potential_Load is available load capacity in MVA, "
+                                "with a ten year peak forecast (Peak_MVA_Year_Plus1 to 9)."),
+    "nationalgrid_ri_banks": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/Hosting_Capacity_All/MapServer/1",
+                              "Rhode Island substation banks. Substation_Bank_SN_Rating minus Substation_Bank_Peak_Load_Last_Year."),
 }
 
 
@@ -320,6 +336,64 @@ def ornl_catalog():
             w.writerow([d["dataset_id"], m.get("title"), m.get("publisher"), m.get("modified"),
                         f"https://openenergyhub.ornl.gov/explore/dataset/{d['dataset_id']}/"])
     print(f"  wrote {out.relative_to(ROOT)} ({len(data.get('results', []))} datasets). Each page links to the utility's own map.")
+
+
+# ---------- freight, water, brownfields, flood ----------
+BTS = "https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services"
+EPA_AGOL = "https://services.arcgis.com/cJ9YHowT8TU7DUyn/ArcGIS/rest/services"
+
+
+def market_boxes():
+    """The map regions from lib/constants.ts, as (id, [west, south, east, north])."""
+    import re
+    text = (ROOT / "lib" / "constants.ts").read_text()
+    return [(m.group(1), [float(x) for x in m.group(2).split(",")])
+            for m in re.finditer(r'id: "(\w+)".*?bounds: \[([^\]]+)\]', text)]
+
+
+def rail():
+    """Every US rail line with its owner and trackage rights (BTS/FRA North American Rail Network, Oct 2026)."""
+    arcgis_layer(f"{BTS}/NTAD_North_American_Rail_Network_Lines/FeatureServer/0",
+                 RAW / "rail" / "rail_lines.geojson", page=1000)  # US, Canada and Mexico, about 250,000 segments
+
+
+def intermodal():
+    """Rail to truck container and trailer terminals (BTS Intermodal Freight Facilities, TOFC/COFC)."""
+    arcgis_layer(f"{BTS}/NTAD_Intermodal_Freight_Facilities_Rail_TOFC_COFC/FeatureServer/0",
+                 RAW / "rail" / "intermodal_terminals.geojson", page=1000)
+
+
+def water():
+    """EPA community water system service areas, version 3 (Mar 2026), 44,000+ systems."""
+    d = RAW / "water"
+    try:
+        z = get("https://github.com/USEPA/ORD_SAB_Model/raw/refs/heads/main/Version_History/PWS_Boundaries_Latest.zip",
+                d / "PWS_Boundaries_Latest.zip")
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(d / "pws_boundaries")
+        print("  Unpacked. One polygon per water system, with its PWSID and population served.")
+    except (SystemExit, zipfile.BadZipFile) as e:
+        print(f"  zip failed ({e}), paging EPA's service instead")
+        arcgis_layer(arcgis_find(f"{EPA_AGOL}/Water_System_Boundaries/FeatureServer", ["boundar"]),
+                     d / "pws_boundaries.geojson", page=1000)
+
+
+def brownfields():
+    """EPA brownfields: properties assessed or cleaned up with EPA grants (FRS ACRES, ~34,000 points)."""
+    arcgis_layer(f"{EPA_AGOL}/FRS_INTERESTS_ACRES/FeatureServer/0",
+                 RAW / "brownfields" / "acres.geojson", page=2000, extra={"returnGeometry": "false"})
+    print("  LATITUDE83 and LONGITUDE83 hold the location.")
+
+
+def flood():
+    """FEMA 100 year flood zones (NFHL, SFHA only) clipped to each Atoms market box."""
+    url = "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/national_flood_hazard/FeatureServer/5"
+    for key, (w, s_, e, n) in market_boxes():
+        arcgis_layer(url, RAW / "flood" / f"{key}.geojson", where="SFHA_TF='T'",
+                     out_fields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE,DFIRM_ID", page=2000,
+                     extra={"geometry": f"{w},{s_},{e},{n}", "geometryType": "esriGeometryEnvelope",
+                            "inSR": "4326", "spatialRel": "esriSpatialRelIntersects",
+                            "maxAllowableOffset": "0.0002"})
 
 
 # ---------- zoning ----------
@@ -359,13 +433,15 @@ ZONING = {
                      "Indianapolis and Marion County zoning (I-1 to I-4 ...)"),
     "miami_city": ("arcgis", "https://gis.miami.gov/gis/rest/services/Zoning/ZoningMiami21/MapServer/5",
                    "City of Miami, Miami 21 primary zoning (D1, D2 work place and industrial ...)"),
+    "la_county": ("arcgis", "https://arcgis.gis.lacounty.gov/arcgis/rest/services/DRP/Open_Data/MapServer/3",
+                  "LA County unincorporated areas (M-1, M-2, M-1.5 ...). Last full refresh 2014, check new cases on GIS-NET"),
     "miami_dade": ("arcgis", "https://gisms.miamidade.gov/arcgis/rest/services/BusinessSiteSelection/MapServer/22",
                    "Miami-Dade County, unincorporated areas (IU-1, IU-2, IU-3, IU-C ...)"),
 }
 
 
 def zoning():
-    """Official zoning districts for the Atoms markets (NYC, LA, SF, Seattle, Austin, DFW, Pittsburgh, Indy, Miami)."""
+    """Official zoning districts for the Atoms markets (NYC, LA city and county, SF, Seattle, Austin, DFW, Pittsburgh, Indy, Miami)."""
     d = RAW / "zoning"
     failed = []
     for key, (how, url, note) in ZONING.items():
@@ -393,7 +469,8 @@ SOURCES = {
     "eia860m": eia860m, "eia860": eia860, "eia861": eia861, "lbnl": lbnl, "queues": queues,
     "hifld": hifld, "substations": substations, "osm_substations": osm_substations,
     "osm_industrial": osm_industrial, "cbp": cbp, "frs": frs, "utilities": utilities,
-    "ornl_catalog": ornl_catalog, "zoning": zoning,
+    "ornl_catalog": ornl_catalog, "zoning": zoning, "rail": rail, "intermodal": intermodal,
+    "water": water, "brownfields": brownfields, "flood": flood,
 }
 # 'all' skips the two slow OpenStreetMap pulls; ask for them by name.
 DEFAULT = [k for k in SOURCES if not k.startswith("osm_")]

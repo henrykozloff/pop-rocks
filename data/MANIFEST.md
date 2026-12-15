@@ -27,14 +27,19 @@ files have been downloaded yet. The first run of `fetch.py` on a normal internet
 | --- | --- | --- | --- | --- | --- |
 | `eia860m` | Every US generator 1 MW and up: operating, planned (with planned online date), retired. Plant lat/lon, MW, fuel, status, balancing authority | EIA, https://www.eia.gov/electricity/data/eia860m/xls/october_generator2026.xlsx (older months move to `archive/xls/`; the script finds the newest) | xlsx, 14 MB | October 2026 data, released November 24, 2026. Downloaded December 15, 2026 and used for `public/data/plants.json` | script |
 | `eia860` | Annual plant file: lat/lon, utility, balancing authority, grid voltage at the plant | EIA, https://www.eia.gov/electricity/data/eia860/xls/eia8602025.zip | zip of xlsx | 2025 final | script |
-| `eia861` | Sales, revenue and customers by utility and class. Industrial revenue ÷ MWh gives each utility's industrial power price | EIA, https://www.eia.gov/electricity/data/eia861/ (zip per year) | zip of xlsx | newest year available | script (tries 2025, then 2024) |
+| `eia861` | Sales, revenue and customers by utility and class. Industrial revenue ÷ MWh gives each utility's industrial power price | EIA, https://www.eia.gov/electricity/data/eia861/zip/f8612025.zip ; older years now at `.../eia861/archive/zip/f861YYYY.zip` | zip of xlsx | 2025 final | script (tries 2025, then 2024, in both folders) |
 | `lbnl` | Every project in every US interconnection queue through 2025: location (county), MW, type, status, dates | Berkeley Lab "Queued Up", https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx | xlsx, CC BY 4.0 | end of 2025 | script |
 | `queues` | Live queues from CAISO, ERCOT, PJM, MISO, SPP, NYISO, ISO-NE, pulled from each ISO's own site | ISOs via the open source `gridstatus` Python library | CSV per ISO | live | script |
 | `hifld` | Transmission lines, retail service territories (which utility serves a site), power plants, ISO regions, planning and control areas | HIFLD Open energy layers, now served by NASA: https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer (layers 21, 26, 2, 28, 25, 23) | ArcGIS to GeoJSON | HIFLD's last release | script |
-| `substations` | Real substations with names and voltages | HIFLD Electric Power Substations as published by NOAA Marine Cadastre, https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip | zip (shapefile or gdb) | 2017 | script |
+| `substations` | Real substations with names and voltages | HIFLD Electric Power Substations as published by NOAA Marine Cadastre, https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip (fallback: NOAA's own service, https://imagery.coast.noaa.gov/arcgis/rest/services/OceanReports/ElectricPowerSubstations/MapServer) | zip (shapefile or gdb) | 2017 | script |
 | `osm_substations` | Substations mapped in OpenStreetMap, with voltage tags, newer than HIFLD | OpenStreetMap via Overpass, https://overpass-api.de/api/interpreter | JSON per state | live | script (slow, by name only) |
 | `osm_industrial` | Industrial land use areas, warehouses and factory buildings | OpenStreetMap via Overpass | JSON per state | live | script (slow, by name only) |
 | `cbp` | Manufacturing (NAICS 31-33), warehousing (493, 4931) and trucking (484) establishments, jobs and payroll by county | Census County Business Patterns API, https://api.census.gov/data/2023/cbp | CSV | 2023 | script |
+| `rail` | Every rail line with owner (RROWNER1 to 3) and trackage rights. Tells the site report whether a site can get rail service and from which railroad | BTS/FRA North American Rail Network Lines, https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0 (data dictionary: https://doi.org/10.21949/1528950) | ArcGIS to GeoJSON, about 250,000 segments, public domain | October 19, 2026 | script |
+| `intermodal` | Rail to truck terminals (trailer and container on flatcar). Distance to the nearest one matters for depots and distribution | BTS Intermodal Freight Facilities Rail TOFC/COFC, https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Intermodal_Freight_Facilities_Rail_TOFC_COFC/FeatureServer/0 | ArcGIS to GeoJSON, points, public domain | NTAD current | script |
+| `water` | Service area of every community water system (44,000+), with PWSID and population served. Answers "which water utility serves this site" | EPA ORD, https://github.com/USEPA/ORD_SAB_Model/raw/refs/heads/main/Version_History/PWS_Boundaries_Latest.zip (EPA's own GitHub); service: https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer | zip (shapefile or gpkg), public domain | Version 3, March 2026 | script |
+| `brownfields` | Brownfield properties assessed or cleaned up with EPA grants, with address and lat/lon. Former industrial land is often the cheapest place to put a factory or depot | EPA FRS ACRES layer, https://services.arcgis.com/cJ9YHowT8TU7DUyn/ArcGIS/rest/services/FRS_INTERESTS_ACRES/FeatureServer/0 | ArcGIS to GeoJSON, about 34,000 points, EPA public domain | updated weekly (source revised May 2026) | script |
+| `flood` | FEMA 100 year flood zones (SFHA, zones A and V) inside each Atoms market box. A site in one needs flood insurance and raised floors | FEMA National Flood Hazard Layer, served by NASA's HIFLD copy, https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/national_flood_hazard/FeatureServer/5 | ArcGIS to GeoJSON, one file per market, public domain | HIFLD's copy of NFHL | script |
 | `frs` | Every EPA regulated facility with NAICS and lat/lon. Filtered to factories, warehouses and trucking: the best free national list of real industrial sites | EPA Facility Registry Service, https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip (page: https://www.epa.gov/frs/frs-facilities-state-single-file-csv-download) | zip of CSV | current | script |
 
 ## Utility load capacity (the part that matters most)
@@ -48,17 +53,20 @@ https://www.energy.gov/eere/us-atlas-electric-distribution-system-hosting-capaci
 | --- | --- | --- | --- | --- |
 | LA County, Inland Empire | SCE | Load capacity per line segment (ICA) | CSV from https://drpep.sce.com/drpep/ | Done (v1.1.0) |
 | City of Los Angeles | LADWP | Load map listed by DOE | Map only, no export found | Gap |
-| Bay Area, Central Valley | PG&E | Load capacity, now on the GRIP portal https://grip.pge.com | Needs a free account; contact GRIPdata@pge.com | Owner signs up, then download |
+| Bay Area, Central Valley | PG&E | Load capacity, now on the GRIP portal https://grip.pge.com (rules: https://www.pge.com/en/about/doing-business-with-pge/interconnections/distributed-resource-planning-data-and-maps.html) | Needs a free account; contact GRIPdata@pge.com. Checked again December 15: still no public export | Owner signs up, then download |
 | San Diego | SDG&E | ICA load and DG | Needs an account | Owner signs up |
 | New York City, Westchester | Con Edison | MW of new load per 3 phase feeder section (`SC_SECTION`) | `utilities` script: ArcGIS layer `CECONY_EV_Storage_Prod/FeatureServer/0` | Script ready |
 | Upstate NY (Buffalo, Albany, Syracuse) | National Grid | `load_capacity_headroom` MW per feeder, plus substation bank rating and peak | `utilities` script: `systemdataportal.nationalgrid.com` NYSDP layers | Script ready |
+| Massachusetts (Boston suburbs, Worcester, North Shore) | National Grid | Feeder rating (`SN__MVA_`), peak MVA by year with a five year forecast, and percent loaded. Rating minus peak is the room | `utilities` script: `MASDP/MASDP_Feeders/MapServer/0` (also `MASDP_Substations`, `MASDP_Proposed_Substation`) | Script ready |
+| Rhode Island | Rhode Island Energy (former National Grid RI) | `Potential_Load`: available load capacity in MVA per feeder, with a ten year peak forecast; substation bank rating and last year's peak | `utilities` script: `RISDP/RISDP_feeders/MapServer/0` and `RISDP/Hosting_Capacity_All/MapServer/1` | Script ready |
+| Massachusetts, Connecticut, New Hampshire | Eversource | Hosting capacity maps (solar side) | Map only at eversource.com; no public ArcGIS layer with a load field found | Gap |
 | Rest of New York | Central Hudson, NYSEG, RG&E, O&R | EV load maps (listed by DOE and NY's IEDR, https://iedr.nyserda.ny.gov) | Find the ArcGIS layer behind each map | To do |
 | Illinois downstate | Ameren Illinois | Load capacity map | Listed on ORNL Open Energy Hub, https://openenergyhub.ornl.gov/explore/dataset/ameren-load-capacity/ ; find the ArcGIS layer | To do |
 | Chicago | ComEd | Hosting capacity, updated monthly (solar side) | Map; check for a load field | To do |
 | New Jersey | PSE&G, JCP&L, ACE | EV load capacity maps | PSE&G https://nj.myaccount.pseg.com/myservicepublic/ev_hosting_capacity_map ; JCP&L https://www.firstenergycorp.com/help/electric-vehicles/nj-ev/new-jersey-ev/load-capacity-map.html | To do |
 | DC, Maryland, Delaware | Pepco, Delmarva, BGE | Exelon EV hosting capacity (mainline and 3 phase laterals), indexed on ORNL Open Energy Hub | To do |
 | Virginia, North Carolina | Dominion | EV capacity map (>5 MW down to 1 MW bands) | Dominion says no download; map only | Gap |
-| Minneapolis | Xcel MN | Hosting capacity tables, listed on ORNL hub | To do |
+| Minneapolis, Denver | Xcel MN and CO | Hosting capacity (solar side), listed on ORNL hub, https://openenergyhub.ornl.gov/explore/dataset/xcel-energy-hosting-capacity/ (modified October 2025). Colorado regulators have called Xcel's grid data weak | Try the hub's export, `https://openenergyhub.ornl.gov/api/explore/v2.1/catalog/datasets/xcel-energy-hosting-capacity/exports/csv` (standard hub pattern, not yet tested) | To do |
 | Maine | CMP | Load map | To do |
 | Las Vegas | NV Energy | Load map | Needs an account |
 | Seattle area | PSE | Load data by email request | Owner asks |
@@ -87,6 +95,7 @@ district codes; every row still needs checking against that city's zoning code (
 | New Jersey side of NY metro | Each town zones on its own | Not gathered yet | Gap |
 | City of Los Angeles | LA City open data, https://data.lacity.org/d/jjxn-vhan | GeoJSON | Field ZONE_CMPLT; base zone sits inside qualifiers, like [Q]M2-1 |
 | Rest of LA County, Inland Empire | California Statewide Zoning (Governor's Office of Planning and Research), https://gis.data.ca.gov/datasets/Gov-OPR::california-statewide-zoning-south | Shapefile, GeoJSON (about 750 MB) | 535 of 539 California cities and counties, collected 2021 to 2022. Local codes as written. Download from the page by hand; the hub warns large exports often fail on first request |
+| Unincorporated LA County | LA County Dept of Regional Planning, `arcgis.gis.lacounty.gov/arcgis/rest/services/DRP/Open_Data/MapServer/3` | ArcGIS (script: `la_county`) | Fields ZONE, Z_DESC, Z_CATEGORY. Last full refresh December 2014, so check newer cases on GIS-NET. Covers the county's own land only, not its 88 cities |
 | San Francisco | SF open data, https://data.sf.gov (dataset 3i4a-hu95) | GeoJSON | Industrial is PDR and M districts |
 | Rest of Bay Area | California Statewide Zoning North, https://gis.data.ca.gov/datasets/Gov-OPR::california-statewide-zoning-north | as above | Same caveats |
 | Seattle | City of Seattle, `gisdata.seattle.gov/.../COS_PlanningAndLandUse/MapServer/5` | ArcGIS | Industrial is IG1, IG2, IB, IC |
@@ -112,6 +121,14 @@ Realistic free coverage: the city cores of all ten Atoms markets, all of Califor
 region with a standard schema. Suburbs outside those (New Jersey, Allegheny County, Miami-Dade
 cities, Seattle suburbs) and allowed uses in plain terms need either more city files or a paid
 national product.
+
+## URLs that moved (checked December 15, 2026)
+
+- EIA-861: 2025 is at `eia861/zip/f8612025.zip`; 2024 and 2023 moved to `eia861/archive/zip/`. Script handles both.
+- EIA-860M: each month moves from `xls/` to `archive/xls/` once a newer one is out. Script tries both for the last six months.
+- NOAA substations zip: same URL as before (NOAA InPort item 66139). Added NOAA's map service as a fallback.
+- HIFLD Open: DHS retired the site in 2025; NASA's `maps.nccs.nasa.gov/.../hifld_open/` copy is the one to use (already in the script).
+- PG&E: the old DRPEP portal is now GRIP and needs an account.
 
 ## Not public or not free
 
