@@ -26,7 +26,7 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 </div>
 
-<p align="center"><img src="docs/screenshot.jpg" alt="Pop Rocks pinning the five best fleet depot spots around Dallas Fort Worth"></p>
+<p align="center"><img src="docs/screenshot.jpg" alt="Pop Rocks pinning the best fleet depot spots around Dallas Fort Worth"></p>
 
 ## Features
 
@@ -38,10 +38,12 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 - **Land, flood and water**: FEMA's 100 year flood zones in the ten markets, the water system that serves the site, EPA brownfields nearby, and industrial parcels on the tax roll within a mile in New Jersey and Allegheny County (Pittsburgh)
 - **Gas and labor**: the nearest natural gas transmission pipeline and who runs it, and jobs, average pay and how concentrated manufacturing, warehousing and trucking work is in the county
 - **Pick what you're building**: Warehouse, Fleet depot, Factory or Heavy plant, each with the power it draws and the grid it needs
-- **Best spots**: one button tests about 100 points across the current view and pins the top five for what you're building
+- **Best spots for a whole metro**: one button tests about 260 points across the current view and pins the top 20 for what you're building, each with its spare capacity and zoning. Export them as a ranked CSV
+- **Rank your own site list**: drop a CSV of addresses or coordinates on the window (or pick one from the side panel) and every site is scored and ranked with the same rules and models as the site report. Sites zoned against the building drop to the bottom. Export the ranked list with each column's source and date in its header
+- **A source and date under every number**: each figure in the site report says where it came from and how fresh it is, and a fold at the bottom links every source the report used. The local AI is handed the same sources and names them when it quotes a number
 - **Ask the local AI**: chat about the site, like "what's the closest big power plant?" or "what should I ask the utility?" A model on your Mac answers from the site's facts
 - **Address search**: type a street address to jump to it and check it
-- **Three trained site models**: data centers, warehouses and depots, and factories, each benchmarked across XGBoost, LightGBM and a random forest on regions of the country they never saw
+- **Trained site models, blind tested**: one each for data centers, warehouses and depots, and factories, benchmarked across XGBoost, LightGBM and a random forest. Hidden from one region at a time, the factory model's top 10 picks in each region were real factories 87 times out of 90, against about 22 for random picks
 - **Shortlist and export**: save sites, rank them side by side and export to CSV or paste straight into Excel
 - **Works offline**: all map data ships inside the app, with no account and no API keys
 
@@ -71,9 +73,9 @@ Each release also has a plain .zip of the app if you prefer that.
   <img src="docs/setup-ai.jpg" width="49%" alt="Setting up Ollama and the local model">
 </p>
 
-**3. Pick what you're building and where.** Choose a building type and a market, then press **Find the best spots in view**. Pop Rocks flies to the market and pins its top five picks. Click any pin, or anywhere on the map, to open a site report.
+**3. Pick what you're building and where.** Choose a building type and a market, then press **Find the best spots in view**. Pop Rocks flies to the market and pins its top 20 picks. Click any pin, or anywhere on the map, to open a site report. To check sites you already have in mind, press **Rank your own sites from a CSV** or drop the file on the window.
 
-**4. Read the site report.** It says what the grid there can support, how much spare capacity the local line has where the utility publishes it, and what the zoning allows, then gives a short written description of the land with a chat box under it for questions. Below that are the utility and its price, the county queue, the substations, lines and plants nearby, the flood zone, water system and brownfields, and the nearest rail, roads and city.
+**4. Read the site report.** It says what the grid there can support, how much spare capacity the local line has where the utility publishes it, and what the zoning allows, then gives a short written description of the land with a chat box under it for questions. Below that are the utility and its price, the county queue, the substations, lines and plants nearby, the flood zone, water system and brownfields, and the nearest rail, roads and city. Each number has its source and date in small type under it.
 
 <p align="center">
   <img src="docs/site-report.jpg" width="40%" alt="Site report">
@@ -165,6 +167,18 @@ What each model leans on (share of the shipped model's gain or impurity decrease
 
 Rail is the strongest sign of a real warehouse or factory: the median one sits 0.4 miles from track, against about 3 miles for the land around it. Freeways come next for warehouses and data centers: the median warehouse is 0.9 miles from an interstate or freeway and the median data center 0.7 miles, against 3.9 miles for the land around them. Part of that is history (industrial land grew up along rail lines), so read a high score as "this looks like where industry already is", not as a promise of rail service.
 
+### Does the ranking work?
+
+`python/backtest.py` tests the models the way a site team uses the app: in a market they have never seen. For each of the nine Census divisions, it trains the shipped model on the other eight, then has it rank the hidden division's real sites among the land 3 to 25 miles around them. If its top 10 picks in a region were random, about 2 or 3 would be real sites.
+
+| Model | Real sites among its top 10 picks, 9 regions | By chance | Real site rated above nearby land | Real sites in the top fifth |
+| --- | --- | --- | --- | --- |
+| Factory (XGBoost) | **87 of 90** | about 22 | 86 times in 100 | 77% of 2,400 |
+| Warehouse and depot (LightGBM) | **78 of 90** | about 22 | 85 times in 100 | 76% of 2,253 |
+| Data center (random forest) | **67 of 90** | about 22 | 83 times in 100 | 69% of 1,492 |
+
+The test splits by region, not by year. The public site lists carry no opening dates, and today's grid was partly built to serve the sites already there, so a split by year would flatter the model. The app shows the result under the building types and in the site model card of each report.
+
 These scores are screening tools built from public data. They do not confirm available capacity, which needs a utility load study, and they do not cover zoning, parcels or land price. Zoning is in the site report where Pop Rocks has the city's map.
 
 ## Data sources
@@ -210,6 +224,8 @@ These scores are screening tools built from public data. They do not confirm ava
 - **Industrial parcels cover two places so far.** New Jersey (tax class 4B, which doesn't say the use) and Allegheny County. Houston and the rest of Texas need manual downloads, and other counties are not loaded. The report shows acreage, address and use, not assessed values.
 - **County jobs are by place of work.** BLS counts jobs where the employer is, and hides an industry in a county with only a few employers; the report says so. Connecticut now reports by planning region, so its counties have no row yet.
 - **Prices are averages.** The industrial price is what a utility's industrial customers paid on average in 2025, not the tariff a new large load would get.
+- **Site lists take most CSV layouts.** Columns named address (or street, city, state and zip) are looked up with the Census geocoder, and columns named lat and lon are used as they are. A file with no header works if each row starts with coordinates. Up to 200 rows are ranked, and rows outside the lower 48 or not found are listed at the end with the reason.
+- **Some utility names are wrong.** The service territory map overlaps, and Pop Rocks picks the smallest territory under a site, which sometimes names a nearby city utility or co-op instead of the big utility (Garland near Dallas, for example). The price follows the same name.
 - **Nothing here confirms capacity.** A site that looks strong still needs a utility load study, and the queue for large loads can take years.
 
 ## Build it yourself
@@ -266,6 +282,7 @@ cd python
 pip install -r requirements.txt
 python build_training.py            # download the site lists and measure every site
 python train.py --all               # benchmark and export all three models to public/data/
+python backtest.py                  # blind test each shipped model on regions it never saw
 streamlit run explorer.py           # explore the model and score any point
 ```
 
@@ -301,11 +318,12 @@ SCE's capacity is not in `fetch.py`: download the "ICA - Circuit Segments" shape
 | Folder | What's in it |
 | --- | --- |
 | `app/`, `components/atlas/` | The app's screens: map, sidebar, site report, setup and shortlist |
-| `lib/` | Scoring, building type rules, best spots, the AI prompts and data loading |
+| `lib/` | Scoring, building type rules, best spots, site list ranking (`sitelist.ts`), each number's source and date (`sources.ts`), the AI prompts and data loading |
 | `electron/` | The desktop wrapper, which serves the app locally and passes requests to Ollama and the geocoder |
 | `python/` | Model training and the Streamlit explorer |
 | `public/data/` | The compact map data and trained models the app loads |
-| `tests/` | Tests for the scoring rules and best spots, run on a small made up grid |
+| `tests/` | Tests for the scoring rules, best spots and site lists, run on a small made up grid |
+| `public/sample-sites.csv` | A sample site list to try the ranking with |
 
 ## Contributing
 

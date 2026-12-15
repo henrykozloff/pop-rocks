@@ -64,6 +64,13 @@ Pitch, for the README and the demo (keep it about this short):
 - Local AI: Ollama with Llama 3.2 3B at temperature 0.2 writes the site memo and answers chat,
   using only the facts it is handed. A built in writer is the fallback.
 - Address search through the free Census geocoder.
+- Built to answer "why not just ask ChatGPT?" (December 2026): a site list upload
+  (`lib/sitelist.ts`, drop a CSV or use `public/sample-sites.csv`) that ranks every row with the
+  same rules and models as the report; best spots for a whole metro (top 20 in view, CSV export);
+  a source and date under every number in the report (`lib/sources.ts`, also handed to the local
+  AI); and a blind test (`python/backtest.py` writes `public/data/backtest.json`): with one region
+  hidden at a time, the factory model's top 10 picks per region were real 87 of 90 times,
+  warehouses 78, data centers 67, against about 22 by chance. Rerun it after retraining.
 
 Still missing: PJM and ISO-NE live queues (PJM needs a free API key, ISO-NE timed out), load
 capacity for PG&E and SDG&E (free accounts the owner has to create), any free load map for
@@ -82,7 +89,12 @@ only on NASA's IPv6 server. Industrial parcels cover New Jersey and Allegheny Co
 4. Zoning for the suburbs (New Jersey, Allegheny County, Miami-Dade cities, California through
    the statewide OPR file) and the City of Dallas.
 5. Rerun `fetch.py eia860m` and `scripts/build_plants.py` each month EIA posts a new file.
-6. Rebuild, test on Ontario and Fontana (CA) plus one site in each market, release v1.2.0.
+6. Fix utility names: the HIFLD territories overlap and `lib/grid-context.ts` picks the smallest,
+   which names Garland for Irving, San Bernard Electric Coop for Houston, Homestead for Miami and
+   an Arizona irrigation district for the Inland Empire. The Python features use the same lookup
+   for price, so change both and retrain.
+7. Parcel acreage looks like square feet for some New Jersey parcels (75,000+ acres). Check
+   `scripts/build_parcels.py`.
 
 ## The owner's design rules (their words, keep to them)
 
@@ -131,7 +143,8 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   `lib/flood.ts` and `lib/water.ts` do the same for flood zones and water systems (all three on
   `lib/polygons.ts`), `lib/rail.ts` finds the nearest rail line and terminal, `lib/brownfields.ts`
   counts brownfields,
-  `lib/memo.ts` and `lib/nearby.ts` write the memo and chat prompt, `lib/model.ts` runs the
+  `lib/memo.ts` and `lib/nearby.ts` write the memo and chat prompt, `lib/sources.ts` names each
+  layer's source and date, `lib/sitelist.ts` reads and ranks an uploaded site list, `lib/model.ts` runs the
   exported trees (XGBoost, LightGBM or random forest) in the browser.
 - UI lives in `components/atlas/` (`site-atlas.tsx` holds the page, `map-view.tsx` the map,
   `sidebar.tsx` the one side panel, `site-panel.tsx` the site report).

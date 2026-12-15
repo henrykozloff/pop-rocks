@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Rank your own site list: drop a CSV of addresses or coordinates on the window, or pick one from the side panel, and every site is scored and ranked for the chosen building with the same rules and models as the site report. Land zoned against the building drops to the bottom. Switching the building re-ranks the list, and the ranked list exports to CSV. A sample list ships with the app
+- Best spots now cover a whole metro: the top 20 spots in view instead of five, each with its spare capacity and zoning, and a ranked CSV export
+- Every number in the site report shows its source and date in small type under it, and a new fold at the bottom lists and links every source the report used
+- The local AI gets each fact's source and date and is asked to name them when it quotes a number
+- A blind test of each site model (`python/backtest.py`): trained without one region at a time, the factory model's top 10 picks in each region were real factories 87 times out of 90, against about 22 by chance. The side panel and the site model card show the result, and the README has the table
+- The Release workflow no longer stops when the signing certificate file already holds Apple's intermediate certificate
+
 ## 1.2.0 (December 2026)
 
 - A new look from the Figma design: the map fills the window, and the side panel, search, shortlist, map key and site report float over it on see-through navy panels with round corners
