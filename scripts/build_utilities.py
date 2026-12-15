@@ -1,0 +1,112 @@
+"""Builds public/data/utilities.json: which utility serves each place, and what industry pays it.
+
+Inputs (from `python3 scripts/data/fetch.py territories eia861`):
+  data/raw/territories/retail_service_territories.geojson   HIFLD retail service territories (via PNNL)
+  data/raw/eia861/<year>/Sales_Ult_Cust_<year>.xlsx          EIA-861 sales to ultimate customers
+
+Industrial price is industrial revenue divided by industrial MWh, in cents per kWh, for the
+utility in that state. In states with retail choice (Texas, New York, Pennsylvania and others)
+the wires utility only bills delivery, so its own price leaves out energy. There the price shown
+is the state's average industrial price across all sellers, and the file says so.
+
+Writes data/clean/eia861_industrial_price.csv too (small, kept in git).
+
+Usage (from the repo root):  python3 scripts/build_utilities.py
+"""
+import csv, json
+from collections import defaultdict
+from pathlib import Path
+
+import pandas as pd
+from shapely.geometry import mapping, shape
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "data" / "raw"
+OUT = ROOT / "public" / "data" / "utilities.json"
+CLEAN = ROOT / "data" / "clean" / "eia861_industrial_price.csv"
+LOWER48 = set(
+    "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
+    "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split()
+)
+TYPES = {"INVESTOR OWNED": "Investor owned", "MUNICIPAL": "City owned", "COOPERATIVE": "Co-op",
+         "POLITICAL SUBDIVISION": "Public power district", "STATE": "State owned", "FEDERAL": "Federal",
+         "MUNICIPAL MKTG AUTHORITY": "City owned", "NOT AVAILABLE": "", "WHOLESALE POWER MARKETER": "Marketer",
+         "RETAIL ENERGY MARKETER": "Marketer", "TRANSMISSION": "Transmission"}
+
+
+def eia861():
+    years = sorted(f for f in (RAW / "eia861").glob("*/Sales_Ult_Cust_*.xlsx") if "_CS_" not in f.name)
+    if not years:
+        raise SystemExit("Missing EIA-861. Run: python3 scripts/data/fetch.py eia861")
+    path = years[-1]
+    year = path.parent.name
+    df = pd.read_excel(path, sheet_name="States", header=2, dtype=str)
+    # Columns repeat (Revenues, Sales, Customers per class); the industrial block is the third.
+    cols = list(df.columns)
+    ind = [i for i, c in enumerate(cols) if str(c).startswith("Thousand Dollars")][2]
+    df = df.rename(columns={cols[1]: "uid", cols[2]: "name", cols[4]: "service", cols[6]: "state",
+                            cols[ind]: "ind_rev", cols[ind + 1]: "ind_mwh"})
+    df = df[df["uid"].str.fullmatch(r"\d+", na=False)]
+    for c in ("ind_rev", "ind_mwh"):
+        df[c] = pd.to_numeric(df[c].str.replace(",", ""), errors="coerce").fillna(0)
+    # State averages: revenue from everyone who bills industry (bundled, energy only and delivery
+    # only), over MWh counted once (delivery companies report the same MWh as the energy seller).
+    rev = df.groupby("state")["ind_rev"].sum()
+    mwh = df[df.service != "Delivery"].groupby("state")["ind_mwh"].sum()
+    state_price = (rev * 100 / mwh.where(mwh > 0)).round(2).dropna().to_dict()
+    bundled = df[df.service == "Bundled"].groupby(["uid", "state"])[["ind_rev", "ind_mwh"]].sum()
+    price = {}
+    for (uid, st), r in bundled.iterrows():
+        if r.ind_mwh >= 1000:  # a few MWh of industrial sales is too thin to price
+            price[(int(uid), st)] = round(r.ind_rev * 100 / r.ind_mwh, 2)
+    delivery_only = set()
+    for (uid, st), g in df.groupby(["uid", "state"]):
+        if set(g.service) <= {"Delivery"}:
+            delivery_only.add((int(uid), st))
+    with open(CLEAN, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["utility_id", "state", "industrial_cents_per_kwh", "basis", "year"])
+        for (uid, st), p in sorted(price.items()):
+            w.writerow([uid, st, p, "utility bundled", year])
+        for st, p in sorted(state_price.items()):
+            w.writerow(["", st, p, "state average", year])
+    print(f"EIA-861 {year}: {len(price)} utility prices, {len(state_price)} state averages")
+    return year, price, state_price, delivery_only
+
+
+def main():
+    year, price, state_price, delivery_only = eia861()
+    src = RAW / "territories" / "retail_service_territories.geojson"
+    if not src.exists():
+        raise SystemExit("Missing territories. Run: python3 scripts/data/fetch.py territories")
+    feats = json.loads(src.read_text())["features"]
+    out, basis_count = [], defaultdict(int)
+    for f in feats:
+        p = {k.lower(): v for k, v in f["properties"].items()}
+        st = (p.get("state") or "").strip()
+        if st not in LOWER48 or not f.get("geometry"):
+            continue
+        g = shape(f["geometry"])
+        if g.is_empty:
+            continue
+        g = g.simplify(0.003, preserve_topology=True)
+        uid = int(p["id"]) if str(p.get("id") or "").isdigit() else None
+        cents, basis = None, None
+        if uid is not None and (uid, st) in price and (uid, st) not in delivery_only:
+            cents, basis = price[(uid, st)], "u"
+        elif st in state_price:
+            cents, basis = state_price[st], "s"
+        basis_count[basis] += 1
+        props = {"id": uid, "name": (p.get("name") or "").strip().title().replace("Llc", "LLC").replace(" Co ", " Co. "),
+                 "type": TYPES.get((p.get("type") or "").strip().upper(), (p.get("type") or "").title()),
+                 "state": st, "holding": (p.get("holding_co") or "").strip().title() or None,
+                 "cents": cents, "basis": basis, "area": round(g.area, 5)}
+        geom = json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 3))
+        out.append({"type": "Feature", "properties": props, "geometry": geom})
+    meta = {"source": f"HIFLD retail service territories (via PNNL) and EIA-861 {year}", "priceYear": year}
+    OUT.write_text(json.dumps({"type": "FeatureCollection", "meta": meta, "features": out}, separators=(",", ":")))
+    print(f"utilities.json: {len(out)} territories, {OUT.stat().st_size / 1e6:.1f} MB, price basis {dict(basis_count)}")
+
+
+if __name__ == "__main__":
+    main()
