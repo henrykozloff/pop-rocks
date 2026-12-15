@@ -47,6 +47,7 @@ type Props = {
   onExportList: () => void;
   onClearList: () => void;
   onOpenRanked: (r: RankedSite) => void;
+  onExportSpots: () => void;
 };
 
 const MODEL_NAMES: Record<string, string> = { "data center": "data center model", warehouse: "warehouse and depot model", factory: "factory model" };
@@ -109,6 +110,10 @@ export function Sidebar(p: Props) {
   useEffect(() => {
     if (listFile) listTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [listFile]);
+  const spotsTop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (p.spots?.length) spotsTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [p.spots]);
 
   return (
     <aside className="absolute top-3 bottom-3 left-3 z-20 flex w-[340px] flex-col overflow-hidden rounded-2xl border bg-card/[0.86] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl animate-in fade-in-0 slide-in-from-left-2 duration-200">
@@ -291,8 +296,8 @@ export function Sidebar(p: Props) {
             </div>
           )}
           {!busy && p.spots && p.spots.length > 0 && (
-            <div className="mt-5">
-              <Heading right="In view" className="mb-1">
+            <div ref={spotsTop} className="mt-5 scroll-mt-3">
+              <Heading right={`Top ${p.spots.length} in view`} className="mb-1">
                 Best spots for a {asset.name.toLowerCase()}
               </Heading>
               <div className="-mx-2.5 grid">
@@ -309,6 +314,7 @@ export function Sidebar(p: Props) {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] group-hover:text-foreground">{s.name}</span>
                         <span className="block text-[11.5px] leading-snug text-muted-foreground">{s.reason}</span>
+                        {s.facts && <span className="block text-[11px] leading-snug text-faint">{s.facts}</span>}
                       </span>
                       <span
                         className={cn("num shrink-0 text-right", s.pct != null ? "text-[14px] font-semibold" : "text-[11.5px]", good ? "text-primary" : "text-amber")}
@@ -320,6 +326,15 @@ export function Sidebar(p: Props) {
                   );
                 })}
               </div>
+              <div className="mt-3 flex gap-5 text-[12.5px]">
+                <button onClick={p.onExportSpots} className="font-semibold text-primary underline-offset-2 hover:underline">
+                  Export ranked CSV
+                </button>
+              </div>
+              <p className="mt-1.5 text-[10.5px] leading-snug text-faint">
+                The top {p.spots.length} of {asset.name.toLowerCase()} sites the grid in view can likely carry, spread apart, with spots zoned
+                against it left out. Spare capacity shows where the utility publishes it.
+              </p>
             </div>
           )}
         </section>

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { assetFits } from "../lib/fit";
 import { inUrban } from "../lib/model";
 import { analyzeSite, milesBetween } from "../lib/score";
-import { findBestSpots, viewTooWide, type Bounds } from "../lib/spots";
+import { findBestSpots, TOP_SPOTS, viewTooWide, type Bounds } from "../lib/spots";
 import { makeAtlas } from "./fixtures";
 
-// A view 2 degrees wide and 1 tall. Best spots tests a 14 by 9 grid of points
+// A view 2 degrees wide and 1 tall. Best spots tests a 20 by 13 grid of points
 // here, and the middle row sits right on latitude 40.
 const VIEW: Bounds = [-101, 39.5, -99, 40.5];
 
@@ -23,23 +23,24 @@ test("viewTooWide stops searches over more than a region", () => {
   assert.equal(viewTooWide(VIEW), false);
 });
 
-test("returns the top five, best first and numbered 1 to 5", async () => {
+test("returns up to twenty, best first and numbered from 1", async () => {
   const spots = await findBestSpots(grid, VIEW, "factory");
-  assert.equal(spots.length, 5);
-  assert.deepEqual(spots.map((s) => s.n), [1, 2, 3, 4, 5]);
+  assert.ok(spots.length > 5 && spots.length <= TOP_SPOTS, `got ${spots.length}`);
+  assert.deepEqual(spots.map((s) => s.n), spots.map((_, i) => i + 1));
   for (let i = 1; i < spots.length; i++) assert.ok(spots[i - 1].score >= spots[i].score, "spots should be sorted by score");
-  // The point on top of the substation is the only "good" one, so it comes first
+  // The points next to the substation are the only "good" ones, so one of them comes first
   assert.equal(spots[0].level, "good");
-  assert.deepEqual([spots[0].lon, spots[0].lat], [-99.5, 40]);
+  assert.equal(spots[0].lat, 40);
+  assert.ok(milesBetween(spots[0].lon, spots[0].lat, -99.5, 40) < 3);
   assert.ok(spots.slice(1).every((s) => s.level === "maybe"));
 });
 
 test("spots sit on the grid and are spread apart", async () => {
   const spots = await findBestSpots(grid, VIEW, "factory");
   assert.ok(spots.every((s) => s.lat === 40), "every spot should be on the 345 kV line's row");
-  // Picks stay at least an eighth of the view apart
+  // Picks stay at least a twelfth of the view apart
   const [w, s, e, n] = VIEW;
-  const gap = (milesBetween(w, s, e, s) + milesBetween(w, s, w, n)) / 2 / 8;
+  const gap = (milesBetween(w, s, e, s) + milesBetween(w, s, w, n)) / 2 / 12;
   for (const a of spots)
     for (const b of spots) if (a !== b) assert.ok(milesBetween(a.lon, a.lat, b.lon, b.lat) >= gap, `${a.n} and ${b.n} are too close`);
 });

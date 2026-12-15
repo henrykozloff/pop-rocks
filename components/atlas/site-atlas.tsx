@@ -206,6 +206,13 @@ export function SiteAtlas() {
     saveFile(`pop-rocks-ranked-${focus}.csv`, rankedCsv(data, ranked, siteList.unplaced, focus));
   };
 
+  // The best spots in view, as the same ranked CSV as your own list
+  const exportSpots = async () => {
+    if (!data || !spots?.length) return;
+    const asList = spots.map((s) => ({ row: s.n, name: s.name, address: null, lon: s.lon, lat: s.lat }));
+    saveFile(`pop-rocks-best-${focus}-spots.csv`, rankedCsv(data, await rankSites(data, asList, focus), [], focus));
+  };
+
   const loadSample = () =>
     fetch("sample-sites.csv")
       .then((r) => r.text())
@@ -459,6 +466,7 @@ export function SiteAtlas() {
             onSampleList={loadSample}
             onExportList={exportList}
             onClearList={clearList}
+            onExportSpots={exportSpots}
             onOpenRanked={(r) => {
               setSite({ lon: r.lon, lat: r.lat, name: r.name });
               setFlyTo({ center: [r.lon, r.lat], zoom: 12, key: Date.now() });
