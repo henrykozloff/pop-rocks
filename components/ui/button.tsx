@@ -3,22 +3,23 @@ import { Slot } from "radix-ui";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+// Flat buttons with tight corners. Ghost buttons are plain words that brighten on hover.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-[3px] font-semibold whitespace-nowrap transition-colors outline-none disabled:pointer-events-none disabled:opacity-40",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
-        secondary: "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80",
-        outline: "border bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        destructive: "bg-destructive text-white shadow-xs hover:bg-destructive/90",
+        default: "bg-primary text-primary-foreground hover:bg-[#63addf]",
+        secondary: "border border-primary/50 bg-primary/10 text-primary hover:bg-primary/15",
+        outline: "border border-input bg-transparent text-foreground hover:border-primary hover:text-primary",
+        ghost: "text-muted-foreground hover:text-foreground",
+        destructive: "bg-destructive text-white hover:bg-destructive/90",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md gap-1.5 px-3",
-        xs: "h-7 rounded-md gap-1 px-2 text-xs",
-        lg: "h-10 rounded-md px-6",
+        default: "h-9 px-4 text-[13px]",
+        sm: "h-8 px-3 text-[12.5px]",
+        xs: "h-7 px-2 text-[12px]",
+        lg: "h-10 px-6 text-[14px]",
         icon: "size-9",
         "icon-sm": "size-8",
       },
