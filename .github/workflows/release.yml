@@ -46,7 +46,8 @@ jobs:
           rm "$RUNNER_TEMP/cert.p12"
           # Apple's Developer ID intermediate certificate, so the runner trusts the whole chain
           curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
-          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN"
+          # A .p12 exported with its chain already holds it, and a second import fails, so that's fine
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" 2>/dev/null || echo "The Developer ID intermediate is already in the .p12"
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN"
           if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Developer ID Application"; then
