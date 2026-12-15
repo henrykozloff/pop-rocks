@@ -239,7 +239,7 @@ export function SiteAtlas() {
           </Button>
           <div className="flex w-[236px] items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="logo.png" alt="" className="size-8 -my-1 rounded-[5px]" />
+            <img src="logo.png" alt="" className="size-8 -my-1 rounded-lg" />
             <div className="leading-none">
               <div className="text-[16px] font-extrabold tracking-[-0.02em]">Pop Rocks</div>
               <div className="mt-[3px] text-[10.5px] text-muted-foreground">Industrial site and power atlas</div>

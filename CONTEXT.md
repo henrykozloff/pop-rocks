@@ -103,7 +103,7 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   for numbers (`num` in `app/globals.css`).
 - Colors: navy shell (`--background` #0b1017, panels #10161f), Carolina blue for what matters,
   amber for "possible", coral for "no", candy red (#ee2a3c) only for the brand.
-- Side panel: 3px corners, hairline rules between sections, On and Off text instead of pill
+- Rounded corners everywhere (Henry asked for them back). Side panel: hairline rules between sections, On and Off text instead of pill
   switches, no badges or step dots. Shared pieces live in `components/atlas/parts.tsx`
   (Heading, Fold, Choice, Toggle).
 - Henry likes the site report floating over the map with the round score gauge and rounded bars,

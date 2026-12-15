@@ -5,10 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Pop Rocks look. Night map navy for the shell, Carolina blue for whatever matters on screen,
-   candy red only for the brand. Type is Inter with even-width figures. Corners stay tight (3px)
+   candy red only for the brand. Type is Inter with even-width figures. Corners are rounded
    and the side panel is ruled with hairlines. The site report floats over the map. */
 :root {
-  --radius: 3px;
+  --radius: 0.5rem;
   --background: #0b1017;
   --foreground: #e7ecf2;
   --card: #10161f;
@@ -58,10 +58,10 @@
   --color-amber: var(--amber);
   --color-coral: var(--coral);
   --color-teal: var(--teal);
-  --radius-sm: var(--radius);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 1px);
-  --radius-xl: calc(var(--radius) + 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -97,7 +97,7 @@
   background: var(--popover);
   color: var(--popover-foreground);
   border: 1px solid var(--input);
-  border-radius: 3px;
+  border-radius: 8px;
   padding: 7px 10px 6px;
   font: 12px/1.45 var(--font-sans);
   box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.8);
@@ -108,7 +108,7 @@
 .maplibregl-ctrl-group {
   background: var(--card) !important;
   border: 1px solid var(--input);
-  border-radius: 3px !important;
+  border-radius: 6px !important;
   box-shadow: none !important;
 }
 .maplibregl-ctrl-group button + button {

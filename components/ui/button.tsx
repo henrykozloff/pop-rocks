@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 // Flat buttons with tight corners. Ghost buttons are plain words that brighten on hover.
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-[3px] font-semibold whitespace-nowrap transition-colors outline-none disabled:pointer-events-none disabled:opacity-40",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap transition-colors outline-none disabled:pointer-events-none disabled:opacity-40",
   {
     variants: {
       variant: {

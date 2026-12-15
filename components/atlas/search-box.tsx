@@ -77,7 +77,7 @@ export function SearchBox({ places, onSelect }: { places: Place[]; onSelect: (r:
 
   return (
     <div className="relative w-[420px] max-w-full">
-      <div className="flex h-8 items-center gap-2 rounded-[3px] border border-input bg-background px-2.5 focus-within:border-primary">
+      <div className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2.5 focus-within:border-primary">
         <input
           ref={inputRef}
           value={q}
@@ -107,12 +107,12 @@ export function SearchBox({ places, onSelect }: { places: Place[]; onSelect: (r:
         <span className="num text-[10.5px] text-faint">⌘K</span>
       </div>
       {status && (
-        <div className={cn("absolute top-10 z-50 w-full rounded-[3px] border border-input bg-popover px-3 py-2 text-[12.5px] shadow-[0_12px_28px_-14px_rgb(0_0_0/0.9)]", status.busy ? "text-muted-foreground" : "text-amber")}>
+        <div className={cn("absolute top-10 z-50 w-full rounded-md border border-input bg-popover px-3 py-2 text-[12.5px] shadow-[0_12px_28px_-14px_rgb(0_0_0/0.9)]", status.busy ? "text-muted-foreground" : "text-amber")}>
           {status.text}
         </div>
       )}
       {!status && open && results.length > 0 && (
-        <div className="absolute top-10 z-50 w-full overflow-hidden rounded-[3px] border border-input bg-popover py-1 shadow-[0_12px_28px_-14px_rgb(0_0_0/0.9)] animate-in fade-in-0">
+        <div className="absolute top-10 z-50 w-full overflow-hidden rounded-md border border-input bg-popover py-1 shadow-[0_12px_28px_-14px_rgb(0_0_0/0.9)] animate-in fade-in-0">
           {results.map((r, i) => {
             return (
               <button
