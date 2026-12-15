@@ -5,8 +5,9 @@ import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { loadAtlas, type AtlasData } from "@/lib/data";
-import { analyzeSite, countyAt, placeLabel } from "@/lib/score";
-import { inUrban, runModel, siteFeatures } from "@/lib/model";
+import { analyzeSite, placeLabel } from "@/lib/score";
+import { modelFor, runModel, siteFeatures } from "@/lib/model";
+import { zoningAt, type SiteZoning } from "@/lib/zoning";
 import { FUELS, type Region } from "@/lib/constants";
 import { ASSETS, assetFits, bestFit, type AssetId } from "@/lib/fit";
 import { findBestSpots, viewTooWide, type Bounds, type Spot } from "@/lib/spots";
@@ -28,7 +29,7 @@ export function SiteAtlas() {
   const [data, setData] = useState<AtlasData | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [layers, setLayers] = useState<LayerState>({ hotspots: true, lines: true, substations: true, plants: true, highways: false, urban: true, counties: false, capacity: true });
+  const [layers, setLayers] = useState<LayerState>({ hotspots: true, lines: true, substations: true, plants: true, highways: false, urban: true, counties: false, capacity: true, utilities: false, zoning: true });
   const [focus, setFocus] = useState<AssetId>("factory");
   const [sideOpen, setSideOpen] = useState(true);
   const [minKv, setMinKv] = useState(-1);
@@ -123,30 +124,42 @@ export function SiteAtlas() {
     if (new URLSearchParams(location.search).has("mac")) document.documentElement.dataset.desktop = "mac";
   }, []);
 
-  const report = useMemo(() => {
-    if (!data || !site) return null;
-    const r = analyzeSite(data, site.lon, site.lat, radius);
-    r.county = countyAt(data, site.lon, site.lat);
-    r.urban = inUrban(data, site.lon, site.lat);
-    return r;
-  }, [data, site, radius]);
+  // Zoning files load on demand, so the district arrives a moment after the rest of the report.
+  const [zoning, setZoning] = useState<{ id: string; z: SiteZoning } | null>(null);
+  const siteId = site ? `${site.lat.toFixed(4)},${site.lon.toFixed(4)}` : "";
 
-  const modelResults = useMemo(() => {
-    if (!data?.model || !report) return null;
-    const feats = siteFeatures(data, report);
-    return { dc: runModel(data.model, feats), wh: data.warehouseModel ? runModel(data.warehouseModel, feats) : null };
+  const baseReport = useMemo(() => (data && site ? analyzeSite(data, site.lon, site.lat, radius) : null), [data, site, radius]);
+  const report = useMemo(
+    () => (baseReport ? { ...baseReport, zoning: zoning?.id === siteId ? zoning.z : undefined } : null),
+    [baseReport, zoning, siteId],
+  );
+
+  useEffect(() => {
+    if (!baseReport) return;
+    const id = siteId;
+    const state = baseReport.county?.slice(-2) ?? null;
+    let live = true;
+    zoningAt(baseReport.lon, baseReport.lat, state).then((z) => live && setZoning({ id, z }));
+    return () => {
+      live = false;
+    };
+    // Zoning does not depend on the generation radius.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteId, data]);
+
+  // Each building type has its own model: warehouses and depots, factories, and heavy plants
+  // (judged against data centers, the closest public stand-in for very big power users).
+  const activeModel = data ? modelFor(data, focus) : null;
+  const features = useMemo(
+    () => (data && baseReport ? siteFeatures(data, baseReport) : null),
     // The model's inputs do not depend on the generation radius.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, site]);
-  // Kitchens, warehouses and fleet depots are judged by the warehouse model; factories and heavy plants
-  // by the data center model, the closest public stand-in for big power users.
-  const useWarehouse = (focus === "kitchen" || focus === "warehouse" || focus === "fleet") && !!modelResults?.wh;
-  const modelResult = modelResults ? (useWarehouse ? modelResults.wh : modelResults.dc) : null;
-  const activeModel = data ? (useWarehouse ? data.warehouseModel! : data.model) : null;
+    [data, site],
+  );
+  const modelResult = useMemo(() => (activeModel && features ? runModel(activeModel, features) : null), [activeModel, features]);
 
   const chatContext = useMemo(() => (data && report ? nearbyContext(data, report, modelResult) : ""), [data, report, modelResult]);
 
-  const siteId = site ? `${site.lat.toFixed(4)},${site.lon.toFixed(4)}` : "";
   const isSaved = shortlist.some((s) => s.id === siteId);
 
   const toggleSave = useCallback(() => {
@@ -166,8 +179,13 @@ export function SiteAtlas() {
         lat: report.lat,
         score: report.score,
         grade: report.grade,
-        match: modelResults?.dc.percentile ?? null,
-        whMatch: modelResults?.wh?.percentile ?? null,
+        match: data?.model && features ? runModel(data.model, features).percentile : null,
+        whMatch: data?.warehouseModel && features ? runModel(data.warehouseModel, features).percentile : null,
+        facMatch: data?.factoryModel && features ? runModel(data.factoryModel, features).percentile : null,
+        zoning: report.zoning?.status === "district" ? `${report.zoning.code}, ${report.zoning.cls}` : null,
+        utility: report.utility?.name ?? null,
+        cents: report.utility?.cents ?? null,
+        queueMw: report.queue?.mw ?? null,
         fit: (() => {
           const b = bestFit(assetFits(report));
           return b ? `${b.level === "good" ? "" : "Maybe "}${b.asset.name}` : "Light use only";
@@ -182,7 +200,7 @@ export function SiteAtlas() {
       },
     ]);
     setShowList(true);
-  }, [report, modelResults, shortlist, siteId]);
+  }, [report, data, features, shortlist, siteId]);
 
   const onRegion = (r: Region) => {
     setActiveRegion(r.id);
@@ -343,6 +361,7 @@ export function SiteAtlas() {
       {setupStep !== null && data && (
         <Setup
           startStep={setupStep}
+          counts={data.meta.counts}
           onClose={finishSetup}
           onDone={(pick) => {
             finishSetup();

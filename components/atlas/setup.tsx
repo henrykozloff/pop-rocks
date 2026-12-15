@@ -24,12 +24,20 @@ function Card({ title, sub, children }: { title: string; sub: string; children: 
   );
 }
 
+// "92,000" style, so the welcome screen stays readable.
+function roundCount(n: number | undefined) {
+  if (!n) return "Thousands of";
+  return (n >= 10000 ? Math.round(n / 1000) * 1000 : Math.round(n / 100) * 100).toLocaleString();
+}
+
 export function Setup({
   startStep = 0,
+  counts,
   onDone,
   onClose,
 }: {
   startStep?: number;
+  counts: Record<string, number>;
   onDone: (pick: { focus: AssetId; region: Region | null } | null) => void;
   onClose: () => void;
 }) {
@@ -96,12 +104,16 @@ export function Setup({
               <img src="logo.png" alt="" className="mx-auto size-24 rounded-3xl" />
               <h1 className="mt-5 text-[30px] font-semibold tracking-tight">Pop Rocks</h1>
               <p className="mx-auto mt-2 max-w-[400px] text-[15px] leading-snug text-muted-foreground">
-                Find power-ready land for robot kitchens, fleet depots and factories.
+                See how much spare power the grid near any US site can deliver, and screen factory and depot sites in minutes instead of
+                waiting months on a utility study.
               </p>
               <div className="mt-7 grid gap-3 border-t pt-5 text-left text-[13px] leading-snug">
                 <p>
                   <span className="font-medium">The US grid comes inside the app.</span>{" "}
-                  <span className="text-muted-foreground">92,000 transmission lines, 54,000 substations and 14,500 power plants, with no account needed.</span>
+                  <span className="text-muted-foreground">
+                    {roundCount(counts.lines)} transmission lines, {roundCount(counts.substations)} substations and {roundCount(counts.plants)} power
+                    plants, plus utility prices, interconnection queues and zoning for the Atoms markets. No account needed.
+                  </span>
                 </p>
                 <p>
                   <span className="font-medium">A local AI does the writing.</span>{" "}

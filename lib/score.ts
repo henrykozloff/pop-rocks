@@ -1,5 +1,8 @@
 import type { AtlasData, PlantProps, SubProps } from "./data";
 import { capacityAt, type SiteCapacity } from "./capacity";
+import { queueAt, utilityAt, type CountyQueue, type SiteUtility } from "./grid-context";
+import { inUrban } from "./model";
+import type { SiteZoning } from "./zoning";
 
 const MI_PER_DEG = 69.0;
 
@@ -39,6 +42,10 @@ export type SiteReport = {
   county: string | null;
   urban?: boolean;
   capacity: SiteCapacity;
+  utility: SiteUtility | null;
+  queue: CountyQueue | null;
+  // Filled in after the report is built, because zoning files load on demand.
+  zoning?: SiteZoning | null;
 };
 
 // Nearest point on a polyline (flat [x0,y0,x1,y1,...]) using a local flat projection.
@@ -177,6 +184,7 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
   ];
   const score = Math.round(parts.reduce((s, p) => s + p.points, 0));
   const grade = score >= 80 ? "Excellent" : score >= 60 ? "Strong" : score >= 40 ? "Moderate" : "Weak";
+  const county = countyAt(data, lon, lat);
 
   return {
     lon,
@@ -198,8 +206,11 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     },
     highway,
     place,
-    county: null,
+    county,
+    urban: inUrban(data, lon, lat),
     capacity: capacityAt(data.capacity, lon, lat),
+    utility: utilityAt(data.utilities, lon, lat),
+    queue: queueAt(data.queue, county),
   };
 }
 
@@ -232,12 +243,36 @@ function inRing(ring: Ring, x: number, y: number) {
   return inside;
 }
 
+// Each county's polygons and outer box, built once, so best spots can look up hundreds of points.
+type CountyBox = { name: string; polys: number[][][][]; minX: number; minY: number; maxX: number; maxY: number };
+const countyBoxes = new WeakMap<object, CountyBox[]>();
+
+function countyIndex(data: AtlasData) {
+  let boxes = countyBoxes.get(data.counties);
+  if (!boxes) {
+    boxes = data.counties.features.map((f) => {
+      const g = f.geometry;
+      const polys = (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) as number[][][][];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const poly of polys)
+        for (const [x, y] of poly[0]) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      return { name: `${f.properties.name} County, ${f.properties.state}`, polys, minX, minY, maxX, maxY };
+    });
+    countyBoxes.set(data.counties, boxes);
+  }
+  return boxes;
+}
+
 export function countyAt(data: AtlasData, lon: number, lat: number): string | null {
-  for (const f of data.counties.features) {
-    const g = f.geometry;
-    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-    for (const poly of polys) {
-      if (inRing(poly[0], lon, lat) && !poly.slice(1).some((h) => inRing(h, lon, lat))) return `${f.properties.name} County, ${f.properties.state}`;
+  for (const c of countyIndex(data)) {
+    if (lon < c.minX || lon > c.maxX || lat < c.minY || lat > c.maxY) continue;
+    for (const poly of c.polys) {
+      if (inRing(poly[0], lon, lat) && !poly.slice(1).some((h) => inRing(h, lon, lat))) return c.name;
     }
   }
   return null;

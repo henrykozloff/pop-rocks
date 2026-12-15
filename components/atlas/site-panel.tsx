@@ -7,6 +7,9 @@ import { ASSETS, assetFits, bestFit, type AssetId, type FitLevel } from "@/lib/f
 import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "@/lib/score";
 import { cn } from "@/lib/utils";
 import { fmtCap } from "@/lib/capacity";
+import { fmtCents } from "@/lib/grid-context";
+import { VERDICT_TEXT, type Verdict } from "@/lib/zoning";
+import type { SubProps } from "@/lib/data";
 import type { ModelResult, SiteModel } from "@/lib/model";
 import { ChatCard, MemoCard, ModelCard } from "./site-intel";
 
@@ -97,11 +100,22 @@ function capColor(mw: number) {
   return mw < 1 ? "#ff6b8a" : mw < 5 ? "#ffc93d" : "#4b9cd3";
 }
 
-// Spare capacity on the nearest SCE line. Only shown inside SCE's data.
+// Spare capacity on the nearest line, where the utility publishes it. Elsewhere, say so plainly.
 function CapacityCard({ report }: { report: SiteReport }) {
   const cap = report.capacity;
-  if (!cap) return null;
+  if (!cap)
+    return (
+      <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
+        <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
+        <p className="mt-1 text-[12px] leading-snug">Not published for this spot.</p>
+        <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+          Pop Rocks has line by line capacity for SCE, Con Edison and National Grid in upstate New York so far. Here, the utility&apos;s
+          load study is the only way to know.
+        </p>
+      </div>
+    );
   const { nearest, best } = cap;
+  const u = nearest.utility;
   return (
     <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
       <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
@@ -109,18 +123,80 @@ function CapacityCard({ report }: { report: SiteReport }) {
         <span className="text-[22px] leading-none font-semibold tabular-nums" style={{ color: capColor(nearest.mw) }}>
           {fmtCap(nearest.mw)}
         </span>
-        <span className="text-[12px] text-muted-foreground">of new load the nearest SCE line can take</span>
+        <span className="text-[12px] text-muted-foreground">of new load the nearest {u.id} line can take</span>
       </div>
       <div className="mt-2">
         <Row label="Line" sub={`${nearest.kv} kV, ${fmtMi(nearest.mi)} away`} value={nearest.circuit} />
-        <Row label="Fed by substation" sub={nearest.subKv} value={nearest.sub} />
+        {nearest.sub && <Row label="Fed by substation" sub={nearest.subKv || undefined} value={nearest.sub} />}
         <Row label="Most within half a mile" sub={best.circuit === nearest.circuit && best.mi === nearest.mi ? "Same line" : `${best.circuit}, ${fmtMi(best.mi)} away`} value={fmtCap(best.mw)} />
       </div>
       <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
-        From SCE&apos;s integration capacity map, June 2026 refresh. SCE says it is for information only, and a load study confirms it.
+        From {u.source}. The utility says it is for information only, and a load study confirms it.
       </p>
     </div>
   );
+}
+
+const verdictCls: Record<Verdict, string> = {
+  allowed: "text-[#4b9cd3]",
+  conditional: "text-[#ffc93d]",
+  "not allowed": "text-[#ff8a3d]",
+  unlikely: "text-[#ff8a3d]",
+  check: "text-muted-foreground",
+};
+const USE_NAMES: [AssetId, string][] = [
+  ["warehouse", "Warehouse"],
+  ["fleet", "Fleet depot"],
+  ["factory", "Factory"],
+  ["heavy", "Heavy plant"],
+];
+
+// The zoning district under the site and what it likely allows, from the city's own zoning map.
+function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
+  const z = report.zoning;
+  return (
+    <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
+      <div className="text-[11px] font-semibold text-muted-foreground">Zoning</div>
+      {z === undefined ? (
+        <p className="mt-1 text-[12px] text-muted-foreground">Looking up the zoning district</p>
+      ) : !z ? null : z.status !== "district" ? (
+        <p className="mt-1 text-[12px] leading-snug">{z.note}</p>
+      ) : (
+        <>
+          <div className="mt-0.5 text-[15px] font-semibold">
+            {z.code}
+            {z.meaning && z.meaning !== z.code && <span className="font-normal text-muted-foreground">, {z.meaning}</span>}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {z.cls[0].toUpperCase() + z.cls.slice(1)} district, {z.market}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-x-4">
+            {USE_NAMES.map(([id, name]) => {
+              const v = z.verdicts[id] ?? "check";
+              return (
+                <div key={id} className="flex justify-between py-0.5 text-[12px]">
+                  <span className={cn(id === focus ? "font-medium" : "text-muted-foreground")}>{name}</span>
+                  <span className={verdictCls[v]}>{VERDICT_TEXT[v]}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground">
+            From{" "}
+            <a href={z.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+              {z.source}
+            </a>
+            .{z.verified ? "" : " The uses are Pop Rocks' reading of the district and are not yet checked against the city's zoning code."}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function subLabel(p: SubProps) {
+  const what = p.est ? "estimated from line ends" : p.name || "unnamed";
+  return `${fmtKv(p.kv)}, ${what}`;
 }
 
 function Fold({ title, aside, children, open = false }: { title: string; aside?: React.ReactNode; children: React.ReactNode; open?: boolean }) {
@@ -165,6 +241,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
       <ScrollArea className="min-h-0 flex-1">
         <FitCard report={report} focus={focus} />
         <CapacityCard report={report} />
+        <ZoningCard report={report} focus={focus} />
 
         <div className="mx-4 mb-4 grid grid-cols-2 gap-4">
           <div className="flex items-center gap-3">
@@ -221,15 +298,49 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
         )}
 
 
+        <Fold title="Utility, price and queue" aside={<span className="text-[12px] tabular-nums text-foreground">{report.utility?.cents ? fmtCents(report.utility.cents) : ""}</span>} open>
+          <Row
+            label="Utility"
+            sub={report.utility ? [report.utility.type, report.utility.others.length ? `Also nearby: ${report.utility.others.join(", ")}` : ""].filter(Boolean).join(". ") : "No service territory found here"}
+            value={report.utility?.name ?? "Unknown"}
+          />
+          <Row
+            label="Industrial power price"
+            sub={
+              !report.utility?.cents
+                ? "No price published"
+                : report.utility.basis === "s"
+                  ? `State average for ${report.utility.priceYear}, this utility only delivers power here`
+                  : `This utility's ${report.utility.priceYear} average`
+            }
+            value={report.utility?.cents ? fmtCents(report.utility.cents) : "n/a"}
+          />
+          <Row
+            label="Waiting to connect in the county"
+            sub={
+              report.queue
+                ? report.queue.projects
+                  ? `${report.queue.projects} projects in the queue as of ${report.queue.asOf}, ${fmtMw(report.queue.signedMw)} with signed agreements`
+                  : `No active projects as of ${report.queue.asOf}`
+                : "County queue not available"
+            }
+            value={report.queue ? fmtMw(report.queue.mw) : "n/a"}
+          />
+          <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+            Prices from EIA-861. The queue is new generators and batteries waiting for grid studies, from Berkeley Lab. A crowded queue often
+            means a busy local grid and slower studies.
+          </p>
+        </Fold>
+
         <Fold title="Grid access" aside={<span className="text-[12px] tabular-nums text-foreground">{fmtMi(report.nearestSub?.mi)}</span>} open>
           <Row
             label="Nearest substation"
-            sub={report.nearestSub ? `${fmtKv(report.nearestSub.props.kv)}, ${report.nearestSub.props.n} line ends` : undefined}
+            sub={report.nearestSub ? subLabel(report.nearestSub.props) : undefined}
             value={fmtMi(report.nearestSub?.mi)}
           />
           <Row
             label="Strongest within 5 mi"
-            sub={report.strongestSub ? `${fmtMi(report.strongestSub.mi)} away` : "None found"}
+            sub={report.strongestSub ? `${fmtMi(report.strongestSub.mi)} away${report.strongestSub.props.name ? `, ${report.strongestSub.props.name}` : ""}` : "None found"}
             value={report.strongestSub ? fmtKv(report.strongestSub.props.kv) : "n/a"}
           />
           <Row label="Nearest regional line (220 kV+)" sub={report.nearestHv ? fmtKv(report.nearestHv.kv) : undefined} value={fmtMi(report.nearestHv?.mi)} />
@@ -294,8 +405,8 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
           <Row label="Nearest city" sub={report.place ? `${report.place.name}, ${report.place.state}` : undefined} value={fmtMi(report.place?.mi)} />
         </Fold>
         <p className="border-t px-4 py-3 text-[10px] leading-snug text-muted-foreground">
-          Screening estimate from public data. Substations are estimated from where transmission lines end. Confirm load capacity with the
-          utility before signing anything.
+          Screening estimate from public data. Substations come from OpenStreetMap, and where it has none they are estimated from where
+          transmission lines end. Confirm load capacity with the utility before signing anything.
         </p>
       </ScrollArea>
       <div className="flex gap-2 border-t p-3">

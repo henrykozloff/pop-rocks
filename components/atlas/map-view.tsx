@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MLMap, StyleSpecification, ExpressionSpecification, MapMouseEvent } from "maplibre-gl";
 import type { AtlasData } from "@/lib/data";
@@ -9,6 +9,7 @@ import type { Bounds, Spot } from "@/lib/spots";
 import { fmtKv, fmtMi, fmtMw, monthName } from "@/lib/score";
 import { capacityGeojson, fmtCap } from "@/lib/capacity";
 import { FUELS, UNKNOWN_KV_COLOR, US_BOUNDS, VOLTAGE_TIERS } from "@/lib/constants";
+import { zoningGeojson, zoningIndex } from "@/lib/zoning";
 
 export type LayerState = {
   hotspots: boolean;
@@ -19,7 +20,12 @@ export type LayerState = {
   urban: boolean;
   counties: boolean;
   capacity: boolean;
+  utilities: boolean;
+  zoning: boolean;
 };
+
+// Zoning districts show from this zoom in, so only one or two markets load at a time.
+const ZONING_ZOOM = 11;
 
 export type MapViewProps = {
   data: AtlasData;
@@ -83,6 +89,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
   const siteMarker = useRef<maplibregl.Marker | null>(null);
   const labelMarkers = useRef<maplibregl.Marker[]>([]);
   const spotMarkers = useRef<maplibregl.Marker[]>([]);
+  // Counts map loads, so effects that need a live map run again once it is ready.
+  const [loaded, setLoaded] = useState(0);
   const cb = useRef({ onPick, onCursor, onView });
   cb.current = { onPick, onCursor, onView };
 
@@ -114,6 +122,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         substations: { type: "geojson", data: data.substations },
         plants: { type: "geojson", data: data.plants },
         capacity: { type: "geojson", data: data.capacity ? capacityGeojson(data.capacity) : empty },
+        utilities: { type: "geojson", data: data.utilitiesGeo ?? empty },
+        zoning: { type: "geojson", data: empty },
         radius: { type: "geojson", data: empty },
         connectors: { type: "geojson", data: empty },
       },
@@ -132,6 +142,29 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           source: "counties",
           minzoom: 5.5,
           paint: { "line-color": "#262e3c", "line-width": 0.6 },
+        },
+        {
+          // Industrial zoning in Carolina blue, other districts as faint outlines.
+          id: "zoning-fill",
+          type: "fill",
+          source: "zoning",
+          minzoom: ZONING_ZOOM,
+          paint: { "fill-color": "#4b9cd3", "fill-opacity": ["case", ["==", ["get", "ind"], 1], 0.22, 0] },
+        },
+        {
+          id: "zoning-line",
+          type: "line",
+          source: "zoning",
+          minzoom: ZONING_ZOOM,
+          paint: { "line-color": ["case", ["==", ["get", "ind"], 1], "#4b9cd3", "#3a4556"], "line-width": ["case", ["==", ["get", "ind"], 1], 0.9, 0.4] },
+        },
+        {
+          // Who serves the power: utility service territories as thin outlines.
+          id: "utilities",
+          type: "line",
+          source: "utilities",
+          minzoom: 5,
+          paint: { "line-color": "#7a6a9e", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 10, 1.2], "line-opacity": 0.7, "line-dasharray": [4, 2] },
         },
         {
           id: "states-line",
@@ -172,7 +205,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           },
         },
         {
-          // Spare capacity on SCE's local lines: pink is nearly full, blue has room.
+          // Spare capacity on local lines (SCE, Con Edison, National Grid NY): pink is nearly full, blue has room.
           id: "capacity",
           type: "circle",
           source: "capacity",
@@ -290,7 +323,10 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
     map.addControl(
-      new maplibregl.AttributionControl({ compact: true, customAttribution: "HIFLD, EIA, Natural Earth, US Census" }),
+      new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution: "© OpenStreetMap contributors, HIFLD, PNNL, EIA, Berkeley Lab, SCE, Con Edison, National Grid, city zoning maps, Natural Earth, US Census",
+      }),
       "bottom-right",
     );
 
@@ -298,6 +334,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
 
     map.on("load", () => {
       readyRef.current = true;
+      setLoaded((n) => n + 1);
       map.getCanvas().style.cursor = "crosshair";
 
       // City labels as HTML so the map needs no font server
@@ -332,7 +369,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.on("click", (e: MapMouseEvent) => cb.current.onPick(e.lngLat.lng, e.lngLat.lat));
     map.on("mousemove", (e: MapMouseEvent) => {
       cb.current.onCursor({ lon: e.lngLat.lng, lat: e.lngLat.lat, zoom: map.getZoom() });
-      const hits = map.queryRenderedFeatures(e.point, { layers: ["plants", "substations", "lines-hit", "capacity"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none") });
+      const hits = map.queryRenderedFeatures(e.point, { layers: ["plants", "substations", "lines-hit", "capacity", "zoning-fill"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none") });
       if (!hits.length) {
         popup.remove();
         return;
@@ -351,9 +388,16 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           when +
           (p.operator && p.operator !== "null" ? `<div style="color:#9aa4b8">${esc(p.operator)}</div>` : "");
       } else if (f.layer.id === "substations") {
-        html = `<div style="font-weight:600">Substation (estimated)</div><div style="color:#9aa4b8">${esc(fmtKv(Number(p.kv)))}${Number(p.minKv) > 0 && p.minKv !== p.kv ? ` / ${esc(fmtKv(Number(p.minKv)))}` : ""}, ${esc(p.n)} line ${Number(p.n) === 1 ? "end" : "ends"}</div>`;
+        const kv = `${esc(fmtKv(Number(p.kv)))}${Number(p.minKv) > 0 && p.minKv !== p.kv ? ` / ${esc(fmtKv(Number(p.minKv)))}` : ""}`;
+        const named = p.name && p.name !== "null" ? String(p.name) : "";
+        const op = p.op && p.op !== "null" ? String(p.op) : "";
+        html = Number(p.est)
+          ? `<div style="font-weight:600">Substation (estimated)</div><div style="color:#9aa4b8">${kv}, placed where ${esc(p.n)} lines end</div>`
+          : `<div style="font-weight:600">${esc(named || "Substation")}</div><div style="color:#9aa4b8">${kv}${op ? `, ${esc(op)}` : ""}</div>`;
       } else if (f.layer.id === "capacity") {
-        html = `<div style="font-weight:600">${esc(fmtCap(Number(p.mw)))} of spare load</div><div style="color:#9aa4b8">SCE line ${esc(p.circuit)}, ${esc(p.kv)} kV</div>`;
+        html = `<div style="font-weight:600">${esc(fmtCap(Number(p.mw)))} of spare load</div><div style="color:#9aa4b8">${esc(p.utility)} line ${esc(p.circuit)}, ${esc(p.kv)} kV</div>`;
+      } else if (f.layer.id === "zoning-fill") {
+        html = `<div style="font-weight:600">Zoning ${esc(p.code)}</div><div style="color:#9aa4b8">${esc(p.cls)} district</div>`;
       } else {
         const st = { in: "In service", uc: "Under construction", off: "Inactive", na: "Status not reported" }[String(p.s)] ?? "";
         html = `<div style="font-weight:600">Transmission line, ${esc(fmtKv(Number(p.kv)))}</div><div style="color:#9aa4b8">${esc(st)}</div>`;
@@ -383,6 +427,9 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       vis("urban", layers.urban);
       vis("counties", layers.counties);
       vis("capacity", layers.capacity);
+      vis("utilities", layers.utilities);
+      vis("zoning-fill", layers.zoning);
+      vis("zoning-line", layers.zoning);
       const kvFilter: ExpressionSpecification = minKv < 0 ? ["literal", true] as unknown as ExpressionSpecification : [">=", ["get", "kv"], minKv];
       map.setFilter("lines", kvFilter);
       map.setFilter("lines-hit", kvFilter);
@@ -392,7 +439,36 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     };
     if (map.isStyleLoaded()) apply();
     else map.once("load", apply);
-  }, [layers, minKv, fuels, minMw, hotspotKv]);
+  }, [layers, minKv, fuels, minMw, hotspotKv, loaded]);
+
+  // Zoning districts for the markets in view, loaded once you zoom in close enough to read them.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !layers.zoning) return;
+    let shown = "";
+    const load = async () => {
+      if (map.getZoom() < ZONING_ZOOM - 0.5) return;
+      const b = map.getBounds();
+      const keys = (await zoningIndex())
+        .filter((m) => m.bbox[0] < b.getEast() && m.bbox[2] > b.getWest() && m.bbox[1] < b.getNorth() && m.bbox[3] > b.getSouth())
+        .map((m) => m.key);
+      const key = keys.join(",");
+      if (!keys.length || key === shown) return;
+      shown = key;
+      const sets = await Promise.all(keys.map(zoningGeojson));
+      if (shown !== key) return;
+      (map.getSource("zoning") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: sets.flatMap((s) => s?.features ?? []) });
+    };
+    const start = () => {
+      load();
+      map.on("moveend", load);
+    };
+    if (map.isStyleLoaded()) start();
+    else map.once("load", start);
+    return () => {
+      map.off("moveend", load);
+    };
+  }, [layers.zoning, loaded]);
 
   // Selected site: pin, radius ring and connector lines
   useEffect(() => {

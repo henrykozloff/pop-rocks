@@ -14,7 +14,12 @@ export type SavedSite = {
   grade: string;
   match?: number | null;
   whMatch?: number | null;
+  facMatch?: number | null;
   fit?: string | null;
+  zoning?: string | null;
+  utility?: string | null;
+  cents?: number | null;
+  queueMw?: number | null;
   subMi: number | null;
   subKv: number | null;
   hvMi: number | null;
@@ -24,9 +29,9 @@ export type SavedSite = {
   hwyMi: number | null;
 };
 
-const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Data center model", "Warehouse model", "Substation mi", "Substation kV", "220kV+ line mi", "Line kV", "Gen MW in radius", "Radius mi", "Highway mi"];
+const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Data center model", "Warehouse model", "Factory model", "Zoning", "Utility", "Industrial cents per kWh", "County queue MW", "Substation mi", "Substation kV", "220kV+ line mi", "Line kV", "Gen MW in radius", "Radius mi", "Highway mi"];
 const toRows = (sites: SavedSite[]) =>
-  sites.map((s) => [s.name, s.fit ?? "", s.county ?? "", s.lat.toFixed(5), s.lon.toFixed(5), s.score, s.grade, s.match ?? "", s.whMatch ?? "", s.subMi?.toFixed(2) ?? "", s.subKv ?? "", s.hvMi?.toFixed(2) ?? "", s.hvKv ?? "", Math.round(s.genMw), s.radiusMi, s.hwyMi?.toFixed(2) ?? ""]);
+  sites.map((s) => [s.name, s.fit ?? "", s.county ?? "", s.lat.toFixed(5), s.lon.toFixed(5), s.score, s.grade, s.match ?? "", s.whMatch ?? "", s.facMatch ?? "", s.zoning ?? "", s.utility ?? "", s.cents ?? "", s.queueMw != null ? Math.round(s.queueMw) : "", s.subMi?.toFixed(2) ?? "", s.subKv ?? "", s.hvMi?.toFixed(2) ?? "", s.hvKv ?? "", Math.round(s.genMw), s.radiusMi, s.hwyMi?.toFixed(2) ?? ""]);
 
 export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false }: { panelOpen?: boolean; sites: SavedSite[]; onOpen: (s: SavedSite) => void; onRemove: (id: string) => void; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -81,6 +86,8 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
                 <th className="!text-right">Score</th>
                 <th className="!text-right">DC model</th>
                 <th className="!text-right">Warehouse model</th>
+                <th className="!text-right">Factory model</th>
+                <th>Zoning</th>
                 <th className="!text-right">Substation</th>
                 <th className="!text-right">220 kV+ line</th>
                 <th className="!text-right">Highway</th>
@@ -99,6 +106,8 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
                   <td className="text-right font-semibold tabular-nums">{s.score}</td>
                   <td className="text-right tabular-nums">{s.match ?? "n/a"}</td>
                   <td className="text-right tabular-nums">{s.whMatch ?? "n/a"}</td>
+                  <td className="text-right tabular-nums">{s.facMatch ?? "n/a"}</td>
+                  <td className="whitespace-nowrap">{s.zoning ?? "n/a"}</td>
                   <td className="text-right tabular-nums">
                     {fmtMi(s.subMi)} <span className="text-muted-foreground">{s.subKv ? fmtKv(s.subKv) : ""}</span>
                   </td>

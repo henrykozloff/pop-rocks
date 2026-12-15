@@ -1,11 +1,18 @@
 import type { AtlasData } from "./data";
+import type { AssetId } from "./fit";
 import { milesBetween, type SiteReport } from "./score";
 
-// The XGBoost site model, trained in python/train.py and exported as plain trees.
+// The site models, trained in python/train.py and exported as plain trees. Each target keeps
+// whichever of XGBoost, LightGBM or a random forest scored best on regions it never saw.
 export type Tree = number | [number, number, Tree, Tree];
 export type SiteModel = {
   name: string;
-  kind?: string; // "data center" or "warehouse"
+  kind?: string; // "data center", "warehouse" or "factory"
+  algo?: string; // "xgboost" (older files), "lightgbm" or "random forest"
+  // How a split reads its value: float32(x) < t (XGBoost), x <= t (LightGBM), float32(x) <= t (forest)
+  test?: "lt32" | "le" | "le32";
+  // Trees add up to a log odds (boosting) or are averaged into a probability (forest)
+  agg?: "sum" | "mean";
   trained: string;
   features: string[];
   labels: Record<string, string>;
@@ -14,9 +21,19 @@ export type SiteModel = {
   nearbyPercentiles: number[];
   nearbyMedians: Record<string, number>;
   importance: { feature: string; label: string; share: number }[];
-  metrics: { aucModel: number; aucRules: number; aucNearby: number; aucNearbyRules: number };
-  training: { positives?: number; dataCenters: number; warehouses?: number; nearbyLand: number; randomLand: number; states: number };
+  metrics: { aucModel: number; aucRules: number; aucNearby: number; aucNearbyRules: number; worstRegion?: number };
+  benchmark?: Record<string, { auc: number; aucNearby: number; worstRegion: number }>;
+  training: { positives?: number; dataCenters: number; warehouses?: number; factories?: number; nearbyLand: number; randomLand: number; states: number; split?: string };
 };
+
+// Warehouses and fleet depots are judged by the warehouse and depot model, factories by the
+// factory model, heavy plants by the data center model (the closest public stand-in for very
+// big power users). Older data packages without a model fall back to the data center model.
+export function modelFor(data: AtlasData, asset: AssetId): SiteModel {
+  if ((asset === "kitchen" || asset === "warehouse" || asset === "fleet") && data.warehouseModel) return data.warehouseModel;
+  if (asset === "factory" && data.factoryModel) return data.factoryModel;
+  return data.model;
+}
 
 export type ModelFactor = { feature: string; label: string; value: string; effect: number };
 export type ModelResult = {
@@ -28,6 +45,8 @@ export type ModelResult = {
 };
 
 const CAP = 60;
+// Used when no utility territory covers a site. Same number in python/poprocks/atlas.py.
+export const DEFAULT_PRICE = 8.0;
 
 // Same measurements as python/poprocks/atlas.py
 export function siteFeatures(data: AtlasData, report: SiteReport): Record<string, number> {
@@ -62,7 +81,9 @@ export function siteFeatures(data: AtlasData, report: SiteReport): Record<string
     gen_mw25: Math.log1p(mw25),
     hwy_mi: Math.min(report.highway?.mi ?? CAP, CAP),
     city_mi: city,
-    urban: inUrban(data, lon, lat) ? 1 : 0,
+    urban: (report.urban ?? inUrban(data, lon, lat)) ? 1 : 0,
+    queue_gw: Math.log1p((report.queue?.mw ?? 0) / 1000),
+    price: report.utility?.cents ?? DEFAULT_PRICE,
   };
 }
 
@@ -86,19 +107,22 @@ export function inUrban(data: AtlasData, lon: number, lat: number) {
   return false;
 }
 
+// The model's raw output: log odds for boosted trees, a probability for the forest.
 function margin(model: SiteModel, x: number[]) {
-  // XGBoost compares in 32 bit floats
-  const xf = x.map((v) => Math.fround(v));
-  let m = model.base;
+  const test = model.test ?? "lt32";
+  // XGBoost and scikit-learn compare in 32 bit floats, LightGBM in 64
+  const xv = test === "le" ? x : x.map((v) => Math.fround(v));
+  let sum = 0;
   for (const t of model.trees) {
     let n: Tree = t;
-    while (Array.isArray(n)) n = xf[n[0]] < n[1] ? n[2] : n[3];
-    m += n;
+    while (Array.isArray(n)) n = (test === "lt32" ? xv[n[0]] < n[1] : xv[n[0]] <= n[1]) ? n[2] : n[3];
+    sum += n;
   }
-  return m;
+  return model.agg === "mean" ? sum / model.trees.length : model.base + sum;
 }
 
 const sigmoid = (m: number) => 1 / (1 + Math.exp(-m));
+const probabilityOf = (model: SiteModel, m: number) => (model.agg === "mean" ? m : sigmoid(m));
 
 function fmtFeature(f: string, v: number) {
   if (f.endsWith("_mi")) return `${v < 10 ? v.toFixed(1) : Math.round(v)} mi`;
@@ -109,19 +133,24 @@ function fmtFeature(f: string, v: number) {
     return mw >= 1000 ? `${(mw / 1000).toFixed(1)} GW` : `${Math.round(mw)} MW`;
   }
   if (f === "urban") return v ? "yes" : "no";
+  if (f === "queue_gw") {
+    const gw = Math.expm1(v);
+    return gw >= 1 ? `${gw.toFixed(1)} GW` : `${Math.round(gw * 1000)} MW`;
+  }
+  if (f === "price") return `${v.toFixed(1)}¢/kWh`;
   return String(v);
 }
 
 export function runModel(model: SiteModel, feats: Record<string, number>): ModelResult {
   const x = model.features.map((f) => feats[f]);
   const m = margin(model, x);
-  const probability = sigmoid(m);
+  const probability = probabilityOf(model, m);
   const pct = model.nearbyPercentiles;
   let below = 0;
   while (below < pct.length && pct[below] <= probability) below++;
   const percentile = Math.round((below / pct.length) * 100);
   // Effect of each measurement: how much the score moves if that one value were
-  // typical of the land around real sites instead.
+  // typical of the land around real sites instead (log odds, or probability for the forest).
   const factors = model.features
     .map((f, i) => {
       const alt = [...x];

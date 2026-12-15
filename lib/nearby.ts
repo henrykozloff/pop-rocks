@@ -1,4 +1,4 @@
-import type { AtlasData } from "./data";
+import type { AtlasData, SubProps } from "./data";
 import type { ModelResult } from "./model";
 import { facts } from "./memo";
 import { fmtKv, fmtMi, fmtMw, milesBetween, monthName, nearestLine, type SiteReport } from "./score";
@@ -13,6 +13,11 @@ export function direction(lon1: number, lat1: number, lon2: number, lat2: number
   const x = Math.cos(lat1 * toRad) * Math.sin(lat2 * toRad) - Math.sin(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.cos((lon2 - lon1) * toRad);
   const deg = (Math.atan2(y, x) / toRad + 360) % 360;
   return DIRS[Math.round(deg / 45) % 8];
+}
+
+function subName(p: SubProps) {
+  if (p.est) return "estimated substation, ";
+  return `${p.name || "unnamed substation"}${p.op ? ` (${p.op})` : ""}, `;
 }
 
 export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult | null) {
@@ -55,10 +60,10 @@ export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult
   return [
     facts(r, model),
     "",
-    "Closest substations (estimated from where lines end):",
-    ...closeSubs.map((s) => `- ${fmtKv(s.p.kv)}, ${where(s.x, s.y, s.mi)}, ${s.p.n} line ends`),
+    "Closest substations (OpenStreetMap, or estimated from where lines end where it has none):",
+    ...closeSubs.map((s) => `- ${subName(s.p)}${fmtKv(s.p.kv)}, ${where(s.x, s.y, s.mi)}`),
     "Strongest substations within 25 miles:",
-    ...strongSubs.map((s) => `- ${fmtKv(s.p.kv)}, ${where(s.x, s.y, s.mi)}`),
+    ...strongSubs.map((s) => `- ${subName(s.p)}${fmtKv(s.p.kv)}, ${where(s.x, s.y, s.mi)}`),
     `Nearest transmission line of any voltage: ${anyLine ? `${fmtKv(anyLine.kv)}, ${where(anyLine.lon, anyLine.lat, anyLine.mi)}` : "none found"}`,
     `Nearest 115 kV+ line: ${line115 ? `${fmtKv(line115.kv)}, ${where(line115.lon, line115.lat, line115.mi)}` : "none found"}`,
     `Operating power plants within 50 miles: ${plantCount}, ${fmtMw(plants.reduce((s, p) => s + p.p.mw, 0))} in total. Largest:`,
@@ -79,10 +84,11 @@ export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult
 export function chatSystemPrompt(context: string) {
   return (
     "You are the site analyst inside Pop Rocks, a tool for the real estate team at Atoms, a company that builds robots for food, " +
-    "mining and transport. Atoms needs sites for robot kitchens, warehouses, fleet charging depots, robot factories and heavy plants. " +
+    "mining and transport. Atoms needs sites for factories, warehouses, fleet charging depots and heavy plants. " +
     "Answer the user's questions about the site below using only these facts from public data. Distances are straight line. " +
-    "If the facts do not cover something (zoning, land prices, who owns the land, power prices, or spare grid capacity when no SCE line is listed), say the data " +
-    "here does not show it and say how an analyst would find out. Keep answers short and in plain English. No em dashes, no markdown headings.\n\n" +
+    "Every number in your answer must come from the facts. If the facts do not cover something (land prices, who owns the land, zoning when no district is listed, " +
+    "or spare line capacity when it says not published), say the data here does not show it and say how an analyst would find out. " +
+    "Keep answers short and in plain English. No em dashes, no markdown headings.\n\n" +
     `Site facts:\n${context}`
   );
 }

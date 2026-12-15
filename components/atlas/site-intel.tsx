@@ -7,18 +7,27 @@ import type { SiteReport } from "@/lib/score";
 import { builtInMemo, DEFAULT_MODEL, detectLocalAI, memoPrompt, pullModel, streamChat, streamMemo, type ChatMessage, type LocalAI } from "@/lib/memo";
 import { chatSystemPrompt } from "@/lib/nearby";
 
+// What each model learned from, in plain words.
+const KINDS: Record<string, { title: string; one: string; many: string }> = {
+  "data center": { title: "Data center model", one: "a real data center site", many: "real data center sites" },
+  warehouse: { title: "Warehouse and depot model", one: "a real warehouse or truck terminal", many: "warehouses and truck terminals from the EPA facility registry" },
+  factory: { title: "Factory model", one: "a real factory", many: "factories from the EPA facility registry" },
+};
+const ALGO_NAMES: Record<string, string> = { xgboost: "An XGBoost", lightgbm: "A LightGBM", "random forest": "A random forest" };
+
 export function ModelCard({ model, result, compact = false }: { model: SiteModel; result: ModelResult; compact?: boolean }) {
   const pct = result.percentile;
-  const wh = model.kind === "warehouse";
-  const what = wh ? "an Amazon fulfillment center site" : "a real data center site";
-  const title = wh ? "Warehouse model" : "Data center model";
+  const kind = KINDS[model.kind ?? "data center"] ?? KINDS["data center"];
   const positives = model.training.positives ?? model.training.dataCenters;
+  const algo = ALGO_NAMES[model.algo ?? "xgboost"] ?? model.algo;
+  // Newer models hold out one Census division at a time, older ones held out states.
+  const heldOut = model.training.split ? "regions of the country" : "states";
   const color = pct >= 80 ? "#4fd1c5" : pct >= 60 ? "#a3e635" : pct >= 40 ? "#ffc93d" : "#ff8a3d";
   if (compact)
     return (
       <div>
         <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-          {title}
+          {kind.title}
         </div>
         <div className="mt-1 flex items-baseline gap-1">
           <span className="text-[22px] leading-none font-semibold tabular-nums" style={{ color }}>
@@ -26,19 +35,19 @@ export function ModelCard({ model, result, compact = false }: { model: SiteModel
           </span>
           <span className="text-[11px] text-muted-foreground">/ 100</span>
         </div>
-        <div className="mt-1 text-[10.5px] leading-snug text-muted-foreground">Looks more like {what} than {pct}% of nearby land</div>
+        <div className="mt-1 text-[10.5px] leading-snug text-muted-foreground">Looks more like {kind.one} than {pct}% of nearby land</div>
       </div>
     );
   return (
     <div>
       <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-        {title}
+        {kind.title}
       </div>
       <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
-            An XGBoost model trained on {positives.toLocaleString()} {wh ? "Amazon fulfillment centers (a public list from about 2014)" : "real data center sites"} and{" "}
-            {(model.training.nearbyLand + model.training.randomLand).toLocaleString()} sample points of other land. Tested on states it never
-            saw, it separates real sites from other land better than the rule score (AUC {model.metrics.aucModel} vs{" "}
-            {model.metrics.aucRules}).
+            {algo} model trained on {positives.toLocaleString()} {kind.many} and{" "}
+            {(model.training.nearbyLand + model.training.randomLand).toLocaleString()} sample points of other land. Tested on {heldOut} it never
+            saw, it separates real sites from other land with an AUC of {model.metrics.aucModel}, against {model.metrics.aucRules} for the rule
+            score.
       </p>
       <div className="flex items-baseline gap-2">
         <span className="text-[26px] leading-none font-semibold tabular-nums" style={{ color }}>

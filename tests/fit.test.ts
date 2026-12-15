@@ -40,9 +40,10 @@ test("a 138 kV substation supports a factory but not a heavy plant", () => {
   assert.equal(fits.heavy, "poor");
 });
 
-test("full SCE lines drop small uses a level, but not factories", () => {
+test("full utility lines drop small uses a level, but not factories", () => {
   const report = analyzeSite(strongGrid, LON, LAT, 25);
-  const full = { lon: LON, lat: LAT, mw: 0.3, circuit: "Test", kv: 12, sub: "Test", subKv: "66/12", mi: 0.1 };
+  const utility = { id: "SCE", name: "Southern California Edison", source: "Test", url: "" };
+  const full = { lon: LON, lat: LAT, mw: 0.3, circuit: "Test", kv: 12, sub: "Test", subKv: "66/12", mi: 0.1, utility };
   report.capacity = { nearest: full, best: full };
   const fits = assetFits(report);
   const warehouse = fits.find((f) => f.id === "warehouse")!;

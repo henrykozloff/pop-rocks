@@ -59,9 +59,9 @@ export const SOURCES = [
   },
   {
     layer: "Substations",
-    name: "Estimated from HIFLD line endpoints",
-    detail: "Places where line ends meet within about 400 m. Voltage is the highest line that connects there.",
-    url: "https://hifld-geoplatform.hub.arcgis.com/",
+    name: "OpenStreetMap substations (Overpass API), plus estimates from HIFLD line ends",
+    detail: "Mapped substations with their names, owners and voltages. Where OpenStreetMap has none within a mile, a 69 kV+ substation is estimated where two or more line ends meet.",
+    url: "https://www.openstreetmap.org/copyright",
   },
   {
     layer: "Power plants",
@@ -70,10 +70,40 @@ export const SOURCES = [
     url: "https://www.eia.gov/electricity/data/eia860m/",
   },
   {
-    layer: "Spare capacity (SCE area)",
+    layer: "Spare capacity, Southern California",
     name: "SCE Integration Capacity Analysis, circuit segments (DRPEP)",
     detail: "June 2026 refresh. The load capacity column: MW of new load each stretch of SCE line can take without upgrades. SCE publishes it for information only.",
     url: "https://drpep.sce.com/drpep/",
+  },
+  {
+    layer: "Spare capacity, New York City",
+    name: "Con Edison EV and storage load capacity map",
+    detail: "MW of new load each 3 phase feeder section can take. For information only.",
+    url: "https://www.coned.com/en/business-partners/hosting-capacity",
+  },
+  {
+    layer: "Spare capacity, upstate New York",
+    name: "National Grid NY System Data Portal, EV load serving capacity",
+    detail: "Load headroom in MW for each feeder. For information only.",
+    url: "https://systemdataportal.nationalgrid.com/NY/",
+  },
+  {
+    layer: "Utility and power price",
+    name: "Electric service territories (PNNL copy of HIFLD) and EIA-861 sales to industrial customers, 2025",
+    detail: "Price is industrial revenue over sales for the utility that serves the site. Where the utility only delivers power, the state average is shown.",
+    url: "https://www.eia.gov/electricity/data/eia861/",
+  },
+  {
+    layer: "Interconnection queue",
+    name: "Berkeley Lab, Queued Up: interconnection queue data through 2025",
+    detail: "Active generator and battery projects per county from every US grid operator and many utilities.",
+    url: "https://emp.lbl.gov/queues",
+  },
+  {
+    layer: "Zoning",
+    name: "City zoning maps for ten Atoms markets",
+    detail: "NYC, Los Angeles, San Francisco, Seattle, Austin, Dallas Fort Worth suburbs (Texas Zoning Atlas), Pittsburgh, Indianapolis, Miami and Miami-Dade. What each district allows is Pop Rocks' reading of the code, not yet checked by the cities.",
+    url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md",
   },
   {
     layer: "Highways and urban areas",
@@ -88,16 +118,16 @@ export const SOURCES = [
     url: "https://www.census.gov/geographies/mapping-files/time-series/geo/carto-boundary-file.html",
   },
   {
-    layer: "Site model training",
+    layer: "Data center model training",
     name: "ATLAS data center map (public GitHub dataset)",
-    detail: "1,492 US data center sites with exact coordinates, used to train the XGBoost site model.",
+    detail: "US data center sites with exact coordinates, used to train the data center model.",
     url: "https://github.com/Ringmast4r/Global-Data-Center-Map",
   },
   {
-    layer: "Warehouse model training",
-    name: "Amazon distribution center locations (public GitHub gist)",
-    detail: "80 Amazon fulfillment centers in the lower 48, geocoded from Amazon's published addresses around 2014.",
-    url: "https://gist.github.com/alexwoolford/13c12ab92d8d63cb225e",
+    layer: "Warehouse and factory model training",
+    name: "EPA Facility Registry Service, national file",
+    detail: "Warehouses and truck terminals (NAICS 493 and 484) and factories (NAICS 31 to 33) with surveyed coordinates, up to 50 per state.",
+    url: "https://www.epa.gov/frs/epa-frs-facilities-state-single-file-csv-download",
   },
   {
     layer: "Address search",

@@ -89,7 +89,9 @@ export function Sidebar(p: Props) {
   const switches: { key: keyof LayerState; label: string }[] = [
     { key: "hotspots", label: "Glow where the grid fits" },
     { key: "substations", label: "Substations (zoom in to see them)" },
-    { key: "capacity", label: "Spare capacity, SCE area (zoom in)" },
+    { key: "capacity", label: "Spare capacity where published (zoom in)" },
+    { key: "zoning", label: "Industrial zoning (zoom in to a city)" },
+    { key: "utilities", label: "Utility service areas" },
     { key: "highways", label: "Major highways" },
     { key: "urban", label: "Built up areas" },
     { key: "counties", label: "County lines" },
@@ -100,7 +102,11 @@ export function Sidebar(p: Props) {
   return (
     <aside className="flex w-[300px] shrink-0 flex-col border-r bg-card">
       <ScrollArea className="min-h-0 flex-1">
-        <section className="px-5 pt-5 pb-5">
+        <p className="px-5 pt-5 text-[12px] leading-snug text-muted-foreground">
+          Pick a building and a market to see how much power the grid nearby can deliver. Rule sites in or out in minutes, before paying
+          for a utility study.
+        </p>
+        <section className="px-5 pt-4 pb-5">
           <Heading>Building type</Heading>
           <div className="grid">
             {ASSETS.map((a) => {

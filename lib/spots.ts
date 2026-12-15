@@ -1,6 +1,7 @@
 import type { AtlasData } from "./data";
 import { assetFits, type AssetId, type FitLevel } from "./fit";
-import { inUrban, runModel, siteFeatures } from "./model";
+import { modelFor, runModel, siteFeatures } from "./model";
+import { zoningAt } from "./zoning";
 import { analyzeSite, milesBetween, placeLabel } from "./score";
 
 // "Best spots": test a grid of points across the current view for one kind of
@@ -39,8 +40,7 @@ export async function findBestSpots(data: AtlasData, b: Bounds, asset: AssetId, 
   const kx = Math.cos((((s + n) / 2) * Math.PI) / 180);
   const cols = 14;
   const rows = Math.max(6, Math.round((cols * (n - s)) / ((e - w) * kx)));
-  const useWh = (asset === "kitchen" || asset === "warehouse" || asset === "fleet") && data.warehouseModel;
-  const model = useWh ? data.warehouseModel! : data.model;
+  const model = modelFor(data, asset);
   const pts: { lon: number; lat: number }[] = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) pts.push({ lon: w + ((c + 0.5) / cols) * (e - w), lat: s + ((r + 0.5) / rows) * (n - s) });
@@ -50,7 +50,6 @@ export async function findBestSpots(data: AtlasData, b: Bounds, asset: AssetId, 
     const { lon, lat } = pts[i];
     if (onCoveredLand(data, lon, lat)) {
       const rep = analyzeSite(data, lon, lat, 25);
-      rep.urban = inUrban(data, lon, lat);
       const fit = assetFits(rep).find((f) => f.id === asset)!;
       if (fit.level !== "poor") {
         const pct = model ? runModel(model, siteFeatures(data, rep)).percentile : null;
@@ -69,6 +68,11 @@ export async function findBestSpots(data: AtlasData, b: Bounds, asset: AssetId, 
   const picks: Spot[] = [];
   for (const c of scored.sort((a, b2) => b2.score - a.score)) {
     if (picks.some((p) => milesBetween(p.lon, p.lat, c.lon, c.lat) < gap)) continue;
+    // Where Pop Rocks has the city's zoning, skip spots zoned against this kind of building.
+    if (asset !== "kitchen") {
+      const z = await zoningAt(c.lon, c.lat, null);
+      if (z.status === "district" && (z.verdicts[asset] === "unlikely" || z.verdicts[asset] === "not allowed")) continue;
+    }
     picks.push({ ...c, n: picks.length + 1 });
     if (picks.length === 5) break;
   }

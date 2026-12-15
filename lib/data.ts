@@ -1,9 +1,12 @@
 import type { SiteModel } from "./model";
 import { decodeCapacity, type Capacity } from "./capacity";
+import { indexUtilities, type QueueFile, type Utilities, type UtilityIndex } from "./grid-context";
 import type { FeatureCollection, LineString, Point, Geometry } from "geojson";
 
 export type LineProps = { id: number; kv: number; s: "in" | "uc" | "off" | "na" };
-export type SubProps = { id: number; kv: number; minKv: number; n: number; state: string };
+// Substations from OpenStreetMap (name, operator, voltages). est = 1 marks the few filled in from
+// where transmission lines end, in places OpenStreetMap has no substation mapped.
+export type SubProps = { id: number; kv: number; minKv: number; n: number; state: string; name?: string; op?: string; est?: number };
 // One dot per plant and fuel, from EIA-860M. Planned plants carry "plan" (online month, like "2027-06") and "stage".
 export type PlantProps = {
   id: number;
@@ -28,10 +31,14 @@ export type AtlasData = {
   substations: FeatureCollection<Point, SubProps>;
   plants: FeatureCollection<Point, PlantProps>;
   places: Place[];
-  meta: { built: string; states: string[]; counts: Record<string, number>; plantsAsOf?: string | null };
+  meta: { built: string; states: string[]; counts: Record<string, number>; plantsAsOf?: string | null; substationsAsOf?: string | null };
   model: SiteModel;
   warehouseModel?: SiteModel;
+  factoryModel?: SiteModel;
   capacity?: Capacity;
+  utilitiesGeo?: Utilities;
+  utilities?: UtilityIndex;
+  queue?: QueueFile;
   index: SpatialIndex;
 };
 
@@ -56,9 +63,17 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   const raw = Object.fromEntries(entries) as Record<string, unknown>;
   // Second model, trained on Amazon fulfillment centers. Optional, so older builds still load.
   raw.warehouseModel = await fetch("data/warehouse_model.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
-  // Spare capacity on SCE's local lines (Southern California only). Optional.
-  const cap = await fetch("data/capacity.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
+  // Optional files, so older data packages still load.
+  const optional = (name: string) => fetch(`data/${name}.json`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
+  const [cap, utilities, queue, factoryModel] = await Promise.all([optional("capacity"), optional("utilities"), optional("queue"), optional("factory_model")]);
+  // Spare capacity from the utilities that publish it (SCE, Con Edison, National Grid NY).
   raw.capacity = cap ? decodeCapacity(cap) : undefined;
+  // Which utility serves each place, with its industrial price (HIFLD territories, EIA-861).
+  raw.utilitiesGeo = utilities;
+  raw.utilities = utilities ? indexUtilities(utilities) : undefined;
+  // Generation waiting to connect, by county (Berkeley Lab queues).
+  raw.queue = queue;
+  raw.factoryModel = factoryModel;
   // Tidy Natural Earth names like "Ft.  Worth"
   raw.places = (raw.places as Place[]).map((p) => ({ ...p, name: p.name.replace(/\s+/g, " ").replace(/^Ft\. /, "Fort ") }));
   const d = {
@@ -71,7 +86,7 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
 
 // The two big files ship as compact arrays (1e-4 degree integers) to keep the download small.
 type CompactLines = { kv: number[]; s: string; c: number[][] };
-type CompactSubs = { states: string[]; xy: number[]; kv: number[]; minKv: number[]; n: number[]; st: number[] };
+type CompactSubs = { states: string[]; xy: number[]; kv: number[]; minKv: number[]; n: number[]; st: number[]; name?: string[]; op?: string[]; est?: number[] };
 const STATUS: Record<string, LineProps["s"]> = { i: "in", u: "uc", o: "off", n: "na" };
 
 function decodeLines(c: CompactLines): AtlasData["lines"] {
@@ -95,7 +110,16 @@ function decodeLines(c: CompactLines): AtlasData["lines"] {
 function decodeSubstations(c: CompactSubs): AtlasData["substations"] {
   const features = c.kv.map((kv, i) => ({
     type: "Feature" as const,
-    properties: { id: i, kv, minKv: c.minKv[i], n: c.n[i], state: c.states[c.st[i]] },
+    properties: {
+      id: i,
+      kv,
+      minKv: c.minKv[i],
+      n: c.n[i],
+      state: c.states[c.st[i]],
+      ...(c.name?.[i] ? { name: c.name[i] } : {}),
+      ...(c.op?.[i] ? { op: c.op[i] } : {}),
+      ...(c.est?.[i] ? { est: 1 } : {}),
+    },
     geometry: { type: "Point" as const, coordinates: [c.xy[2 * i] / 1e4, c.xy[2 * i + 1] / 1e4] },
   }));
   return { type: "FeatureCollection", features };

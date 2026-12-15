@@ -74,15 +74,16 @@ export function assetFits(r: SiteReport): AssetFit[] {
   return [withCapacity(kitchen, r, 0.5), withCapacity(warehouse, r, 1), withCapacity(fleet, r, 2), factory, heavy];
 }
 
-// Inside SCE's area we know how much new load the local lines can take.
-// Smaller uses run off those lines, so a line that is already full drops them
-// a level. Factories and heavy plants need a new substation tap either way.
+// Where the utility publishes it (SCE, Con Edison, National Grid NY) we know how much new
+// load the local lines can take. Smaller uses run off those lines, so a line that is already
+// full drops them a level. Factories and heavy plants need a new substation tap either way.
 function withCapacity(f: AssetFit, r: SiteReport, minMw: number): AssetFit {
   const cap = r.capacity;
   if (!cap || f.level === "poor") return f;
   const mw = cap.best.mw;
-  if (mw < minMw) return { ...f, level: "maybe", reason: `SCE lines here can take only ${fmtCap(mw)} of new load` };
-  return { ...f, reason: `${f.reason}. SCE lines can take ${fmtCap(mw)} more` };
+  const who = cap.best.utility.id;
+  if (mw < minMw) return { ...f, level: "maybe", reason: `${who} lines here can take only ${fmtCap(mw)} of new load` };
+  return { ...f, reason: `${f.reason}. ${who} lines can take ${fmtCap(mw)} more` };
 }
 
 // The biggest use the grid here likely supports, for the headline.

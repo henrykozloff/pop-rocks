@@ -61,7 +61,7 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
           <Item
             mark={<span className="size-3 rounded-full border-2 border-[#ffb43d] bg-[#0b0e14]" />}
             title="Rings: substations"
-            text="Where a site would plug into the grid. Zoom in to see them. Estimated from where lines meet."
+            text="Where a site would plug into the grid. Zoom in to see them. From OpenStreetMap, or estimated from where lines meet where it has none."
           />
           <div className="flex gap-3">
             <div className="flex w-7 shrink-0 items-start justify-center gap-0.5 pt-1.5">
@@ -70,9 +70,9 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
               <span className="size-1.5 rounded-full bg-[#4b9cd3]" />
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] font-medium">Small dots: spare capacity (SCE)</div>
+              <div className="text-[12px] font-medium">Small dots: spare capacity</div>
               <div className="text-[11px] leading-snug text-muted-foreground">
-                How much new load each local SCE line can take, from SCE&apos;s own capacity map. Pink is under 1 MW, gold 1 to 5 MW, blue over 5 MW. Southern California outside the City of LA only.
+                How much new load each local line can take, from the utility&apos;s own map. Pink is under 1 MW, gold 1 to 5 MW, blue over 5 MW. Only SCE, Con Edison and National Grid in upstate New York publish it so far.
               </div>
             </div>
           </div>
@@ -94,6 +94,11 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
               </div>
             </div>
           </div>
+          <Item
+            mark={<span className="size-3 border border-[#4b9cd3] bg-[#4b9cd3]/25" />}
+            title="Blue patches: industrial zoning"
+            text="Districts zoned for industry, from each city's own zoning map. Zoom in to a city to see them. Ten Atoms markets so far."
+          />
           <Item
             mark={<span className="size-3.5 rounded-full border-2 border-[#0b0e14] bg-primary ring-[1.5px] ring-primary" />}
             title="Blue pin: your site"
