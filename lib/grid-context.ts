@@ -54,6 +54,27 @@ export function indexUtilities(u: Utilities): UtilityIndex {
   return { items, priceYear: u.meta?.priceYear ?? "" };
 }
 
+// Utility names arrive the way the territory file writes them, like "City Of Garland - (Tx)" or
+// "Central Lincoln People'S Ut Dt". Tidy them for reading. The state tag goes because the report
+// already names the county and state.
+const SPELLED_OUT: [RegExp, string][] = [
+  [/'S\b/g, "'s"],
+  [/\bE M C\b/g, "EMC"],
+  [/\bUt Dt\b/g, "Utility District"],
+  [/\bUtils\b/g, "Utilities"],
+  [/\bUtil\b/g, "Utility"],
+  [/\bDist\b/g, "District"],
+  [/\bCoop\b/g, "Cooperative"],
+  [/\bElec\b/g, "Electric"],
+  [/\bAssn\b/g, "Association"],
+];
+export function tidyUtilityName(name: string) {
+  let n = name.replace(/\s+-\s+\([A-Za-z]{2}\)$/, "");
+  n = n.replace(/ (Of|And|The|For) /g, (w) => w.toLowerCase());
+  for (const [re, to] of SPELLED_OUT) n = n.replace(re, to);
+  return n;
+}
+
 // Territories overlap where a city utility sits inside a bigger one, so the smallest
 // territory around the site is most likely the one that serves it.
 export function utilityAt(idx: UtilityIndex | undefined, lon: number, lat: number): SiteUtility | null {
@@ -64,8 +85,9 @@ export function utilityAt(idx: UtilityIndex | undefined, lon: number, lat: numbe
     .sort((a, b) => a.area - b.area);
   if (!hits.length) return null;
   const p = hits[0];
-  const others = [...new Set(hits.slice(1).map((h) => h.name).filter((n) => n !== p.name))].slice(0, 3);
-  return { name: p.name, type: p.type, holding: p.holding, cents: p.cents, basis: p.basis, priceYear: idx.priceYear, others };
+  const name = tidyUtilityName(p.name);
+  const others = [...new Set(hits.slice(1).map((h) => tidyUtilityName(h.name)).filter((n) => n !== name))].slice(0, 3);
+  return { name, type: p.type, holding: p.holding, cents: p.cents, basis: p.basis, priceYear: idx.priceYear, others };
 }
 
 // county is "Name County, ST" as countyAt returns it.

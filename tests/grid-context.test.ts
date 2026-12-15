@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { indexUtilities, queueAt, utilityAt, type QueueFile, type Utilities } from "../lib/grid-context";
+import { indexUtilities, queueAt, tidyUtilityName, utilityAt, type QueueFile, type Utilities } from "../lib/grid-context";
 import { zoningLine } from "../lib/zoning";
 import { capLine, facts } from "../lib/memo";
 import { modelFor } from "../lib/model";
@@ -74,4 +74,11 @@ test("each building type uses its own model when the data has one", () => {
   data.factoryModel = { ...data.model, kind: "factory" };
   assert.equal(modelFor(data, "factory"), data.factoryModel);
   assert.equal(modelFor(data, "warehouse"), data.model);
+});
+
+test("utility names read cleanly in the report", () => {
+  assert.equal(tidyUtilityName("City Of Garland - (Tx)"), "City of Garland");
+  assert.equal(tidyUtilityName("Central Lincoln People'S Ut Dt"), "Central Lincoln People's Utility District");
+  assert.equal(tidyUtilityName("Gulf Coast Electric Coop, Inc"), "Gulf Coast Electric Cooperative, Inc");
+  assert.equal(tidyUtilityName("Southern California Edison Co"), "Southern California Edison Co");
 });
