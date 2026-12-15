@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Power plants now come from EIA-860M (October 2026) instead of the 2019 WRI list: 14,500 plants, up from 9,500, with about 174 GW of solar and 56 GW of batteries that the old list mostly missed
+- Planned plants show as rings on the map, with their expected online month. The site report adds how much is planned nearby and how much of it is under construction
+- Both site models retrained on the new plant list
+
 ## 1.0.0 (December 2026)
 
 The first full version of Pop Rocks.

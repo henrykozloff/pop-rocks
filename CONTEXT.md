@@ -29,7 +29,8 @@ Pitch, for the README and the demo (keep it about this short):
 ## Where it stands (v1.1.0, December 2026)
 
 - Map of the lower 48: about 92,000 transmission lines, 54,000 substations (guessed from line
-  endpoints, not real ones), 9,500 plants (WRI database, 2019), highways, urban areas, counties.
+  endpoints, not real ones), 14,500 plants plus 1,600 planned ones (EIA-860M, October 2026),
+  highways, urban areas, counties.
 - Spare capacity for Southern California only: SCE's integration capacity analysis, about 94,500
   points across 3,063 circuits and 571 substations (`public/data/capacity.json`). The site report
   shows MW of new load the nearest SCE line can take, and the best within half a mile.
@@ -47,7 +48,8 @@ won't work. It needs much better national data, a better map, and the two senten
 1. Run `python3 scripts/data/fetch.py all` and fix whatever fails (see MANIFEST for each source).
 2. Replace the guessed substations with real ones (NOAA 2017 HIFLD file, then OpenStreetMap for
    anything newer), keeping voltage.
-3. Replace the 2019 plant list with EIA-860M (operating plus planned, with online dates).
+3. Done in December 2026: plants now come from EIA-860M, operating plus planned. Rerun
+   `fetch.py eia860m` and `scripts/build_plants.py` each month EIA posts a new file.
 4. Add the utility that serves each site (HIFLD retail service territories) and its industrial
    power price (EIA-861) to the site report.
 5. Add queue pressure near a site from the LBNL and ISO queues (how many MW are waiting at

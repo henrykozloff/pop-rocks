@@ -16,7 +16,7 @@ files have been downloaded yet. The first run of `fetch.py` on a normal internet
 | --- | --- | --- | --- |
 | Transmission lines | HIFLD lines (state extracts from a public mirror) | Lower 48 | Fine, but should come from the NASA copy below |
 | Substations | Guessed from where line ends meet | Lower 48 | Not real substations. Replace with NOAA 2017 + OpenStreetMap |
-| Power plants | WRI Global Power Plant Database | Lower 48 | Capacity as of 2019. Replace with EIA-860M |
+| Power plants | EIA-860M, October 2026 (`scripts/build_plants.py`) | Lower 48 | Done. 14,499 operating plants and 1,573 planned, as of October 2026 |
 | Spare capacity | SCE ICA, June 2026 | SCE area only (LA County outside the City of LA, Inland Empire) | The only market with real load capacity |
 | Site model | 1,492 data centers | National | OK |
 | Warehouse model | 80 Amazon fulfillment centers from about 2014 | National | Far too small and old. Retrain on EPA FRS + OpenStreetMap warehouses |
@@ -25,7 +25,7 @@ files have been downloaded yet. The first run of `fetch.py` on a normal internet
 
 | Key | What it is | Publisher and URL | Format, size | Date | Access |
 | --- | --- | --- | --- | --- | --- |
-| `eia860m` | Every US generator 1 MW and up: operating, planned (with planned online date), retired. Plant lat/lon, MW, fuel, status, balancing authority | EIA, https://www.eia.gov/electricity/data/eia860m/xls/october_generator2026.xlsx | xlsx | October 2026 data | script |
+| `eia860m` | Every US generator 1 MW and up: operating, planned (with planned online date), retired. Plant lat/lon, MW, fuel, status, balancing authority | EIA, https://www.eia.gov/electricity/data/eia860m/xls/october_generator2026.xlsx (older months move to `archive/xls/`; the script finds the newest) | xlsx, 14 MB | October 2026 data, released November 24, 2026. Downloaded December 15, 2026 and used for `public/data/plants.json` | script |
 | `eia860` | Annual plant file: lat/lon, utility, balancing authority, grid voltage at the plant | EIA, https://www.eia.gov/electricity/data/eia860/xls/eia8602025.zip | zip of xlsx | 2025 final | script |
 | `eia861` | Sales, revenue and customers by utility and class. Industrial revenue ÷ MWh gives each utility's industrial power price | EIA, https://www.eia.gov/electricity/data/eia861/ (zip per year) | zip of xlsx | newest year available | script (tries 2025, then 2024) |
 | `lbnl` | Every project in every US interconnection queue through 2025: location (county), MW, type, status, dates | Berkeley Lab "Queued Up", https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx | xlsx, CC BY 4.0 | end of 2025 | script |
