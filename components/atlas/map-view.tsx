@@ -248,7 +248,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           },
         },
         {
-          // Spare capacity on local lines (SCE, Con Edison, National Grid NY): pink is nearly full, blue has room.
+          // Spare capacity on local lines where the utility publishes it: pink is nearly full, blue has room.
           id: "capacity",
           type: "circle",
           source: "capacity",

@@ -3,7 +3,8 @@ import type { FeatureCollection, Point } from "geojson";
 // Spare capacity on local lines, from each utility's own load capacity map (built by
 // scripts/build_capacity.py). Each point is a ~300 m cell on one circuit with the most new
 // load (MW) that stretch of line can take without upgrades. Only utilities that publish
-// these numbers are covered: SCE, Con Edison and National Grid (upstate New York) today.
+// these numbers are covered: SCE, Con Edison, National Grid (upstate New York and Massachusetts)
+// and Rhode Island Energy today. MA and RI publish MVA, converted to MW at a 0.9 power factor.
 
 export type CapUtility = { id: string; name: string; source: string; url: string };
 type CompactCapacity = {

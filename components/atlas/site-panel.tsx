@@ -110,7 +110,7 @@ function CapacityCard({ report }: { report: SiteReport }) {
         <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
         <p className="mt-1 text-[12px] leading-snug">Not published for this spot.</p>
         <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
-          Pop Rocks has line by line capacity for SCE, Con Edison and National Grid in upstate New York so far. Here, the utility&apos;s
+          Pop Rocks has line by line capacity for SCE, Con Edison, National Grid (upstate New York and Massachusetts) and Rhode Island Energy so far. Here, the utility&apos;s
           load study is the only way to know.
         </p>
       </div>

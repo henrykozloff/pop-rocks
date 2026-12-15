@@ -177,7 +177,8 @@ export function facts(r: SiteReport, m: ModelResult | null) {
   return lines.filter(Boolean).join("\n");
 }
 
-// Spare capacity from the utility's own map, where it publishes one (SCE, Con Edison, National Grid NY).
+// Spare capacity from the utility's own map, where it publishes one (SCE, Con Edison, National Grid NY
+// and MA, Rhode Island Energy).
 export function capLine(r: SiteReport) {
   const c = r.capacity;
   if (!c) return "Spare capacity on local lines: not published for this spot, only a utility load study can say";

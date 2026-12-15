@@ -74,7 +74,7 @@ export function assetFits(r: SiteReport): AssetFit[] {
   return [withCapacity(kitchen, r, 0.5), withCapacity(warehouse, r, 1), withCapacity(fleet, r, 2), factory, heavy];
 }
 
-// Where the utility publishes it (SCE, Con Edison, National Grid NY) we know how much new
+// Where the utility publishes it (SCE, Con Edison, National Grid, Rhode Island Energy) we know how much new
 // load the local lines can take. Smaller uses run off those lines, so a line that is already
 // full drops them a level. Factories and heavy plants need a new substation tap either way.
 function withCapacity(f: AssetFit, r: SiteReport, minMw: number): AssetFit {
