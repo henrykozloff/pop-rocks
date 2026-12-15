@@ -13,7 +13,7 @@ Files land in data/raw/<source>/ (ignored by git). Small cleaned CSVs that
 the app can use go to data/clean/ (kept in git when under about 20 MB).
 A run is safe to repeat: finished downloads are skipped unless --force.
 """
-import argparse, csv, io, json, sys, time, urllib.parse, urllib.request, zipfile
+import argparse, csv, gzip, io, json, sys, time, urllib.parse, urllib.request, zipfile
 from datetime import date
 from pathlib import Path
 
@@ -42,6 +42,9 @@ def get(url, dest=None, data=None, tries=4):
             req = urllib.request.Request(url, data=data, headers=UA)
             with urllib.request.urlopen(req, timeout=300) as r:
                 body = r.read()
+                # Some ArcGIS servers (NOAA) gzip their answers even when not asked to.
+                if r.headers.get("Content-Encoding") == "gzip":
+                    body = gzip.decompress(body)
             # Some sites (EIA) answer a missing file with their home page instead of a 404.
             if dest and dest.suffix in (".zip", ".xlsx") and not body.startswith(b"PK"):
                 raise SystemExit(f"Not a {dest.suffix} file (the site sent a web page): {url}")
@@ -412,13 +415,26 @@ def brownfields():
 
 def flood():
     """FEMA 100 year flood zones (NFHL, SFHA only) clipped to each Atoms market box."""
-    url = "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/national_flood_hazard/FeatureServer/5"
+    # FEMA's own NFHL service first (the publisher). NASA's HIFLD copy is IPv6 only, so it is
+    # only a fallback for networks that can reach it.
+    urls = ["https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
+            "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/national_flood_hazard/FeatureServer/5"]
+    failed = []
     for key, (w, s_, e, n) in market_boxes():
-        arcgis_layer(url, RAW / "flood" / f"{key}.geojson", where="SFHA_TF='T'",
-                     out_fields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE,DFIRM_ID", page=2000,
-                     extra={"geometry": f"{w},{s_},{e},{n}", "geometryType": "esriGeometryEnvelope",
-                            "inSR": "4326", "spatialRel": "esriSpatialRelIntersects",
-                            "maxAllowableOffset": "0.0002"})
+        for url in urls:
+            try:
+                arcgis_layer(url, RAW / "flood" / f"{key}.geojson", where="SFHA_TF='T'",
+                             out_fields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE,DFIRM_ID", page=1000,
+                             extra={"geometry": f"{w},{s_},{e},{n}", "geometryType": "esriGeometryEnvelope",
+                                    "inSR": "4326", "spatialRel": "esriSpatialRelIntersects",
+                                    "maxAllowableOffset": "0.0002"})
+                break
+            except (SystemExit, Exception) as ex:
+                print(f"  {key}: {url.split('/')[2]} failed ({ex})")
+        else:
+            failed.append(key)
+    if failed:
+        raise SystemExit(f"No flood zones for {', '.join(failed)}")
 
 
 def gas():
@@ -502,6 +518,8 @@ def parcels():
 def arcgis_find(service, words):
     """Returns the URL of the first layer in a Map/FeatureServer whose name has all the words."""
     info = json.loads(get(service + "?f=json"))
+    if "error" in info:  # NOAA's substation service now answers "Token Required"
+        raise SystemExit(f"{service} answered: {info['error'].get('message')}")
     layers = info.get("layers", [])
     # An exact name wins, so "Zoning" is picked over "Rezoning".
     layers = sorted(layers, key=lambda l: l.get("name", "").lower() != " ".join(words))
