@@ -1,0 +1,242 @@
+name,city,state,railroad,lon,lat
+General Cargo Terminal,Anchorage,AK,ARR,-149.89078,61.22917
+"Huntsville, AL",Huntsville,AL,NS,-86.76068,34.64135
+"Birmingham, AL",Mccalla,AL,NS,-87.03819,33.30164
+Container Terminal,Mobile,AL,"CN, CSX, KCS, ALE, CGR, TASD",-88.04092,30.66939
+Intermodal Container Transfer Facility (ICTF),Mobile,AL,TASD,-88.05454,30.6588
+Main Docks/General Cargo,Mobile,AL,"BNSF, CN, CSX, KCS, NS, AGR, ALE, CGR, TASD",-88.04386,30.70496
+"Bessemer, AL - Central Alabama ICTF (CAICTF)",North Bessemer,AL,CSX,-86.94967,33.41001
+"Marion, AR",Marion,AR,UP,-90.25013,35.19304
+"Phoenix, AZ - Glendale",Glendale,AZ,BNSF,-112.16056,33.51556
+"Tucson, AZ",Tucson,AZ,UP,-110.84834,32.12644
+"Los Angeles, CA - East Washington Blvd",City Of Commerce,CA,UP,-118.18663,34.00988
+"Los Angeles, CA - City of Industry",City Of Industry,CA,UP,-117.93297,34.00874
+"Commerce, CA",Commerce,CA,BNSF,-118.15083,33.99262
+"Lathrop, CA",French Camp,CA,UP,-121.2618,37.83653
+"Long Beach, CA - ICTF",Long Beach,CA,UP,-118.2247,33.80738
+"Long Beach, CA - International Transportation Service (ITS/Pier G)",Long Beach,CA,PHL,-118.19126,33.74544
+"Long Beach, CA - Long Beach Container Terminal (LBCT/Pier E)",Long Beach,CA,PHL,-118.21148,33.76629
+"Long Beach, CA - Pacific Container Terminal (PCT/Pier J)",Long Beach,CA,PHL,-118.18989,33.74061
+"Long Beach, CA - SSA Terminals (Pier A)",Long Beach,CA,PHL,-118.23763,33.77238
+Total Terminals International (TTI/Pier T),Long Beach,CA,PHL,-118.2238,33.76117
+"Los Angeles, CA - Hobart",Los Angeles,CA,BNSF,-118.19028,34.00954
+"Los Angeles, CA - Lamar St (LATC)",Los Angeles,CA,UP,-118.22428,34.05919
+Ben E. Nutter Terminal,Oakland,CA,"BNSF, UP via OTR",-122.33699,37.80509
+Charles P. Howard Terminal,Oakland,CA,"BNSF, UP via OTR",-122.28475,37.79786
+Matson Terminal,Oakland,CA,"BNSF, UP via OTR",-122.29553,37.79707
+Oakland International Container Terminal (OICT),Oakland,CA,"BNSF, UP via OTR",-122.30764,37.79927
+Oakland International Gateway (OIG) - Joint Intermodal Terminal (JIT),Oakland,CA,BNSF,-122.31214,37.80353
+Railport Oakland,Oakland,CA,UP,-122.30093,37.79987
+TraPac Terminal,Oakland,CA,"BNSF, UP via OTR",-122.31458,37.81053
+Terminal,Port Hueneme,CA,UP via VCRR,-119.20095,34.14797
+"San Bernardino, CA",San Bernardino,CA,BNSF,-117.32025,34.10601
+West Basin Container Terminal (WBCT) - China Shipping Holding (Berths 100-109),San Pedro,CA,PHL,-118.28919,33.75412
+West Basin Container Terminal (WBCT) - Everglades Company Terminal (Berths 120-126),San Pedro,CA,PHL,-118.28798,33.75642
+"Stockton, CA",Stockton,CA,BNSF,-121.16931,37.89933
+APM Termianls Pacific (Berths 400-406),Terminal Island,CA,PHL,-118.24149,33.72844
+Everport Terminal Services (Berths 226-236),Terminal Island,CA,PHL,-118.26671,33.74259
+Fenix Marine Services (Berths 302-305),Terminal Island,CA,PHL,-118.25346,33.74093
+"Los Angeles, CA - Terminal Island Container Transfer Facility (TICTF)",Terminal Island,CA,PHL,-118.25406,33.75604
+Yusen Terminals (Berths 212-225),Terminal Island,CA,PHL,-118.25065,33.75703
+"Wilmington, CA - TraPac Intermodal Container Transfer Facility",Wilmington,CA,PHL,-118.27329,33.77032
+"Denver, CO",Denver,CO,UP,-104.96283,39.77399
+"Denver, CO - Irondale",Denver,CO,BNSF,-104.99537,39.79696
+Marine Terminal,Wilmington,DE,NS,-75.53085,39.7159
+"Cocoa, FL",Cocoa,FL,FEC,-80.7311,28.34947
+Port of Fernandina,Fernandina Beach,FL,CSX via FCRD,-81.46306,30.67661
+"Fort Lauderdale, FL - Intermodal Container Transfer Facility (ICTF)",Fort Lauderdale,FL,FEC,-80.12607,26.07549
+"Fort Lauderdale, FL",Ft. Lauderdale,FL,"CSX, FEC",-80.13956,26.0856
+"Fort Pierce, FL",Ft. Pierce,FL,"CSX, FEC",-80.32299,27.43978
+Blount Island Marine Terminal,Jacksonville,FL,CSX,-81.53784,30.40275
+Dames Point ICTF (JaxPort),Jacksonville,FL,CSX,-81.56054,30.39955
+Dames Point Marine Terminal,Jacksonville,FL,CSX,-81.56858,30.40246
+"Jacksonville, FL",Jacksonville,FL,CSX,-81.7656,30.387
+"Jacksonville, FL",Jacksonville,FL,NS,-81.73041,30.36898
+"Jacksonville, FL - Fowden Intermodal Terminal",Jacksonville,FL,FEC,-81.61393,30.25744
+Talleyrand Intermodal Container Transfer Facility (ICTF),Jacksonville,FL,"CSX, NS via JXPT",-81.62635,30.35448
+Talleyrand Marine Terminal,Jacksonville,FL,"CSX, NS via FEC, JXPT",-81.62426,30.34958
+"Miami, FL - Port of Miami Terminal Operating Company (POMTOC)",Miami,FL,"CSX, FEC",-80.16348,25.77109
+"Miami, FL",Miami Springs,FL,"CSX, FEC",-80.30674,25.83337
+West Terminal,Panama City,FL,"CSX, NS via BAYL",-85.73028,30.18303
+Palm Beach Terminal,Riviera Beach,FL,"CSX, NS via FEC",-80.05916,26.76924
+Hooker's Point Container Terminal,Tampa,FL,CSX,-82.4317,27.91474
+"Tampa, FL",Tampa,FL,CSX,-82.38397,27.96081
+"Winter Haven, FL - Central Florida Intermodal Logistics Center (CFILC)",Winter Haven,FL,"CSX, EVWR",-81.69323,27.93995
+"Atlanta, GA - Hulsey",Atlanta,GA,CSX,-84.36708,33.75164
+"Atlanta, GA - Inman",Atlanta,GA,NS,-84.43919,33.79398
+"Atlanta, GA - Austell",Austell,GA,NS,-84.65507,33.8258
+Appalachian Regional Port (ARP),Crandall,GA,CSX,-84.74862,34.89734
+"Fairburn, GA",Fairburn,GA,"CSX, BNSF",-84.60275,33.54481
+Mason ICTF,Garden City,GA,NS,-81.15717,32.13733
+Savannah Gateway Industrial Hub,Rincon,GA,"CSX, NS via SIT (OmniTRAX)",-81.23784,32.26731
+Chatham ICTF,Savannah,GA,CSX,-81.14673,32.12176
+Garden City Marine Terminal,Savannah,GA,"CSX, NS via SAPT",-81.14753,32.12844
+Ocean Terminal,Savannah,GA,"CSX, NS",-81.10699,32.08483
+"Savannah, GA",Savannah,GA,CSX,-81.14725,32.06548
+"Council Bluffs, IA",Council Bluffs,IA,"UP, IAIS",-95.83405,41.23414
+Butler Intermodal Terminal,Shell Rock,IA,UP via INAR,-92.61708,42.73204
+"Chicago, IL -  Bedford Park",Bedford Park,IL,CSX,-87.79308,41.76473
+"Blue Island, IL",Blue Island,IL,IAIS,-87.67345,41.66217
+"Chicago, IL -  59th Street",Chicago,IL,CSX,-87.67698,41.78384
+"Chicago, IL - 14th Street (Global I)",Chicago,IL,UP,-87.68097,41.86055
+"Chicago, IL - 47th Street",Chicago,IL,NS,-87.63661,41.80553
+"Chicago, IL - 63rd Street",Chicago,IL,NS,-87.61886,41.7779
+"Chicago, IL - Calumet",Chicago,IL,NS,-87.57734,41.70569
+"Chicago, IL - Corwith",Chicago,IL,BNSF,-87.70892,41.82032
+"Chicago, IL - Landers",Chicago,IL,NS,-87.68666,41.75571
+"Chicago, IL - Cicero",Cicero,IL,BNSF,-87.76042,41.84341
+"Decatur, IL - ADM Intermodal Ramp (Midwest Inland Port)",Decatur,IL,"NS, CSX, CN",-88.91228,39.87085
+"Chiacgo, IL - Dolton (Yard Center)",Dolton,IL,UP,-87.61314,41.62331
+"Dupo, IL - St. Louis",Dupo,IL,UP,-90.20954,38.52463
+"East St. Louis, IL",East St. Louis,IL,CSX,-90.10617,38.6418
+"Chicago, IL - Logistics Park Chicago (LPC)",Elwood,IL,BNSF,-88.14878,41.40024
+"Chicago, IL - Franklin Park (Bensenville Intermodal Terminal)",Franklin Park,IL,CP,-87.89364,41.94125
+"Chicago, IL - Harvey (Gateway)",Harvey,IL,CN,-87.65186,41.58229
+"Chicago, IL - Willow Springs",Hodgkins,IL,BNSF,-87.87184,41.74866
+"Chicago, IL - Joliet (Global IV)",Joliet,IL,UP,-88.11526,41.46938
+"Joliet, IL",Joliet,IL,CN,-88.05736,41.5386
+"Chiacgo, IL - Northlake (Global II)",Northlake,IL,UP,-87.91505,41.89902
+"Chicago, IL - Rochelle (Global III)",Rochelle,IL,UP,-89.10193,41.90238
+"Chicago, IL - Schiller Park",Schiller Park,IL,CP,-87.869,41.96548
+"Indianapolis, IN - Plainfield Intermodal Terminal",Avon,IN,CSX,-86.37296,39.75638
+"Indianapolis, IN",Indianapolis,IN,"CN, INRD",-86.16636,39.74794
+Kansas City - Logistics Park Kansas City (LPKC),Edgerton,KS,BNSF,-94.95962,38.78653
+"Georgetown, KY",Georgetown,KY,NS,-84.54913,38.27164
+"Louisville, KY",Louisville,KY,CSX,-85.74337,38.13759
+"Louisville, KY - Appliance Park",Louisville,KY,NS,-85.65638,38.18227
+"Louisville, KY - Buechel",Louisville,KY,NS,-85.68256,38.18673
+"New Orleans, LA",Avondale,LA,UP,-90.20527,29.91784
+"New Orleans, LA",Harahan,LA,CN,-90.19959,29.97114
+"New Orleans, LA",New Orleans,LA,NS,-90.04303,29.98435
+General Cargo Dock,Shreveport,LA,"KCS, UP",-93.62997,32.36274
+"New Orleans, LA",Westwego,LA,BNSF,-90.15564,29.92615
+"Ayer, MA",Ayer,MA,"NS, ST",-71.59225,42.54271
+"Springfield, MA",West Springfield,MA,CSX,-72.61317,42.09845
+"Stackbridge, MA",Worcester,MA,CSX,-71.79209,42.22686
+"Worcester, MA",Worcester,MA,CSX,-71.78924,42.25995
+"Baltimore, MD",Baltimore,MD,NS,-76.55445,39.29277
+"Baltimore, MD - Seagirt Marine Terminal",Baltimore,MD,CSX,-76.54929,39.26203
+"Detroit, MI",Detroit,MI,CSX,-83.11918,42.31731
+"Detroit, MI - Delray",Detroit,MI,NS,-83.12218,42.29761
+"Detroit, MI - Detroit Intermodal Terminal",Detroit,MI,CP,-83.23099,42.37863
+"Detroit, MI - Livernois",Detroit,MI,NS,-83.1168,42.32232
+"Detroit, MI - Moterm Intermodal Facility (MOT)",Ferndale,MI,CN,-83.11771,42.45166
+CN Duluth Intermodal Terminal,Duluth,MN,CN,-92.09875,46.75818
+"Minneapolis, MN - Shoreham Yard",Minneapolis,MN,CP,-93.2569,45.02042
+"St. Paul, MN - Midway",St. Paul,MN,BNSF,-93.17453,44.97007
+"Kansas City, MO",Kansas City,MO,NS,-94.43502,39.17829
+"Kansas City, MO",Kansas City,MO,UP,-94.52491,39.12598
+"Kansas City, MO - International Freight Gateway (IFG)",Kansas City,MO,"CSX, KCS",-94.55765,38.85575
+"St. Louis, MO",St. Louis,MO,NS,-90.21205,38.68958
+"St. Louis, MO - Lindenwood",St. Louis,MO,BNSF,-90.31366,38.60256
+Port Bienville Industrial Park,Bay St Louis,MS,CSX via PBVR,-89.54378,30.24222
+Terminal,Fulton,MS,MSRW,-88.41411,34.2441
+Deep Water Port (West Pier Terminal),Gulfport,MS,KCS,-89.09658,30.35978
+Terminal,Iuka,MS,"KCS, NS",-88.23934,34.97597
+Terminal,Natchez,MS,NTZR,-91.43903,31.53864
+"Jackson, MS",Richland,MS,"KCS, CN",-90.15155,32.2564
+Charlotte Inland Port (CIP),Charlotte,NC,CSX via Queen City Express,-80.90949,35.2715
+"Charlotte, NC",Charlotte,NC,CSX,-80.89492,35.27421
+"Charlotte, NC",Charlotte,NC,NS,-80.95751,35.19698
+"Greensboro, NC",Greensboro,NC,NS,-79.85317,36.057
+Container Terminal (South Gate),Wilmington,NC,CSX via WTRY,-77.95242,34.19122
+"Omaha, NE",Omaha,NE,BNSF,-95.92925,41.21768
+Balzano Marine Terminal,Camden,NJ,"Conrail, CSX, NS",-75.12888,39.93756
+"Erail, NJ",Elizabeth,NJ,NS,-74.17603,40.65935
+"Croxton, NJ",Jersey City,NJ,NS,-74.06553,40.75597
+"GCT Bayonne Terminal, NJ",Jersey City,NJ,"CSX, NS",-74.07061,40.67106
+"Kearny, NJ",Kearny,NJ,CSX,-74.09822,40.74029
+"Port Newark Container Terminal, NJ - ExpressRail (Newark)",Newark,NJ,CSX,-74.15238,40.69026
+"Little Ferry, NJ",North Bergen,NJ,CSX,-74.02336,40.82531
+"North Bergen, NJ",North Bergen,NJ,CSX,-74.0272,40.79615
+"Elizabeth Marine Terminal, NJ - ExpressRail (Port Elizabeth)",Port Elizabeth,NJ,"CSX, NS",-74.15596,40.67788
+Salem Marine Terminal (SMT),Salem,NJ,"CSX, NS",-75.48504,39.57213
+"Albuquerque, NM",Albuquerque,NM,BNSF,-106.65334,35.04758
+"Santa Teresa, NM",Santa Teresa,NM,UP,-106.7458,31.89586
+"Las Vegas, NV",Las Vegas,NV,UP,-115.07053,36.27318
+"Sparks, NV",Sparks,NV,UP,-119.75152,39.53246
+"Buffalo, NY",Blasdell,NY,CSX,-78.83474,42.81613
+Red Hook Container Terminal,Brooklyn,NY,"CSX, NS",-74.0075,40.68452
+"Buffalo, NY",Buffalo,NY,NS,-78.78662,42.88903
+"Albany, NY - Mechanicville",Mechanicville,NY,NS,-73.70953,42.91472
+"GCT New York, NY - ExpressRail (Staten Island)",Staten Island,NY,"CSX, NS",-74.18645,40.63715
+"Syracuse, NY",Syracuse,NY,CSX,-76.03605,43.07121
+"Cincinnati, OH - Gest Street",Cincinnati,OH,NS,-84.53949,39.10764
+"Cincinnati, OH - Queensgate Yard",Cincinnati,OH,CSX,-84.53894,39.1215
+"Cleveland, OH - Collinwood Yard",Cleveland,OH,CSX,-81.57139,41.56574
+"Columbus, OH",Columbus,OH,NS,-82.9514,39.79027
+"Columbus, OH - Buckeye Yard",Columbus,OH,CSX,-83.12645,40.00104
+"Marion, OH - Ohio Valley Intermodal Facility",Marion,OH,"CSX, KCS",-83.05764,40.60232
+"North Baltimore, OH - Northwest Ohio ICTF",North Baltimore,OH,CSX,-83.737,41.18492
+"Cincinnati, OH - Sharonville",Sharonville,OH,NS,-84.4219,39.26595
+"Toledo, OH",Toledo,OH,NS,-83.58945,41.63764
+Port Westward Industrial Park,Clatskanie,OR,BNSF via PNWR,-123.15842,46.17169
+"Portland, OR - Brooklyn",Portland,OR,UP,-122.64646,45.48722
+"Portland, OR - Terminal 2 (Guilds Lake)",Portland,OR,"BNSF, UP",-122.72265,45.55221
+"Portland, OR - Terminal 6",Portland,OR,BNSF,-122.75194,45.63896
+"Bethlehem, PA",Bethlehem,PA,NS,-75.33399,40.6034
+"Chambersburg, PA",Chambersburg,PA,CSX,-77.65354,39.90259
+"Morrisville, PA",East Langhorne,PA,NS,-74.84655,40.19201
+"Greencastle, PA - Franklin County Regional Intermodal Facility",Greencastle,PA,NS,-77.74015,39.75956
+"Harrisburg, PA",Harrisburg,PA,NS,-76.89294,40.31037
+"Rutherford, PA",Harrisburg,PA,NS,-76.79324,40.25964
+"Pittsburgh, PA - McKees Rocks",Mckees Rocks,PA,CSX,-80.06231,40.47671
+"Philadelphia, PA - Greenwhich",Philadelphia,PA,"CSX, CP, NS",-75.14345,39.90093
+"Taylor, PA",Taylor,PA,NS,-75.706,41.38528
+"Pittsburgh, PA",Wall,PA,NS,-79.77684,40.39723
+Inland Port Dillon,Dillon,SC,CSX,-79.39865,34.38828
+Inland Port Greer,Greer,SC,NS,-82.19868,34.93318
+Wando Welch Terminal,Mt. Pleasant,SC,"CSX, NS",-79.88366,32.83429
+"Charleston, SC",North Charleston,SC,CSX,-79.9954,32.86651
+Hugh K. Leatherman Terminal,North Charleston,SC,"CSX, NS",-79.94287,32.84018
+"North Charleston Terminal, SC",North Charleston,SC,"CSX, NS via Palmetto Railways",-79.96509,32.90558
+"Memphis, TN",Memphis,TN,BNSF,-89.89835,35.02342
+"Memphis, TN",Memphis,TN,"CSX, CN",-90.15301,35.04485
+"Nashville, TN",Nashville,TN,CSX,-86.76027,36.0908
+"Memphis, TN - Rossville",Rossville,TN,NS,-89.57973,35.01392
+"Houston, TX - Kendleton",Beasley,TX,KCS,-95.98128,29.45996
+Terminal,Brownsville,TX,"KCS, BNSF via BRG",-97.40974,25.95158
+"Donna, TX - Rio Valley",Donna,TX,UP,-98.0905,26.17916
+"El Paso, TX",El Paso,TX,BNSF,-106.48889,31.75209
+Velasco Container Terminal,Freeport,TX,UP,-95.34568,28.94219
+"Alliance, TX",Haslet,TX,BNSF,-97.34703,32.99988
+"Houston, TX - Englewood (Wallisville Rd)",Houston,TX,UP,-95.31741,29.78655
+"Houston, TX - Pearland",Houston,TX,BNSF,-95.29224,29.63842
+"Houston, TX - Settegast (Kirkpatrick, Blvd)",Houston,TX,UP,-95.29154,29.81249
+Jacintoport Terminal,Houston,TX,"BNSF, UP via PTRA",-95.11544,29.74726
+Barbours Cut Container Terminal,La Porte,TX,"BNSF, UP via PTRA",-95.00457,29.67558
+"Laredo, TX",Laredo,TX,KCS,-99.39003,27.4965
+"Laredo, TX",Laredo,TX,UP,-99.46248,27.66507
+Long Mott Harbor,Long Mott,TX,"BNSF, UP",-96.77686,28.49188
+"Dallas, TX - Mesquite",Mesquite,TX,UP,-96.65348,32.78164
+Bayport Container Terminal,Pasadena,TX,UP,-94.99917,29.60101
+General Cargo Dock,Point Comfort,TX,UP via PCN,-96.55356,28.64649
+"San Antonio, TX - SAIT",Von Ormy,TX,UP,-98.63874,29.30273
+"Dallas, TX - Wilmer (Dallas Intermodal Terminal)",Wilmer,TX,UP,-96.69348,32.61552
+"Wylie, TX",Wylie,TX,KCS,-96.50945,33.02555
+"Salt Lake City, UT",Salt Lake City,UT,UP,-112.01801,40.74995
+"Norfolk, VA - Portlock",Chesapeake,VA,NS,-76.26445,36.80217
+"Front Royal, VA - Virginia Inland Port (VIP)",Front Royal,VA,NS,-78.17646,38.98586
+Norfolk International Terminals (NIT),Norfolk,VA,"CSX, NS via NPBL",-76.32064,36.91504
+Portsmouth Empty Container Yard (PPCY),Portsmouth,VA,"CSX, NS via NPBL",-76.31724,36.85241
+"Portsmouth, VA",Portsmouth,VA,CSX,-76.31927,36.85017
+Virginia International Gateway (VIG),Portsmouth,VA,"CSX, NS via CWRY",-76.35541,36.87166
+Richmond Marine Termianl (RMT),Richmond,VA,"CSX, NS",-77.42356,37.45984
+Seaport,Olympia,WA,"BNSF, UP via OYLO",-122.9002,47.05207
+ARGO Yard,Seattle,WA,UP,-122.33446,47.56197
+Seattle International Gateway (SIG),Seattle,WA,BNSF,-122.33783,47.57808
+"Seattle, WA - South Seattle",Seattle,WA,BNSF,-122.26888,47.49247
+Terminal 115 (T-115),Seattle,WA,BNSF via TMBL,-122.34109,47.54219
+Terminal 18 (T-18),Seattle,WA,"BNSF, UP",-122.34852,47.57404
+Terminal 30 (T-30),Seattle,WA,"BNSF (SIG Yard), UP (Argo Yard)",-122.34074,47.58614
+Terminal 5,Seattle,WA,"BNSF, UP",-122.36691,47.57467
+"Spokane, WA",Spokane,WA,BNSF,-117.32225,47.67399
+East Sitcum Terminal,Tacoma,WA,"North Intermodal Yard (NIM) - BNSF, UP via TMBL",-122.41492,47.27228
+Husky Terminal,Tacoma,WA,"North Intermodal Yard (NIM) - BNSF, UP via TMBL",-122.40439,47.27003
+Pierce County Terminal (PCT),Tacoma,WA,"PCT Intermodal Yard - BNSF, UP",-122.36683,47.25436
+Tacoma South Intermodal Yard (TacSIM),Tacoma,WA,UP,-122.40776,47.25752
+"Tacoma, WA - North Yard",Tacoma,WA,BNSF,-122.40777,47.26954
+Washington United Terminals (WUT),Tacoma,WA,"Hyundai Intermodal Yard (HIM) via BNSF, UP",-122.39566,47.26413
+West Sitcum Terminal,Tacoma,WA,South Intermodal Yard (SIM) - UP,-122.41193,47.25829
+"Arcadia, WI",Arcadia,WI,CN,-91.50966,44.25124
+"Chippewa Falls, WI",Chippewa Falls,WI,CN,-91.41089,44.92816
