@@ -1,21 +1,36 @@
 import type { FeatureCollection, Point } from "geojson";
 
-// Spare capacity on SCE's local lines, from SCE's Integration Capacity Analysis map.
-// Each point is a ~300 m cell on one circuit with the most new load (MW) that
-// stretch of line can take without upgrades. Covers SCE's area only.
+// Spare capacity on local lines, from each utility's own load capacity map (built by
+// scripts/build_capacity.py). Each point is a ~300 m cell on one circuit with the most new
+// load (MW) that stretch of line can take without upgrades. Only utilities that publish
+// these numbers are covered: SCE, Con Edison and National Grid (upstate New York) today.
 
-type CompactCapacity = { source: string; step: number; circuits: [string, number, number, string][]; subs: string[]; x: number[]; y: number[]; mw: number[]; c: number[] };
+export type CapUtility = { id: string; name: string; source: string; url: string };
+type CompactCapacity = {
+  utilities?: CapUtility[];
+  source?: string; // older single-utility (SCE) files
+  step: number;
+  circuits: ([string, number, number, string] | [string, number, number, string, number])[];
+  subs: string[];
+  x: number[];
+  y: number[];
+  mw: number[];
+  c: number[];
+};
 
-export type CapPoint = { lon: number; lat: number; mw: number; circuit: string; kv: number; sub: string; subKv: string };
-export type Capacity = { source: string; points: CapPoint[]; grid: Map<string, number[]>; cell: number };
-export type CapProps = { mw: number; circuit: string; kv: number };
+export type CapPoint = { lon: number; lat: number; mw: number; circuit: string; kv: number; sub: string; subKv: string; utility: CapUtility };
+export type Capacity = { utilities: CapUtility[]; points: CapPoint[]; grid: Map<string, number[]>; cell: number };
+export type CapProps = { mw: number; circuit: string; kv: number; utility: string };
 
 const CELL = 0.02; // lookup grid, about 2 km
 
+const SCE: CapUtility = { id: "SCE", name: "Southern California Edison", source: "SCE Integration Capacity Analysis", url: "https://drpep.sce.com/drpep/" };
+
 export function decodeCapacity(c: CompactCapacity): Capacity {
+  const utilities = c.utilities ?? [{ ...SCE, source: c.source ?? SCE.source }];
   const points: CapPoint[] = c.x.map((x, i) => {
-    const [circuit, kv, si, subKv] = c.circuits[c.c[i]];
-    return { lon: x * c.step, lat: c.y[i] * c.step, mw: c.mw[i] / 10, circuit, kv, sub: c.subs[si], subKv };
+    const [circuit, kv, si, subKv, ui] = c.circuits[c.c[i]];
+    return { lon: x * c.step, lat: c.y[i] * c.step, mw: c.mw[i] / 10, circuit, kv, sub: c.subs[si], subKv, utility: utilities[ui ?? 0] };
   });
   const grid = new Map<string, number[]>();
   points.forEach((p, i) => {
@@ -24,21 +39,21 @@ export function decodeCapacity(c: CompactCapacity): Capacity {
     if (list) list.push(i);
     else grid.set(k, [i]);
   });
-  return { source: c.source, points, grid, cell: CELL };
+  return { utilities, points, grid, cell: CELL };
 }
 
 export function capacityGeojson(cap: Capacity): FeatureCollection<Point, CapProps> {
   return {
     type: "FeatureCollection",
-    features: cap.points.map((p) => ({ type: "Feature", properties: { mw: p.mw, circuit: p.circuit, kv: p.kv }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
+    features: cap.points.map((p) => ({ type: "Feature", properties: { mw: p.mw, circuit: p.circuit, kv: p.kv, utility: p.utility.id }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
   };
 }
 
 export type CapacityHit = CapPoint & { mi: number };
 export type SiteCapacity = { nearest: CapacityHit; best: CapacityHit } | null;
 
-// Nearest SCE line point, and the one with the most spare load within half a mile.
-// Null when the site is outside SCE's data (more than a mile from any point).
+// Nearest line point, and the one with the most spare load within half a mile.
+// Null when no utility publishes capacity here (more than a mile from any point).
 export function capacityAt(cap: Capacity | undefined, lon: number, lat: number): SiteCapacity {
   if (!cap) return null;
   const kx = Math.cos((lat * Math.PI) / 180);
