@@ -43,6 +43,7 @@ export function siteFeatures(data: AtlasData, report: SiteReport): Record<string
   }
   let mw25 = 0;
   for (const f of data.plants.features) {
+    if (f.properties.plan !== undefined) continue; // operating plants only
     const [x, y] = f.geometry.coordinates;
     if (Math.abs(y - lat) > 0.5) continue;
     if (milesBetween(lon, lat, x, y) <= 25) mw25 += f.properties.mw;

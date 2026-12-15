@@ -27,7 +27,13 @@ export type SiteReport = {
   strongestSub: { props: SubProps; lon: number; lat: number; mi: number } | null;
   nearestHv: { kv: number; lon: number; lat: number; mi: number } | null;
   nearestEhv: { kv: number; lon: number; lat: number; mi: number } | null;
-  gen: { totalMw: number; count: number; byFuel: { fuel: string; mw: number }[]; top: (PlantProps & { mi: number })[] };
+  gen: {
+    totalMw: number;
+    count: number;
+    byFuel: { fuel: string; mw: number }[];
+    top: (PlantProps & { mi: number })[];
+    planned: { mw: number; count: number; buildingMw: number };
+  };
   highway: { name: string; mi: number; lon: number; lat: number } | null;
   place: { name: string; state: string; mi: number; lon: number; lat: number } | null;
   county: string | null;
@@ -102,11 +108,18 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
   // Generation inside the radius
   const fuelMw = new Map<string, number>();
   const inRadius: (PlantProps & { mi: number })[] = [];
+  const planned = { mw: 0, buildingMw: 0, ids: new Set<number>() };
   for (const f of data.plants.features) {
     const [x, y] = f.geometry.coordinates;
     if (Math.abs(y - lat) > radiusMi / 60) continue;
     const mi = milesBetween(lon, lat, x, y);
     if (mi > radiusMi) continue;
+    if (f.properties.plan !== undefined) {
+      planned.mw += f.properties.mw;
+      planned.ids.add(f.properties.id);
+      if (f.properties.stage === "under construction" || f.properties.stage === "built, not yet running") planned.buildingMw += f.properties.mw;
+      continue;
+    }
     inRadius.push({ ...f.properties, mi });
     fuelMw.set(f.properties.fuel, (fuelMw.get(f.properties.fuel) ?? 0) + f.properties.mw);
   }
@@ -178,9 +191,10 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     nearestEhv,
     gen: {
       totalMw,
-      count: inRadius.length,
+      count: new Set(inRadius.map((p) => p.id)).size,
       byFuel: [...fuelMw.entries()].map(([fuel, mw]) => ({ fuel, mw })).sort((a, b) => b.mw - a.mw),
       top: inRadius.sort((a, b) => b.mw - a.mw).slice(0, 5),
+      planned: { mw: planned.mw, count: planned.ids.size, buildingMw: planned.buildingMw },
     },
     highway,
     place,
@@ -196,6 +210,12 @@ export function fmtMi(mi: number | undefined | null) {
 
 export function fmtMw(mw: number) {
   return mw >= 1000 ? `${(mw / 1000).toFixed(1)} GW` : `${Math.round(mw).toLocaleString()} MW`;
+}
+
+// "2027-06" -> "June 2027"
+export function monthName(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
 }
 
 export function fmtKv(kv: number) {

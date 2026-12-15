@@ -4,14 +4,15 @@ Usage: python3 scripts/build_data.py <raw dir> <out dir>
 
 Raw inputs (see README for where each comes from):
   tl_XX.geojson         HIFLD electric transmission lines, one file per state
-  gppd.csv              WRI Global Power Plant Database v1.3.0
   ne_roads.geojson      Natural Earth 10m roads
   ne_urban.geojson      Natural Earth 10m urban areas
   ne_places.geojson     Natural Earth 10m populated places
   states.raw.geojson    US Census state boundaries (us-atlas)
   counties.raw.geojson  US Census county boundaries (us-atlas)
+
+Power plants are built separately from EIA-860M by scripts/build_plants.py.
 """
-import csv, json, math, sys, collections
+import json, math, sys, collections
 from pathlib import Path
 from shapely.geometry import shape, mapping, Point, box
 from shapely.strtree import STRtree
@@ -214,26 +215,6 @@ for f in subs:
 (OUT / "substations.json").write_text(json.dumps(compact, separators=(",", ":")))
 print(f"substations.json: {len(subs)} points, {(OUT / 'substations.json').stat().st_size / 1e6:.2f} MB")
 
-# ---------- power plants ----------
-plants = []
-FUEL = {"Gas": "Gas", "Solar": "Solar", "Wind": "Wind", "Hydro": "Hydro", "Nuclear": "Nuclear", "Coal": "Coal",
-        "Oil": "Oil", "Storage": "Storage", "Biomass": "Biomass", "Waste": "Biomass", "Geothermal": "Geothermal"}
-for r in csv.DictReader(open(RAW / "gppd.csv", encoding="utf-8")):
-    if r["country"] != "USA":
-        continue
-    lon, lat = float(r["longitude"]), float(r["latitude"])
-    st = state_of(lon, lat)
-    if not st:
-        continue
-    gen = r.get("generation_gwh_2019") or r.get("generation_gwh_2018") or ""
-    plants.append({"type": "Feature", "properties": {
-        "name": r["name"], "mw": round(float(r["capacity_mw"]), 1), "fuel": FUEL.get(r["primary_fuel"], "Other"),
-        "year": int(float(r["commissioning_year"])) if r["commissioning_year"] else None,
-        "owner": r["owner"] or None, "gen": round(float(gen)) if gen else None, "state": st},
-        "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]}})
-plants.sort(key=lambda f: -f["properties"]["mw"])
-write("plants.json", plants)
-
 # ---------- search list ----------
 places = []
 for f in json.load(open(RAW / "ne_places.geojson"))["features"]:
@@ -247,7 +228,9 @@ places += sorted(county_centroids, key=lambda x: (x["state"], x["name"]))
 (OUT / "places.json").write_text(json.dumps(places, separators=(",", ":")))
 print("places.json:", len(places))
 
-meta = {"built": __import__("datetime").date.today().isoformat(), "states": sorted(COVERED.values()),
-        "counts": {"lines": len(lines), "substations": len(subs), "plants": len(plants)}}
+# Plant counts and dates come from build_plants.py, so keep them.
+old = json.loads((OUT / "meta.json").read_text()) if (OUT / "meta.json").exists() else {"counts": {}}
+meta = {**old, "built": __import__("datetime").date.today().isoformat(), "states": sorted(COVERED.values())}
+meta["counts"] = {**old.get("counts", {}), "lines": len(lines), "substations": len(subs)}
 (OUT / "meta.json").write_text(json.dumps(meta, indent=1))
 print(meta)

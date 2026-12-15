@@ -267,7 +267,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
               </div>
               <div className="mt-3 grid gap-0.5 border-t pt-2">
                 {report.gen.top.map((p) => (
-                  <div key={p.name + p.mi} className="flex items-center gap-2 py-1 text-[12px]">
+                  <div key={`${p.id}-${p.fuel}`} className="flex items-center gap-2 py-1 text-[12px]">
                     <span className="size-2 shrink-0 rounded-full" style={{ background: fuelColor(p.fuel) }} />
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     <span className="text-[11px] text-muted-foreground tabular-nums">{fmtMi(p.mi)}</span>
@@ -279,6 +279,13 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
             </>
           ) : (
             <p className="text-[12px] text-muted-foreground">No plants in range. Try a wider distance above.</p>
+          )}
+          {report.gen.planned.mw > 0 && (
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              {report.gen.totalMw > 0 ? "Plus " : ""}
+              {fmtMw(report.gen.planned.mw)} planned at {report.gen.planned.count} {report.gen.planned.count === 1 ? "site" : "sites"}
+              {report.gen.planned.buildingMw > 0 ? `, ${fmtMw(report.gen.planned.buildingMw)} of it under construction` : ""}.
+            </div>
           )}
         </Fold>
 

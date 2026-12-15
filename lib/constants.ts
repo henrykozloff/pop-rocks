@@ -65,9 +65,9 @@ export const SOURCES = [
   },
   {
     layer: "Power plants",
-    name: "WRI Global Power Plant Database v1.3.0",
-    detail: "US plants come from EIA Form 860 data. Capacity as of 2019.",
-    url: "https://datasets.wri.org/dataset/globalpowerplantdatabase",
+    name: "EIA-860M, monthly US generator inventory (US Energy Information Administration)",
+    detail: "Every generator of 1 MW and up as of October 2026, summed per plant and fuel. Rings are planned plants with their expected online month. Rooftop solar is not included.",
+    url: "https://www.eia.gov/electricity/data/eia860m/",
   },
   {
     layer: "Spare capacity (SCE area)",

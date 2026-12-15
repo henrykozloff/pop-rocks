@@ -19,3 +19,5 @@ __pycache__/
 .env*
 # downloaded source files (see data/MANIFEST.md)
 /data/raw/
+# EIA-860M CSVs are rebuilt by scripts/data/fetch.py eia860m (only plants.json ships)
+/data/clean/eia860m_*.csv

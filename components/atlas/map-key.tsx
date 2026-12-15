@@ -83,7 +83,7 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             </div>
             <div className="min-w-0">
               <div className="text-[12px] font-medium">Dots: power plants</div>
-              <div className="text-[11px] leading-snug text-muted-foreground">Bigger dot, more power made there.</div>
+              <div className="text-[11px] leading-snug text-muted-foreground">Bigger dot, more power made there. Rings are planned plants that are not running yet.</div>
               <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5">
                 {PLANT_GROUPS.map((g) => (
                   <span key={g.id} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">

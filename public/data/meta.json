@@ -54,6 +54,9 @@
  "counts": {
   "lines": 92417,
   "substations": 53874,
-  "plants": 9562
- }
+  "plants": 14499,
+  "plannedPlants": 1573
+ },
+ "plantsAsOf": "October 2026",
+ "plantsBuilt": "2026-12-15"
 }

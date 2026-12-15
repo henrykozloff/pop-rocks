@@ -1,7 +1,7 @@
 import type { AtlasData } from "./data";
 import type { ModelResult } from "./model";
 import { facts } from "./memo";
-import { fmtKv, fmtMi, fmtMw, milesBetween, nearestLine, type SiteReport } from "./score";
+import { fmtKv, fmtMi, fmtMw, milesBetween, monthName, nearestLine, type SiteReport } from "./score";
 
 // Everything near a site, written out as plain facts for the local model to chat about.
 // All distances are straight line miles.
@@ -26,12 +26,15 @@ export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult
   const closeSubs = [...subs].sort((a, b) => a.mi - b.mi).slice(0, 6);
   const strongSubs = [...subs].sort((a, b) => b.p.kv - a.p.kv || a.mi - b.mi).slice(0, 4);
 
-  const plants = data.plants.features
+  const all = data.plants.features
     .filter((f) => Math.abs(f.geometry.coordinates[1] - lat) < 0.8)
     .map((f) => ({ p: f.properties, x: f.geometry.coordinates[0], y: f.geometry.coordinates[1], mi: milesBetween(lon, lat, f.geometry.coordinates[0], f.geometry.coordinates[1]) }))
     .filter((p) => p.mi <= 50);
+  const plants = all.filter((x) => x.p.plan === undefined);
+  const planned = all.filter((x) => x.p.plan !== undefined).sort((a, b) => b.p.mw - a.p.mw);
   const bigPlants = [...plants].sort((a, b) => b.p.mw - a.p.mw).slice(0, 10);
   const closePlants = [...plants].sort((a, b) => a.mi - b.mi).slice(0, 4);
+  const plantCount = new Set(plants.map((x) => x.p.id)).size;
 
   const cities = data.places
     .filter((p) => p.kind === "city" && p.pop >= 15000)
@@ -43,8 +46,11 @@ export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult
   const line115 = nearestLine(data, lon, lat, 115);
   const anyLine = nearestLine(data, lon, lat, 0);
 
+  const storage = (x: (typeof plants)[number]) => (x.p.mwh ? ` (${Math.round(x.p.mwh).toLocaleString()} MWh)` : "");
   const plantLine = (x: (typeof plants)[number]) =>
-    `${x.p.name}: ${x.p.fuel}, ${fmtMw(x.p.mw)}, ${where(x.x, x.y, x.mi)}${x.p.year ? `, built ${x.p.year}` : ""}${x.p.owner ? `, owner ${x.p.owner}` : ""}`;
+    `${x.p.name}: ${x.p.fuel}, ${fmtMw(x.p.mw)}${storage(x)}, ${where(x.x, x.y, x.mi)}${x.p.year ? `, online since ${x.p.year}` : ""}${x.p.operator ? `, operator ${x.p.operator}` : ""}`;
+  const plannedLine = (x: (typeof plants)[number]) =>
+    `${x.p.name}: ${x.p.fuel}, ${fmtMw(x.p.mw)}${storage(x)}, ${where(x.x, x.y, x.mi)}, ${x.p.stage}${x.p.plan ? `, planned online ${monthName(x.p.plan)}` : ""}`;
 
   return [
     facts(r, model),
@@ -55,10 +61,12 @@ export function nearbyContext(data: AtlasData, r: SiteReport, model: ModelResult
     ...strongSubs.map((s) => `- ${fmtKv(s.p.kv)}, ${where(s.x, s.y, s.mi)}`),
     `Nearest transmission line of any voltage: ${anyLine ? `${fmtKv(anyLine.kv)}, ${where(anyLine.lon, anyLine.lat, anyLine.mi)}` : "none found"}`,
     `Nearest 115 kV+ line: ${line115 ? `${fmtKv(line115.kv)}, ${where(line115.lon, line115.lat, line115.mi)}` : "none found"}`,
-    `Power plants within 50 miles: ${plants.length}, ${fmtMw(plants.reduce((s, p) => s + p.p.mw, 0))} in total. Largest:`,
+    `Operating power plants within 50 miles: ${plantCount}, ${fmtMw(plants.reduce((s, p) => s + p.p.mw, 0))} in total. Largest:`,
     ...bigPlants.map((p) => `- ${plantLine(p)}`),
     "Closest plants:",
     ...closePlants.map((p) => `- ${plantLine(p)}`),
+    `Planned plants within 50 miles (EIA list, not yet running): ${planned.length ? fmtMw(planned.reduce((s, p) => s + p.p.mw, 0)) : "none"}`,
+    ...planned.slice(0, 5).map((p) => `- ${plannedLine(p)}`),
     "Nearby cities:",
     ...cities.map((c) => `- ${c.name}, ${c.state}: ${c.pop.toLocaleString()} people, ${where(c.lon, c.lat, c.mi)}`),
     r.highway ? `Nearest major highway: ${r.highway.name || "unnamed"}, ${where(r.highway.lon, r.highway.lat, r.highway.mi)}` : "",

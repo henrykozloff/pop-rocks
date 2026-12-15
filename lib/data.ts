@@ -4,7 +4,19 @@ import type { FeatureCollection, LineString, Point, Geometry } from "geojson";
 
 export type LineProps = { id: number; kv: number; s: "in" | "uc" | "off" | "na" };
 export type SubProps = { id: number; kv: number; minKv: number; n: number; state: string };
-export type PlantProps = { name: string; mw: number; fuel: string; year: number | null; owner: string | null; gen: number | null; state: string };
+// One dot per plant and fuel, from EIA-860M. Planned plants carry "plan" (online month, like "2027-06") and "stage".
+export type PlantProps = {
+  id: number;
+  name: string;
+  mw: number;
+  fuel: string;
+  year: number | null;
+  operator: string | null;
+  state: string;
+  mwh?: number;
+  plan?: string | null;
+  stage?: string;
+};
 export type Place = { name: string; kind: "city" | "county"; state: string; lon: number; lat: number; pop: number };
 
 export type AtlasData = {
@@ -16,7 +28,7 @@ export type AtlasData = {
   substations: FeatureCollection<Point, SubProps>;
   plants: FeatureCollection<Point, PlantProps>;
   places: Place[];
-  meta: { built: string; states: string[]; counts: Record<string, number> };
+  meta: { built: string; states: string[]; counts: Record<string, number>; plantsAsOf?: string | null };
   model: SiteModel;
   warehouseModel?: SiteModel;
   capacity?: Capacity;

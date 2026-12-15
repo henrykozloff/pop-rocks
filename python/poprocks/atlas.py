@@ -78,7 +78,8 @@ class Atlas:
         d = Path(data_dir)
         lines = json.loads((d / "lines.json").read_text())
         subs = json.loads((d / "substations.json").read_text())
-        plants = json.loads((d / "plants.json").read_text())["features"]
+        # Operating plants only; planned ones (with a "plan" date) are not built yet.
+        plants = [f for f in json.loads((d / "plants.json").read_text())["features"] if "plan" not in f["properties"]]
         highways = json.loads((d / "highways.json").read_text())["features"]
         urban = json.loads((d / "urban.json").read_text())["features"]
         places = json.loads((d / "places.json").read_text())

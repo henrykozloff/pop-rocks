@@ -6,7 +6,7 @@ import type { GeoJSONSource, Map as MLMap, StyleSpecification, ExpressionSpecifi
 import type { AtlasData } from "@/lib/data";
 import type { SiteReport } from "@/lib/score";
 import type { Bounds, Spot } from "@/lib/spots";
-import { fmtKv, fmtMi, fmtMw } from "@/lib/score";
+import { fmtKv, fmtMi, fmtMw, monthName } from "@/lib/score";
 import { capacityGeojson, fmtCap } from "@/lib/capacity";
 import { FUELS, UNKNOWN_KV_COLOR, US_BOUNDS, VOLTAGE_TIERS } from "@/lib/constants";
 
@@ -227,17 +227,23 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           id: "plants",
           type: "circle",
           source: "plants",
+          // Planned plants are hollow rings in their fuel color.
           paint: {
-            "circle-color": fuelColor,
+            "circle-color": ["case", ["has", "plan"], "#0b0e14", fuelColor],
             "circle-opacity": [
               "interpolate", ["linear"], ["zoom"],
               4, ["case", [">=", ["get", "mw"], 300], 0.9, 0.12],
               7, ["case", [">=", ["get", "mw"], 50], 0.9, 0.45],
               9, 0.9,
             ],
-            "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0, 7, 1],
-            "circle-stroke-color": "#0b0e14",
-            "circle-stroke-width": 0.8,
+            "circle-stroke-opacity": [
+              "interpolate", ["linear"], ["zoom"],
+              5, ["case", ["has", "plan"], ["case", [">=", ["get", "mw"], 300], 0.9, 0.2], 0],
+              7, ["case", ["has", "plan"], ["case", [">=", ["get", "mw"], 50], 0.9, 0.45], 1],
+              9, ["case", ["has", "plan"], 0.9, 1],
+            ],
+            "circle-stroke-color": ["case", ["has", "plan"], fuelColor, "#0b0e14"],
+            "circle-stroke-width": ["case", ["has", "plan"], 1.5, 0.8],
             "circle-radius": [
               "interpolate", ["linear"], ["zoom"],
               4, ["interpolate", ["linear"], ["sqrt", ["get", "mw"]], 1, 1.2, 70, 7],
@@ -284,7 +290,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
     map.addControl(
-      new maplibregl.AttributionControl({ compact: true, customAttribution: "HIFLD, WRI GPPD, Natural Earth, US Census" }),
+      new maplibregl.AttributionControl({ compact: true, customAttribution: "HIFLD, EIA, Natural Earth, US Census" }),
       "bottom-right",
     );
 
@@ -335,7 +341,15 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       const p = f.properties as Record<string, unknown>;
       let html = "";
       if (f.layer.id === "plants") {
-        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">${esc(p.fuel)} plant, ${esc(fmtMw(Number(p.mw)))}${p.year ? `, since ${esc(p.year)}` : ""}</div>${p.owner && p.owner !== "null" ? `<div style="color:#9aa4b8">${esc(p.owner)}</div>` : ""}`;
+        const size = `${fmtMw(Number(p.mw))}${p.mwh ? ` / ${Math.round(Number(p.mwh)).toLocaleString()} MWh` : ""}`;
+        const when = p.plan
+          ? `<div style="color:#9aa4b8">${p.plan !== "null" ? `Due ${esc(monthName(String(p.plan)))} (${esc(p.stage)})` : `Date not reported (${esc(p.stage)})`}</div>`
+          : "";
+        html =
+          `<div style="font-weight:600">${esc(p.name)}</div>` +
+          `<div style="color:#9aa4b8">${p.plan ? `Planned ${esc(String(p.fuel).toLowerCase())}` : `${esc(p.fuel)} plant`}, ${esc(size)}${!p.plan && p.year ? `, since ${esc(p.year)}` : ""}</div>` +
+          when +
+          (p.operator && p.operator !== "null" ? `<div style="color:#9aa4b8">${esc(p.operator)}</div>` : "");
       } else if (f.layer.id === "substations") {
         html = `<div style="font-weight:600">Substation (estimated)</div><div style="color:#9aa4b8">${esc(fmtKv(Number(p.kv)))}${Number(p.minKv) > 0 && p.minKv !== p.kv ? ` / ${esc(fmtKv(Number(p.minKv)))}` : ""}, ${esc(p.n)} line ${Number(p.n) === 1 ? "end" : "ends"}</div>`;
       } else if (f.layer.id === "capacity") {

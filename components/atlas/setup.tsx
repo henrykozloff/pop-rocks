@@ -101,7 +101,7 @@ export function Setup({
               <div className="mt-7 grid gap-3 border-t pt-5 text-left text-[13px] leading-snug">
                 <p>
                   <span className="font-medium">The US grid comes inside the app.</span>{" "}
-                  <span className="text-muted-foreground">92,000 transmission lines, 54,000 substations and 9,500 power plants, with no account needed.</span>
+                  <span className="text-muted-foreground">92,000 transmission lines, 54,000 substations and 14,500 power plants, with no account needed.</span>
                 </p>
                 <p>
                   <span className="font-medium">A local AI does the writing.</span>{" "}
