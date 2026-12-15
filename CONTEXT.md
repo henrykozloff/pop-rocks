@@ -57,8 +57,14 @@ won't work. It needs much better national data, a better map, and the two senten
    clearly where no utility publishes this (Texas, Phoenix, Atlanta).
 7. Retrain the warehouse model on real industrial sites (EPA FRS factories and warehouses,
    OpenStreetMap warehouses) instead of 80 Amazon sites, and check it on states it never saw.
-8. Put the pitch at the top of the README and in the app's first screen.
-9. Rebuild, test on Ontario and Fontana (CA) plus one site in each new market, release v1.2.0.
+8. Add zoning to the site report (see the zoning section of `data/MANIFEST.md`). Run
+   `fetch.py zoning`, look up the district under each site, and map its code with
+   `data/zoning_districts.csv` to whether each building type is allowed, conditional or not
+   allowed, checked against each city's zoning code. Hand the district and that verdict to the
+   memo and chat prompt so the local AI stops guessing about zoning. Say plainly where a site is
+   unzoned (Houston, Texas outside cities) or where Pop Rocks has no zoning file.
+9. Put the pitch at the top of the README and in the app's first screen.
+10. Rebuild, test on Ontario and Fontana (CA) plus one site in each new market, release v1.2.0.
 
 ## The owner's design rules (their words, keep to them)
 

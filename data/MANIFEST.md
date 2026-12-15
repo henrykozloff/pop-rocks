@@ -70,9 +70,52 @@ links to each utility's own map. Most maps are ArcGIS apps: open the map, find i
 `.../FeatureServer/N` layer (the map's item details or the browser's network tab), add it to
 `UTILITY_LAYERS` in `scripts/data/fetch.py`, and note which field is MW of new load.
 
+## Zoning (can a factory or depot be built here)
+
+Goal: site to zoning district to the uses that district allows, handed to the site report and
+the local AI so it stops guessing. Zoning is set by each city or county, so there is no free
+national zoning map. The `zoning` source in the script pulls the official files for the markets
+Pop Rocks opens on. `data/zoning_districts.csv` is a starter list of each city's industrial
+district codes; every row still needs checking against that city's zoning code (column
+`verified`), and the allowed uses per building type still need adding from each code.
+
+### Atoms markets (script: `zoning`)
+
+| Market | Source and URL | Format | Notes |
+| --- | --- | --- | --- |
+| New York City | NYC Dept of City Planning, `services5.arcgis.com/GfwWNkhOj9bNBqoJ/.../nyzd/FeatureServer/0` | ArcGIS | Field ZONEDIST. Industrial is M1, M2, M3 |
+| New Jersey side of NY metro | Each town zones on its own | Not gathered yet | Gap |
+| City of Los Angeles | LA City open data, https://data.lacity.org/d/jjxn-vhan | GeoJSON | Field ZONE_CMPLT; base zone sits inside qualifiers, like [Q]M2-1 |
+| Rest of LA County, Inland Empire | California Statewide Zoning (Governor's Office of Planning and Research), https://gis.data.ca.gov/datasets/Gov-OPR::california-statewide-zoning-south | Shapefile, GeoJSON (about 750 MB) | 535 of 539 California cities and counties, collected 2021 to 2022. Local codes as written. Download from the page by hand; the hub warns large exports often fail on first request |
+| San Francisco | SF open data, https://data.sf.gov (dataset 3i4a-hu95) | GeoJSON | Industrial is PDR and M districts |
+| Rest of Bay Area | California Statewide Zoning North, https://gis.data.ca.gov/datasets/Gov-OPR::california-statewide-zoning-north | as above | Same caveats |
+| Seattle | City of Seattle, `gisdata.seattle.gov/.../COS_PlanningAndLandUse/MapServer/5` | ArcGIS | Industrial is IG1, IG2, IB, IC |
+| Austin | City of Austin, `services.arcgis.com/0L95CJ0VTaxqcmED/.../PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0` | ArcGIS | Field ZONING_BASE. Covers the city and nearby county areas |
+| Dallas Fort Worth | National Zoning Atlas, DFW 2024, https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip | GeoJSON + CSV | Many DFW cities in one standard schema: district type (residential, mixed, nonresidential) and main nonresidential use (industrial, utilities, transportation ...). Dictionary: https://www.mercatus.org/sites/default/files/2024-09/zoning_atlas_data_dictionary_1.pdf |
+| Houston | City of Houston has no zoning | n/a | Land use is limited by private deed restrictions and city development rules, not districts. The site report should say so. City's no zoning letter: https://houstontx.gov/planning/DevelopRegs/docs_pdfs/2026/No-Zoning-Letter-and-Boundary-Map-061726.pdf |
+| Texas outside cities | Texas counties mostly can't zone | n/a | Unincorporated land is usually unzoned. Say so in the report |
+| Pittsburgh | City of Pittsburgh on WPRDC, https://data.wprdc.org/dataset/zoning | GeoJSON | Industrial is GI and UI. Allegheny County suburbs each zone on their own (gap) |
+| Indianapolis | Indianapolis and Marion County, `gis.indy.gov/server/rest/services/OpenData/OpenData_PlanningZoning/MapServer` | ArcGIS | Script picks the layer named zoning. Industrial is I-1 to I-4 |
+| Miami | City of Miami (Miami 21), `gis.miami.gov/.../ZoningMiami21/MapServer/5`; Miami-Dade unincorporated, `gisms.miamidade.gov/.../BusinessSiteSelection/MapServer/22` | ArcGIS | Industrial is D1, D2 (city) and IU districts (county). Other Miami-Dade cities zone on their own |
+
+### National options
+
+| Source | Coverage | Industrial? | Cost |
+| --- | --- | --- | --- |
+| National Zoning Atlas, https://www.zoningatlas.org (downloads at https://www.mercatus.org/state-and-regional-zoning-atlas-datasets) | Regional atlases only: DFW, Denver area, Massachusetts, New Hampshire, Montana, Hawaii, Middle Tennessee, Long Island, Northern Virginia, Hampton Roads | Yes, coded as nonresidential with main use | Free |
+| California Statewide Zoning (OPR) | 535 of 539 California jurisdictions | Local codes only, no standard class | Free |
+| Eviction Lab National Zoning and Land Use Database, https://evictionlab.org/national-zoning-and-land-use-database/ | 2,600+ cities | No: housing rules only (lot size, density, parking, height) | Free |
+| Regrid Standardized Zoning, https://regrid.com/zoning | Parcel zoning for much of the US in one schema | Yes | Paid; owner's call |
+| Zoneomics API, LightBox, Cotality | National zoning data products | Yes | Paid; owner's call |
+
+Realistic free coverage: the city cores of all ten Atoms markets, all of California, and the DFW
+region with a standard schema. Suburbs outside those (New Jersey, Allegheny County, Miami-Dade
+cities, Seattle suburbs) and allowed uses in plain terms need either more city files or a paid
+national product.
+
 ## Not public or not free
 
-- Parcels and zoning: nationwide parcels are paid (Regrid and similar). The National Zoning Atlas covers some states. Skip for now.
+- Nationwide parcels are paid (Regrid and similar). Zoning is covered above.
 - Utility tariffs for large loads and substation spare capacity in Texas: only by asking the utility.
 - Do not use third party mirrors of utility data (for example Databasin copies of SCE): use the utility's own download.
 

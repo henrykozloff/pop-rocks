@@ -310,11 +310,78 @@ def ornl_catalog():
     print(f"  wrote {out.relative_to(ROOT)} ({len(data.get('results', []))} datasets). Each page links to the utility's own map.")
 
 
+# ---------- zoning ----------
+# There is no free national zoning map. These are the official files for the markets
+# Pop Rocks opens on (lib/constants.ts REGIONS), plus the regional atlases that exist.
+# Each lands in data/raw/zoning/<key>.geojson with the city's own district codes.
+# data/zoning_districts.csv maps those codes to what each building type is allowed.
+
+def arcgis_find(service, words):
+    """Returns the URL of the first layer in a Map/FeatureServer whose name has all the words."""
+    info = json.loads(get(service + "?f=json"))
+    for lyr in info.get("layers", []):
+        name = lyr.get("name", "").lower()
+        if all(w in name for w in words):
+            print(f"  using layer {lyr['id']} '{lyr['name']}'")
+            return f"{service}/{lyr['id']}"
+    raise SystemExit(f"No layer named like {words} in {service}")
+
+
+ZONING = {
+    # key: (how, url or service, note)
+    "nyc": ("arcgis", "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/ArcGIS/rest/services/nyzd/FeatureServer/0",
+            "NYC Dept of City Planning zoning districts (ZONEDIST: M1-1, M2-1, M3-1 ...)"),
+    "la_city": ("file", "https://data.lacity.org/api/v3/views/jjxn-vhan/query.geojson?accessType=DOWNLOAD",
+                "City of Los Angeles zoning (ZONE_CMPLT, e.g. [Q]M2-1-CUGU)"),
+    "sf": ("file", "https://data.sf.gov/api/v3/views/3i4a-hu95/query.geojson?accessType=DOWNLOAD",
+           "San Francisco zoning districts (PDR-1-G, M-1, M-2 ...)"),
+    "seattle": ("arcgis", "https://gisdata.seattle.gov/server/rest/services/COS/COS_PlanningAndLandUse/MapServer/5",
+                "Seattle zoning, detailed (IG1, IG2, IB, IC ...)"),
+    "austin": ("arcgis", "https://services.arcgis.com/0L95CJ0VTaxqcmED/ArcGIS/rest/services/PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0",
+               "Austin and nearby counties (ZONING_BASE: LI, MI, IP ...)"),
+    "dfw_atlas": ("zip", "https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip",
+                  "National Zoning Atlas, Dallas Fort Worth 2024: districts for DFW cities, with type and main nonresidential use"),
+    "pittsburgh": ("file", "https://data.wprdc.org/dataset/01773197-baba-4f5e-aa77-ae87a04afafc/resource/6127f35e-f36b-4a53-80b3-f4409609e9df/download/zoning.geojson",
+                   "City of Pittsburgh zoning (GI, UI ...)"),
+    "indianapolis": ("find", "https://gis.indy.gov/server/rest/services/OpenData/OpenData_PlanningZoning/MapServer",
+                     "Indianapolis and Marion County zoning (I-1 to I-4 ...)"),
+    "miami_city": ("arcgis", "https://gis.miami.gov/gis/rest/services/Zoning/ZoningMiami21/MapServer/5",
+                   "City of Miami, Miami 21 primary zoning (D1, D2 work place and industrial ...)"),
+    "miami_dade": ("arcgis", "https://gisms.miamidade.gov/arcgis/rest/services/BusinessSiteSelection/MapServer/22",
+                   "Miami-Dade County, unincorporated areas (IU-1, IU-2, IU-3, IU-C ...)"),
+}
+
+
+def zoning():
+    """Official zoning districts for the Atoms markets (NYC, LA, SF, Seattle, Austin, DFW, Pittsburgh, Indy, Miami)."""
+    d = RAW / "zoning"
+    failed = []
+    for key, (how, url, note) in ZONING.items():
+        print(f"  {key}: {note}")
+        try:
+            if how == "arcgis":
+                arcgis_layer(url, d / f"{key}.geojson", page=1000)
+            elif how == "find":
+                arcgis_layer(arcgis_find(url, ["zoning"]), d / f"{key}.geojson", page=1000)
+            elif how == "file":
+                get(url, d / f"{key}.geojson")
+            elif how == "zip":
+                z = get(url, d / f"{key}.zip")
+                with zipfile.ZipFile(z) as zf:
+                    zf.extractall(d / key)
+        except SystemExit as e:
+            print(f"  {key} FAILED: {e}")
+            failed.append(key)
+    print("  Houston has no zoning (deed restrictions instead). California outside LA and SF: see MANIFEST.")
+    if failed:
+        raise SystemExit(f"zoning sources failed: {', '.join(failed)}")
+
+
 SOURCES = {
     "eia860m": eia860m, "eia860": eia860, "eia861": eia861, "lbnl": lbnl, "queues": queues,
     "hifld": hifld, "substations": substations, "osm_substations": osm_substations,
     "osm_industrial": osm_industrial, "cbp": cbp, "frs": frs, "utilities": utilities,
-    "ornl_catalog": ornl_catalog,
+    "ornl_catalog": ornl_catalog, "zoning": zoning,
 }
 # 'all' skips the two slow OpenStreetMap pulls; ask for them by name.
 DEFAULT = [k for k in SOURCES if not k.startswith("osm_")]

@@ -1,0 +1,39 @@
+market,jurisdiction,code_prefix,meaning,class,verified
+nyc,New York City,M1,Light manufacturing,industrial,no
+nyc,New York City,M2,Medium manufacturing,industrial,no
+nyc,New York City,M3,Heavy manufacturing,industrial,no
+la,City of Los Angeles,MR1,Restricted industrial,industrial,no
+la,City of Los Angeles,MR2,Restricted light industrial,industrial,no
+la,City of Los Angeles,CM,Commercial manufacturing,industrial,no
+la,City of Los Angeles,M1,Limited industrial,industrial,no
+la,City of Los Angeles,M2,Light industrial,industrial,no
+la,City of Los Angeles,M3,Heavy industrial,industrial,no
+sf,San Francisco,PDR-1-B,Production distribution and repair (light),industrial,no
+sf,San Francisco,PDR-1-D,Production distribution and repair (design),industrial,no
+sf,San Francisco,PDR-1-G,Production distribution and repair (general),industrial,no
+sf,San Francisco,PDR-2,Core production distribution and repair,industrial,no
+sf,San Francisco,M-1,Light industrial,industrial,no
+sf,San Francisco,M-2,Heavy industrial,industrial,no
+seattle,Seattle,IG1,General industrial 1,industrial,no
+seattle,Seattle,IG2,General industrial 2,industrial,no
+seattle,Seattle,IB,Industrial buffer,industrial,no
+seattle,Seattle,IC,Industrial commercial,industrial,no
+austin,Austin,LI,Limited industrial services,industrial,no
+austin,Austin,MI,Major industry,industrial,no
+austin,Austin,IP,Industrial park,industrial,no
+austin,Austin,W/LO,Warehouse limited office,industrial,no
+dfw,Dallas,IR,Industrial research,industrial,no
+dfw,Dallas,IM,Industrial manufacturing,industrial,no
+dfw,Dallas,LI,Light industrial,industrial,no
+pittsburgh,Pittsburgh,GI,General industrial,industrial,no
+pittsburgh,Pittsburgh,UI,Urban industrial,industrial,no
+indianapolis,Indianapolis,I-1,Restricted industrial,industrial,no
+indianapolis,Indianapolis,I-2,Light industrial,industrial,no
+indianapolis,Indianapolis,I-3,Medium industrial,industrial,no
+indianapolis,Indianapolis,I-4,Heavy industrial,industrial,no
+miami,City of Miami,D1,Work place,industrial,no
+miami,City of Miami,D2,Industrial,industrial,no
+miami,Miami-Dade County,IU-1,Industrial light manufacturing,industrial,no
+miami,Miami-Dade County,IU-2,Industrial heavy manufacturing,industrial,no
+miami,Miami-Dade County,IU-3,Industrial unlimited manufacturing,industrial,no
+miami,Miami-Dade County,IU-C,Industrial conditional,industrial,no
