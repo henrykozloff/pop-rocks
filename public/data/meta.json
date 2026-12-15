@@ -53,10 +53,11 @@
  ],
  "counts": {
   "lines": 92417,
-  "substations": 53874,
+  "substations": 63899,
   "plants": 14499,
   "plannedPlants": 1573
  },
  "plantsAsOf": "October 2026",
- "plantsBuilt": "2026-12-15"
+ "plantsBuilt": "2026-12-15",
+ "substationsAsOf": "December 2026"
 }
