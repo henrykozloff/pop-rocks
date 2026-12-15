@@ -5,21 +5,38 @@ publisher's own site. `scripts/data/fetch.py` downloads the ones marked **script
 `python3 scripts/data/fetch.py --list` to see them. Raw files land in `data/raw/` (not in git),
 cleaned CSVs in `data/clean/`.
 
-Gathered December 15, 2026. URLs were checked against each publisher's page that day. The
-cloud workspace this list was built in could not reach most government hosts, so none of these
-files have been downloaded yet. The first run of `fetch.py` on a normal internet connection
-(a Mac, or a Claude Code session with open network access) does that.
+Gathered December 15, 2026, and downloaded with `python3 scripts/data/fetch.py all` on a Mac the
+same day. The section below lists what came down, what failed and what needs a free account.
+
+## Download run, December 15, 2026
+
+| Source | Result |
+| --- | --- |
+| `eia860m`, `eia860`, `eia861` | Downloaded. EIA-861 2025 is the newest year |
+| `lbnl` | Downloaded, 38,201 queue entries through 2025 |
+| `queues` | CAISO, ERCOT, MISO, NYISO and SPP downloaded. **PJM needs a free PJM Data Miner API key** (`PJM_API_KEY`). **ISO-NE timed out** (`irtt.iso-ne.com` did not answer) |
+| `hifld` | **Failed.** NASA's HIFLD server only answers over IPv6, and this network has no IPv6 route. Utility territories come from PNNL's copy instead (`territories`) |
+| `territories` | Downloaded from PNNL, 2,863 utility service territories |
+| `substations` | **Gone.** NOAA took the 2017 HIFLD substation file down (404). OpenStreetMap replaces it |
+| `osm_substations` | Downloaded state by state from Overpass, with a few retries on busy servers |
+| `cbp` | Downloaded. The Census API now needs a key, so the script reads the free flat file `cbp23co.zip` instead |
+| `frs` | Downloaded, then filtered to factories, warehouses and trucking (54 MB CSV, kept out of git) |
+| `utilities` | Con Edison and National Grid NY downloaded. **PG&E and SDG&E need free accounts** the owner has to create |
+| `ornl_catalog` | Downloaded, 30 capacity datasets listed in `data/clean/ornl_capacity_datasets.csv` |
+| `zoning` | All ten markets downloaded. Seattle's own server was down, so the script uses the city's ArcGIS Online copy of the same layer |
 
 ## What Pop Rocks has today
 
-| Layer | Source | Coverage | Problem |
-| --- | --- | --- | --- |
-| Transmission lines | HIFLD lines (state extracts from a public mirror) | Lower 48 | Fine, but should come from the NASA copy below |
-| Substations | Guessed from where line ends meet | Lower 48 | Not real substations. Replace with NOAA 2017 + OpenStreetMap |
-| Power plants | EIA-860M, October 2026 (`scripts/build_plants.py`) | Lower 48 | Done. 14,499 operating plants and 1,573 planned, as of October 2026 |
-| Spare capacity | SCE ICA, June 2026 | SCE area only (LA County outside the City of LA, Inland Empire) | The only market with real load capacity |
-| Site model | 1,492 data centers | National | OK |
-| Warehouse model | 80 Amazon fulfillment centers from about 2014 | National | Far too small and old. Retrain on EPA FRS + OpenStreetMap warehouses |
+| Layer | Source | Built by | App file | Coverage |
+| --- | --- | --- | --- | --- |
+| Transmission lines | HIFLD lines (state extracts from a public mirror) | earlier build | `lines.json` | Lower 48. Should move to the NASA copy once it is reachable |
+| Substations | OpenStreetMap, plus estimates from HIFLD line ends where OSM has none within a mile | `scripts/build_substations.py` | `substations.json` | Lower 48. Estimated ones are marked and only kept at 69 kV and up |
+| Power plants | EIA-860M, October 2026 | `scripts/build_plants.py` | `plants.json` | 14,499 operating plants and 1,573 planned |
+| Spare capacity | SCE ICA (June 2026), Con Edison EV load map, National Grid NY load headroom | `scripts/build_capacity.py` | `capacity.json` | SCE area, New York City and Westchester, upstate New York. Everywhere else the app says it is not published |
+| Utility and price | PNNL service territories, EIA-861 2025 industrial sales | `scripts/build_utilities.py` | `utilities.json` | Lower 48. 1,061 territories use the utility's own price, the rest their state's average |
+| Interconnection queue | Berkeley Lab, through 2025 | `scripts/build_queue.py` | `queue.json` | 1,771 counties, 1,720 GW active. 7.3 GW could not be placed in a county (Mexico entries and misspelled counties) |
+| Zoning | Each city's own zoning map | `scripts/build_zoning.py` | `zoning/<market>.json` | Ten Atoms markets, below |
+| Site models | Data centers (ATLAS), factories and warehouses (EPA FRS) | `python/build_training.py`, `python/train.py` | `model.json`, `factory_model.json`, `warehouse_model.json` | National, tested by holding out one Census division at a time |
 
 ## National sources
 
@@ -30,11 +47,12 @@ files have been downloaded yet. The first run of `fetch.py` on a normal internet
 | `eia861` | Sales, revenue and customers by utility and class. Industrial revenue ÷ MWh gives each utility's industrial power price | EIA, https://www.eia.gov/electricity/data/eia861/zip/f8612025.zip ; older years now at `.../eia861/archive/zip/f861YYYY.zip` | zip of xlsx | 2025 final | script (tries 2025, then 2024, in both folders) |
 | `lbnl` | Every project in every US interconnection queue through 2025: location (county), MW, type, status, dates | Berkeley Lab "Queued Up", https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx | xlsx, CC BY 4.0 | end of 2025 | script |
 | `queues` | Live queues from CAISO, ERCOT, PJM, MISO, SPP, NYISO, ISO-NE, pulled from each ISO's own site | ISOs via the open source `gridstatus` Python library | CSV per ISO | live | script |
-| `hifld` | Transmission lines, retail service territories (which utility serves a site), power plants, ISO regions, planning and control areas | HIFLD Open energy layers, now served by NASA: https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer (layers 21, 26, 2, 28, 25, 23) | ArcGIS to GeoJSON | HIFLD's last release | script |
-| `substations` | Real substations with names and voltages | HIFLD Electric Power Substations as published by NOAA Marine Cadastre, https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip (fallback: NOAA's own service, https://imagery.coast.noaa.gov/arcgis/rest/services/OceanReports/ElectricPowerSubstations/MapServer) | zip (shapefile or gdb) | 2017 | script |
-| `osm_substations` | Substations mapped in OpenStreetMap, with voltage tags, newer than HIFLD | OpenStreetMap via Overpass, https://overpass-api.de/api/interpreter | JSON per state | live | script (slow, by name only) |
+| `hifld` | Transmission lines, retail service territories (which utility serves a site), power plants, ISO regions, planning and control areas | HIFLD Open energy layers, now served by NASA: https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer (layers 21, 26, 2, 28, 25, 23) | ArcGIS to GeoJSON | HIFLD's last release | script; failed here (IPv6 only host) |
+| `territories` | Electric retail service territories: which utility serves a site | PNNL's hosted copy of the HIFLD layer, https://eedgis.pnnl.gov/arcgis/rest/services/Hosted/Electric_Service_Territories/FeatureServer/0 | ArcGIS to GeoJSON, simplified | HIFLD's last release | script; used for `utilities.json` |
+| `substations` | Real substations with names and voltages | HIFLD Electric Power Substations as published by NOAA Marine Cadastre, https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip (fallback: NOAA's own service, https://imagery.coast.noaa.gov/arcgis/rest/services/OceanReports/ElectricPowerSubstations/MapServer) | zip (shapefile or gdb) | 2017 | script; the zip answered 404 here, so OpenStreetMap is the substation source |
+| `osm_substations` | Substations mapped in OpenStreetMap, with names, operators and voltage tags | OpenStreetMap via Overpass, https://overpass-api.de/api/interpreter. Data © OpenStreetMap contributors, ODbL | JSON per state | live, December 2026 | script; used for `substations.json` (about 50 minutes for 49 states) |
 | `osm_industrial` | Industrial land use areas, warehouses and factory buildings | OpenStreetMap via Overpass | JSON per state | live | script (slow, by name only) |
-| `cbp` | Manufacturing (NAICS 31-33), warehousing (493, 4931) and trucking (484) establishments, jobs and payroll by county | Census County Business Patterns API, https://api.census.gov/data/2023/cbp | CSV | 2023 | script |
+| `cbp` | Manufacturing (NAICS 31-33), warehousing (493, 4931) and trucking (484) establishments, jobs and payroll by county | Census County Business Patterns flat file, https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23co.zip (the API now needs a key) | zip of CSV, cleaned to `data/clean/cbp2023_industry_by_county.csv` | 2023 | script |
 | `rail` | Every rail line with owner (RROWNER1 to 3) and trackage rights. Tells the site report whether a site can get rail service and from which railroad | BTS/FRA North American Rail Network Lines, https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0 (data dictionary: https://doi.org/10.21949/1528950) | ArcGIS to GeoJSON, about 250,000 segments, public domain | October 19, 2026 | script |
 | `intermodal` | Rail to truck terminals (trailer and container on flatcar). Distance to the nearest one matters for depots and distribution | BTS Intermodal Freight Facilities Rail TOFC/COFC, https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Intermodal_Freight_Facilities_Rail_TOFC_COFC/FeatureServer/0 | ArcGIS to GeoJSON, points, public domain | NTAD current | script |
 | `water` | Service area of every community water system (44,000+), with PWSID and population served. Answers "which water utility serves this site" | EPA ORD, https://github.com/USEPA/ORD_SAB_Model/raw/refs/heads/main/Version_History/PWS_Boundaries_Latest.zip (EPA's own GitHub); service: https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer | zip (shapefile or gpkg), public domain | Version 3, March 2026 | script |
@@ -45,7 +63,7 @@ files have been downloaded yet. The first run of `fetch.py` on a normal internet
 | `rates` | Average residential, commercial and industrial power price for every utility, with the zip codes it serves. Lets the site report say what power costs at an address | NREL on OpenEI, https://data.openei.org/files/8563/iou_zipcodes_2024.csv and https://data.openei.org/files/8563/non_iou_zipcodes_2024.csv (page: https://catalog.data.gov/dataset/u-s-electric-utility-companies-and-rates-look-up-by-zip-code-2024) | CSV, CC BY 4.0 | 2024 (built from EIA-861) | script. Note: OpenEI's tariff database (URDB) needs an API key, so it is left out |
 | `qcew` | Jobs, average weekly wage and location quotient by county for manufacturing (31-33), warehousing (493), trucking (484) and all private work. Tells Atoms what labor costs and how deep the pool is | BLS QCEW open data, `https://data.bls.gov/cew/data/api/{year}/{quarter}/industry/{code}.csv` (guide: https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm) | CSV, public domain. Script writes `data/clean/qcew_county_<year>q<q>.csv` | newest quarter (script searches back) | script |
 | `parcels` | Industrial parcels with acreage, land and building value, year built. NJ side of the NY metro (MOD-IV property class 4B) and all Allegheny County parcels (filter CLASSDESC to INDUSTRIAL) | NJ: NJ Office of GIS statewide composite, https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0 (owner names redacted by state law). Allegheny: county assessments on WPRDC, https://data.wprdc.org/datastore/dump/518b583f-7cc8-4f60-94d0-174cc98310dc | ArcGIS to GeoJSON; CSV | NJ edited August 2026; Allegheny monthly | script |
-| `frs` | Every EPA regulated facility with NAICS and lat/lon. Filtered to factories, warehouses and trucking: the best free national list of real industrial sites | EPA Facility Registry Service, https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip (page: https://www.epa.gov/frs/frs-facilities-state-single-file-csv-download) | zip of CSV | current | script |
+| `frs` | Every EPA regulated facility with NAICS and lat/lon. Filtered to factories, warehouses and trucking: the best free national list of real industrial sites | EPA Facility Registry Service, https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip (page: https://www.epa.gov/frs/frs-facilities-state-single-file-csv-download) | zip of CSV, cleaned to `data/clean/frs_industrial_facilities.csv` (54 MB, not in git) | current | script; trains the factory and warehouse models |
 
 ## Utility load capacity (the part that matters most)
 
@@ -56,12 +74,12 @@ https://www.energy.gov/eere/us-atlas-electric-distribution-system-hosting-capaci
 
 | Market | Utility | What's public | Download | Status in Pop Rocks |
 | --- | --- | --- | --- | --- |
-| LA County, Inland Empire | SCE | Load capacity per line segment (ICA) | CSV from https://drpep.sce.com/drpep/ | Done (v1.1.0) |
+| LA County, Inland Empire | SCE | Load capacity per line segment (ICA) | CSV from https://drpep.sce.com/drpep/ | Done (v1.1.0). 94,550 line points, `data/clean/load_capacity_sce.csv` |
 | City of Los Angeles | LADWP | Load map listed by DOE | Map only, no export found | Gap |
 | Bay Area, Central Valley | PG&E | Load capacity, now on the GRIP portal https://grip.pge.com (rules: https://www.pge.com/en/about/doing-business-with-pge/interconnections/distributed-resource-planning-data-and-maps.html) | Needs a free account; contact GRIPdata@pge.com. Checked again December 15: still no public export | Owner signs up, then download |
 | San Diego | SDG&E | ICA load and DG | Needs an account | Owner signs up |
-| New York City, Westchester | Con Edison | MW of new load per 3 phase feeder section (`SC_SECTION`) | `utilities` script: ArcGIS layer `CECONY_EV_Storage_Prod/FeatureServer/0` | Script ready |
-| Upstate NY (Buffalo, Albany, Syracuse) | National Grid | `load_capacity_headroom` MW per feeder, plus substation bank rating and peak | `utilities` script: `systemdataportal.nationalgrid.com` NYSDP layers | Script ready |
+| New York City, Westchester | Con Edison | MW of new load per 3 phase feeder section (`SC_SECTION`) | `utilities` script: ArcGIS layer `CECONY_EV_Storage_Prod/FeatureServer/0` | Done (December 2026). 97,198 line points, `data/clean/load_capacity_coned.csv` |
+| Upstate NY (Buffalo, Albany, Syracuse) | National Grid | `load_capacity_headroom` MW per feeder, plus substation bank rating and peak | `utilities` script: `systemdataportal.nationalgrid.com` NYSDP layers | Done (December 2026). 84,850 line points, `data/clean/load_capacity_nationalgrid_ny.csv` |
 | Massachusetts (Boston suburbs, Worcester, North Shore) | National Grid | Feeder rating (`SN__MVA_`), peak MVA by year with a five year forecast, and percent loaded. Rating minus peak is the room | `utilities` script: `MASDP/MASDP_Feeders/MapServer/0` (also `MASDP_Substations`, `MASDP_Proposed_Substation`) | Script ready |
 | Rhode Island | Rhode Island Energy (former National Grid RI) | `Potential_Load`: available load capacity in MVA per feeder, with a ten year peak forecast; substation bank rating and last year's peak | `utilities` script: `RISDP/RISDP_feeders/MapServer/0` and `RISDP/Hosting_Capacity_All/MapServer/1` | Script ready |
 | Massachusetts, Connecticut, New Hampshire | Eversource | Hosting capacity maps (solar side) | Map only at eversource.com; no public ArcGIS layer with a load field found | Gap |
@@ -90,9 +108,31 @@ links to each utility's own map. Most maps are ArcGIS apps: open the map, find i
 Goal: site to zoning district to the uses that district allows, handed to the site report and
 the local AI so it stops guessing. Zoning is set by each city or county, so there is no free
 national zoning map. The `zoning` source in the script pulls the official files for the markets
-Pop Rocks opens on. `data/zoning_districts.csv` is a starter list of each city's industrial
-district codes; every row still needs checking against that city's zoning code (column
-`verified`), and the allowed uses per building type still need adding from each code.
+Pop Rocks opens on, and `scripts/build_zoning.py` turns them into one file per market.
+
+`data/zoning_districts.csv` lists each city's industrial district codes with what Pop Rocks
+reads each one as allowing for a warehouse, fleet depot, factory and heavy plant (allowed,
+conditional, not allowed). Every row is still `verified=no`: the readings come from the district
+names and general knowledge of each code, not a line by line check of the city's use tables.
+The app says so next to every zoning answer. Districts not in the list are treated as not
+industrial (needs rezoning). In the DFW atlas, districts whose main nonresidential use is
+industrial count as industrial.
+
+| Market | Districts | Codes | Industrial codes |
+| --- | --- | --- | --- |
+| New York City | 5,492 | 206 | 89 (M districts and mixed M/R) |
+| City of Los Angeles | 58,732 | 108 | 13 |
+| San Francisco | 10,617 | 77 | 7 |
+| Seattle | 3,627 | 178 | 6 |
+| Austin | 22,560 | 31 | 5 |
+| Dallas Fort Worth cities (atlas) | 53,660 | 1,652 | 152 |
+| Pittsburgh | 1,071 | 57 | 5 |
+| Indianapolis | 8,291 | 65 | 4 |
+| City of Miami | 1,144 | 11 | 3 |
+| Miami-Dade unincorporated | 4,248 | 60 | 4 |
+
+Gaps: the City of Dallas itself is not in the DFW atlas (about 130 nearby cities are). Houston
+has no zoning, and the app says so. Suburbs outside these files have no zoning in Pop Rocks yet.
 
 ### Atoms markets (script: `zoning`)
 
@@ -105,7 +145,7 @@ district codes; every row still needs checking against that city's zoning code (
 | Unincorporated LA County | LA County Dept of Regional Planning, `arcgis.gis.lacounty.gov/arcgis/rest/services/DRP/Open_Data/MapServer/3` | ArcGIS (script: `la_county`) | Fields ZONE, Z_DESC, Z_CATEGORY. Last full refresh December 2014, so check newer cases on GIS-NET. Covers the county's own land only, not its 88 cities |
 | San Francisco | SF open data, https://data.sf.gov (dataset 3i4a-hu95) | GeoJSON | Industrial is PDR and M districts |
 | Rest of Bay Area | California Statewide Zoning North, https://gis.data.ca.gov/datasets/Gov-OPR::california-statewide-zoning-north | as above | Same caveats |
-| Seattle | City of Seattle, `gisdata.seattle.gov/.../COS_PlanningAndLandUse/MapServer/5` | ArcGIS | Industrial is IG1, IG2, IB, IC |
+| Seattle | City of Seattle, ArcGIS Online layer `services.arcgis.com/ZOyb2t4B0UYuYNYH/.../Current_Land_Use_Zoning_Detail_2/FeatureServer/0` (the city's own `gisdata.seattle.gov` server was down) | ArcGIS | Industrial is IG1, IG2, IB, IC, and the newer MML, II and UI |
 | Austin | City of Austin, `services.arcgis.com/0L95CJ0VTaxqcmED/.../PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0` | ArcGIS | Field ZONING_BASE. Covers the city and nearby county areas |
 | Dallas Fort Worth | National Zoning Atlas, DFW 2024, https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip | GeoJSON + CSV | Many DFW cities in one standard schema: district type (residential, mixed, nonresidential) and main nonresidential use (industrial, utilities, transportation ...). Dictionary: https://www.mercatus.org/sites/default/files/2024-09/zoning_atlas_data_dictionary_1.pdf |
 | Houston | City of Houston has no zoning. Harris County parcels (with state land use codes) are free from the appraisal district, https://hcad.org/pdata/pdata-gis-downloads.html (shapefile, quarterly; field guide https://hcad.org/assets/uploads/pdf/resources/2026/GIS-ReadMeV3.pdf). Other Texas counties: TxGIO StratMap parcels, https://data.geographic.texas.gov/?s=land%20parcels (by county, shapefile). Both are manual downloads. Deed restrictions themselves are not in any public dataset | n/a | Land use is limited by private deed restrictions and city development rules, not districts. The site report should say so. City's no zoning letter: https://houstontx.gov/planning/DevelopRegs/docs_pdfs/2026/No-Zoning-Letter-and-Boundary-Map-061726.pdf |
