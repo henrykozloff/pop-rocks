@@ -17,3 +17,5 @@ __pycache__/
 /python/.venv/
 .DS_Store
 .env*
+# downloaded source files (see data/MANIFEST.md)
+/data/raw/

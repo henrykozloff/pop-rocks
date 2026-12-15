@@ -1,0 +1,350 @@
+"""Downloads the public data Pop Rocks needs for national coverage.
+
+Every source comes from its publisher's own site. See data/MANIFEST.md for
+what each one is, how big it is and what it covers.
+
+Usage (from the repo root):
+  python3 -m pip install -r scripts/data/requirements.txt
+  python3 scripts/data/fetch.py --list           # show every source
+  python3 scripts/data/fetch.py all              # fetch everything
+  python3 scripts/data/fetch.py eia860m lbnl     # fetch some of them
+
+Files land in data/raw/<source>/ (ignored by git). Small cleaned CSVs that
+the app can use go to data/clean/ (kept in git when under about 20 MB).
+A run is safe to repeat: finished downloads are skipped unless --force.
+"""
+import argparse, csv, io, json, sys, time, urllib.parse, urllib.request, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+RAW = ROOT / "data" / "raw"
+CLEAN = ROOT / "data" / "clean"
+UA = {"User-Agent": "pop-rocks-data/1.0 (open source site map)"}
+FORCE = False
+
+# Lower 48 plus DC, as two letter codes, for state by state queries.
+STATES = (
+    "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
+    "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
+).split()
+
+
+# ---------- helpers ----------
+
+def get(url, dest=None, data=None, tries=4):
+    """Fetches a URL into a file (or returns bytes) with simple retries."""
+    if dest and dest.exists() and dest.stat().st_size > 0 and not FORCE:
+        print(f"  have {dest.relative_to(ROOT)}")
+        return dest
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers=UA)
+            with urllib.request.urlopen(req, timeout=300) as r:
+                body = r.read()
+            if dest:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(body)
+                print(f"  got {dest.relative_to(ROOT)} ({len(body) / 1e6:.1f} MB)")
+                return dest
+            return body
+        except Exception as e:  # network hiccups, rate limits
+            wait = 5 * (i + 1)
+            print(f"  {type(e).__name__}: {e} (try {i + 1}/{tries}, waiting {wait}s)")
+            time.sleep(wait)
+    raise SystemExit(f"Could not fetch {url}")
+
+
+def arcgis_layer(base, dest, where="1=1", out_fields="*", page=1000, extra=None):
+    """Pages through an ArcGIS FeatureServer or MapServer layer into one GeoJSON file."""
+    if dest.exists() and not FORCE:
+        print(f"  have {dest.relative_to(ROOT)}")
+        return dest
+    feats, offset = [], 0
+    while True:
+        q = {"where": where, "outFields": out_fields, "outSR": "4326", "f": "geojson",
+             "resultOffset": offset, "resultRecordCount": page, "returnGeometry": "true"}
+        q.update(extra or {})
+        body = get(f"{base}/query?" + urllib.parse.urlencode(q))
+        fc = json.loads(body)
+        if "error" in fc:
+            raise SystemExit(f"ArcGIS error from {base}: {fc['error']}")
+        got = fc.get("features", [])
+        feats += got
+        print(f"  {base.split('/rest/services/')[-1]}: {len(feats)} features")
+        if len(got) < page and not fc.get("exceededTransferLimit") and not fc.get("properties", {}).get("exceededTransferLimit"):
+            break
+        if not got:
+            break
+        offset += len(got)
+        time.sleep(0.3)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+    print(f"  wrote {dest.relative_to(ROOT)} ({len(feats)} features)")
+    return dest
+
+
+def excel_sheet_to_csv(xlsx, sheet, dest, header_hint):
+    """Writes one sheet of an EIA style workbook to CSV, finding the real header row."""
+    import pandas as pd
+    raw = pd.read_excel(xlsx, sheet_name=sheet, header=None, dtype=str)
+    hdr = next(i for i in range(min(10, len(raw))) if header_hint in raw.iloc[i].astype(str).tolist())
+    df = pd.read_excel(xlsx, sheet_name=sheet, header=hdr, dtype=str)
+    df = df.dropna(how="all")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(dest, index=False)
+    print(f"  wrote {dest.relative_to(ROOT)} ({len(df)} rows)")
+
+
+# ---------- sources ----------
+
+def eia860m():
+    """EIA-860M: every US generator 1 MW and up, operating and planned, with lat/lon. Monthly."""
+    d = RAW / "eia860m"
+    # Newest first. EIA posts each month about two months late.
+    for name in ["october_generator2026.xlsx", "september_generator2026.xlsx", "august_generator2026.xlsx"]:
+        try:
+            x = get(f"https://www.eia.gov/electricity/data/eia860m/xls/{name}", d / name, tries=2)
+            break
+        except SystemExit:
+            continue
+    else:
+        raise SystemExit("No EIA-860M file found. Check https://www.eia.gov/electricity/data/eia860m/")
+    for sheet, out in [("Operating", "eia860m_operating.csv"), ("Planned", "eia860m_planned.csv"),
+                       ("Retired", "eia860m_retired.csv")]:
+        excel_sheet_to_csv(x, sheet, CLEAN / out, "Entity ID")
+
+
+def eia860():
+    """EIA-860 annual 2025: plant file (lat/lon, utility, balancing authority) and generator detail."""
+    z = get("https://www.eia.gov/electricity/data/eia860/xls/eia8602025.zip", RAW / "eia860" / "eia8602025.zip")
+    with zipfile.ZipFile(z) as zf:
+        zf.extractall(RAW / "eia860" / "2025")
+    plant = next((RAW / "eia860" / "2025").glob("2___Plant*.xlsx"))
+    excel_sheet_to_csv(plant, 0, CLEAN / "eia860_plants_2025.csv", "Plant Code")
+
+
+def eia861():
+    """EIA-861 annual: sales, customers and revenue by utility and class, incl. industrial rates."""
+    d = RAW / "eia861"
+    for year in (2025, 2024, 2023):
+        try:
+            z = get(f"https://www.eia.gov/electricity/data/eia861/zip/f861{year}.zip", d / f"f861{year}.zip", tries=2)
+            with zipfile.ZipFile(z) as zf:
+                zf.extractall(d / str(year))
+            print(f"  EIA-861 {year} unpacked. Sales_Ult_Cust_{year}.xlsx has industrial MWh and revenue per utility.")
+            return
+        except (SystemExit, zipfile.BadZipFile):
+            continue
+    raise SystemExit("No EIA-861 zip found. Check https://www.eia.gov/electricity/data/eia861/")
+
+
+def lbnl():
+    """LBNL 'Queued Up': every project in every US interconnection queue through 2025."""
+    x = get("https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx",
+            RAW / "lbnl" / "lbnl_ix_queue_data_file_thru2025.xlsx")
+    import pandas as pd
+    sheets = pd.ExcelFile(x).sheet_names
+    print(f"  sheets: {sheets[:6]}{' ...' if len(sheets) > 6 else ''}")
+    main = next((s for s in sheets if "data" in s.lower() and "code" not in s.lower()), sheets[0])
+    raw = pd.read_excel(x, sheet_name=main, header=None, dtype=str)
+    hdr = next(i for i in range(min(10, len(raw))) if any("q_id" in str(v).lower() for v in raw.iloc[i]))
+    df = pd.read_excel(x, sheet_name=main, header=hdr, dtype=str).dropna(how="all")
+    CLEAN.mkdir(parents=True, exist_ok=True)
+    df.to_csv(CLEAN / "lbnl_queue_thru2025.csv", index=False)
+    print(f"  wrote data/clean/lbnl_queue_thru2025.csv ({len(df)} rows)")
+
+
+def queues():
+    """Live interconnection queues from each ISO's own site, via the open source gridstatus library."""
+    import gridstatus
+    for cls in ["CAISO", "Ercot", "PJM", "MISO", "SPP", "NYISO", "ISONE"]:
+        out = CLEAN / f"queue_{cls.lower()}.csv"
+        if out.exists() and not FORCE:
+            print(f"  have {out.relative_to(ROOT)}")
+            continue
+        try:
+            df = getattr(gridstatus, cls)().get_interconnection_queue()
+            out.parent.mkdir(parents=True, exist_ok=True)
+            df.to_csv(out, index=False)
+            print(f"  wrote {out.relative_to(ROOT)} ({len(df)} rows)")
+        except Exception as e:
+            print(f"  {cls} queue failed: {type(e).__name__}: {e}")
+
+
+HIFLD = "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer"
+
+
+def hifld():
+    """HIFLD Open energy layers, served by NASA since DHS retired the HIFLD Open site in 2025."""
+    for layer, name in [(21, "transmission_lines"), (26, "retail_service_territories"),
+                        (2, "power_plants"), (28, "iso_regions"), (25, "planning_areas"),
+                        (23, "control_areas")]:
+        arcgis_layer(f"{HIFLD}/{layer}", RAW / "hifld" / f"{name}.geojson", page=2000)
+
+
+def substations():
+    """Substations: the last HIFLD substation file (2017), as published by NOAA's Marine Cadastre."""
+    z = get("https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip",
+            RAW / "substations" / "ElectricPowerSubstation.zip")
+    with zipfile.ZipFile(z) as zf:
+        zf.extractall(RAW / "substations" / "noaa_2017")
+    print("  Unpacked. Read with geopandas (shapefile or geodatabase inside).")
+
+
+OVERPASS = "https://overpass-api.de/api/interpreter"
+
+
+def overpass(query, dest):
+    if dest.exists() and not FORCE:
+        print(f"  have {dest.relative_to(ROOT)}")
+        return
+    body = get(OVERPASS, data=urllib.parse.urlencode({"data": query}).encode())
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(body)
+    n = len(json.loads(body).get("elements", []))
+    print(f"  wrote {dest.relative_to(ROOT)} ({n} elements)")
+    time.sleep(10)  # be polite: Overpass is a shared free service
+
+
+def osm_substations():
+    """OpenStreetMap substations and their voltages, state by state (newer than HIFLD)."""
+    for st in STATES:
+        q = f"""[out:json][timeout:600];
+area["ISO3166-2"="US-{st}"][admin_level=4]->.a;
+(nwr["power"="substation"](area.a););
+out center tags;"""
+        overpass(q, RAW / "osm" / "substations" / f"{st}.json")
+
+
+def osm_industrial():
+    """OpenStreetMap industrial land, warehouses and factories, state by state."""
+    for st in STATES:
+        q = f"""[out:json][timeout:900];
+area["ISO3166-2"="US-{st}"][admin_level=4]->.a;
+(way["landuse"="industrial"](area.a); relation["landuse"="industrial"](area.a);
+ way["building"~"^(warehouse|industrial)$"](area.a););
+out center tags;"""
+        overpass(q, RAW / "osm" / "industrial" / f"{st}.json")
+
+
+def cbp():
+    """Census County Business Patterns 2023: factories, warehouses and trucking by county."""
+    codes = {"31-33": "manufacturing", "493": "warehousing", "484": "trucking", "4931": "general_warehousing"}
+    rows = []
+    for code, label in codes.items():
+        url = ("https://api.census.gov/data/2023/cbp?" +
+               urllib.parse.urlencode({"get": "NAME,ESTAB,EMP,PAYANN", "for": "county:*", "NAICS2017": code}))
+        data = json.loads(get(url))
+        head = data[0]
+        for r in data[1:]:
+            d = dict(zip(head, r))
+            rows.append({"fips": d["state"] + d["county"], "name": d["NAME"], "naics": code, "sector": label,
+                         "establishments": d["ESTAB"], "employees": d["EMP"], "payroll_k": d["PAYANN"]})
+        print(f"  {label}: {len(data) - 1} counties")
+    out = CLEAN / "cbp2023_industry_by_county.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    print(f"  wrote {out.relative_to(ROOT)} ({len(rows)} rows)")
+
+
+def frs():
+    """EPA Facility Registry: every regulated facility with NAICS and lat/lon (filter to factories)."""
+    z = get("https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip", RAW / "frs" / "national_single.zip")
+    with zipfile.ZipFile(z) as zf:
+        name = next(n for n in zf.namelist() if n.lower().endswith(".csv"))
+        out = CLEAN / "frs_industrial_facilities.csv"
+        kept = 0
+        with zf.open(name) as fh, open(out, "w", newline="") as fo:
+            r = csv.DictReader(io.TextIOWrapper(fh, encoding="latin-1"))
+            cols = [c for c in r.fieldnames if c.upper() in {
+                "REGISTRY_ID", "PRIMARY_NAME", "LOCATION_ADDRESS", "CITY_NAME", "STATE_CODE", "POSTAL_CODE",
+                "LATITUDE83", "LONGITUDE83", "NAICS_CODES", "NAICS_CODE_DESCRIPTIONS", "SIC_CODES"}]
+            w = csv.DictWriter(fo, fieldnames=cols, extrasaction="ignore")
+            w.writeheader()
+            naics_col = next((c for c in r.fieldnames if c.upper() == "NAICS_CODES"), None)
+            for row in r:
+                codes = (row.get(naics_col) or "") if naics_col else ""
+                if any(c.strip()[:2] in {"31", "32", "33"} or c.strip()[:3] in {"493", "484"} for c in codes.split(",")):
+                    w.writerow(row)
+                    kept += 1
+    print(f"  wrote {out.relative_to(ROOT)} ({kept} manufacturing, warehouse and trucking sites)")
+
+
+# Utility load capacity maps whose data is open through ArcGIS. Each value is the MW of new
+# load a stretch of line can take, or enough to work it out (rating minus peak).
+UTILITY_LAYERS = {
+    "coned_nyc": ("https://services.arcgis.com/ciPnsNFi1JLWVjva/ArcGIS/rest/services/CECONY_EV_Storage_Prod/FeatureServer/0",
+                  "Con Edison (NYC, Westchester). Charging Capacity for 3 phase feeders. SC_SECTION is MW of new load."),
+    "nationalgrid_ny_load": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/EV_Load_Serving_Capacity/MapServer/0",
+                             "National Grid upstate NY (Buffalo, Albany, Syracuse). load_capacity_headroom is MW of new load."),
+    "nationalgrid_ny_substations": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/Hosting_Capacity_Data/MapServer/1",
+                                    "National Grid NY substation banks. Rating minus peak gives load room per bank."),
+}
+
+
+def utilities():
+    """Utility load capacity maps that are open to download (see MANIFEST for the ones that are not)."""
+    for key, (url, note) in UTILITY_LAYERS.items():
+        print(f"  {key}: {note}")
+        page = 1000 if "nationalgrid" in url else 2000
+        arcgis_layer(url, RAW / "utilities" / f"{key}.geojson", page=page)
+
+
+def ornl_catalog():
+    """Lists every hosting and load capacity dataset in ORNL's Open Energy Hub (a DOE lab index)."""
+    url = ("https://openenergyhub.ornl.gov/api/explore/v2.1/catalog/datasets?" +
+           urllib.parse.urlencode({"where": 'search("capacity")', "limit": 100, "select": "dataset_id,metas"}))
+    data = json.loads(get(url))
+    out = CLEAN / "ornl_capacity_datasets.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["dataset_id", "title", "publisher", "modified", "page"])
+        for d in data.get("results", []):
+            m = (d.get("metas") or {}).get("default", {})
+            w.writerow([d["dataset_id"], m.get("title"), m.get("publisher"), m.get("modified"),
+                        f"https://openenergyhub.ornl.gov/explore/dataset/{d['dataset_id']}/"])
+    print(f"  wrote {out.relative_to(ROOT)} ({len(data.get('results', []))} datasets). Each page links to the utility's own map.")
+
+
+SOURCES = {
+    "eia860m": eia860m, "eia860": eia860, "eia861": eia861, "lbnl": lbnl, "queues": queues,
+    "hifld": hifld, "substations": substations, "osm_substations": osm_substations,
+    "osm_industrial": osm_industrial, "cbp": cbp, "frs": frs, "utilities": utilities,
+    "ornl_catalog": ornl_catalog,
+}
+# 'all' skips the two slow OpenStreetMap pulls; ask for them by name.
+DEFAULT = [k for k in SOURCES if not k.startswith("osm_")]
+
+
+def main():
+    global FORCE
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("sources", nargs="*", help="source names, or 'all'")
+    p.add_argument("--list", action="store_true")
+    p.add_argument("--force", action="store_true", help="download again even if the file exists")
+    a = p.parse_args()
+    FORCE = a.force
+    if a.list or not a.sources:
+        for k, fn in SOURCES.items():
+            print(f"{k:16} {fn.__doc__.strip()}")
+        return
+    names = DEFAULT if a.sources == ["all"] else a.sources
+    failed = []
+    for n in names:
+        if n not in SOURCES:
+            sys.exit(f"Unknown source {n}. Use --list.")
+        print(f"\n== {n}")
+        try:
+            SOURCES[n]()
+        except SystemExit as e:
+            print(f"  FAILED: {e}")
+            failed.append(n)
+    print("\nDone." + (f" Failed: {', '.join(failed)}" if failed else " Everything downloaded."))
+
+
+if __name__ == "__main__":
+    main()

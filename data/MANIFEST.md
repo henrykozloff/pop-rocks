@@ -1,0 +1,84 @@
+# Data manifest
+
+Every public source Pop Rocks uses or should use for national coverage. Each one comes from its
+publisher's own site. `scripts/data/fetch.py` downloads the ones marked **script**; run
+`python3 scripts/data/fetch.py --list` to see them. Raw files land in `data/raw/` (not in git),
+cleaned CSVs in `data/clean/`.
+
+Gathered December 15, 2026. URLs were checked against each publisher's page that day. The
+cloud workspace this list was built in could not reach most government hosts, so none of these
+files have been downloaded yet. The first run of `fetch.py` on a normal internet connection
+(a Mac, or a Claude Code session with open network access) does that.
+
+## What Pop Rocks has today
+
+| Layer | Source | Coverage | Problem |
+| --- | --- | --- | --- |
+| Transmission lines | HIFLD lines (state extracts from a public mirror) | Lower 48 | Fine, but should come from the NASA copy below |
+| Substations | Guessed from where line ends meet | Lower 48 | Not real substations. Replace with NOAA 2017 + OpenStreetMap |
+| Power plants | WRI Global Power Plant Database | Lower 48 | Capacity as of 2019. Replace with EIA-860M |
+| Spare capacity | SCE ICA, June 2026 | SCE area only (LA County outside the City of LA, Inland Empire) | The only market with real load capacity |
+| Site model | 1,492 data centers | National | OK |
+| Warehouse model | 80 Amazon fulfillment centers from about 2014 | National | Far too small and old. Retrain on EPA FRS + OpenStreetMap warehouses |
+
+## National sources
+
+| Key | What it is | Publisher and URL | Format, size | Date | Access |
+| --- | --- | --- | --- | --- | --- |
+| `eia860m` | Every US generator 1 MW and up: operating, planned (with planned online date), retired. Plant lat/lon, MW, fuel, status, balancing authority | EIA, https://www.eia.gov/electricity/data/eia860m/xls/october_generator2026.xlsx | xlsx | October 2026 data | script |
+| `eia860` | Annual plant file: lat/lon, utility, balancing authority, grid voltage at the plant | EIA, https://www.eia.gov/electricity/data/eia860/xls/eia8602025.zip | zip of xlsx | 2025 final | script |
+| `eia861` | Sales, revenue and customers by utility and class. Industrial revenue ÷ MWh gives each utility's industrial power price | EIA, https://www.eia.gov/electricity/data/eia861/ (zip per year) | zip of xlsx | newest year available | script (tries 2025, then 2024) |
+| `lbnl` | Every project in every US interconnection queue through 2025: location (county), MW, type, status, dates | Berkeley Lab "Queued Up", https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx | xlsx, CC BY 4.0 | end of 2025 | script |
+| `queues` | Live queues from CAISO, ERCOT, PJM, MISO, SPP, NYISO, ISO-NE, pulled from each ISO's own site | ISOs via the open source `gridstatus` Python library | CSV per ISO | live | script |
+| `hifld` | Transmission lines, retail service territories (which utility serves a site), power plants, ISO regions, planning and control areas | HIFLD Open energy layers, now served by NASA: https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/FeatureServer (layers 21, 26, 2, 28, 25, 23) | ArcGIS to GeoJSON | HIFLD's last release | script |
+| `substations` | Real substations with names and voltages | HIFLD Electric Power Substations as published by NOAA Marine Cadastre, https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip | zip (shapefile or gdb) | 2017 | script |
+| `osm_substations` | Substations mapped in OpenStreetMap, with voltage tags, newer than HIFLD | OpenStreetMap via Overpass, https://overpass-api.de/api/interpreter | JSON per state | live | script (slow, by name only) |
+| `osm_industrial` | Industrial land use areas, warehouses and factory buildings | OpenStreetMap via Overpass | JSON per state | live | script (slow, by name only) |
+| `cbp` | Manufacturing (NAICS 31-33), warehousing (493, 4931) and trucking (484) establishments, jobs and payroll by county | Census County Business Patterns API, https://api.census.gov/data/2023/cbp | CSV | 2023 | script |
+| `frs` | Every EPA regulated facility with NAICS and lat/lon. Filtered to factories, warehouses and trucking: the best free national list of real industrial sites | EPA Facility Registry Service, https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip (page: https://www.epa.gov/frs/frs-facilities-state-single-file-csv-download) | zip of CSV | current | script |
+
+## Utility load capacity (the part that matters most)
+
+Load capacity means MW of new load a stretch of line can take without upgrades. That is the
+number an Atoms site team needs. Most utilities only publish capacity for solar (hosting capacity),
+which is a different number. DOE keeps the national list:
+https://www.energy.gov/eere/us-atlas-electric-distribution-system-hosting-capacity-maps
+
+| Market | Utility | What's public | Download | Status in Pop Rocks |
+| --- | --- | --- | --- | --- |
+| LA County, Inland Empire | SCE | Load capacity per line segment (ICA) | CSV from https://drpep.sce.com/drpep/ | Done (v1.1.0) |
+| City of Los Angeles | LADWP | Load map listed by DOE | Map only, no export found | Gap |
+| Bay Area, Central Valley | PG&E | Load capacity, now on the GRIP portal https://grip.pge.com | Needs a free account; contact GRIPdata@pge.com | Owner signs up, then download |
+| San Diego | SDG&E | ICA load and DG | Needs an account | Owner signs up |
+| New York City, Westchester | Con Edison | MW of new load per 3 phase feeder section (`SC_SECTION`) | `utilities` script: ArcGIS layer `CECONY_EV_Storage_Prod/FeatureServer/0` | Script ready |
+| Upstate NY (Buffalo, Albany, Syracuse) | National Grid | `load_capacity_headroom` MW per feeder, plus substation bank rating and peak | `utilities` script: `systemdataportal.nationalgrid.com` NYSDP layers | Script ready |
+| Rest of New York | Central Hudson, NYSEG, RG&E, O&R | EV load maps (listed by DOE and NY's IEDR, https://iedr.nyserda.ny.gov) | Find the ArcGIS layer behind each map | To do |
+| Illinois downstate | Ameren Illinois | Load capacity map | Listed on ORNL Open Energy Hub, https://openenergyhub.ornl.gov/explore/dataset/ameren-load-capacity/ ; find the ArcGIS layer | To do |
+| Chicago | ComEd | Hosting capacity, updated monthly (solar side) | Map; check for a load field | To do |
+| New Jersey | PSE&G, JCP&L, ACE | EV load capacity maps | PSE&G https://nj.myaccount.pseg.com/myservicepublic/ev_hosting_capacity_map ; JCP&L https://www.firstenergycorp.com/help/electric-vehicles/nj-ev/new-jersey-ev/load-capacity-map.html | To do |
+| DC, Maryland, Delaware | Pepco, Delmarva, BGE | Exelon EV hosting capacity (mainline and 3 phase laterals), indexed on ORNL Open Energy Hub | To do |
+| Virginia, North Carolina | Dominion | EV capacity map (>5 MW down to 1 MW bands) | Dominion says no download; map only | Gap |
+| Minneapolis | Xcel MN | Hosting capacity tables, listed on ORNL hub | To do |
+| Maine | CMP | Load map | To do |
+| Las Vegas | NV Energy | Load map | Needs an account |
+| Seattle area | PSE | Load data by email request | Owner asks |
+| Texas (Dallas, Houston, Austin, San Antonio) | Oncor, CenterPoint, AEP Texas, Austin Energy, CPS | No public load or hosting capacity maps | None | Gap. Use ERCOT queue (`queues`) and substation voltage instead |
+| Phoenix, Atlanta, Miami, Pittsburgh, Indianapolis | APS/SRP, Georgia Power, FPL, Duquesne, AES Indiana | Not in DOE's atlas | None found | Gap |
+
+`ornl_catalog` in the script lists every capacity dataset ORNL's Open Energy Hub indexes, with
+links to each utility's own map. Most maps are ArcGIS apps: open the map, find its
+`.../FeatureServer/N` layer (the map's item details or the browser's network tab), add it to
+`UTILITY_LAYERS` in `scripts/data/fetch.py`, and note which field is MW of new load.
+
+## Not public or not free
+
+- Parcels and zoning: nationwide parcels are paid (Regrid and similar). The National Zoning Atlas covers some states. Skip for now.
+- Utility tariffs for large loads and substation spare capacity in Texas: only by asking the utility.
+- Do not use third party mirrors of utility data (for example Databasin copies of SCE): use the utility's own download.
+
+## Rules for adding a source
+
+1. Download only from the publisher's own site, and write the URL here.
+2. Put a fetch function in `scripts/data/fetch.py` so anyone can rebuild the data.
+3. Keep raw files out of git. Commit a cleaned CSV only when it is under about 20 MB.
+4. Say in the app's Sources list (lib/constants.ts) what each layer comes from and how old it is.
