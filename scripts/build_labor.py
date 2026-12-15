@@ -1,0 +1,104 @@
+"""Builds public/data/labor.json: jobs and pay by county for the work an Atoms site needs.
+
+Source: BLS Quarterly Census of Employment and Wages (QCEW), private employers, made by
+`python3 scripts/data/fetch.py qcew`: data/clean/qcew_county_<year>q<q>.csv, plus BLS's county
+names in data/raw/qcew/area_titles.csv.
+
+For each county: jobs, average weekly wage and location quotient (how concentrated the work is
+compared with the whole US, 1.0 is average) for manufacturing (NAICS 31 to 33), warehousing
+(493) and trucking (484), plus jobs and average weekly wage for all private work. BLS hides an
+industry in a county when it has only a few employers; those values stay null and the app says
+so. The US numbers come from the same files.
+
+Counties are keyed the way the app names them ("Name|ST" from public/data/counties.json),
+matched on the name without its suffix, as scripts/build_queue.py does. Where a Virginia city
+and county (or Baltimore, St. Louis) share a name, the app's county map can't tell them apart,
+so the one with more jobs is kept. Connecticut now reports by planning region, which doesn't
+match the county map, so its counties have no row.
+
+Usage (from the repo root):  python/.venv/bin/python scripts/build_labor.py
+"""
+import csv, glob, json, re
+from pathlib import Path
+
+from build_queue import county_names, norm
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "data" / "raw" / "qcew"
+OUT = ROOT / "public" / "data" / "labor.json"
+
+INDUSTRIES = {"manufacturing": "31_33", "warehousing": "493", "trucking": "484", "all": "10"}
+FIELDS = ["mfg_jobs", "mfg_wage", "mfg_lq", "wh_jobs", "wh_wage", "wh_lq", "tr_jobs", "tr_wage", "tr_lq", "all_jobs", "all_wage"]
+STATES = {
+    "Alabama": "AL", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO", "Connecticut": "CT",
+    "Delaware": "DE", "District of Columbia": "DC", "Florida": "FL", "Georgia": "GA", "Idaho": "ID", "Illinois": "IL",
+    "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA", "Maine": "ME", "Maryland": "MD",
+    "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT",
+    "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY",
+    "North Carolina": "NC", "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
+    "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT",
+    "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY",
+}
+
+
+def num(v, kind=float):
+    return kind(float(v)) if v not in ("", None) else None
+
+
+def main():
+    clean = sorted(glob.glob(str(ROOT / "data" / "clean" / "qcew_county_*.csv")))[-1]
+    year, q = re.search(r"(\d{4})q(\d)", clean).groups()
+    titles = {r["area_fips"]: r["area_title"] for r in csv.DictReader(open(RAW / "area_titles.csv", newline=""))}
+    names = county_names()
+
+    by_fips = {}
+    for r in csv.DictReader(open(clean, newline="")):
+        by_fips.setdefault(r["county_fips"], {})[r["industry"]] = r
+
+    # US private totals from the raw files, to compare each county with.
+    us = {}
+    for ind, code in INDUSTRIES.items():
+        for r in csv.DictReader(open(RAW / f"{year}q{q}_{code}.csv", newline="")):
+            if r["area_fips"] == "US000" and r["own_code"] == "5":
+                us[ind] = {"jobs": int(r["month3_emplvl"]), "wage": int(r["avg_wkly_wage"])}
+
+    counties, unmatched = {}, []
+    for fips, rows in by_fips.items():
+        m = re.match(r"^(.*), ([A-Za-z .]+)$", titles.get(fips, ""))
+        if not m or m.group(2) not in STATES:
+            continue  # Alaska, Hawaii, Puerto Rico and statewide rows
+        st = STATES[m.group(2)]
+        key = names.get(f"{norm(m.group(1))}|{st}")
+        if not key:
+            unmatched.append(titles[fips])
+            continue
+
+        def get(ind, f, kind=float):
+            return num(rows.get(ind, {}).get(f), kind)
+
+        row = [get("manufacturing", "jobs", int), get("manufacturing", "avg_weekly_wage", int), get("manufacturing", "location_quotient"),
+               get("warehousing", "jobs", int), get("warehousing", "avg_weekly_wage", int), get("warehousing", "location_quotient"),
+               get("trucking", "jobs", int), get("trucking", "avg_weekly_wage", int), get("trucking", "location_quotient"),
+               get("all", "jobs", int), get("all", "avg_weekly_wage", int)]
+        if key in counties and (counties[key][-2] or 0) >= (row[-2] or 0):
+            continue  # a same-named city and county: keep the bigger one
+        counties[key] = row
+
+    out = {
+        "source": "BLS Quarterly Census of Employment and Wages, private employers",
+        "url": "https://www.bls.gov/cew/",
+        "asOf": f"{year} Q{q}",
+        "fields": FIELDS,
+        "us": us,
+        "counties": dict(sorted(counties.items())),
+    }
+    OUT.write_text(json.dumps(out, separators=(",", ":")))
+    hidden = sum(1 for r in counties.values() if r[0] is None)
+    print(f"wrote {OUT.relative_to(ROOT)}: {len(counties):,} counties for {year} Q{q}, {OUT.stat().st_size / 1e3:.0f} KB; "
+          f"manufacturing hidden by BLS in {hidden:,}")
+    print(f"not matched to the county map ({len(unmatched)}):", ", ".join(sorted(unmatched)[:12]), "..." if len(unmatched) > 12 else "")
+    print("US private:", us)
+
+
+if __name__ == "__main__":
+    main()
