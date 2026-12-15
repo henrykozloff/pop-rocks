@@ -21,3 +21,5 @@ __pycache__/
 /data/raw/
 # EIA-860M CSVs are rebuilt by scripts/data/fetch.py eia860m (only plants.json ships)
 /data/clean/eia860m_*.csv
+# EPA FRS facilities are 54 MB; rebuild with scripts/data/fetch.py frs
+/data/clean/frs_industrial_facilities.csv

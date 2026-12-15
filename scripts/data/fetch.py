@@ -42,6 +42,9 @@ def get(url, dest=None, data=None, tries=4):
             req = urllib.request.Request(url, data=data, headers=UA)
             with urllib.request.urlopen(req, timeout=300) as r:
                 body = r.read()
+            # Some sites (EIA) answer a missing file with their home page instead of a 404.
+            if dest and dest.suffix in (".zip", ".xlsx") and not body.startswith(b"PK"):
+                raise SystemExit(f"Not a {dest.suffix} file (the site sent a web page): {url}")
             if dest:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(body)
@@ -159,7 +162,9 @@ def lbnl():
     import pandas as pd
     sheets = pd.ExcelFile(x).sheet_names
     print(f"  sheets: {sheets[:6]}{' ...' if len(sheets) > 6 else ''}")
-    main = next((s for s in sheets if "data" in s.lower() and "code" not in s.lower()), sheets[0])
+    # The full list sits on "03. Complete Queue Data"; other sheets are summaries.
+    main = next((s for s in sheets if "complete queue" in s.lower()),
+                next((s for s in sheets if "data" in s.lower() and "code" not in s.lower()), sheets[0]))
     raw = pd.read_excel(x, sheet_name=main, header=None, dtype=str)
     hdr = next(i for i in range(min(10, len(raw))) if any("q_id" in str(v).lower() for v in raw.iloc[i]))
     df = pd.read_excel(x, sheet_name=main, header=hdr, dtype=str).dropna(how="all")
@@ -190,14 +195,28 @@ HIFLD = "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/energy/Feat
 
 def hifld():
     """HIFLD Open energy layers, served by NASA since DHS retired the HIFLD Open site in 2025."""
+    # NASA's server only answers over IPv6 (no IPv4 address as of December 2026), so on most
+    # home and office networks it can't be reached. Service territories have their own source below.
+    try:
+        get(HIFLD + "?f=json", tries=1)
+    except SystemExit:
+        raise SystemExit("maps.nccs.nasa.gov did not answer (it is IPv6 only). Use 'territories' for service areas.")
     for layer, name in [(21, "transmission_lines"), (26, "retail_service_territories"),
                         (2, "power_plants"), (28, "iso_regions"), (25, "planning_areas"),
                         (23, "control_areas")]:
         arcgis_layer(f"{HIFLD}/{layer}", RAW / "hifld" / f"{name}.geojson", page=2000)
 
 
+def territories():
+    """Electric retail service territories (which utility serves each place), HIFLD data as hosted by PNNL."""
+    arcgis_layer("https://eedgis.pnnl.gov/arcgis/rest/services/Hosted/Electric_Service_Territories/FeatureServer/0",
+                 RAW / "territories" / "retail_service_territories.geojson", page=500,
+                 extra={"geometryPrecision": 4, "maxAllowableOffset": 0.002})
+
+
 def substations():
     """Substations: the last HIFLD substation file (2017), as published by NOAA's Marine Cadastre."""
+    # The zip answered 404 in December 2026; osm_substations is the substation source the app uses.
     try:
         z = get("https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip",
                 RAW / "substations" / "ElectricPowerSubstation.zip")
@@ -249,18 +268,21 @@ out center tags;"""
 
 def cbp():
     """Census County Business Patterns 2023: factories, warehouses and trucking by county."""
-    codes = {"31-33": "manufacturing", "493": "warehousing", "484": "trucking", "4931": "general_warehousing"}
+    # The Census API now wants a key, so this reads the county flat file Census posts instead.
+    z = get("https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23co.zip", RAW / "cbp" / "cbp23co.zip")
+    codes = {"31----": ("31-33", "manufacturing"), "493///": ("493", "warehousing"), "484///": ("484", "trucking"),
+             "4931//": ("4931", "general_warehousing")}
     rows = []
-    for code, label in codes.items():
-        url = ("https://api.census.gov/data/2023/cbp?" +
-               urllib.parse.urlencode({"get": "NAME,ESTAB,EMP,PAYANN", "for": "county:*", "NAICS2017": code}))
-        data = json.loads(get(url))
-        head = data[0]
-        for r in data[1:]:
-            d = dict(zip(head, r))
-            rows.append({"fips": d["state"] + d["county"], "name": d["NAME"], "naics": code, "sector": label,
-                         "establishments": d["ESTAB"], "employees": d["EMP"], "payroll_k": d["PAYANN"]})
-        print(f"  {label}: {len(data) - 1} counties")
+    with zipfile.ZipFile(z) as zf:
+        name = next(n for n in zf.namelist() if n.lower().endswith(".txt") or n.lower().endswith(".csv"))
+        with zf.open(name) as fh:
+            for r in csv.DictReader(io.TextIOWrapper(fh, encoding="latin-1")):
+                r = {k.lower(): v for k, v in r.items()}
+                hit = codes.get(r["naics"])
+                if not hit:
+                    continue
+                rows.append({"fips": r["fipstate"].zfill(2) + r["fipscty"].zfill(3), "naics": hit[0], "sector": hit[1],
+                             "establishments": r["est"], "employees": r["emp"], "payroll_k": r["ap"]})
     out = CLEAN / "cbp2023_industry_by_county.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
@@ -317,14 +339,17 @@ def utilities():
     """Utility load capacity maps that are open to download (see MANIFEST for the ones that are not)."""
     for key, (url, note) in UTILITY_LAYERS.items():
         print(f"  {key}: {note}")
-        page = 1000 if "nationalgrid" in url else 2000
-        arcgis_layer(url, RAW / "utilities" / f"{key}.geojson", page=page)
+        # National Grid sends whole feeders with every bend (40 MB a page), so ask for small,
+        # simplified pages. Pop Rocks only needs the lines to within about 50 m.
+        page = 200 if "nationalgrid" in url else 2000
+        arcgis_layer(url, RAW / "utilities" / f"{key}.geojson", page=page,
+                     extra={"maxAllowableOffset": 0.0005, "geometryPrecision": 5})
 
 
 def ornl_catalog():
     """Lists every hosting and load capacity dataset in ORNL's Open Energy Hub (a DOE lab index)."""
     url = ("https://openenergyhub.ornl.gov/api/explore/v2.1/catalog/datasets?" +
-           urllib.parse.urlencode({"where": 'search("capacity")', "limit": 100, "select": "dataset_id,metas"}))
+           urllib.parse.urlencode({"where": 'search("capacity")', "limit": 100}))
     data = json.loads(get(url))
     out = CLEAN / "ornl_capacity_datasets.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -477,7 +502,10 @@ def parcels():
 def arcgis_find(service, words):
     """Returns the URL of the first layer in a Map/FeatureServer whose name has all the words."""
     info = json.loads(get(service + "?f=json"))
-    for lyr in info.get("layers", []):
+    layers = info.get("layers", [])
+    # An exact name wins, so "Zoning" is picked over "Rezoning".
+    layers = sorted(layers, key=lambda l: l.get("name", "").lower() != " ".join(words))
+    for lyr in layers:
         name = lyr.get("name", "").lower()
         if all(w in name for w in words):
             print(f"  using layer {lyr['id']} '{lyr['name']}'")
@@ -493,7 +521,9 @@ ZONING = {
                 "City of Los Angeles zoning (ZONE_CMPLT, e.g. [Q]M2-1-CUGU)"),
     "sf": ("file", "https://data.sf.gov/api/v3/views/3i4a-hu95/query.geojson?accessType=DOWNLOAD",
            "San Francisco zoning districts (PDR-1-G, M-1, M-2 ...)"),
-    "seattle": ("arcgis", "https://gisdata.seattle.gov/server/rest/services/COS/COS_PlanningAndLandUse/MapServer/5",
+    # The city's own server (gisdata.seattle.gov, MapServer/5) was down in December 2026; this is
+    # the same layer the city publishes on ArcGIS Online, as listed on data.gov.
+    "seattle": ("arcgis", "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Land_Use_Zoning_Detail_2/FeatureServer/0",
                 "Seattle zoning, detailed (IG1, IG2, IB, IC ...)"),
     "austin": ("arcgis", "https://services.arcgis.com/0L95CJ0VTaxqcmED/ArcGIS/rest/services/PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0",
                "Austin and nearby counties (ZONING_BASE: LI, MI, IP ...)"),
@@ -529,8 +559,8 @@ def zoning():
                 z = get(url, d / f"{key}.zip")
                 with zipfile.ZipFile(z) as zf:
                     zf.extractall(d / key)
-        except SystemExit as e:
-            print(f"  {key} FAILED: {e}")
+        except (SystemExit, Exception) as e:
+            print(f"  {key} FAILED: {type(e).__name__}: {e}")
             failed.append(key)
     print("  Houston has no zoning (deed restrictions instead). California outside LA and SF: see MANIFEST.")
     if failed:
@@ -539,14 +569,15 @@ def zoning():
 
 SOURCES = {
     "eia860m": eia860m, "eia860": eia860, "eia861": eia861, "lbnl": lbnl, "queues": queues,
-    "hifld": hifld, "substations": substations, "osm_substations": osm_substations,
+    "hifld": hifld, "territories": territories, "substations": substations, "osm_substations": osm_substations,
     "osm_industrial": osm_industrial, "cbp": cbp, "frs": frs, "utilities": utilities,
     "ornl_catalog": ornl_catalog, "zoning": zoning, "rail": rail, "intermodal": intermodal,
     "water": water, "brownfields": brownfields, "flood": flood, "gas": gas, "ports": ports,
     "rates": rates, "qcew": qcew, "parcels": parcels,
 }
-# 'all' skips the two slow OpenStreetMap pulls; ask for them by name.
-DEFAULT = [k for k in SOURCES if not k.startswith("osm_")]
+# 'all' skips the slow OpenStreetMap industrial pull; ask for it by name. OSM substations are in
+# 'all' because they replaced the NOAA file that went offline.
+DEFAULT = [k for k in SOURCES if k != "osm_industrial"]
 
 
 def main():
@@ -569,8 +600,8 @@ def main():
         print(f"\n== {n}")
         try:
             SOURCES[n]()
-        except SystemExit as e:
-            print(f"  FAILED: {e}")
+        except (SystemExit, Exception) as e:
+            print(f"  FAILED: {type(e).__name__}: {e}")
             failed.append(n)
     print("\nDone." + (f" Failed: {', '.join(failed)}" if failed else " Everything downloaded."))
 
