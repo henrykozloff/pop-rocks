@@ -1,3 +1,6 @@
 pandas>=2.2
 openpyxl>=3.1
 gridstatus>=0.29
+# for the build_*.py scripts that read map files
+shapely>=2.0
+pyogrio>=0.7

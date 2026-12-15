@@ -8,8 +8,9 @@ is built, what the owner wants it to look like, and what to do next.
 Pop Rocks is a Mac app that shows, for any site in the lower 48 states, whether the power grid
 nearby can carry the building you want to put there. You pick what you're building (kitchen,
 warehouse, fleet depot, factory or heavy plant), the app maps the lines, substations and plants
-around it, scores spots with XGBoost models, and writes a short memo about the site with a local
-AI model. Everything runs on the user's Mac: no account, no API keys, no paid AI.
+around it, adds the utility, its power price, the county's interconnection queue, the zoning
+district, freight rail, the flood zone, the water system and nearby brownfields, scores spots with
+trained tree models, and writes a short memo about the site with a local AI model. Everything runs on the user's Mac: no account, no API keys, no paid AI.
 
 ## Who it is for
 
@@ -26,47 +27,53 @@ Pitch, for the README and the demo (keep it about this short):
 > own spare capacity. It turns a day of digging through utility maps into a few clicks, so a site
 > team can rule out land that can't get power before paying for a load study.
 
-## Where it stands (v1.1.0, December 2026)
+## Where it stands (December 2026, branch data-national)
 
-- Map of the lower 48: about 92,000 transmission lines, 54,000 substations (guessed from line
-  endpoints, not real ones), 14,500 plants plus 1,600 planned ones (EIA-860M, October 2026),
-  highways, urban areas, counties.
-- Spare capacity for Southern California only: SCE's integration capacity analysis, about 94,500
-  points across 3,063 circuits and 571 substations (`public/data/capacity.json`). The site report
-  shows MW of new load the nearest SCE line can take, and the best within half a mile.
-- Two XGBoost models: data center sites (1,492 real sites) and Amazon fulfillment centers (only 80,
-  from about 2014; the weakest part of the app).
-- Local AI: Ollama with Llama 3.2 3B writes the site memo and answers chat. A built in writer is
-  the fallback when Ollama isn't installed.
+- Map of the lower 48: about 92,000 transmission lines, substations from OpenStreetMap (with
+  names and owners) plus estimates from line ends where OSM has none, 14,500 plants plus 1,600
+  planned ones (EIA-860M, October 2026), highways, urban areas, counties.
+- Spare capacity for five utilities in one schema in MW (`scripts/build_capacity.py`): SCE
+  (Southern California), Con Edison (New York City, Westchester), National Grid (upstate New York
+  and Massachusetts) and Rhode Island Energy. MA and RI publish MVA, converted at a 0.9 power
+  factor. Everywhere else the site report says it is not published.
+- Every site report names the utility and its 2025 industrial price (EIA-861), the county's
+  interconnection queue (Berkeley Lab, end of 2025) and, in the ten Atoms markets, the zoning
+  district with what it likely allows. Houston and Texas outside cities are called unzoned.
+  Zoning readings in `data/zoning_districts.csv` are all `verified=no` and the app says so.
+  Unincorporated LA County is an eleventh zoning area (its map was last fully refreshed in 2014).
+- Freight rail (BTS/FRA North American Rail Network, October 2026) and 241 rail to truck
+  terminals on the map and in the report, with owner and trackage rights. Rail distance is a
+  model input too, computed the same way in Python and in the app.
+- FEMA 100 year flood zones for the ten market boxes, the EPA water system serving each site
+  (lower 48, one file per state, loaded on demand) and EPA brownfields within 1 and 3 miles.
+- Three site models: data centers, warehouses and depots, factories. Each benchmarks XGBoost,
+  LightGBM and a random forest (same twelve inputs, same direction rules) with one Census division
+  held out at a time, and ships the best. December 2026: XGBoost for warehouses (AUC 0.874) and
+  factories (0.876), random forest for data centers (0.860), against 0.69 to 0.75 for the rule
+  score. Rail distance is the top input for warehouses and factories. Results are in the README.
+  `tests` do not cover the Python side; compare a few points in Python and the app after changes
+  to the features (they matched to 4 decimals in December 2026).
+- Local AI: Ollama with Llama 3.2 3B at temperature 0.2 writes the site memo and answers chat,
+  using only the facts it is handed. A built in writer is the fallback.
 - Address search through the free Census geocoder.
 
-The owner's verdict: not ready to show Atoms. LA being the only market with real capacity data
-won't work. It needs much better national data, a better map, and the two sentence pitch above.
+Still missing: PJM and ISO-NE live queues (PJM needs a free API key, ISO-NE timed out), load
+capacity for PG&E and SDG&E (free accounts the owner has to create), any free load map for
+Texas, Georgia, Florida, Pittsburgh or Indianapolis, and zoning outside the ten markets. Flood
+zones cover only the ten market boxes. The app still offers a Kitchen building type, which the
+owner may want removed.
 
 ## What to do next
 
-1. Run `python3 scripts/data/fetch.py all` and fix whatever fails (see MANIFEST for each source).
-2. Replace the guessed substations with real ones (NOAA 2017 HIFLD file, then OpenStreetMap for
-   anything newer), keeping voltage.
-3. Done in December 2026: plants now come from EIA-860M, operating plus planned. Rerun
-   `fetch.py eia860m` and `scripts/build_plants.py` each month EIA posts a new file.
-4. Add the utility that serves each site (HIFLD retail service territories) and its industrial
-   power price (EIA-861) to the site report.
-5. Add queue pressure near a site from the LBNL and ISO queues (how many MW are waiting at
-   nearby substations or in the county).
-6. Add load capacity for more markets, starting with Con Edison and National Grid NY (scripts
-   ready), then New Jersey, Maryland, Illinois and PG&E once the owner has a GRIP account. Show
-   clearly where no utility publishes this (Texas, Phoenix, Atlanta).
-7. Retrain the warehouse model on real industrial sites (EPA FRS factories and warehouses,
-   OpenStreetMap warehouses) instead of 80 Amazon sites, and check it on states it never saw.
-8. Add zoning to the site report (see the zoning section of `data/MANIFEST.md`). Run
-   `fetch.py zoning`, look up the district under each site, and map its code with
-   `data/zoning_districts.csv` to whether each building type is allowed, conditional or not
-   allowed, checked against each city's zoning code. Hand the district and that verdict to the
-   memo and chat prompt so the local AI stops guessing about zoning. Say plainly where a site is
-   unzoned (Houston, Texas outside cities) or where Pop Rocks has no zoning file.
-9. Put the pitch at the top of the README and in the app's first screen.
-10. Rebuild, test on Ontario and Fontana (CA) plus one site in each new market, release v1.2.0.
+1. Check the zoning readings in `data/zoning_districts.csv` against each city's use tables and
+   flip `verified` to yes row by row.
+2. Add load capacity for more markets: PG&E and SDG&E once the owner has accounts, then New
+   Jersey (PSE&G, JCP&L), Maryland (Exelon), Illinois (Ameren, ComEd). See MANIFEST.
+3. Add the PJM queue once there is a `PJM_API_KEY`, and retry ISO-NE.
+4. Zoning for the suburbs (New Jersey, Allegheny County, Miami-Dade cities, California through
+   the statewide OPR file) and the City of Dallas.
+5. Rerun `fetch.py eia860m` and `scripts/build_plants.py` each month EIA posts a new file.
+6. Rebuild, test on Ontario and Fontana (CA) plus one site in each market, release v1.2.0.
 
 ## The owner's design rules (their words, keep to them)
 
@@ -86,16 +93,26 @@ won't work. It needs much better national data, a better map, and the two senten
   This Next version has breaking changes: read `AGENTS.md` and `node_modules/next/dist/docs/`.
 - `lib/data.ts` loads `public/data/*.json` (compact arrays built by `scripts/build_data.py` and
   `scripts/build_capacity.py`). `lib/score.ts` builds a site report, `lib/fit.ts` judges fit per
-  building type, `lib/capacity.ts` reads spare capacity, `lib/memo.ts` and `lib/nearby.ts` write
-  the memo and chat prompt, `lib/model.ts` runs the XGBoost trees in the browser.
+  building type, `lib/capacity.ts` reads spare capacity, `lib/grid-context.ts` finds the utility,
+  price and county queue, `lib/zoning.ts` loads a market's zoning on demand and finds the district,
+  `lib/flood.ts` and `lib/water.ts` do the same for flood zones and water systems (all three on
+  `lib/polygons.ts`), `lib/rail.ts` finds the nearest rail line and terminal, `lib/brownfields.ts`
+  counts brownfields,
+  `lib/memo.ts` and `lib/nearby.ts` write the memo and chat prompt, `lib/model.ts` runs the
+  exported trees (XGBoost, LightGBM or random forest) in the browser.
 - UI lives in `components/atlas/` (`site-atlas.tsx` holds the page, `map-view.tsx` the map,
   `sidebar.tsx` the one side panel, `site-panel.tsx` the site report).
 - Electron wraps the static site: `electron/main.cjs`. `scripts/package-mac.mjs` builds the app,
   `scripts/make-dmg.mjs` the .dmg. Both sign with a Developer ID and notarize when the Apple
   settings in `scripts/apple.mjs` are set, and fall back to an ad hoc signature otherwise.
-- Python in `python/`: `build_training.py` and `train.py` (XGBoost, SQLite via SQLAlchemy in
-  `poprocks/db.py`), `explorer.py` (Streamlit). `train.py` exports trees to `public/data/`.
-- Data download: `scripts/data/fetch.py`, documented in `data/MANIFEST.md`.
+- Python in `python/`: `build_training.py` and `train.py` (benchmarks XGBoost, LightGBM and a
+  random forest, SQLite via SQLAlchemy in `poprocks/db.py`), `explorer.py` (Streamlit).
+  `train.py --all` exports the three winning models to `public/data/`. XGBoost and LightGBM need
+  `brew install libomp` on a Mac.
+- Data download: `scripts/data/fetch.py`, documented in `data/MANIFEST.md`. Each layer then has
+  its own builder in `scripts/`: `build_substations.py`, `build_capacity.py`,
+  `build_utilities.py`, `build_queue.py`, `build_zoning.py`, `build_plants.py`, `build_rail.py`,
+  `build_flood.py`, `build_water.py`, `build_brownfields.py`.
 
 Commands: `npm install`, `npm run dev`, `npm run build`, `npm run desktop`,
 `npm run package:mac`, `npx tsc --noEmit`, `npm test`. There is no lint script.
