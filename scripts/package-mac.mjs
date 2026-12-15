@@ -1,11 +1,13 @@
 // Packages Pop Rocks as a Mac app (Apple Silicon and Intel) and zips it for a GitHub release.
 // Usage: npm run package:mac      (runs next build first)
-// The app gets an ad-hoc signature, not an Apple Developer ID; see README for how to open it the first time.
+// With the Apple settings in scripts/apple.mjs set, the app is signed with a Developer ID and notarized,
+// so it opens with a double click. Without them it gets an ad-hoc signature; see README for how to open it.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
 import { packager } from "@electron/packager";
+import { apple } from "./apple.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
@@ -27,6 +29,15 @@ fs.writeFileSync(
 
 const electronVersion = JSON.parse(fs.readFileSync(path.join(root, "node_modules", "electron", "package.json"), "utf8")).version;
 
+// Developer ID signing. The main app only needs JIT for Electron's JavaScript engine; the helper apps keep Electron's defaults.
+const osxSign = apple
+  ? {
+      identity: apple.identity,
+      continueOnError: false,
+      optionsForFile: (file) => (file.endsWith("Pop Rocks.app") ? { entitlements: ["com.apple.security.cs.allow-jit"] } : null),
+    }
+  : undefined;
+
 for (const arch of archs) {
   const [appDir] = await packager({
     dir: stage,
@@ -44,12 +55,19 @@ for (const arch of archs) {
     overwrite: true,
     prune: false,
     darwinDarkModeSupport: true,
+    // Signs with the Developer ID, then has Apple notarize the app. Both are skipped without the Apple settings.
+    osxSign,
+    osxNotarize: apple?.notarize,
   });
-  // On a Mac, add an ad-hoc signature (no Apple account) so Apple Silicon runs the renamed app cleanly.
-  // Ad-hoc sign so macOS doesn't call the app "damaged". On a Mac that's codesign; elsewhere rcodesign (cargo install apple-codesign).
   const app = path.join(appDir, "Pop Rocks.app");
-  if (process.platform === "darwin") execFileSync("codesign", ["--force", "--deep", "--sign", "-", app]);
-  else {
+  if (apple) {
+    // Fail the build here if macOS wouldn't open the app with a double click
+    execFileSync("spctl", ["--assess", "--type", "execute", "--verbose=2", app], { stdio: "inherit" });
+  } else if (process.platform === "darwin") {
+    // No Apple account: add an ad-hoc signature so macOS doesn't call the renamed app "damaged"
+    execFileSync("codesign", ["--force", "--deep", "--sign", "-", app]);
+  } else {
+    // Same ad-hoc signature off a Mac, with rcodesign (cargo install apple-codesign)
     const rcodesign = [process.env.RCODESIGN, path.join(os.homedir(), ".cargo/bin/rcodesign"), "rcodesign"].find((c) => c && (c === "rcodesign" || fs.existsSync(c)));
     try {
       execFileSync(rcodesign, ["sign", app], { stdio: ["ignore", "ignore", "inherit"] });

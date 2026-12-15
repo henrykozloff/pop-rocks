@@ -2,9 +2,12 @@
 // Runs on a Mac only (it needs hdiutil). Usage, after npm run package:mac:
 //   node scripts/make-dmg.mjs
 // The GitHub release workflow runs this on a macOS runner.
+// With the Apple settings in scripts/apple.mjs set, each .dmg is also signed and notarized.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { notarize } from "@electron/notarize";
+import { apple } from "./apple.mjs";
 
 if (process.platform !== "darwin") throw new Error("Building a .dmg needs macOS");
 
@@ -39,5 +42,11 @@ for (const arch of archs) {
   fs.rmSync(dmg, { force: true });
   execFileSync("npx", ["-y", "appdmg@0.6.6", spec, dmg], { stdio: "inherit" });
   fs.rmSync(spec);
+  if (apple) {
+    // Sign the .dmg and have Apple notarize it, so it opens without a warning too
+    execFileSync("codesign", ["--sign", apple.identity, "--timestamp", dmg], { stdio: "inherit" });
+    await notarize({ appPath: dmg, ...apple.notarize });
+    execFileSync("spctl", ["--assess", "--type", "open", "--context", "context:primary-signature", "--verbose=2", dmg], { stdio: "inherit" });
+  }
   console.log(`${dmg} (${(fs.statSync(dmg).size / 1e6).toFixed(0)} MB)`);
 }
