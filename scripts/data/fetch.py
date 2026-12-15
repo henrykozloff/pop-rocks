@@ -14,6 +14,7 @@ the app can use go to data/clean/ (kept in git when under about 20 MB).
 A run is safe to repeat: finished downloads are skipped unless --force.
 """
 import argparse, csv, io, json, sys, time, urllib.parse, urllib.request, zipfile
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,6 +49,8 @@ def get(url, dest=None, data=None, tries=4):
                 return dest
             return body
         except Exception as e:  # network hiccups, rate limits
+            if getattr(e, "code", None) == 404:
+                raise SystemExit(f"Not found: {url}")
             wait = 5 * (i + 1)
             print(f"  {type(e).__name__}: {e} (try {i + 1}/{tries}, waiting {wait}s)")
             time.sleep(wait)
@@ -100,14 +103,23 @@ def excel_sheet_to_csv(xlsx, sheet, dest, header_hint):
 def eia860m():
     """EIA-860M: every US generator 1 MW and up, operating and planned, with lat/lon. Monthly."""
     d = RAW / "eia860m"
-    # Newest first. EIA posts each month about two months late.
-    for name in ["october_generator2026.xlsx", "september_generator2026.xlsx", "august_generator2026.xlsx"]:
-        try:
-            x = get(f"https://www.eia.gov/electricity/data/eia860m/xls/{name}", d / name, tries=2)
+    # EIA posts each month about two months late. The newest file sits in xls/, older ones in
+    # archive/xls/. Try the last six months, newest first.
+    months = "january february march april may june july august september october november december".split()
+    today = date.today()
+    x = None
+    for back in range(1, 7):
+        y, m = divmod(today.year * 12 + today.month - 1 - back, 12)
+        name = f"{months[m]}_generator{y}.xlsx"
+        for folder in ("xls", "archive/xls"):
+            try:
+                x = get(f"https://www.eia.gov/electricity/data/eia860m/{folder}/{name}", d / name, tries=2)
+                break
+            except SystemExit:
+                continue
+        if x:
             break
-        except SystemExit:
-            continue
-    else:
+    if not x:
         raise SystemExit("No EIA-860M file found. Check https://www.eia.gov/electricity/data/eia860m/")
     for sheet, out in [("Operating", "eia860m_operating.csv"), ("Planned", "eia860m_planned.csv"),
                        ("Retired", "eia860m_retired.csv")]:
