@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A new look from the Figma design: the map fills the window, and the side panel, search, shortlist, map key and site report float over it on see-through navy panels with round corners
+- The site report opens with the power score ring beside the biggest building the grid can likely carry. Below it sit a row of fit bars by building and the four distances that matter most
+- Best spots wear their list numbers on the map, and building types show their load on a small bar
+- Kitchen is no longer offered as a building type
 - Power plants now come from EIA-860M (October 2026) instead of the 2019 WRI list: 14,500 plants, up from 9,500, with about 174 GW of solar and 56 GW of batteries that the old list mostly missed
 - Planned plants show as rings on the map, with their expected online month. The site report adds how much is planned nearby and how much of it is under construction
 - Both site models retrained on the new plant list

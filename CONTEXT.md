@@ -6,8 +6,8 @@ is built, what the owner wants it to look like, and what to do next.
 ## What it is
 
 Pop Rocks is a Mac app that shows, for any site in the lower 48 states, whether the power grid
-nearby can carry the building you want to put there. You pick what you're building (kitchen,
-warehouse, fleet depot, factory or heavy plant), the app maps the lines, substations and plants
+nearby can carry the building you want to put there. You pick what you're building (warehouse,
+fleet depot, factory or heavy plant), the app maps the lines, substations and plants
 around it, adds the utility, its power price, the county's interconnection queue, the zoning
 district, freight rail, the flood zone, the water system and nearby brownfields, scores spots with
 trained tree models, and writes a short memo about the site with a local AI model. Everything runs on the user's Mac: no account, no API keys, no paid AI.
@@ -70,8 +70,7 @@ capacity for PG&E and SDG&E (free accounts the owner has to create), any free lo
 Texas, Georgia, Florida, Pittsburgh or Indianapolis, and zoning outside the ten markets. Flood
 zones cover only the ten market boxes. HIFLD gas utility territories, compressors and hubs are
 only on NASA's IPv6 server. Industrial parcels cover New Jersey and Allegheny County only
-(Houston's HCAD and other Texas counties are manual downloads). The app still offers a Kitchen building type, which the
-owner may want removed.
+(Houston's HCAD and other Texas counties are manual downloads).
 
 ## What to do next
 
@@ -103,11 +102,23 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   for numbers (`num` in `app/globals.css`).
 - Colors: navy shell (`--background` #0b1017, panels #10161f), Carolina blue for what matters,
   amber for "possible", coral for "no", candy red (#ee2a3c) only for the brand.
-- Rounded corners everywhere (Henry asked for them back). Side panel: hairline rules between sections, On and Off text instead of pill
-  switches, no badges or step dots. Shared pieces live in `components/atlas/parts.tsx`
+- Rounded corners everywhere (Henry asked for them back). The map fills the window and
+  everything floats over it on see-through navy panels (86% opaque with a soft blur): the
+  side panel on the left, search and the Shortlist button along the top, the map key at the
+  bottom, the site report on the right. Built from the Figma design (December 2026, file
+  "Pop Rocks app design", page "Pop Rocks v2"). The Mac window buttons sit in the side panel's top
+  corner (`trafficLightPosition` in `electron/main.cjs`, `.traffic-space` in `globals.css`).
+- Side panel: building types with a small load bar on a log scale, markets and spots as rounded
+  rows with a light blue fill when picked, On and Off text instead of pill switches, no badges or
+  step dots. Best spots carry the same 01 to 05 numbers on the map. Local AI status and data
+  counts sit at the bottom of the panel. Shared pieces live in `components/atlas/parts.tsx`
   (Heading, Fold, Choice, Toggle).
-- Henry likes the site report floating over the map with the round score gauge and rounded bars,
-  and the welcome as one centered card with a small logo. Keep those.
+- Site report (Henry likes the round score gauge and rounded bars, keep them): a score ring with a rounded end sits beside "Up to a factory" and the site model
+  bar, then a row of rounded bars for fit by building, four distances, then spare capacity, zoning,
+  memo and chat, with the details in folds below.
+- Kitchen is no longer offered as a building type (Atoms doesn't site kitchens). `BUILDINGS` in
+  `lib/fit.ts` is the list the pickers use; the fit rules still compute it.
+- Henry likes the welcome as one centered card with a small logo. Keep that.
 
 ## How it's built
 
