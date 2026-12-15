@@ -1,0 +1,389 @@
+{
+ "trained": "2026-12-14",
+ "targets": [
+  {
+   "target": "datacenter",
+   "kind": "data center",
+   "best": "random forest",
+   "results": {
+    "xgboost": {
+     "auc": 0.857,
+     "aucNearby": 0.82,
+     "worstRegion": 0.786,
+     "byRegion": {
+      "East North Central": 0.786,
+      "East South Central": 0.951,
+      "Mid-Atlantic": 0.805,
+      "Mountain": 0.942,
+      "New England": 0.822,
+      "Pacific": 0.895,
+      "South Atlantic": 0.826,
+      "West North Central": 0.908,
+      "West South Central": 0.848
+     }
+    },
+    "lightgbm": {
+     "auc": 0.851,
+     "aucNearby": 0.813,
+     "worstRegion": 0.782,
+     "byRegion": {
+      "East North Central": 0.782,
+      "East South Central": 0.95,
+      "Mid-Atlantic": 0.806,
+      "Mountain": 0.94,
+      "New England": 0.823,
+      "Pacific": 0.841,
+      "South Atlantic": 0.83,
+      "West North Central": 0.909,
+      "West South Central": 0.85
+     }
+    },
+    "random forest": {
+     "auc": 0.86,
+     "aucNearby": 0.824,
+     "worstRegion": 0.808,
+     "byRegion": {
+      "East North Central": 0.808,
+      "East South Central": 0.955,
+      "Mid-Atlantic": 0.81,
+      "Mountain": 0.936,
+      "New England": 0.83,
+      "Pacific": 0.908,
+      "South Atlantic": 0.826,
+      "West North Central": 0.907,
+      "West South Central": 0.845
+     }
+    }
+   },
+   "rules": 0.752,
+   "importance": [
+    {
+     "feature": "sub_mi",
+     "label": "Substation distance",
+     "share": 0.4287
+    },
+    {
+     "feature": "rail_mi",
+     "label": "Freight rail distance",
+     "share": 0.1575
+    },
+    {
+     "feature": "sub_n5",
+     "label": "Substations within 5 mi",
+     "share": 0.1544
+    },
+    {
+     "feature": "hwy_mi",
+     "label": "Highway distance",
+     "share": 0.0909
+    },
+    {
+     "feature": "price",
+     "label": "Industrial power price",
+     "share": 0.061
+    },
+    {
+     "feature": "queue_gw",
+     "label": "Queue in the county",
+     "share": 0.0564
+    },
+    {
+     "feature": "urban",
+     "label": "Inside a built up area",
+     "share": 0.0222
+    },
+    {
+     "feature": "sub_kv5",
+     "label": "Substation voltage nearby",
+     "share": 0.0107
+    },
+    {
+     "feature": "hv220_mi",
+     "label": "220 kV+ line distance",
+     "share": 0.0072
+    },
+    {
+     "feature": "city_mi",
+     "label": "Distance to a big city",
+     "share": 0.0067
+    },
+    {
+     "feature": "hv345_mi",
+     "label": "345 kV+ line distance",
+     "share": 0.0036
+    },
+    {
+     "feature": "gen_mw25",
+     "label": "Generation within 25 mi",
+     "share": 0.0007
+    }
+   ],
+   "training": {
+    "positives": 1492,
+    "dataCenters": 1492,
+    "warehouses": 0,
+    "factories": 0,
+    "nearbyLand": 4476,
+    "randomLand": 1492,
+    "states": 49,
+    "split": "leave one Census division out"
+   }
+  },
+  {
+   "target": "warehouse",
+   "kind": "warehouse",
+   "best": "xgboost",
+   "results": {
+    "xgboost": {
+     "auc": 0.874,
+     "aucNearby": 0.852,
+     "worstRegion": 0.835,
+     "byRegion": {
+      "East North Central": 0.849,
+      "East South Central": 0.894,
+      "Mid-Atlantic": 0.835,
+      "Mountain": 0.923,
+      "New England": 0.851,
+      "Pacific": 0.901,
+      "South Atlantic": 0.864,
+      "West North Central": 0.87,
+      "West South Central": 0.874
+     }
+    },
+    "lightgbm": {
+     "auc": 0.874,
+     "aucNearby": 0.851,
+     "worstRegion": 0.836,
+     "byRegion": {
+      "East North Central": 0.848,
+      "East South Central": 0.893,
+      "Mid-Atlantic": 0.836,
+      "Mountain": 0.922,
+      "New England": 0.851,
+      "Pacific": 0.901,
+      "South Atlantic": 0.863,
+      "West North Central": 0.869,
+      "West South Central": 0.874
+     }
+    },
+    "random forest": {
+     "auc": 0.872,
+     "aucNearby": 0.847,
+     "worstRegion": 0.83,
+     "byRegion": {
+      "East North Central": 0.848,
+      "East South Central": 0.89,
+      "Mid-Atlantic": 0.83,
+      "Mountain": 0.918,
+      "New England": 0.841,
+      "Pacific": 0.903,
+      "South Atlantic": 0.864,
+      "West North Central": 0.867,
+      "West South Central": 0.873
+     }
+    }
+   },
+   "rules": 0.704,
+   "importance": [
+    {
+     "feature": "rail_mi",
+     "label": "Freight rail distance",
+     "share": 0.4825
+    },
+    {
+     "feature": "sub_mi",
+     "label": "Substation distance",
+     "share": 0.216
+    },
+    {
+     "feature": "hwy_mi",
+     "label": "Highway distance",
+     "share": 0.1127
+    },
+    {
+     "feature": "gen_mw25",
+     "label": "Generation within 25 mi",
+     "share": 0.0495
+    },
+    {
+     "feature": "sub_n5",
+     "label": "Substations within 5 mi",
+     "share": 0.0461
+    },
+    {
+     "feature": "hv345_mi",
+     "label": "345 kV+ line distance",
+     "share": 0.0272
+    },
+    {
+     "feature": "hv220_mi",
+     "label": "220 kV+ line distance",
+     "share": 0.023
+    },
+    {
+     "feature": "price",
+     "label": "Industrial power price",
+     "share": 0.0191
+    },
+    {
+     "feature": "queue_gw",
+     "label": "Queue in the county",
+     "share": 0.0187
+    },
+    {
+     "feature": "city_mi",
+     "label": "Distance to a big city",
+     "share": 0.0032
+    },
+    {
+     "feature": "sub_kv5",
+     "label": "Substation voltage nearby",
+     "share": 0.0013
+    },
+    {
+     "feature": "urban",
+     "label": "Inside a built up area",
+     "share": 0.0008
+    }
+   ],
+   "training": {
+    "positives": 2253,
+    "dataCenters": 0,
+    "warehouses": 2253,
+    "factories": 0,
+    "nearbyLand": 6759,
+    "randomLand": 2253,
+    "states": 49,
+    "split": "leave one Census division out"
+   }
+  },
+  {
+   "target": "factory",
+   "kind": "factory",
+   "best": "xgboost",
+   "results": {
+    "xgboost": {
+     "auc": 0.876,
+     "aucNearby": 0.858,
+     "worstRegion": 0.812,
+     "byRegion": {
+      "East North Central": 0.873,
+      "East South Central": 0.883,
+      "Mid-Atlantic": 0.821,
+      "Mountain": 0.928,
+      "New England": 0.812,
+      "Pacific": 0.917,
+      "South Atlantic": 0.849,
+      "West North Central": 0.913,
+      "West South Central": 0.871
+     }
+    },
+    "lightgbm": {
+     "auc": 0.876,
+     "aucNearby": 0.857,
+     "worstRegion": 0.811,
+     "byRegion": {
+      "East North Central": 0.872,
+      "East South Central": 0.883,
+      "Mid-Atlantic": 0.813,
+      "Mountain": 0.927,
+      "New England": 0.811,
+      "Pacific": 0.916,
+      "South Atlantic": 0.849,
+      "West North Central": 0.915,
+      "West South Central": 0.87
+     }
+    },
+    "random forest": {
+     "auc": 0.876,
+     "aucNearby": 0.854,
+     "worstRegion": 0.815,
+     "byRegion": {
+      "East North Central": 0.869,
+      "East South Central": 0.879,
+      "Mid-Atlantic": 0.816,
+      "Mountain": 0.922,
+      "New England": 0.815,
+      "Pacific": 0.924,
+      "South Atlantic": 0.852,
+      "West North Central": 0.916,
+      "West South Central": 0.868
+     }
+    }
+   },
+   "rules": 0.691,
+   "importance": [
+    {
+     "feature": "rail_mi",
+     "label": "Freight rail distance",
+     "share": 0.4531
+    },
+    {
+     "feature": "sub_mi",
+     "label": "Substation distance",
+     "share": 0.3144
+    },
+    {
+     "feature": "gen_mw25",
+     "label": "Generation within 25 mi",
+     "share": 0.0454
+    },
+    {
+     "feature": "sub_n5",
+     "label": "Substations within 5 mi",
+     "share": 0.0357
+    },
+    {
+     "feature": "hwy_mi",
+     "label": "Highway distance",
+     "share": 0.0353
+    },
+    {
+     "feature": "price",
+     "label": "Industrial power price",
+     "share": 0.0301
+    },
+    {
+     "feature": "hv345_mi",
+     "label": "345 kV+ line distance",
+     "share": 0.0293
+    },
+    {
+     "feature": "queue_gw",
+     "label": "Queue in the county",
+     "share": 0.0189
+    },
+    {
+     "feature": "city_mi",
+     "label": "Distance to a big city",
+     "share": 0.0148
+    },
+    {
+     "feature": "urban",
+     "label": "Inside a built up area",
+     "share": 0.0112
+    },
+    {
+     "feature": "sub_kv5",
+     "label": "Substation voltage nearby",
+     "share": 0.009
+    },
+    {
+     "feature": "hv220_mi",
+     "label": "220 kV+ line distance",
+     "share": 0.003
+    }
+   ],
+   "training": {
+    "positives": 2400,
+    "dataCenters": 0,
+    "warehouses": 0,
+    "factories": 2400,
+    "nearbyLand": 7200,
+    "randomLand": 2400,
+    "states": 49,
+    "split": "leave one Census division out"
+   }
+  }
+ ]
+}

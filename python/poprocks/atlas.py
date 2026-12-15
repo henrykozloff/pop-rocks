@@ -26,6 +26,7 @@ FEATURES = [
     "urban",       # 1 if the site is inside a built up area
     "queue_gw",    # log of generation waiting to connect in the county (MW, Berkeley Lab queues)
     "price",       # industrial power price of the utility that serves the site (cents per kWh, EIA-861)
+    "rail_mi",     # miles to the nearest freight rail line, siding or yard in service (BTS/FRA)
 ]
 LABELS = {
     "sub_mi": "Substation distance",
@@ -39,11 +40,13 @@ LABELS = {
     "urban": "Inside a built up area",
     "queue_gw": "Queue in the county",
     "price": "Industrial power price",
+    "rail_mi": "Freight rail distance",
 }
 # More of these never hurts (+1) or never helps (-1). XGBoost keeps the model to it.
 # The queue and price are left free: a busy queue marks both a strong grid and a crowded one.
+# Rail is free too: it helps factories and warehouses, but data centers have no use for it.
 MONOTONE = {"sub_mi": -1, "sub_kv5": 1, "sub_n5": 1, "hv220_mi": -1, "hv345_mi": -1,
-            "gen_mw25": 1, "hwy_mi": -1, "city_mi": -1, "urban": 1, "queue_gw": 0, "price": 0}
+            "gen_mw25": 1, "hwy_mi": -1, "city_mi": -1, "urban": 1, "queue_gw": 0, "price": 0, "rail_mi": 0}
 # Used when no utility territory covers a site. Same number in lib/model.ts.
 DEFAULT_PRICE = 8.0
 
@@ -102,6 +105,20 @@ class Atlas:
                 if len(part) >= 2:
                     hw_parts.append(np.asarray(part, dtype=float)[:, :2])
         self.highways = self._index(hw_parts)
+
+        # Freight rail: one delta chain, each piece starting from the last point of the one
+        # before (scripts/build_rail.py), decoded the same way as lib/rail.ts.
+        self.rail = None
+        if (d / "rail.json").exists():
+            chain = json.loads((d / "rail.json").read_text())["c"]
+            rail_parts, x, y = [], 0, 0
+            for piece in chain:
+                a = np.asarray(piece, dtype=np.int64).reshape(-1, 2)
+                a[0] += (x, y)
+                xy = np.cumsum(a, axis=0)
+                x, y = int(xy[-1, 0]), int(xy[-1, 1])
+                rail_parts.append(xy / 1e4)
+            self.rail = self._index(rail_parts)
 
         xy = np.asarray(subs["xy"], dtype=float).reshape(-1, 2) / 1e4
         self.sub_xy = xy
@@ -202,6 +219,7 @@ class Atlas:
             "urban": 1.0 if self.in_urban(lon, lat) else 0.0,
             "queue_gw": float(math.log1p(self.queue_mw.get(self.county(lon, lat) or "", 0) / 1000)),
             "price": self.price(lon, lat),
+            "rail_mi": min(self._nearest_line(self.rail, lon, lat), CAP_MI) if self.rail else CAP_MI,
         }
 
 

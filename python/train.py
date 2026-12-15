@@ -8,8 +8,9 @@ Three models, one per kind of site (see build_training.py):
 
 For each target it benchmarks XGBoost, LightGBM and a random forest on the same features and
 the same split: train on some regions of the country, test on a region the model never saw
-(leave one Census division out, nine folds). The model with the best held-out AUC is exported
-as plain trees that lib/model.ts runs in the browser.
+(leave one Census division out, nine folds). All three follow the same direction rules
+(MONOTONE in poprocks/atlas.py, for example a closer substation never lowers the score). The
+model with the best held-out AUC is exported as plain trees that lib/model.ts runs in the browser.
 
 Reads the training table through SQLAlchemy (see poprocks/db.py).
 """
@@ -69,7 +70,8 @@ def make(name: str, cfg: dict):
     if name == "lightgbm":
         return lgb.LGBMClassifier(n_estimators=300, num_leaves=8, max_depth=3, learning_rate=0.05, subsample=0.8, subsample_freq=1,
                                   colsample_bytree=0.8, min_child_samples=20, monotone_constraints=mono(cfg), random_state=7, verbose=-1)
-    return RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=20, max_features=0.5, n_jobs=-1, random_state=7)
+    return RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=20, max_features=0.5, n_jobs=-1, random_state=7,
+                                  monotonic_cst=mono(cfg))
 
 
 MODELS = ["xgboost", "lightgbm", "random forest"]
@@ -88,7 +90,11 @@ def xgb_trees(m) -> tuple[list, float]:
         if "leaf" in node:
             return round(node["leaf"], 6)
         kids = {c["nodeid"]: c for c in node["children"]}
-        return [names.index(node["split"]), node["split_condition"], walk(kids[node["yes"]]), walk(kids[node["no"]])]
+        # The dump prints thresholds in decimal (9.42000008), but XGBoost compares against the
+        # float32 value (9.420000076...). Store that exact value so a site priced at exactly
+        # 9.42 goes the same way here and in the app.
+        t = float(np.float32(node["split_condition"]))
+        return [names.index(node["split"]), t, walk(kids[node["yes"]]), walk(kids[node["no"]])]
 
     trees = [walk(json.loads(t)) for t in booster.get_dump(dump_format="json")]
     return trees, 0.0

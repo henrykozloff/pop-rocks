@@ -84,6 +84,7 @@ export function siteFeatures(data: AtlasData, report: SiteReport): Record<string
     urban: (report.urban ?? inUrban(data, lon, lat)) ? 1 : 0,
     queue_gw: Math.log1p((report.queue?.mw ?? 0) / 1000),
     price: report.utility?.cents ?? DEFAULT_PRICE,
+    rail_mi: Math.min(report.rail?.line?.mi ?? CAP, CAP),
   };
 }
 
