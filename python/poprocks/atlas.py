@@ -24,6 +24,8 @@ FEATURES = [
     "hwy_mi",      # miles to the nearest major highway
     "city_mi",     # miles to the nearest city of 100,000 or more
     "urban",       # 1 if the site is inside a built up area
+    "queue_gw",    # log of generation waiting to connect in the county (MW, Berkeley Lab queues)
+    "price",       # industrial power price of the utility that serves the site (cents per kWh, EIA-861)
 ]
 LABELS = {
     "sub_mi": "Substation distance",
@@ -35,10 +37,15 @@ LABELS = {
     "hwy_mi": "Highway distance",
     "city_mi": "Distance to a big city",
     "urban": "Inside a built up area",
+    "queue_gw": "Queue in the county",
+    "price": "Industrial power price",
 }
 # More of these never hurts (+1) or never helps (-1). XGBoost keeps the model to it.
+# The queue and price are left free: a busy queue marks both a strong grid and a crowded one.
 MONOTONE = {"sub_mi": -1, "sub_kv5": 1, "sub_n5": 1, "hv220_mi": -1, "hv345_mi": -1,
-            "gen_mw25": 1, "hwy_mi": -1, "city_mi": -1, "urban": 1}
+            "gen_mw25": 1, "hwy_mi": -1, "city_mi": -1, "urban": 1, "queue_gw": 0, "price": 0}
+# Used when no utility territory covers a site. Same number in lib/model.ts.
+DEFAULT_PRICE = 8.0
 
 
 def miles_between(lon1, lat1, lon2, lat2):
@@ -104,6 +111,21 @@ class Atlas:
         big = [p for p in places if p["kind"] == "city" and p["pop"] >= 100_000]
         self.city_xy = np.asarray([[p["lon"], p["lat"]] for p in big], dtype=float)
 
+        # Counties (for the queue) and utility territories (for the price). Same lookups as the app.
+        from shapely.geometry import Point, shape
+        from shapely.strtree import STRtree
+        self._Point = Point
+        counties = json.loads((d / "counties.json").read_text())["features"]
+        self.county_geoms = [shape(f["geometry"]) for f in counties]
+        self.county_keys = [f"{f['properties']['name']}|{f['properties']['state']}" for f in counties]
+        self.county_tree = STRtree(self.county_geoms)
+        q = json.loads((d / "queue.json").read_text()) if (d / "queue.json").exists() else {"fields": ["mw"], "counties": {}}
+        self.queue_mw = {k: v[q["fields"].index("mw")] for k, v in q["counties"].items()}
+        utils = json.loads((d / "utilities.json").read_text())["features"] if (d / "utilities.json").exists() else []
+        self.util_geoms = [shape(f["geometry"]) for f in utils]
+        self.util_props = [f["properties"] for f in utils]
+        self.util_tree = STRtree(self.util_geoms) if utils else None
+
         self.urban_rings = []
         for f in urban:
             g = f["geometry"]
@@ -145,6 +167,22 @@ class Atlas:
                     return True
         return False
 
+    def county(self, lon: float, lat: float) -> str | None:
+        p = self._Point(lon, lat)
+        for i in self.county_tree.query(p):
+            if self.county_geoms[i].contains(p):
+                return self.county_keys[i]
+        return None
+
+    def price(self, lon: float, lat: float) -> float:
+        """Smallest territory around the site wins, like utilityAt in lib/grid-context.ts."""
+        if self.util_tree is None:
+            return DEFAULT_PRICE
+        p = self._Point(lon, lat)
+        hits = [self.util_props[i] for i in self.util_tree.query(p) if self.util_geoms[i].contains(p)]
+        hits.sort(key=lambda h: h["area"])
+        return float(hits[0]["cents"]) if hits and hits[0].get("cents") is not None else DEFAULT_PRICE
+
     def features(self, lon: float, lat: float) -> dict:
         sd = miles_between(lon, lat, self.sub_xy[:, 0], self.sub_xy[:, 1])
         near5 = sd <= 5
@@ -162,6 +200,8 @@ class Atlas:
             "hwy_mi": min(self._nearest_line(self.highways, lon, lat), CAP_MI),
             "city_mi": min(float(cd.min()), 150.0),
             "urban": 1.0 if self.in_urban(lon, lat) else 0.0,
+            "queue_gw": float(math.log1p(self.queue_mw.get(self.county(lon, lat) or "", 0) / 1000)),
+            "price": self.price(lon, lat),
         }
 
 

@@ -1,11 +1,14 @@
 """Builds the training table for the Pop Rocks site model.
 
-Positives, two sets that train two separate models:
+Positives, three sets that train three separate models:
 - data centers: real sites from a public GitHub data center list, kept only where
   the coordinates are exact (not a city center)
-- warehouses: Amazon fulfillment centers in the lower 48, from a public GitHub
-  gist that geocoded Amazon's published addresses (about 2014). A site is kept
-  only when its point falls in the state its address names.
+- warehouses and depots: EPA Facility Registry sites with warehousing (NAICS 493) or
+  trucking (NAICS 484) codes, the best free national list of real logistics sites
+- factories: EPA Facility Registry sites with manufacturing codes (NAICS 31 to 33)
+For the two EPA sets, at most PER_STATE sites are drawn from each state, so California
+(a fifth of the list) or any one metro can't dominate: the models learn what a site looks
+like nationally. Points that repeat (zip code or city center geocodes) are dropped.
 Background: random land points. Most are 3 to 25 miles from a real site, so the
 model learns what sets the chosen parcel apart from the land around it; the rest
 are spread across the lower 48 states.
@@ -35,8 +38,8 @@ HERE = Path(__file__).resolve().parent
 APP_DATA = HERE.parent / "public" / "data"
 RAW = HERE / "raw"
 SOURCE_URL = "https://raw.githubusercontent.com/Ringmast4r/Global-Data-Center-Map/main/datacenters.geojson"
-WAREHOUSE_URL = "https://gist.github.com/alexwoolford/13c12ab92d8d63cb225e"
-WAREHOUSE_CSV = HERE / "data" / "amazon_fc_us.csv"   # code, address, sqft, lat, lon (pulled from the gist's map markers)
+FRS_CSV = HERE.parent / "data" / "clean" / "frs_industrial_facilities.csv"  # scripts/data/fetch.py frs
+PER_STATE = 50
 SEED = 7
 STATE_ABBR = {"Alabama": "AL", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO",
     "Connecticut": "CT", "Delaware": "DE", "Florida": "FL", "Georgia": "GA", "Idaho": "ID", "Illinois": "IL",
@@ -94,20 +97,40 @@ def load_positives(states: States) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def load_warehouses(states: States) -> pd.DataFrame:
-    if not WAREHOUSE_CSV.exists():
-        print("missing", WAREHOUSE_CSV, "- see", WAREHOUSE_URL)
-        return pd.DataFrame(columns=["lon", "lat", "label", "kind", "state", "name", "company"])
+def load_frs(states: States, kind: str) -> pd.DataFrame:
+    """Warehouses and trucking depots, or factories, from EPA's Facility Registry."""
+    if not FRS_CSV.exists():
+        raise SystemExit(f"missing {FRS_CSV}. Run: python3 scripts/data/fetch.py frs")
+    d = pd.read_csv(FRS_CSV, dtype=str, keep_default_na=False)
+    d["lat"] = pd.to_numeric(d["LATITUDE83"], errors="coerce")
+    d["lon"] = pd.to_numeric(d["LONGITUDE83"], errors="coerce")
+    d = d.dropna(subset=["lat", "lon"])
+    d = d[d.STATE_CODE.isin(STATE_ABBR.values())]
+    codes = d["NAICS_CODES"].str.replace(" ", "").str.split(",")
+    if kind == "warehouse":
+        keep = codes.map(lambda cs: any(c[:3] in ("493", "484") for c in cs))
+    else:
+        keep = codes.map(lambda cs: any(c[:2] in ("31", "32", "33") for c in cs) and not any(c[:3] in ("493", "484") for c in cs))
+    d = d[keep]
+    # Geocodes to a zip or city center repeat many times and carry few decimals.
+    cell = (d.lon.round(4).astype(str) + "," + d.lat.round(4).astype(str))
+    d = d[cell.map(cell.value_counts()) <= 2]
+    d = d[d.lon.map(decimals).clip(upper=d.lat.map(decimals)) >= 4]
+    # Shuffle, then keep a few times PER_STATE candidates per state; the loop below keeps PER_STATE.
+    d = d.sample(frac=1, random_state=SEED).groupby("STATE_CODE").head(PER_STATE * 3)
     rows, cells = [], set()
-    for r in pd.read_csv(WAREHOUSE_CSV).itertuples():
-        st = states.at(r.lon, r.lat)
-        named = next((a for n, a in STATE_ABBR.items() if n in r.address), None)
-        cell = (round(r.lon / 0.004), round(r.lat / 0.004))
-        if not st or st != named or cell in cells:
-            continue  # bad geocode or a repeat
-        cells.add(cell)
-        rows.append({"lon": r.lon, "lat": r.lat, "label": 1, "kind": "warehouse", "state": st,
-                     "name": r.code, "company": "Amazon"})
+    per_state = Counter()
+    for r in d.itertuples():
+        c = (round(r.lon / 0.004), round(r.lat / 0.004))
+        st = r.STATE_CODE
+        if c in cells or per_state[st] >= PER_STATE:
+            continue
+        if states.at(r.lon, r.lat) != st:
+            continue  # bad geocode
+        cells.add(c)
+        per_state[st] += 1
+        rows.append({"lon": r.lon, "lat": r.lat, "label": 1, "kind": kind, "state": st,
+                     "name": r.PRIMARY_NAME.title(), "company": ""})
     return pd.DataFrame(rows)
 
 
@@ -145,11 +168,14 @@ def main():
     else:
         states = States(APP_DATA)
         pos = load_positives(states)
-        wh = load_warehouses(states)
-        bg = sample_background(pd.concat([pos, wh], ignore_index=True), states, national_share=1.0)
-        pos["near"], wh["near"] = "", ""
-        df = pd.concat([pos, wh, bg], ignore_index=True)
-        print(f"{len(pos)} data center sites, {len(wh)} warehouses, {len(bg)} background points; measuring features...")
+        wh = load_frs(states, "warehouse")
+        fac = load_frs(states, "factory")
+        sites = pd.concat([pos, wh, fac], ignore_index=True)
+        bg = sample_background(sites, states, national_share=1.0)
+        sites["near"] = ""
+        df = pd.concat([sites, bg], ignore_index=True)
+        print(f"{len(pos)} data center sites, {len(wh)} warehouses and depots, {len(fac)} factories, "
+              f"{len(bg)} background points; measuring features...")
     with Pool(initializer=_init) as pool:
         feats = pool.map(_feat, list(zip(df.lon, df.lat)), chunksize=64)
     df = pd.concat([df, pd.DataFrame(feats)[FEATURES]], axis=1)
@@ -157,6 +183,7 @@ def main():
     db.save_sites(df)
     df.to_csv(HERE / "data" / "training_sites.csv", index=False)
     print(df.groupby("kind")[FEATURES].median().round(2).T)
+    print(df[df.label == 1].groupby("kind").state.nunique().rename("states"))
     print("saved", len(df), "rows to", db.DEFAULT_URL if "POP_ROCKS_DB" not in __import__("os").environ else "POP_ROCKS_DB")
 
 
