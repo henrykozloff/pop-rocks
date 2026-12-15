@@ -18,8 +18,11 @@ Before you open a pull request, check that these pass:
 
 ```bash
 npx tsc --noEmit
+npm test
 npm run build
 ```
+
+The same checks run on every pull request through `.github/workflows/test.yml`.
 
 ## Where things live
 
@@ -28,6 +31,7 @@ npm run build
 - `lib/nearby.ts` and `lib/memo.ts` build the facts and prompts the local AI sees.
 - `components/atlas/` holds every screen. `site-atlas.tsx` ties them together.
 - `python/` trains the XGBoost models and writes them to `public/data/`.
+- `tests/` checks the scoring rules and best spots against a small made up grid built in `tests/fixtures.ts`. If you change a rule or a weight, update the test that covers it.
 
 ## Good changes
 

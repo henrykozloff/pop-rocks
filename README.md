@@ -172,6 +172,13 @@ npm run package:dmg    # on a Mac: also wrap each app in a drag-to-Applications 
 
 The web version is a static export (`npm run build` writes `out/`), so it can be hosted on Vercel or any static host. Address search and the local AI need the desktop app, which passes those requests along for the page.
 
+To check your changes, run the tests and the type check. Both also run on every pull request.
+
+```bash
+npm test               # tests for scoring and best spots, in tests/
+npx tsc --noEmit
+```
+
 ### The site models (Python)
 
 The models live in `python/` and use pandas, XGBoost, scikit-learn and SQLAlchemy. Training data and run history go to SQLite by default, or to Postgres if you set `POP_ROCKS_DB`.
@@ -200,6 +207,7 @@ For spare capacity, download SCE's "ICA - Circuit Segments" shapefile from DRPEP
 | `electron/` | The desktop wrapper, which serves the app locally and passes requests to Ollama and the geocoder |
 | `python/` | Model training and the Streamlit explorer |
 | `public/data/` | The compact map data and trained models the app loads |
+| `tests/` | Tests for the scoring rules and best spots, run on a small made up grid |
 
 ## Contributing
 
