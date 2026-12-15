@@ -26,6 +26,23 @@ export type SiteModel = {
   training: { positives?: number; dataCenters: number; warehouses?: number; factories?: number; nearbyLand: number; randomLand: number; states: number; split?: string };
 };
 
+// The blind test from python/backtest.py: each model trained without one region of the country,
+// then asked to rate that region's real sites against the land around them.
+export type BlindTest = { target: string; kind: string; algo: string; pairs: number; picks: number; picksReal: number; picksChance: number; topFifth: number; realSites: number; regions: number };
+export type Backtest = { tested: string; split: string; top: number; targets: BlindTest[] };
+
+const BLIND_NOUNS: Record<string, string> = { "data center": "real data centers", warehouse: "real warehouses or truck terminals", factory: "real factories" };
+
+// "in 9 regions it never trained on, 87 of its 90 top picks were real factories, against about 22 for random picks"
+export function blindTestText(b: BlindTest) {
+  return `in ${b.regions} regions it never trained on, ${b.picksReal} of its ${b.picks} top picks were ${BLIND_NOUNS[b.kind] ?? "real sites"}, against about ${b.picksChance} for random picks`;
+}
+
+export function blindTestFor(data: Pick<AtlasData, "backtest">, model: SiteModel | null | undefined): BlindTest | null {
+  if (!data.backtest || !model) return null;
+  return data.backtest.targets.find((t) => t.kind === (model.kind ?? "data center")) ?? null;
+}
+
 // Warehouses and fleet depots are judged by the warehouse and depot model, factories by the
 // factory model, heavy plants by the data center model (the closest public stand-in for very
 // big power users). Older data packages without a model fall back to the data center model.

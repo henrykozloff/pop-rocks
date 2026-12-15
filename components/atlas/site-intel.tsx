@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { ModelResult, SiteModel } from "@/lib/model";
+import { blindTestText, type BlindTest, type ModelResult, type SiteModel } from "@/lib/model";
+import { modelSource } from "@/lib/sources";
 import type { SiteReport } from "@/lib/score";
 import { builtInMemo, DEFAULT_MODEL, detectLocalAI, memoPrompt, pullModel, streamChat, streamMemo, type ChatMessage, type LocalAI } from "@/lib/memo";
 import { chatSystemPrompt } from "@/lib/nearby";
@@ -15,7 +16,7 @@ const KINDS: Record<string, { title: string; one: string; many: string }> = {
 };
 const ALGO_NAMES: Record<string, string> = { xgboost: "An XGBoost", lightgbm: "A LightGBM", "random forest": "A random forest" };
 
-export function ModelCard({ model, result, compact = false }: { model: SiteModel; result: ModelResult; compact?: boolean }) {
+export function ModelCard({ model, result, blind, compact = false }: { model: SiteModel; result: ModelResult; blind?: BlindTest | null; compact?: boolean }) {
   const pct = result.percentile;
   const kind = KINDS[model.kind ?? "data center"] ?? KINDS["data center"];
   const positives = model.training.positives ?? model.training.dataCenters;
@@ -48,8 +49,14 @@ export function ModelCard({ model, result, compact = false }: { model: SiteModel
             {algo} model trained on {positives.toLocaleString()} {kind.many} and{" "}
             {(model.training.nearbyLand + model.training.randomLand).toLocaleString()} sample points of other land. Tested on {heldOut} it never
             saw, it separates real sites from other land with an AUC of {model.metrics.aucModel}, against {model.metrics.aucRules} for the rule
-            score.
+            score. Trained {modelSource(model).asOf.replace(/^trained /, "")}.
       </p>
+      {blind && (
+        <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
+          <span className="font-semibold text-foreground">Blind test.</span> {blindTestText(blind).replace(/^i/, "I")}. Shown one real site and
+          one spot of land near it, it picks the real one {blind.pairs} times in 100.
+        </p>
+      )}
       <div className="flex items-baseline gap-2">
         <span className="text-[26px] leading-none font-semibold tabular-nums" style={{ color }}>
           {pct}

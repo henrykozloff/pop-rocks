@@ -1,4 +1,4 @@
-import type { SiteModel } from "./model";
+import type { Backtest, SiteModel } from "./model";
 import { decodeCapacity, type Capacity } from "./capacity";
 import { indexUtilities, type QueueFile, type Utilities, type UtilityIndex } from "./grid-context";
 import { decodeRail, type Rail } from "./rail";
@@ -52,6 +52,7 @@ export type AtlasData = {
   ports?: Ports;
   labor?: LaborFile;
   parcels?: Parcels;
+  backtest?: Backtest;
   index: SpatialIndex;
 };
 
@@ -78,8 +79,8 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   raw.warehouseModel = await fetch("data/warehouse_model.json").then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
   // Optional files, so older data packages still load.
   const optional = (name: string) => fetch(`data/${name}.json`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
-  const [cap, utilities, queue, factoryModel, rail, brownfields, gas, ports, labor, parcels] = await Promise.all(
-    ["capacity", "utilities", "queue", "factory_model", "rail", "brownfields", "gas", "ports", "labor", "parcels"].map(optional),
+  const [cap, utilities, queue, factoryModel, rail, brownfields, gas, ports, labor, parcels, backtest] = await Promise.all(
+    ["capacity", "utilities", "queue", "factory_model", "rail", "brownfields", "gas", "ports", "labor", "parcels", "backtest"].map(optional),
   );
   // Spare capacity from the utilities that publish it (SCE, Con Edison, National Grid in NY, MA and RI).
   raw.capacity = cap ? decodeCapacity(cap) : undefined;
@@ -97,6 +98,8 @@ export async function loadAtlas(onProgress?: (done: number, total: number) => vo
   raw.ports = ports ? decodePorts(ports) : undefined;
   raw.labor = labor;
   raw.parcels = parcels ? decodeParcels(parcels) : undefined;
+  // How each site model did on regions it never saw (python/backtest.py).
+  raw.backtest = backtest;
   // Interstates and freeways (FHWA National Highway System).
   raw.highways = decodeHighways(raw.highways as Parameters<typeof decodeHighways>[0]);
   // Tidy Natural Earth names like "Ft.  Worth"

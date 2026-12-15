@@ -14,7 +14,8 @@ import { fmtTons } from "@/lib/ports";
 import { fmtJobs, fmtWage, lqText, vsUs } from "@/lib/labor";
 import { fmtAcres } from "@/lib/parcels";
 import type { SubProps } from "@/lib/data";
-import type { ModelResult, SiteModel } from "@/lib/model";
+import type { BlindTest, ModelResult, SiteModel } from "@/lib/model";
+import { SRC, capacitySource, modelSource, tag, zoningSource, type Source } from "@/lib/sources";
 import { ChatCard, MemoCard, ModelCard } from "./site-intel";
 import { Fold, Heading } from "./parts";
 
@@ -46,14 +47,18 @@ function ScoreRing({ score, grade }: { score: number; grade: SiteReport["grade"]
   );
 }
 
-function Row({ label, value, sub }: { label: string; value: string; sub?: string }) {
+// One fact: what it is on the left, the number on the right with its source and date under it.
+function Row({ label, value, sub, src }: { label: string; value: string; sub?: string; src?: string }) {
   return (
     <div className="flex items-start gap-2.5 py-1.5">
       <div className="min-w-0 flex-1">
         <div className="text-[12px] text-muted-foreground">{label}</div>
         {sub && <div className="truncate text-[11px] text-muted-foreground/70">{sub}</div>}
       </div>
-      <div className="text-right text-[13px] font-medium tabular-nums whitespace-nowrap">{value}</div>
+      <div className="text-right">
+        <div className="text-[13px] font-medium tabular-nums whitespace-nowrap">{value}</div>
+        {src && <div className="text-[10px] whitespace-nowrap text-faint">{src}</div>}
+      </div>
     </div>
   );
 }
@@ -85,6 +90,7 @@ function Hero({ report, model, result }: { report: SiteReport; model: SiteModel;
         <div className="mt-0.5 text-[12px] text-muted-foreground">
           Power score <span className="num">{report.score}</span>, {report.grade.toLowerCase()}
         </div>
+        <div className="text-[10px] text-faint">From OSM, HIFLD and {tag(SRC.plants)}</div>
         {result ? <ModelCard model={model} result={result} compact /> : <div className="mt-3 text-[11px] text-faint">Site model not loaded</div>}
       </div>
     </div>
@@ -127,10 +133,10 @@ function FitLadder({ report, focus }: { report: SiteReport; focus: AssetId }) {
 function Figures({ report }: { report: SiteReport }) {
   const far = (mi: number | undefined) => (mi != null && mi > 60 ? "60+ mi" : fmtMi(mi));
   const items = [
-    { value: fmtMi(report.nearestSub?.mi), label: "Substation", sub: report.nearestSub ? fmtKv(report.nearestSub.props.kv) : "" },
-    { value: fmtMi(report.nearestHv?.mi), label: "Power line", sub: report.nearestHv ? `${fmtKv(report.nearestHv.kv)}` : "220 kV+" },
-    { value: far(report.highway?.mi), label: "Freeway", sub: report.highway?.name ?? "" },
-    { value: report.rail ? far(report.rail.line?.mi ?? Infinity) : "n/a", label: "Freight rail", sub: report.rail?.line ? railroadName(report.rail.line.owner) : "" },
+    { value: fmtMi(report.nearestSub?.mi), label: "Substation", sub: report.nearestSub ? fmtKv(report.nearestSub.props.kv) : "", src: "OSM, Dec 2026" },
+    { value: fmtMi(report.nearestHv?.mi), label: "Power line", sub: report.nearestHv ? `${fmtKv(report.nearestHv.kv)}` : "220 kV+", src: "HIFLD, undated" },
+    { value: far(report.highway?.mi), label: "Freeway", sub: report.highway?.name ?? "", src: "FHWA, 2025" },
+    { value: report.rail ? far(report.rail.line?.mi ?? Infinity) : "n/a", label: "Freight rail", sub: report.rail?.line ? railroadName(report.rail.line.owner) : "", src: "BTS, Oct 2026" },
   ];
   return (
     <section className="mx-5 mt-5 grid grid-cols-4 border-y py-3">
@@ -140,6 +146,9 @@ function Figures({ report }: { report: SiteReport }) {
           <div className="mt-1.5 text-[11px] text-muted-foreground">{it.label}</div>
           <div className="truncate text-[10.5px] text-faint" title={it.sub}>
             {it.sub || " "}
+          </div>
+          <div className="mt-1 truncate text-[10px] text-faint/80" title={it.src}>
+            {it.src}
           </div>
         </div>
       ))}
@@ -177,6 +186,7 @@ function CapacityCard({ report }: { report: SiteReport }) {
             </span>
             <span className="text-[12px] text-muted-foreground">of new load the nearest {cap.nearest.utility.id} line can take</span>
           </div>
+          <div className="mt-0.5 text-[10px] text-faint">{tag(capacitySource(cap.nearest.utility))}</div>
           <div className="mt-2">
             <Row label="Line" sub={`${cap.nearest.kv} kV, ${fmtMi(cap.nearest.mi)} away`} value={cap.nearest.circuit} />
             {cap.nearest.sub && <Row label="Fed by substation" sub={cap.nearest.subKv || undefined} value={cap.nearest.sub} />}
@@ -184,6 +194,7 @@ function CapacityCard({ report }: { report: SiteReport }) {
               label="Most within half a mile"
               sub={cap.best.circuit === cap.nearest.circuit && cap.best.mi === cap.nearest.mi ? "Same line" : `${cap.best.circuit}, ${fmtMi(cap.best.mi)} away`}
               value={fmtCap(cap.best.mw)}
+              src={tag(capacitySource(cap.best.utility))}
             />
           </div>
           <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
@@ -215,7 +226,7 @@ function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
   if (z === null) return null;
   return (
     <section className="px-5 pt-5">
-      <Heading right={z?.status === "district" ? z.market : undefined} className="mb-1.5">
+      <Heading right={z?.status === "district" ? tag(zoningSource(z)) : undefined} className="mb-1.5">
         Zoning
       </Heading>
       {z === undefined ? (
@@ -245,7 +256,7 @@ function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
             <a href={z.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
               {z.source}
             </a>
-            .{z.verified ? "" : " The uses are Pop Rocks' reading of the district and are not yet checked against the city's zoning code."}
+            , {zoningSource(z).asOf}.{z.verified ? "" : " The uses are Pop Rocks' reading of the district and are not yet checked against the city's zoning code."}
           </p>
         </>
       )}
@@ -277,6 +288,7 @@ function LandFold({ report }: { report: SiteReport }) {
                 : flood.text
         }
         value={flood === undefined ? "" : !flood || flood.status === "none" ? "Not loaded" : flood.status === "out" ? "No" : `Zone ${flood.zone}${flood.floodway ? ", floodway" : ""}`}
+        src={flood && flood.status !== "none" ? tag(SRC.flood) : undefined}
       />
       <Row
         label="Water system"
@@ -288,6 +300,7 @@ function LandFold({ report }: { report: SiteReport }) {
               : `${water.name}${water.modeled ? ". Boundary estimated by EPA" : ""}${water.others.length ? `. Also mapped here: ${water.others.join(", ")}` : ""}`
         }
         value={water === undefined ? "" : water?.status === "system" ? (water.pop ? fmtPeople(water.pop) : "Size not reported") : "None mapped"}
+        src={water ? tag(SRC.water) : undefined}
       />
       {pc && (
         <Row
@@ -300,12 +313,14 @@ function LandFold({ report }: { report: SiteReport }) {
                 : "None on the tax roll within 1 mile"
           }
           value={pc.covered ? String(pc.within1) : "Not loaded"}
+          src={pc.covered ? tag(SRC.parcels) : undefined}
         />
       )}
       <Row
         label="EPA brownfields within 1 mile"
         sub={bf?.nearest ? `Nearest: ${bf.nearest.name}, ${bf.nearest.city}, ${fmtMi(bf.nearest.mi)} away. ${bf.within3} within 3 miles` : "None within 3 miles"}
         value={bf ? String(bf.within1) : "n/a"}
+        src={bf ? tag(SRC.brownfields) : undefined}
       />
       <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
         Flood zones from FEMA&apos;s National Flood Hazard Layer. Water service areas from EPA (version 3, 2026); about 4 in 10 are EPA
@@ -334,6 +349,7 @@ function LaborFold({ report, focus }: { report: SiteReport; focus: AssetId }) {
                   : `${fmtWage(r.wage)} on average, ${vsUs(r.wage, r.usWage)}${r.lq != null ? `. ${lqText(r.lq)[0].toUpperCase()}${lqText(r.lq).slice(1)}` : ""}`
               }
               value={r.jobs == null ? "Hidden" : `${fmtJobs(r.jobs)} jobs`}
+              src={`BLS QCEW, ${l.asOf}`}
             />
           ))}
           <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
@@ -350,14 +366,71 @@ function LaborFold({ report, focus }: { report: SiteReport; focus: AssetId }) {
   );
 }
 
+// The data behind each part of the power score
+const PART_SOURCE: Record<string, string> = {
+  sub: tag(SRC.substations),
+  kv: tag(SRC.substations),
+  hv: tag(SRC.lines),
+  gen: tag(SRC.plants),
+};
+
 function subLabel(p: SubProps) {
   const what = p.est ? "estimated from line ends" : p.name || "unnamed";
   return `${fmtKv(p.kv)}, ${what}`;
 }
 
 
-export function SitePanel({ report, model, result, focus, saved, onSave, onClose, radius, setRadius, chatContext }: { report: SiteReport; model: SiteModel; result: ModelResult | null; focus: AssetId; saved: boolean; onSave: () => void; onClose: () => void; radius: number; setRadius: (r: number) => void; chatContext: string }) {
-  const title = placeLabel(report);
+// Every source behind this report, once each, with its date and a link.
+function reportSources(report: SiteReport, model: SiteModel): Source[] {
+  const r = report;
+  const list: (Source | null | false | undefined)[] = [
+    SRC.substations,
+    SRC.lines,
+    SRC.plants,
+    r.capacity && capacitySource(r.capacity.nearest.utility),
+    r.capacity && capacitySource(r.capacity.best.utility),
+    r.zoning?.status === "district" && zoningSource(r.zoning),
+    r.utility && SRC.utility,
+    r.utility?.cents ? { ...SRC.price, asOf: r.utility.priceYear } : null,
+    r.queue && { ...SRC.queue, asOf: r.queue.asOf },
+    r.flood && r.flood.status !== "none" && SRC.flood,
+    r.water?.status === "system" && SRC.water,
+    r.rail && SRC.rail,
+    r.highway && SRC.highways,
+    r.port && { ...SRC.ports, asOf: r.port.asOf },
+    r.gas !== undefined && SRC.gas,
+    r.brownfields && SRC.brownfields,
+    r.parcels?.covered && SRC.parcels,
+    r.labor && { ...SRC.labor, asOf: r.labor.asOf },
+    SRC.places,
+    modelSource(model),
+  ];
+  const seen = new Set<string>();
+  return list.filter((x): x is Source => !!x && !seen.has(x.name) && !!seen.add(x.name));
+}
+
+function SourcesFold({ report, model }: { report: SiteReport; model: SiteModel }) {
+  const list = reportSources(report, model);
+  return (
+    <Fold title="Sources for this report" aside={<span className="num text-[12px] text-foreground">{list.length}</span>}>
+      <div className="grid gap-1.5">
+        {list.map((x) => (
+          <a key={x.name} href={x.url} target="_blank" rel="noreferrer" className="group/s flex items-baseline gap-3 text-[12px] leading-snug">
+            <span className="min-w-0 flex-1 text-muted-foreground group-hover/s:text-foreground">{x.name}</span>
+            <span className="num shrink-0 text-faint">{x.asOf}</span>
+          </a>
+        ))}
+      </div>
+      <p className="mt-2.5 text-[10.5px] leading-snug text-faint">
+        Every figure in this report names its source and date. All of it is public data; the full list with download links is in the
+        project&apos;s data manifest. Pop Rocks says so where a source has no date or no data, instead of guessing.
+      </p>
+    </Fold>
+  );
+}
+
+export function SitePanel({ report, model, result, blind, name, focus, saved, onSave, onClose, radius, setRadius, chatContext }: { report: SiteReport; model: SiteModel; result: ModelResult | null; blind: BlindTest | null; name?: string; focus: AssetId; saved: boolean; onSave: () => void; onClose: () => void; radius: number; setRadius: (r: number) => void; chatContext: string }) {
+  const title = name ?? placeLabel(report);
   const fuelColor = (f: string) => plantGroupOf(f).color;
   const byGroup = Object.values(
     report.gen.byFuel.reduce<Record<string, { name: string; color: string; mw: number }>>((acc, f) => {
@@ -415,14 +488,16 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${(p.points / p.max) * 100}%` }} />
                 </div>
-                <div className="mt-1 text-[10.5px] text-muted-foreground">{p.detail}</div>
+                <div className="mt-1 text-[10.5px] text-muted-foreground">
+                  {p.detail}. <span className="text-faint">{PART_SOURCE[p.key]}</span>
+                </div>
               </div>
             ))}
           </div>
         </Fold>
         {result && (
           <Fold title="Why the model rates it this way">
-            <ModelCard model={model} result={result} />
+            <ModelCard model={model} result={result} blind={blind} />
           </Fold>
         )}
 
@@ -432,6 +507,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
             label="Utility"
             sub={report.utility ? [report.utility.type, report.utility.others.length ? `Also nearby: ${report.utility.others.join(", ")}` : ""].filter(Boolean).join(". ") : "No service territory found here"}
             value={report.utility?.name ?? "Unknown"}
+            src={report.utility ? tag(SRC.utility) : undefined}
           />
           <Row
             label="Industrial power price"
@@ -443,6 +519,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
                   : `This utility's ${report.utility.priceYear} average`
             }
             value={report.utility?.cents ? fmtCents(report.utility.cents) : "n/a"}
+            src={report.utility?.cents ? `EIA-861, ${report.utility.priceYear}` : undefined}
           />
           <Row
             label="Waiting to connect in the county"
@@ -454,6 +531,7 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
                 : "County queue not available"
             }
             value={report.queue ? fmtMw(report.queue.mw) : "n/a"}
+            src={report.queue ? `Berkeley Lab, ${report.queue.asOf}` : undefined}
           />
           <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
             Prices from EIA-861. The queue is new generators and batteries waiting for grid studies, from Berkeley Lab. A crowded queue often
@@ -466,20 +544,23 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
             label="Nearest substation"
             sub={report.nearestSub ? subLabel(report.nearestSub.props) : undefined}
             value={fmtMi(report.nearestSub?.mi)}
+            src={tag(SRC.substations)}
           />
           <Row
             label="Strongest within 5 mi"
             sub={report.strongestSub ? `${fmtMi(report.strongestSub.mi)} away${report.strongestSub.props.name ? `, ${report.strongestSub.props.name}` : ""}` : "None found"}
             value={report.strongestSub ? fmtKv(report.strongestSub.props.kv) : "n/a"}
+            src={tag(SRC.substations)}
           />
-          <Row label="Nearest regional line (220 kV+)" sub={report.nearestHv ? fmtKv(report.nearestHv.kv) : undefined} value={fmtMi(report.nearestHv?.mi)} />
-          <Row label="Nearest backbone line (345 kV+)" sub={report.nearestEhv ? fmtKv(report.nearestEhv.kv) : undefined} value={fmtMi(report.nearestEhv?.mi)} />
+          <Row label="Nearest regional line (220 kV+)" sub={report.nearestHv ? fmtKv(report.nearestHv.kv) : undefined} value={fmtMi(report.nearestHv?.mi)} src={tag(SRC.lines)} />
+          <Row label="Nearest backbone line (345 kV+)" sub={report.nearestEhv ? fmtKv(report.nearestEhv.kv) : undefined} value={fmtMi(report.nearestEhv?.mi)} src={tag(SRC.lines)} />
           {report.gas !== undefined && (
             <>
               <Row
                 label="Nearest gas pipeline"
                 sub={report.gas ? `${report.gas.operator}, ${report.gas.kind}` : "None within 60 miles"}
                 value={report.gas ? fmtMi(report.gas.mi) : "Over 60 mi"}
+                src={tag(SRC.gas)}
               />
               <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
                 Gas pipelines are the big interstate and intrastate lines on EIA&apos;s map. The local gas company&apos;s mains are not in public
@@ -528,7 +609,9 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
                   </div>
                 ))}
               </div>
-              <div className="mt-1 text-[11px] text-muted-foreground">{report.gen.count} plants in range</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">
+                {report.gen.count} plants in range. Capacity from {tag(SRC.plants)}
+              </div>
             </>
           ) : (
             <p className="text-[12px] text-muted-foreground">No plants in range. Try a wider distance above.</p>
@@ -551,12 +634,14 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
                 label="Nearest freight rail"
                 sub={report.rail.line ? railLineText(report.rail.line) : "None within 60 miles"}
                 value={report.rail.line && report.rail.line.mi <= 60 ? fmtMi(report.rail.line.mi) : "Over 60 mi"}
+                src={tag(SRC.rail)}
               />
               {report.rail.terminal && (
                 <Row
                   label="Nearest rail to truck terminal"
                   sub={`${report.rail.terminal.name}, ${report.rail.terminal.city} ${report.rail.terminal.state}${report.rail.terminal.railroad ? ` (${report.rail.terminal.railroad.split(/,\s*/).map(railroadName).join(", ")})` : ""}`}
                   value={fmtMi(report.rail.terminal.mi)}
+                  src={tag(SRC.rail)}
                 />
               )}
             </>
@@ -565,21 +650,24 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
             label="Nearest interstate or freeway"
             sub={report.highway?.name || undefined}
             value={report.highway && report.highway.mi <= 60 ? fmtMi(report.highway.mi) : "Over 60 mi"}
+            src={tag(SRC.highways)}
           />
           {report.port && (
             <Row
               label="Nearest principal port"
               sub={`${report.port.name}, ranked ${report.port.rank} in the US by cargo (${fmtTons(report.port.tons)} in ${report.port.asOf})`}
               value={report.port.inside ? "In port area" : fmtMi(report.port.mi)}
+              src={`Army Corps, ${report.port.asOf}`}
             />
           )}
-          <Row label="Nearest city" sub={report.place ? `${report.place.name}, ${report.place.state}` : undefined} value={fmtMi(report.place?.mi)} />
+          <Row label="Nearest city" sub={report.place ? `${report.place.name}, ${report.place.state}` : undefined} value={fmtMi(report.place?.mi)} src={tag(SRC.places)} />
           <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
             Freeways from FHWA&apos;s National Highway System. Ports are the Army Corps of Engineers&apos; 150 principal ports, measured to the
             edge of the area the Corps counts cargo in.
           </p>
         </Fold>
         <LaborFold report={report} focus={focus} />
+        <SourcesFold report={report} model={model} />
         <p className="border-t px-5 py-3 text-[10px] leading-snug text-muted-foreground">
           Screening estimate from public data. Substations come from OpenStreetMap, and where it has none they are estimated from where
           transmission lines end. Confirm load capacity with the utility before signing anything.
