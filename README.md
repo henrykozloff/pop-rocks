@@ -11,7 +11,7 @@ then score any site and ask a local AI about what's nearby. It all runs on your 
 
 macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) is also available) · Free and open source
 
-<sub>The first time, your Mac will say it can't verify Pop Rocks. Press <b>Done</b>, then go to <b>System Settings &gt; Privacy &amp; Security</b>, press <b>Open Anyway</b> and open the app again. <a href="#getting-started">Details below</a>.</sub>
+<sub>If your Mac says it can't verify Pop Rocks the first time, press <b>Done</b>, then go to <b>System Settings &gt; Privacy &amp; Security</b>, press <b>Open Anyway</b> and open the app again. <a href="#getting-started">Details below</a>.</sub>
 
 ![MIT license](https://img.shields.io/badge/license-MIT-4fd1c5)
 &nbsp;
@@ -43,7 +43,7 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 **1. Install.** Download the .dmg with the button above and open it. Drag **Pop Rocks** onto the **Applications** folder in the window that appears.
 
-Pop Rocks isn't registered with Apple yet, so the first time you open it your Mac says it can't verify the app. To open it:
+Releases signed with Pop Rocks' Apple Developer ID open with a double click. Older releases and apps you build yourself aren't registered with Apple, so the first time you open one your Mac says it can't verify the app. To open it:
 
 1. Press **Done** (not Move to Trash).
 2. Open **System Settings**, then **Privacy & Security**, and scroll down to the Security section.
@@ -178,6 +178,30 @@ To check your changes, run the tests and the type check. Both also run on every 
 npm test               # tests for scoring and best spots, in tests/
 npx tsc --noEmit
 ```
+
+### Signed releases
+
+The Release workflow signs the Mac app with an Apple Developer ID and has Apple notarize it, so it opens with a double click and no Open Anyway step. It needs five repository secrets, added under **Settings > Secrets and variables > Actions**. Without them the workflow still builds the app, just unsigned, and says so in the run.
+
+| Secret | What goes in it |
+| --- | --- |
+| `MAC_CERT_P12_BASE64` | Your Developer ID Application certificate and its private key, exported as a .p12 and base64 encoded |
+| `MAC_CERT_PASSWORD` | The password you chose when exporting the .p12 |
+| `APPLE_ID` | The email of the Apple Account in the developer team |
+| `APPLE_APP_PASSWORD` | An app-specific password for that account, not its normal password |
+| `APPLE_TEAM_ID` | The team's 10 character Team ID |
+
+To make them, on a Mac with a paid [Apple Developer Program](https://developer.apple.com/programs/) membership:
+
+1. In **Keychain Access**, choose **Keychain Access > Certificate Assistant > Request a Certificate From a Certificate Authority**. Enter your email and save the request to disk.
+2. At [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/certificates/add), add a **Developer ID Application** certificate from that request (pick G2 Sub-CA if it asks), then download it. Double click the download to add it to your keychain. Only the team's Account Holder can do this.
+3. In Keychain Access under **My Certificates**, right click the **Developer ID Application** certificate and export it as a .p12 with a password. Run `base64 -i Certificates.p12 | pbcopy` and paste the result into `MAC_CERT_P12_BASE64`.
+4. At [account.apple.com](https://account.apple.com), go to **Sign-In and Security > App-Specific Passwords** and generate one for `APPLE_APP_PASSWORD`.
+5. Find the Team ID under **Membership details** on your [developer account](https://developer.apple.com/account) page.
+
+Then run Release from the Actions tab. Notarizing takes a few extra minutes per file while Apple checks the app.
+
+To sign a build on your own Mac instead, keep the certificate in your keychain and set the `APPLE_` secrets from the table as environment variables before `npm run package:dmg`.
 
 ### The site models (Python)
 
