@@ -11,6 +11,9 @@ model learns what sets the chosen parcel apart from the land around it; the rest
 are spread across the lower 48 states.
 
 Usage:  python build_training.py            (downloads the list if needed)
+        python build_training.py --refresh  (keeps the saved points in data/training_sites.csv
+                                             and measures their features again, for when the
+                                             map data changes)
 """
 from __future__ import annotations
 
@@ -135,13 +138,18 @@ def sample_background(pos: pd.DataFrame, states: States, local_per_site=3, natio
 
 
 def main():
-    states = States(APP_DATA)
-    pos = load_positives(states)
-    wh = load_warehouses(states)
-    bg = sample_background(pd.concat([pos, wh], ignore_index=True), states, national_share=1.0)
-    pos["near"], wh["near"] = "", ""
-    df = pd.concat([pos, wh, bg], ignore_index=True)
-    print(f"{len(pos)} data center sites, {len(wh)} warehouses, {len(bg)} background points; measuring features...")
+    if "--refresh" in sys.argv:
+        df = pd.read_csv(HERE / "data" / "training_sites.csv", keep_default_na=False)
+        df = df.drop(columns=[c for c in FEATURES if c in df])
+        print(f"{len(df)} saved points; measuring features again...")
+    else:
+        states = States(APP_DATA)
+        pos = load_positives(states)
+        wh = load_warehouses(states)
+        bg = sample_background(pd.concat([pos, wh], ignore_index=True), states, national_share=1.0)
+        pos["near"], wh["near"] = "", ""
+        df = pd.concat([pos, wh, bg], ignore_index=True)
+        print(f"{len(pos)} data center sites, {len(wh)} warehouses, {len(bg)} background points; measuring features...")
     with Pool(initializer=_init) as pool:
         feats = pool.map(_feat, list(zip(df.lon, df.lat)), chunksize=64)
     df = pd.concat([df, pd.DataFrame(feats)[FEATURES]], axis=1)
