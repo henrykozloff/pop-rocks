@@ -2,15 +2,14 @@
 
 import { cn } from "@/lib/utils";
 
-// Small building blocks for the side panel. Sections are labelled with a hairline rule
-// instead of boxed cards.
+// Small building blocks for the side panel and the site report. Sections are labelled with a
+// small heading and an optional note on the right, instead of boxed cards.
 
 export function Heading({ children, right, className }: { children: React.ReactNode; right?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <h3 className="shrink-0 text-[11.5px] font-semibold text-muted-foreground">{children}</h3>
-      <span className="h-px min-w-4 flex-1 bg-border" />
-      {right}
+    <div className={cn("flex items-baseline gap-2.5", className)}>
+      <h3 className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-muted-foreground">{children}</h3>
+      {right && <span className="shrink-0 text-[11px] text-faint">{right}</span>}
     </div>
   );
 }

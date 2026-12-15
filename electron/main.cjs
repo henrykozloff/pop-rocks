@@ -102,7 +102,8 @@ async function createWindow() {
     title: "Pop Rocks",
     backgroundColor: "#0b0e14",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-    trafficLightPosition: { x: 14, y: 16 },
+    // The window buttons sit inside the top corner of the floating side panel
+    trafficLightPosition: { x: 28, y: 28 },
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   // Open outside links (data sources) in the normal browser

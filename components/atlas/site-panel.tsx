@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { plantGroupOf } from "@/lib/constants";
-import { ASSETS, assetFits, bestFit, type AssetId, type FitLevel } from "@/lib/fit";
+import { BUILDINGS, assetFits, bestFit, type AssetId, type FitLevel } from "@/lib/fit";
 import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "@/lib/score";
 import { cn } from "@/lib/utils";
 import { fmtCap } from "@/lib/capacity";
@@ -16,27 +16,31 @@ import { fmtAcres } from "@/lib/parcels";
 import type { SubProps } from "@/lib/data";
 import type { ModelResult, SiteModel } from "@/lib/model";
 import { ChatCard, MemoCard, ModelCard } from "./site-intel";
+import { Fold, Heading } from "./parts";
 
+// Carolina blue when the grid is ready, amber when it might be, coral when it likely isn't.
 const gradeColor: Record<SiteReport["grade"], string> = {
-  Excellent: "#4fd1c5",
-  Strong: "#a3e635",
-  Moderate: "#ffc93d",
-  Weak: "#ff8a3d",
+  Excellent: "#4b9cd3",
+  Strong: "#4b9cd3",
+  Moderate: "#f2b544",
+  Weak: "#ee6c4d",
 };
 
+// The power score as a round gauge with a rounded end
 function ScoreRing({ score, grade }: { score: number; grade: SiteReport["grade"] }) {
-  const r = 34, c = 2 * Math.PI * r; // drawn in an 88 unit box, scaled by CSS
+  const r = 38, c = 2 * Math.PI * r; // drawn in an 88 unit box
   return (
-    <div className="relative size-[64px] shrink-0">
+    <div className="relative size-[88px] shrink-0">
       <svg viewBox="0 0 88 88" className="size-full -rotate-90">
-        <circle cx="44" cy="44" r={r} fill="none" stroke="var(--muted)" strokeWidth="7" />
+        <circle cx="44" cy="44" r={r} fill="none" stroke="var(--border)" strokeWidth="7" />
         <circle
           cx="44" cy="44" r={r} fill="none" stroke={gradeColor[grade]} strokeWidth="7" strokeLinecap="round"
           strokeDasharray={`${(score / 100) * c} ${c}`} style={{ transition: "stroke-dasharray .6s ease" }}
         />
       </svg>
-      <div className="absolute inset-0 grid place-items-center">
-        <span className="text-[20px] leading-none font-semibold tabular-nums">{score}</span>
+      <div className="absolute inset-0 grid place-content-center text-center">
+        <span className="num text-[26px] leading-none font-semibold">{score}</span>
+        <span className="mt-1 text-[10.5px] leading-none text-faint">of 100</span>
       </div>
     </div>
   );
@@ -54,98 +58,148 @@ function Row({ label, value, sub }: { label: string; value: string; sub?: string
   );
 }
 
-const levelStyle: Record<FitLevel, { label: string; cls: string }> = {
-  good: { label: "Good fit", cls: "text-[#4b9cd3]" },
-  maybe: { label: "Possible", cls: "text-[#ffc93d]" },
-  poor: { label: "Unlikely", cls: "text-muted-foreground" },
+const levelStyle: Record<FitLevel, { label: string; text: string; bar: string }> = {
+  good: { label: "Good fit", text: "text-primary", bar: "bg-primary" },
+  maybe: { label: "Possible", text: "text-amber", bar: "bg-amber" },
+  poor: { label: "Unlikely", text: "text-faint", bar: "bg-border" },
 };
 
-function FitCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
-  const fits = assetFits(report);
-  const best = bestFit(fits);
+// The score, the biggest building the grid can likely carry, and the site model, in one block.
+function Hero({ report, model, result }: { report: SiteReport; model: SiteModel; result: ModelResult | null }) {
+  const best = bestFit(assetFits(report).filter((f) => f.id !== "kitchen"));
   return (
-    <div className="px-4 pb-4">
-      <div>
-        <div className="text-[11px] font-semibold text-muted-foreground">What the grid here can support</div>
-        <div className="mt-0.5 text-[17px] leading-snug font-semibold">
+    <div className="mx-4 flex items-center gap-4 rounded-xl bg-secondary/80 p-4">
+      <ScoreRing score={report.score} grade={report.grade} />
+      <div className="min-w-0 flex-1">
+        <div className="text-[11px] text-muted-foreground">What the grid here can support</div>
+        <div className="mt-0.5 text-[19px] leading-tight font-semibold">
           {best ? (
             <>
               {best.level === "good" ? "Up to a " : "Maybe a "}
-              <span className="text-primary">{best.asset.name.toLowerCase()}</span>
+              <span className={best.level === "good" ? "text-primary" : "text-amber"}>{best.asset.name.toLowerCase()}</span>
             </>
           ) : (
             "Only small, light uses"
           )}
         </div>
-        <div className="mt-3 grid divide-y divide-border/60 border-y border-border/60">
-          {ASSETS.map((a) => {
-            const f = fits.find((x) => x.id === a.id)!;
-            return (
-              <div key={a.id} className={cn("-ml-4 flex gap-2.5 border-l-2 py-2 pl-[14px]", a.id === focus ? "border-primary" : "border-transparent")}>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("text-[12.5px] font-medium", f.level === "poor" && "text-muted-foreground")}>{a.name}</span>
-                    <span className="text-[10.5px] text-muted-foreground">{a.load}</span>
-                  </div>
-                  <div className="text-[11px] leading-snug text-muted-foreground">{f.reason}</div>
-                </div>
-                <span className={cn("h-fit shrink-0 text-[11px] font-medium", levelStyle[f.level].cls)}>{levelStyle[f.level].label}</span>
-              </div>
-            );
-          })}
+        <div className="mt-0.5 text-[12px] text-muted-foreground">
+          Power score <span className="num">{report.score}</span>, {report.grade.toLowerCase()}
         </div>
-        <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground">Rules of thumb from typical loads. The utility confirms real capacity.</p>
+        {result ? <ModelCard model={model} result={result} compact /> : <div className="mt-3 text-[11px] text-faint">Site model not loaded</div>}
       </div>
     </div>
   );
 }
 
+// One rounded bar per building type: blue for a good fit, amber for possible.
+function FitLadder({ report, focus }: { report: SiteReport; focus: AssetId }) {
+  const fits = assetFits(report);
+  const picked = BUILDINGS.find((a) => a.id === focus);
+  const mine = fits.find((f) => f.id === focus);
+  return (
+    <section className="px-5 pt-5">
+      <Heading right="Rule of thumb" className="mb-2.5">
+        Fit by building
+      </Heading>
+      <div className="grid grid-cols-4 gap-1.5">
+        {BUILDINGS.map((a) => {
+          const f = fits.find((x) => x.id === a.id)!;
+          return (
+            <div key={a.id} title={f.reason}>
+              <div className={cn("h-1.5 rounded-full", levelStyle[f.level].bar)} />
+              <div className={cn("mt-2 truncate text-[12px]", a.id === focus ? "font-semibold text-foreground" : "text-foreground/85")}>{a.name}</div>
+              <div className={cn("text-[11px]", levelStyle[f.level].text)}>{levelStyle[f.level].label}</div>
+            </div>
+          );
+        })}
+      </div>
+      {picked && mine && (
+        <p className="mt-3 text-[12px] leading-snug text-muted-foreground">
+          <span className="text-foreground">{picked.name}:</span> {mine.reason}.
+        </p>
+      )}
+      <p className="mt-1 text-[10.5px] leading-snug text-faint">Rules of thumb from typical loads. The utility confirms real capacity.</p>
+    </section>
+  );
+}
+
+// Four distances an analyst asks for first
+function Figures({ report }: { report: SiteReport }) {
+  const far = (mi: number | undefined) => (mi != null && mi > 60 ? "60+ mi" : fmtMi(mi));
+  const items = [
+    { value: fmtMi(report.nearestSub?.mi), label: "Substation", sub: report.nearestSub ? fmtKv(report.nearestSub.props.kv) : "" },
+    { value: fmtMi(report.nearestHv?.mi), label: "Power line", sub: report.nearestHv ? `${fmtKv(report.nearestHv.kv)}` : "220 kV+" },
+    { value: far(report.highway?.mi), label: "Freeway", sub: report.highway?.name ?? "" },
+    { value: report.rail ? far(report.rail.line?.mi ?? Infinity) : "n/a", label: "Freight rail", sub: report.rail?.line ? railroadName(report.rail.line.owner) : "" },
+  ];
+  return (
+    <section className="mx-5 mt-5 grid grid-cols-4 border-y py-3">
+      {items.map((it, i) => (
+        <div key={it.label} className={cn("min-w-0", i > 0 && "border-l pl-3")}>
+          <div className="num truncate text-[18px] leading-none font-semibold">{it.value}</div>
+          <div className="mt-1.5 text-[11px] text-muted-foreground">{it.label}</div>
+          <div className="truncate text-[10.5px] text-faint" title={it.sub}>
+            {it.sub || " "}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function capColor(mw: number) {
-  return mw < 1 ? "#ff6b8a" : mw < 5 ? "#ffc93d" : "#4b9cd3";
+  return mw < 1 ? "#ee6c4d" : mw < 5 ? "#f2b544" : "#4b9cd3";
 }
 
 // Spare capacity on the nearest line, where the utility publishes it. Elsewhere, say so plainly.
 function CapacityCard({ report }: { report: SiteReport }) {
   const cap = report.capacity;
-  if (!cap)
-    return (
-      <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
-        <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
-        <p className="mt-1 text-[12px] leading-snug">Not published for this spot.</p>
-        <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
-          Pop Rocks has line by line capacity for SCE, Con Edison, National Grid (upstate New York and Massachusetts) and Rhode Island Energy so far. Here, the utility&apos;s
-          load study is the only way to know.
-        </p>
-      </div>
-    );
-  const { nearest, best } = cap;
-  const u = nearest.utility;
   return (
-    <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
-      <div className="text-[11px] font-semibold text-muted-foreground">Spare capacity</div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-[22px] leading-none font-semibold whitespace-nowrap tabular-nums" style={{ color: capColor(nearest.mw) }}>
-          {fmtCap(nearest.mw)}
-        </span>
-        <span className="text-[12px] text-muted-foreground">of new load the nearest {u.id} line can take</span>
-      </div>
-      <div className="mt-2">
-        <Row label="Line" sub={`${nearest.kv} kV, ${fmtMi(nearest.mi)} away`} value={nearest.circuit} />
-        {nearest.sub && <Row label="Fed by substation" sub={nearest.subKv || undefined} value={nearest.sub} />}
-        <Row label="Most within half a mile" sub={best.circuit === nearest.circuit && best.mi === nearest.mi ? "Same line" : `${best.circuit}, ${fmtMi(best.mi)} away`} value={fmtCap(best.mw)} />
-      </div>
-      <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
-        From {u.source}. The utility says it is for information only, and a load study confirms it.
-      </p>
-    </div>
+    <section className="px-5 pt-5">
+      <Heading right={report.utility?.name} className="mb-1.5">
+        Spare capacity
+      </Heading>
+      {!cap ? (
+        <>
+          <p className="text-[13px]">
+            <span className="font-semibold text-amber">Not published</span> for this spot.
+          </p>
+          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+            Pop Rocks has line by line capacity for SCE, Con Edison, National Grid (upstate New York and Massachusetts) and Rhode Island Energy so far. Here, the
+            utility&apos;s load study is the only way to know.
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="flex items-baseline gap-2">
+            <span className="num text-[22px] leading-none font-semibold whitespace-nowrap" style={{ color: capColor(cap.nearest.mw) }}>
+              {fmtCap(cap.nearest.mw)}
+            </span>
+            <span className="text-[12px] text-muted-foreground">of new load the nearest {cap.nearest.utility.id} line can take</span>
+          </div>
+          <div className="mt-2">
+            <Row label="Line" sub={`${cap.nearest.kv} kV, ${fmtMi(cap.nearest.mi)} away`} value={cap.nearest.circuit} />
+            {cap.nearest.sub && <Row label="Fed by substation" sub={cap.nearest.subKv || undefined} value={cap.nearest.sub} />}
+            <Row
+              label="Most within half a mile"
+              sub={cap.best.circuit === cap.nearest.circuit && cap.best.mi === cap.nearest.mi ? "Same line" : `${cap.best.circuit}, ${fmtMi(cap.best.mi)} away`}
+              value={fmtCap(cap.best.mw)}
+            />
+          </div>
+          <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+            From {cap.nearest.utility.source}. The utility says it is for information only, and a load study confirms it.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
 const verdictCls: Record<Verdict, string> = {
-  allowed: "text-[#4b9cd3]",
-  conditional: "text-[#ffc93d]",
-  "not allowed": "text-[#ff8a3d]",
-  unlikely: "text-[#ff8a3d]",
+  allowed: "text-primary",
+  conditional: "text-amber",
+  "not allowed": "text-coral",
+  unlikely: "text-coral",
   check: "text-muted-foreground",
 };
 const USE_NAMES: [AssetId, string][] = [
@@ -158,22 +212,23 @@ const USE_NAMES: [AssetId, string][] = [
 // The zoning district under the site and what it likely allows, from the city's own zoning map.
 function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
   const z = report.zoning;
+  if (z === null) return null;
   return (
-    <div className="mx-4 mb-4 rounded-lg border px-3 py-3">
-      <div className="text-[11px] font-semibold text-muted-foreground">Zoning</div>
+    <section className="px-5 pt-5">
+      <Heading right={z?.status === "district" ? z.market : undefined} className="mb-1.5">
+        Zoning
+      </Heading>
       {z === undefined ? (
-        <p className="mt-1 text-[12px] text-muted-foreground">Looking up the zoning district</p>
-      ) : !z ? null : z.status !== "district" ? (
-        <p className="mt-1 text-[12px] leading-snug">{z.note}</p>
+        <p className="text-[12px] text-muted-foreground">Looking up the zoning district</p>
+      ) : z.status !== "district" ? (
+        <p className="text-[12px] leading-snug">{z.note}</p>
       ) : (
         <>
-          <div className="mt-0.5 text-[15px] font-semibold">
+          <div className="text-[15px] font-semibold">
             {z.code}
             {z.meaning && z.meaning !== z.code && <span className="font-normal text-muted-foreground">, {z.meaning}</span>}
           </div>
-          <div className="text-[11px] text-muted-foreground">
-            {z.cls[0].toUpperCase() + z.cls.slice(1)} district, {z.market}
-          </div>
+          <div className="text-[11px] text-muted-foreground">{z.cls[0].toUpperCase() + z.cls.slice(1)} district</div>
           <div className="mt-2 grid grid-cols-2 gap-x-4">
             {USE_NAMES.map(([id, name]) => {
               const v = z.verdicts[id] ?? "check";
@@ -194,7 +249,7 @@ function ZoningCard({ report, focus }: { report: SiteReport; focus: AssetId }) {
           </p>
         </>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -300,19 +355,6 @@ function subLabel(p: SubProps) {
   return `${fmtKv(p.kv)}, ${what}`;
 }
 
-function Fold({ title, aside, children, open = false }: { title: string; aside?: React.ReactNode; children: React.ReactNode; open?: boolean }) {
-  return (
-    <details className="group border-t" open={open}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-[12px] font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <span className="w-3 text-[14px] leading-none group-open:hidden">+</span>
-        <span className="hidden w-3 text-[14px] leading-none group-open:inline">−</span>
-        <span className="flex-1">{title}</span>
-        {aside}
-      </summary>
-      <div className="px-4 pb-4">{children}</div>
-    </details>
-  );
-}
 
 export function SitePanel({ report, model, result, focus, saved, onSave, onClose, radius, setRadius, chatContext }: { report: SiteReport; model: SiteModel; result: ModelResult | null; focus: AssetId; saved: boolean; onSave: () => void; onClose: () => void; radius: number; setRadius: (r: number) => void; chatContext: string }) {
   const title = placeLabel(report);
@@ -326,44 +368,30 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
     }, {}),
   ).sort((a, b) => b.mw - a.mw);
   return (
-    <aside className="pointer-events-auto absolute top-3 right-3 bottom-3 z-20 flex w-[380px] flex-col overflow-hidden rounded-xl border bg-card/97 shadow-2xl backdrop-blur animate-in slide-in-from-right-4 fade-in-0 duration-300">
-      <div className="flex items-start gap-2 px-4 pt-4 pb-3">
+    <aside className="pointer-events-auto absolute top-16 right-3 bottom-3 z-20 flex w-[408px] flex-col overflow-hidden rounded-2xl border bg-card/[0.86] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl animate-in slide-in-from-right-4 fade-in-0 duration-300">
+      <div className="flex items-start gap-2 px-5 pt-4 pb-4">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-semibold text-muted-foreground">Site report</div>
-          <h2 className="truncate text-[17px] font-semibold">{title}</h2>
-          <div className="text-[11px] text-muted-foreground tabular-nums">
-            {report.county ?? "County not found"} · {report.lat.toFixed(4)}, {report.lon.toFixed(4)}
+          <h2 className="mt-0.5 truncate text-[19px] leading-tight font-semibold">{title}</h2>
+          <div className="mt-0.5 flex gap-3 text-[11px] text-muted-foreground">
+            <span className="truncate">{report.county ?? "County not found"}</span>
+            <span className="num shrink-0 text-faint">
+              {report.lat.toFixed(4)}, {report.lon.toFixed(4)}
+            </span>
           </div>
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close site report" className="text-muted-foreground">
+        <button onClick={onClose} aria-label="Close site report" className="pt-0.5 text-[12px] text-muted-foreground hover:text-foreground">
           Close
-        </Button>
+        </button>
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <FitCard report={report} focus={focus} />
+        <Hero report={report} model={model} result={result} />
+        <FitLadder report={report} focus={focus} />
+        <Figures report={report} />
         <CapacityCard report={report} />
         <ZoningCard report={report} focus={focus} />
 
-        <div className="mx-4 mb-4 grid grid-cols-2 gap-4">
-          <div className="flex items-center gap-3">
-            <ScoreRing score={report.score} grade={report.grade} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-                Power score
-              </div>
-              <div className="text-[15px] font-semibold" style={{ color: gradeColor[report.grade] }}>
-                {report.grade}
-              </div>
-            </div>
-          </div>
-          {result ? (
-            <ModelCard model={model} result={result} compact />
-          ) : (
-            <div className="text-[11px] text-muted-foreground">Site model not loaded</div>
-          )}
-        </div>
-
-        <div className="border-t">
+        <div className="mt-5 border-t">
           <MemoCard report={report} result={result} />
         </div>
         <div className="border-t">
@@ -552,13 +580,13 @@ export function SitePanel({ report, model, result, focus, saved, onSave, onClose
           </p>
         </Fold>
         <LaborFold report={report} focus={focus} />
-        <p className="border-t px-4 py-3 text-[10px] leading-snug text-muted-foreground">
+        <p className="border-t px-5 py-3 text-[10px] leading-snug text-muted-foreground">
           Screening estimate from public data. Substations come from OpenStreetMap, and where it has none they are estimated from where
           transmission lines end. Confirm load capacity with the utility before signing anything.
         </p>
       </ScrollArea>
-      <div className="flex gap-2 border-t p-3">
-        <Button className={cn("flex-1")} variant={saved ? "secondary" : "default"} onClick={onSave}>
+      <div className="border-t p-3">
+        <Button className="h-10 w-full rounded-[10px]" variant={saved ? "secondary" : "default"} onClick={onSave}>
           {saved ? "On shortlist" : "Add to shortlist"}
         </Button>
       </div>

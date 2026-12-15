@@ -36,7 +36,7 @@ const HEAD = ["Site", "Best fit", "County", "Lat", "Lon", "Score", "Grade", "Dat
 const toRows = (sites: SavedSite[]) =>
   sites.map((s) => [s.name, s.fit ?? "", s.county ?? "", s.lat.toFixed(5), s.lon.toFixed(5), s.score, s.grade, s.match ?? "", s.whMatch ?? "", s.facMatch ?? "", s.zoning ?? "", s.flood ?? "", s.utility ?? "", s.cents ?? "", s.queueMw != null ? Math.round(s.queueMw) : "", s.water ?? "", s.subMi?.toFixed(2) ?? "", s.subKv ?? "", s.hvMi?.toFixed(2) ?? "", s.hvKv ?? "", Math.round(s.genMw), s.radiusMi, s.hwyMi?.toFixed(2) ?? "", s.railMi?.toFixed(2) ?? ""]);
 
-export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false }: { panelOpen?: boolean; sites: SavedSite[]; onOpen: (s: SavedSite) => void; onRemove: (id: string) => void; onClose: () => void }) {
+export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false, sideOpen = false }: { panelOpen?: boolean; sideOpen?: boolean; sites: SavedSite[]; onOpen: (s: SavedSite) => void; onRemove: (id: string) => void; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const sorted = [...sites].sort((a, b) => b.score - a.score);
 
@@ -59,8 +59,8 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
   };
 
   return (
-    <div className={`absolute bottom-3 left-3 z-30 ${panelOpen ? "right-[395px]" : "right-3"}`}>
-      <div className="max-h-[42vh] overflow-hidden rounded-xl border bg-card/97 shadow-2xl backdrop-blur animate-in slide-in-from-bottom-3 fade-in-0">
+    <div className={`absolute bottom-3 z-30 ${sideOpen ? "left-[364px]" : "left-3"} ${panelOpen ? "right-[432px]" : "right-3"}`}>
+      <div className="max-h-[42vh] overflow-hidden rounded-2xl border bg-card/[0.92] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl animate-in slide-in-from-bottom-3 fade-in-0">
       <div className="flex items-baseline gap-3 border-b px-4 py-2">
         <h3 className="text-[13.5px] font-bold">Shortlist</h3>
         <span className="text-[11.5px] text-muted-foreground">

@@ -23,8 +23,8 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
     if (collapse) setOpen(false);
   }, [collapse]);
   return (
-    <div className="pointer-events-auto w-[290px] overflow-hidden rounded-lg border bg-card/97 shadow-xl backdrop-blur">
-      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-baseline gap-2 px-3.5 py-2 text-left">
+    <div className={`pointer-events-auto overflow-hidden rounded-xl border bg-card/[0.86] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl ${open ? "w-[290px]" : "w-[160px]"}`}>
+      <button onClick={() => setOpen((v) => !v)} className="flex h-10 w-full items-center gap-2 px-3.5 text-left">
         <span className="flex-1 text-[12.5px] font-semibold">Map key</span>
         <span className="text-[11.5px] text-muted-foreground">{open ? "Hide" : "Show"}</span>
       </button>

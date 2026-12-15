@@ -22,20 +22,21 @@ export function ModelCard({ model, result, compact = false }: { model: SiteModel
   const algo = ALGO_NAMES[model.algo ?? "xgboost"] ?? model.algo;
   // Newer models hold out one Census division at a time, older ones held out states.
   const heldOut = model.training.split ? "regions of the country" : "states";
-  const color = pct >= 80 ? "#4fd1c5" : pct >= 60 ? "#a3e635" : pct >= 40 ? "#ffc93d" : "#ff8a3d";
+  // Carolina blue when the model likes the site, amber in the middle, coral below that
+  const color = pct >= 60 ? "#4b9cd3" : pct >= 40 ? "#f2b544" : "#ee6c4d";
   if (compact)
     return (
-      <div>
-        <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-          {kind.title}
-        </div>
-        <div className="mt-1 flex items-baseline gap-1">
-          <span className="text-[22px] leading-none font-semibold tabular-nums" style={{ color }}>
-            {pct}
+      <div className="mt-3">
+        <div className="flex items-baseline gap-2 text-[11px]">
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{kind.title}</span>
+          <span className="num font-semibold text-foreground">
+            {pct} <span className="font-normal text-faint">/ 100</span>
           </span>
-          <span className="text-[11px] text-muted-foreground">/ 100</span>
         </div>
-        <div className="mt-1 text-[10.5px] leading-snug text-muted-foreground">Looks more like {kind.one} than {pct}% of nearby land</div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
+          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: color }} />
+        </div>
+        <div className="mt-1.5 text-[10.5px] leading-snug text-faint">Looks more like {kind.one} than {pct}% of nearby land</div>
       </div>
     );
   return (
@@ -55,13 +56,13 @@ export function ModelCard({ model, result, compact = false }: { model: SiteModel
         </span>
         <span className="text-[12px] text-muted-foreground">Beats {pct}% of nearby land</span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
         <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: color }} />
       </div>
       <div className="mt-3 grid gap-1">
         {result.factors.slice(0, 4).map((f) => (
           <div key={f.feature} className="flex items-center gap-2 text-[12px]">
-            <span className={`w-3 text-center text-[13px] font-semibold ${f.effect >= 0 ? "text-[#4fd1c5]" : "text-[#ff8a3d]"}`}>{f.effect >= 0 ? "+" : "−"}</span>
+            <span className={`w-3 text-center text-[13px] font-semibold ${f.effect >= 0 ? "text-primary" : "text-coral"}`}>{f.effect >= 0 ? "+" : "−"}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{f.label}</span>
             <span className="tabular-nums">{f.value}</span>
           </div>
@@ -147,10 +148,10 @@ export function MemoCard({ report, result }: { report: SiteReport; result: Model
 
   const source = ai?.model ? `${ai.model.replace(/^hf\.co\/[^/]+\//, "")} on this Mac` : "Built-in writer";
   return (
-    <div className="px-4 py-3">
+    <div className="px-5 py-4">
       <div className="mb-2 flex items-center gap-1.5">
-        <h3 className="flex-1 text-[11px] font-semibold text-muted-foreground">Site memo</h3>
-        <span className="max-w-[170px] truncate text-[10px] text-muted-foreground" title={source}>
+        <h3 className="flex-1 text-[11.5px] font-semibold text-muted-foreground">Site memo</h3>
+        <span className="max-w-[190px] truncate text-[11px] text-faint" title={source}>
           {source}
         </span>
         {ai?.model && (
@@ -162,9 +163,9 @@ export function MemoCard({ report, result }: { report: SiteReport; result: Model
       <div>
         {text ? <MemoText text={text} /> : <div className="text-[12px] text-muted-foreground">{ai === undefined ? "Looking for a local model" : "Writing the memo"}</div>}
       </div>
-      {err && <p className="mt-2 text-[11px] text-[#ff8a3d]">The local model stopped: {err}. Showing the built-in memo.</p>}
+      {err && <p className="mt-2 text-[11px] text-coral">The local model stopped: {err}. Showing the built-in memo.</p>}
       {ai && !ai.model && !pull && (
-        <Button variant="outline" size="sm" className="mt-2 w-full" onClick={download}>
+        <Button variant="outline" size="sm" className="mt-2 w-full rounded-[10px]" onClick={download}>
           Download the local AI model (about 2 GB)
         </Button>
       )}
@@ -243,20 +244,16 @@ export function ChatCard({ context, siteKey }: { context: string; siteKey: strin
 
   const ready = !!ai?.model;
   return (
-    <div className="px-4 py-3">
-      <h3 className="mb-2 text-[11px] font-semibold text-muted-foreground">Ask about this site</h3>
+    <div className="px-5 py-4">
+      <h3 className="mb-2 text-[11.5px] font-semibold text-muted-foreground">Ask about this site</h3>
       {msgs.length > 0 && (
-        <div className="mb-2 grid gap-2">
+        <div className="mb-3 grid gap-3">
           {msgs.map((m, i) => (
-            <div
-              key={i}
-              className={
-                m.role === "user"
-                  ? "text-[12.5px] font-medium text-primary"
-                  : "text-[12.5px] leading-relaxed whitespace-pre-wrap"
-              }
-            >
-              {m.role === "assistant" ? tidy(m.content) || <span className="text-muted-foreground">Thinking</span> : m.content}
+            <div key={i}>
+              <div className="text-[10.5px] text-faint">{m.role === "user" ? "You" : "Pop Rocks"}</div>
+              <div className={m.role === "user" ? "text-[12.5px] font-medium" : "text-[12.5px] leading-relaxed whitespace-pre-wrap"}>
+                {m.role === "assistant" ? tidy(m.content) || <span className="text-muted-foreground">Thinking</span> : m.content}
+              </div>
             </div>
           ))}
         </div>
@@ -282,13 +279,13 @@ export function ChatCard({ context, siteKey }: { context: string; siteKey: strin
           onChange={(e) => setInput(e.target.value)}
           disabled={!ready || busy}
           placeholder={ready ? "Ask about plants, substations, roads nearby" : "Needs the local model"}
-          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background/60 px-2.5 text-[12.5px] outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
+          className="h-9 min-w-0 flex-1 rounded-[10px] border bg-secondary/80 px-3 text-[12.5px] outline-none placeholder:text-faint focus:border-ring disabled:opacity-60"
         />
-        <Button type="submit" size="sm" disabled={!ready || busy || !input.trim()}>
+        <Button type="submit" size="sm" className="h-9 rounded-[10px] bg-primary/[0.14] px-4 text-primary hover:bg-primary/[0.22]" disabled={!ready || busy || !input.trim()}>
           Ask
         </Button>
       </form>
-      {err && <p className="mt-2 text-[11px] text-[#ff8a3d]">The local model stopped: {err}</p>}
+      {err && <p className="mt-2 text-[11px] text-coral">The local model stopped: {err}</p>}
       {ai !== undefined && !ready && (
         <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground">
           {ai ? "Download the local model in the memo box above, then ask anything about what's near this site." : "Chat runs on a local model through Ollama in the Pop Rocks Mac app. Nothing leaves your computer."}

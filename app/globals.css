@@ -4,9 +4,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Pop Rocks look. Night map navy for the shell, Carolina blue for whatever matters on screen,
-   candy red only for the brand. Type is Inter with even-width figures. Corners are rounded
-   and the side panel is ruled with hairlines. The site report floats over the map. */
+/* Pop Rocks look. The map fills the window and everything else floats over it on soft,
+   see-through navy panels with round corners: the side panel, search, shortlist, map key and
+   site report. Carolina blue for whatever matters on screen, candy red only for the brand.
+   Type is Inter with even-width figures. */
 :root {
   --radius: 0.5rem;
   --background: #0b1017;
@@ -106,10 +107,12 @@
   display: none;
 }
 .maplibregl-ctrl-group {
-  background: var(--card) !important;
-  border: 1px solid var(--input);
-  border-radius: 6px !important;
-  box-shadow: none !important;
+  background: rgb(16 22 31 / 0.86) !important;
+  border: 1px solid var(--border);
+  border-radius: 10px !important;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.45) !important;
+  backdrop-filter: blur(24px);
+  overflow: hidden;
 }
 .maplibregl-ctrl-group button + button {
   border-top-color: var(--border) !important;
@@ -140,18 +143,32 @@
   * { animation: none !important; }
 }
 
-/* Mac desktop app: hidden title bar, so the toolbar drags the window and clears the traffic lights */
-html[data-desktop="mac"] header.app-toolbar {
+/* Mac desktop app: hidden title bar. The top of the side panel makes room for the window
+   buttons and drags the window. With the panel hidden, the small Pop Rocks tag does both. */
+.traffic-space {
+  display: none;
+}
+html[data-desktop="mac"] .traffic-space {
+  display: block;
+  height: 24px;
+}
+html[data-desktop="mac"] .show-panel {
   padding-left: 84px;
+}
+html[data-desktop="mac"] .app-drag {
   -webkit-app-region: drag;
 }
-html[data-desktop="mac"] header.app-toolbar :is(button, input, a, [role="button"]) {
+html[data-desktop="mac"] .app-drag :is(button, input, a, [role="button"]) {
   -webkit-app-region: no-drag;
 }
 
-/* Keep the zoom buttons clear of the floating site report */
+/* Keep the zoom buttons and scale clear of the floating site report */
+.maplibregl-ctrl-bottom-right {
+  right: 4px;
+  bottom: 4px;
+}
 [data-panel="open"] .maplibregl-ctrl-bottom-right {
-  right: 392px;
+  right: 432px;
 }
 
 /* Thin scroll bars in the panels */

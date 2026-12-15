@@ -53,6 +53,8 @@ export type MapViewProps = {
   onCursor: (info: { lon: number; lat: number; zoom: number } | null) => void;
   onView?: (b: Bounds) => void;
   spots?: Spot[];
+  // Pixels covered by the floating side panel (left) and site report (right).
+  inset?: { left: number; right: number };
 };
 
 const esc = (s: unknown) =>
@@ -95,7 +97,7 @@ function prepareWorker() {
   return workerReady;
 }
 
-export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, flyTo, onPick, onCursor, onView, spots }: MapViewProps) {
+export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, flyTo, onPick, onCursor, onView, spots, inset }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   // True once the map's "load" event has fired. map.isStyleLoaded() is not used for this: it stays
@@ -108,6 +110,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
   const [loaded, setLoaded] = useState(0);
   const cb = useRef({ onPick, onCursor, onView });
   cb.current = { onPick, onCursor, onView };
+  const insetRef = useRef({ left: 0, right: 0 });
+  insetRef.current = inset ?? { left: 0, right: 0 };
 
   // Create the map once
   useEffect(() => {
@@ -414,7 +418,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       container,
       style,
       bounds: [-123, 28, -72, 44],
-      fitBoundsOptions: { padding: 40 },
+      fitBoundsOptions: { padding: { top: 40, bottom: 40, left: 40 + insetRef.current.left, right: 40 + insetRef.current.right } },
       maxBounds: [US_BOUNDS[0] - 15, US_BOUNDS[1] - 10, US_BOUNDS[2] + 15, US_BOUNDS[3] + 8],
       attributionControl: false,
       dragRotate: false,
@@ -424,7 +428,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     map.on("error", (e) => console.error("map error", e.error?.message ?? e));
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-    map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
+    map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-right");
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
@@ -464,9 +468,13 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       map.on("zoomend", updateLabels);
     });
 
+    // The part of the map you can see between the floating panels
     const sendView = () => {
-      const b = map.getBounds();
-      cb.current.onView?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+      const { left, right } = insetRef.current;
+      const box = map.getContainer();
+      const sw = map.unproject([left, box.clientHeight]);
+      const ne = map.unproject([Math.max(left + 1, box.clientWidth - right), 0]);
+      cb.current.onView?.([sw.lng, sw.lat, ne.lng, ne.lat]);
     };
     map.on("load", sendView);
     map.on("moveend", sendView);
@@ -668,12 +676,10 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         const el = document.createElement("button");
         el.type = "button";
         el.title = sp.name;
-        el.className = "grid size-4 cursor-pointer place-items-center";
-        // The diamond is an inner span: a rotate on the marker itself would also turn the map's position offset.
-        const dot = document.createElement("span");
-        dot.className = "block size-3 rotate-45 border border-[#0b0e14]";
-        dot.style.background = sp.level === "good" ? "#4b9cd3" : "#f2b544";
-        el.appendChild(dot);
+        // A small rounded tag with the spot's number from the side panel list
+        el.className = "num grid h-5 min-w-[26px] cursor-pointer place-items-center rounded-md border-[1.5px] bg-[#0b1017]/90 px-1 text-[10.5px] font-semibold text-[#e9eef4] shadow-[0_4px_12px_rgb(0_0_0/0.5)]";
+        el.style.borderColor = sp.level === "good" ? "#4b9cd3" : "#f2b544";
+        el.textContent = String(sp.n).padStart(2, "0");
         for (const ev of ["mousedown", "mouseup", "click", "dblclick"]) el.addEventListener(ev, (e) => e.stopPropagation());
         el.addEventListener("click", () => cb.current.onPick(sp.lon, sp.lat));
         return new maplibregl.Marker({ element: el }).setLngLat([sp.lon, sp.lat]).addTo(map);
@@ -687,8 +693,10 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !flyTo) return;
-    if (flyTo.bounds) map.fitBounds(flyTo.bounds, { padding: 60, duration: 1400 });
-    else if (flyTo.center) map.flyTo({ center: flyTo.center, zoom: flyTo.zoom ?? 10, duration: 1400 });
+    const { left, right } = insetRef.current;
+    if (flyTo.bounds) map.fitBounds(flyTo.bounds, { padding: { top: 60, bottom: 60, left: 60 + left, right: 60 + right }, duration: 1400 });
+    // Center the spot in the part of the map the panels leave open
+    else if (flyTo.center) map.flyTo({ center: flyTo.center, zoom: flyTo.zoom ?? 10, offset: [(left - right) / 2, 0], duration: 1400 });
   }, [flyTo]);
 
   return (

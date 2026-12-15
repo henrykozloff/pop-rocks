@@ -199,7 +199,7 @@ export function SiteAtlas() {
         cents: report.utility?.cents ?? null,
         queueMw: report.queue?.mw ?? null,
         fit: (() => {
-          const b = bestFit(assetFits(report));
+          const b = bestFit(assetFits(report).filter((f) => f.id !== "kitchen"));
           return b ? `${b.level === "good" ? "" : "Maybe "}${b.asset.name}` : "Light use only";
         })(),
         subMi: report.nearestSub?.mi ?? null,
@@ -229,42 +229,51 @@ export function SiteAtlas() {
       </div>
     );
 
+  // The side panel and the site report float over the map. The map keeps what you are
+  // looking at in the uncovered middle.
+  const inset = { left: sideOpen ? 352 : 0, right: report ? 432 : 0 };
+  const leftEdge = sideOpen ? "left-[364px]" : "left-3";
+
   return (
     <TooltipProvider>
-      <div className="flex h-full flex-col">
-        {/* Toolbar */}
-        <header className="app-toolbar relative z-30 flex h-12 shrink-0 items-center gap-4 border-b bg-card px-3">
-          <Button size="sm" variant="ghost" className="w-[86px] text-muted-foreground" onClick={() => setSideOpen((v) => !v)}>
-            {sideOpen ? "Hide panel" : "Show panel"}
-          </Button>
-          <div className="flex w-[236px] items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="logo.png" alt="" className="size-8 -my-1 rounded-lg" />
-            <div className="leading-none">
-              <div className="text-[16px] font-extrabold tracking-[-0.02em]">Pop Rocks</div>
-              <div className="mt-[3px] text-[10.5px] text-muted-foreground">Industrial site and power atlas</div>
+      <main className="relative h-full overflow-hidden bg-[#0b0e14]" data-panel={report ? "open" : "closed"} data-side={sideOpen ? "open" : "closed"}>
+        {data ? (
+          <MapView
+            data={data}
+            layers={layers}
+            minKv={minKv}
+            fuels={fuels}
+            minMw={minMw}
+            hotspotKv={ASSETS.find((a) => a.id === focus)!.hotspotKv}
+            report={report}
+            flyTo={flyTo}
+            inset={inset}
+            onPick={(lon, lat) => setSite({ lon, lat })}
+            onCursor={setCursor}
+            onView={(b) => {
+              view.current = b;
+              if (pendingSpots.current) {
+                pendingSpots.current = false;
+                findSpots();
+              }
+            }}
+            spots={spots ?? undefined}
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center">
+            <div className="w-72 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="mascot.jpg" alt="" className="mx-auto size-28 mix-blend-lighten" />
+              <p className="mt-2 text-[14px] font-bold">Loading grid data</p>
+              <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.max(6, progress * 100)}%` }} />
+              </div>
+              <p className="mt-2 text-[11.5px] leading-snug text-muted-foreground">Transmission lines, substations and plants for the lower 48 states</p>
             </div>
           </div>
-          {data && (
-            <SearchBox
-              places={data.places}
-              onSelect={(r) => {
-                setActiveRegion(null);
-                setSite({ lon: r.lon, lat: r.lat });
-                setFlyTo({ center: [r.lon, r.lat], zoom: r.kind === "county" ? 9 : r.kind === "address" ? 13 : 10.5, key: Date.now() });
-              }}
-            />
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            <Button size="sm" variant={showList ? "secondary" : "outline"} onClick={() => setShowList((v) => !v)} aria-pressed={showList}>
-              Shortlist
-              <span className={`num text-[11.5px] font-normal ${shortlist.length ? "" : "opacity-50"}`}>{shortlist.length}</span>
-            </Button>
-          </div>
-        </header>
+        )}
 
-        <div className="flex min-h-0 flex-1">
-          {sideOpen && (
+        {sideOpen && (
           <Sidebar
             focus={focus}
             setFocus={setFocus}
@@ -279,6 +288,11 @@ export function SiteAtlas() {
             activeRegion={activeRegion}
             onRegion={onRegion}
             built={data?.meta.built ?? ""}
+            counts={data?.meta.counts ?? null}
+            aiName={aiName}
+            onSetupAI={() => setSetupStep(1)}
+            onHide={() => setSideOpen(false)}
+            site={site}
             spots={spots}
             spotProgress={spotProgress}
             spotNote={spotNote}
@@ -288,91 +302,71 @@ export function SiteAtlas() {
               setFlyTo({ center: [sp.lon, sp.lat], zoom: 11.5, key: Date.now() });
             }}
           />
+        )}
+
+        {/* Search, with the spot under the pointer beside it */}
+        <div className={`pointer-events-none absolute top-3 z-30 flex items-center gap-3 right-[140px] ${leftEdge}`}>
+          {!sideOpen && (
+            <div className="show-panel app-drag pointer-events-auto flex h-10 shrink-0 items-center gap-2.5 rounded-xl border bg-card/[0.86] pr-3.5 pl-2 shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="logo.png" alt="" className="size-7 rounded-[8px]" />
+              <span className="text-[13px] font-semibold">Pop Rocks</span>
+              <button onClick={() => setSideOpen(true)} className="text-[12px] text-muted-foreground hover:text-foreground">
+                Show panel
+              </button>
+            </div>
           )}
-
-          <main className="relative min-w-0 flex-1 overflow-hidden bg-[#0b0e14]" data-panel={report ? "open" : "closed"}>
-            {data ? (
-              <MapView
-                data={data}
-                layers={layers}
-                minKv={minKv}
-                fuels={fuels}
-                minMw={minMw}
-                hotspotKv={ASSETS.find((a) => a.id === focus)!.hotspotKv}
-                report={report}
-                flyTo={flyTo}
-                onPick={(lon, lat) => setSite({ lon, lat })}
-                onCursor={setCursor}
-                onView={(b) => {
-                  view.current = b;
-                  if (pendingSpots.current) {
-                    pendingSpots.current = false;
-                    findSpots();
-                  }
-                }}
-                spots={spots ?? undefined}
-              />
-            ) : (
-              <div className="absolute inset-0 grid place-items-center">
-                <div className="w-72 text-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="mascot.jpg" alt="" className="mx-auto size-28 mix-blend-lighten" />
-                  <p className="mt-2 text-[14px] font-bold">Loading grid data</p>
-                  <div className="mt-3 h-[3px] bg-muted">
-                    <div className="h-full bg-primary transition-[width]" style={{ width: `${Math.max(6, progress * 100)}%` }} />
-                  </div>
-                  <p className="mt-2 text-[11.5px] leading-snug text-muted-foreground">Transmission lines, substations and plants for the lower 48 states</p>
-                </div>
-              </div>
-            )}
-
-            {data && (
-              <div className="pointer-events-none absolute bottom-10 left-3 z-10">
-                <MapKey collapse={!!report || !!spots?.length} />
-              </div>
-            )}
-
-            {showList && (
-              <Shortlist
-                sites={shortlist}
-                onOpen={(s) => {
-                  setSite({ lon: s.lon, lat: s.lat });
-                  setFlyTo({ center: [s.lon, s.lat], zoom: 11, key: Date.now() });
-                }}
-                onRemove={(id) => setShortlist((l) => l.filter((s) => s.id !== id))}
-                onClose={() => setShowList(false)}
-                panelOpen={!!report}
-              />
-            )}
-            {report && (
-              <SitePanel report={report} model={activeModel!} result={modelResult} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} chatContext={chatContext} />
-            )}
-          </main>
-        </div>
-
-        {/* Status bar */}
-        <footer className="flex h-6 shrink-0 items-center gap-5 border-t bg-card px-3 text-[10.5px] text-faint">
-          <span>{data ? "Runs offline" : "Loading"}</span>
           {data && (
-            <span>
-              <span className="num">{data.meta.counts.lines.toLocaleString()}</span> lines, <span className="num">{data.meta.counts.substations.toLocaleString()}</span>{" "}
-              substations, <span className="num">{data.meta.counts.plants.toLocaleString()}</span> plants
+            <div className="pointer-events-auto w-[420px] min-w-0 shrink">
+              <SearchBox
+                places={data.places}
+                onSelect={(r) => {
+                  setActiveRegion(null);
+                  setSite({ lon: r.lon, lat: r.lat });
+                  setFlyTo({ center: [r.lon, r.lat], zoom: r.kind === "county" ? 9 : r.kind === "address" ? 13 : 10.5, key: Date.now() });
+                }}
+              />
+            </div>
+          )}
+          {cursor && (
+            <span className="num hidden shrink-0 rounded-md bg-[#0b0e14]/60 px-1.5 py-0.5 text-[10.5px] text-faint xl:block">
+              {cursor.lat.toFixed(4)}, {cursor.lon.toFixed(4)}&nbsp;&nbsp;z{cursor.zoom.toFixed(1)}
             </span>
           )}
-          <button onClick={() => setSetupStep(1)} className="hover:text-foreground" title="Set up the local AI">
-            {aiName === undefined ? (
-              "Local AI"
-            ) : aiName ? (
-              <>
-                Local AI <span className="num text-muted-foreground">{aiName.replace(/^hf\.co\/[^/]+\//, "")}</span>
-              </>
-            ) : (
-              <span className="text-amber">Local AI not set up</span>
-            )}
-          </button>
-          <span className="num ml-auto">{cursor ? `${cursor.lat.toFixed(4)}, ${cursor.lon.toFixed(4)}  z${cursor.zoom.toFixed(1)}` : ""}</span>
-        </footer>
-      </div>
+        </div>
+
+        <button
+          onClick={() => setShowList((v) => !v)}
+          aria-pressed={showList}
+          className={`absolute top-3 right-3 z-30 flex h-10 items-center gap-2.5 rounded-xl border px-4 text-[13px] font-semibold shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl ${showList ? "border-primary/50 bg-primary/[0.16]" : "bg-card/[0.86] hover:border-input"}`}
+        >
+          Shortlist
+          <span className={`num text-[12.5px] ${shortlist.length ? "text-primary" : "text-faint"}`}>{shortlist.length}</span>
+        </button>
+
+        {data && (
+          <div className={`pointer-events-none absolute bottom-3 z-10 ${leftEdge}`}>
+            <MapKey collapse={!!report || !!spots?.length} />
+          </div>
+        )}
+
+        {showList && (
+          <Shortlist
+            sites={shortlist}
+            onOpen={(s) => {
+              setSite({ lon: s.lon, lat: s.lat });
+              setFlyTo({ center: [s.lon, s.lat], zoom: 11, key: Date.now() });
+            }}
+            onRemove={(id) => setShortlist((l) => l.filter((s) => s.id !== id))}
+            onClose={() => setShowList(false)}
+            panelOpen={!!report}
+            sideOpen={sideOpen}
+          />
+        )}
+        {report && (
+          <SitePanel report={report} model={activeModel!} result={modelResult} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} chatContext={chatContext} />
+        )}
+      </main>
       {setupStep !== null && data && (
         <Setup
           startStep={setupStep}
