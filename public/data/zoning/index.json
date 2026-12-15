@@ -25,6 +25,18 @@
    ]
   },
   {
+   "key": "la_county",
+   "name": "Unincorporated LA County",
+   "source": "LA County Regional Planning zoning, last full refresh 2014 (check newer cases on GIS-NET)",
+   "url": "https://planning.lacounty.gov/maps-and-gis/gis-net-public/",
+   "bbox": [
+    -118.9447,
+    32.7996,
+    -117.6464,
+    34.8233
+   ]
+  },
+  {
    "key": "sf",
    "name": "San Francisco",
    "source": "San Francisco zoning districts (DataSF)",

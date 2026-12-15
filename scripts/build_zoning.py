@@ -34,6 +34,9 @@ LETTER = {"allowed": "a", "conditional": "c", "not allowed": "n"}
 MARKETS = {
     "nyc": ("New York City", "nyc", "NYC Department of City Planning zoning districts", "https://www.nyc.gov/site/planning/data-maps/open-data.page"),
     "la_city": ("City of Los Angeles", "la", "City of Los Angeles zoning (LA open data)", "https://data.lacity.org/d/jjxn-vhan"),
+    "la_county": ("Unincorporated LA County", "la_county",
+                  "LA County Regional Planning zoning, last full refresh 2014 (check newer cases on GIS-NET)",
+                  "https://planning.lacounty.gov/maps-and-gis/gis-net-public/"),
     "sf": ("San Francisco", "sf", "San Francisco zoning districts (DataSF)", "https://data.sf.gov/d/3i4a-hu95"),
     "seattle": ("Seattle", "seattle", "City of Seattle current land use zoning", "https://data.seattle.gov/"),
     "austin": ("Austin", "austin", "City of Austin zoning", "https://data.austintexas.gov/"),
@@ -59,10 +62,10 @@ def squash(code):
     return re.sub(r"[^A-Z0-9&/]", "", code.upper())
 
 
-def match(rows, code):
+def match(rows, code, exact=False):
     c = squash(code)
     for r in rows:
-        if c.startswith(squash(r["code_prefix"])):
+        if c == squash(r["code_prefix"]) if exact else c.startswith(squash(r["code_prefix"])):
             return r
     return None
 
@@ -82,6 +85,8 @@ RULES = {
     "la_city": [(("OS",), "open space"), (("PF",), "public"), (("A1", "A2"), "agricultural"), (("RAS", "MU", "NMU"), "mixed"),
                 (("UI(", "NI(", "HJ("), "industrial"),
                 (("R", "SL"), "residential"), (("CM",), "industrial"), (("C", "P"), "commercial"), (("M",), "industrial")],
+    "la_county": [(("MPD", "SP"), "planned"), (("MXD",), "mixed"), (("M-",), "industrial"), (("R-", "RPD"), "residential"),
+                  (("A-",), "agricultural"), (("C-", "CPD"), "commercial"), (("O-S", "W"), "open space"), (("IT",), "public")],
     "austin": [(("PUD",), "planned"), (("P",), "public"), (("AG",), "agricultural"), (("TOD", "DMU", "CBD", "MU"), "mixed"),
                (("SF", "MF", "MH", "RR", "LA"), "residential"), (("LI", "MI", "IP", "W/LO", "R&D"), "industrial"),
                (("GR", "CS", "CR", "LR", "NO", "LO", "GO", "CH", "CW"), "commercial")],
@@ -92,6 +97,13 @@ RULES = {
     "miami_dade": [(("RU", "EU", "RE"), "residential"), (("BU",), "commercial"), (("IU",), "industrial"), (("AU",), "agricultural"),
                    (("OPD", "PAD"), "planned"), (("GU",), "other")],
 }
+
+
+def la_county_base(z):
+    # "M-1-DP" or "M-1.5-10000" -> "M-1" / "M-1.5". The first part is the zone, the rest is lot
+    # size or a combining zone.
+    m = re.match(r"[A-Z]+(-(\d+(\.\d+)?|[A-Z]+))?", (z or "").strip().upper())
+    return m.group(0) if m else ""
 
 
 def la_base(z):
@@ -166,6 +178,8 @@ def districts(key):
             yield z, ("Mixed with housing (" + z.split("/")[1] + ")" if "/" in z else None), None, g
         elif key == "la_city":
             yield la_base(r["zone_cmplt"]), str(r["zone_cmplt"]), None, g
+        elif key == "la_county":
+            yield la_county_base(r["ZONE"]), str(r["Z_DESC"] or "").strip().capitalize(), None, g
         elif key == "sf":
             yield str(r["zoning_sim"]), str(r["districtna"]).title(), from_category(r["gen"]), g
         elif key == "seattle":
@@ -215,7 +229,8 @@ def build(key, rows):
         if g.is_empty:
             continue
         if code not in index:
-            r = match(rows.get(market, []), code.split(" (")[0])
+            # LA County codes are cut to the zone already (M-1, M-1.5, C-M), so they must match exactly.
+            r = match(rows.get(market, []), code.split(" (")[0], exact=key == "la_county")
             if r:
                 cls, verdict, verified = "industrial", "".join(LETTER[r[u]] for u in USES), r["verified"] == "yes"
                 label = r["meaning"] + (f", {meaning[0].lower()}{meaning[1:]}" if key == "nyc" and meaning else "")

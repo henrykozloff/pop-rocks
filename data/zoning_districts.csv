@@ -8,6 +8,11 @@ la,City of Los Angeles,CM,Commercial manufacturing,industrial,allowed,conditiona
 la,City of Los Angeles,M1,Limited industrial,industrial,allowed,allowed,allowed,not allowed,no
 la,City of Los Angeles,M2,Light industrial,industrial,allowed,allowed,allowed,conditional,no
 la,City of Los Angeles,M3,Heavy industrial,industrial,allowed,allowed,allowed,allowed,no
+la_county,Unincorporated LA County,M-1,Light manufacturing,industrial,allowed,allowed,allowed,not allowed,no
+la_county,Unincorporated LA County,M-1.5,Restricted heavy manufacturing,industrial,allowed,allowed,allowed,conditional,no
+la_county,Unincorporated LA County,M-2,Heavy manufacturing,industrial,allowed,allowed,allowed,allowed,no
+la_county,Unincorporated LA County,M-2.5,Aircraft and heavy industrial,industrial,allowed,allowed,allowed,allowed,no
+la_county,Unincorporated LA County,C-M,Commercial manufacturing,industrial,allowed,conditional,conditional,not allowed,no
 sf,San Francisco,PDR-1-B,Production distribution and repair (light),industrial,allowed,conditional,conditional,not allowed,no
 sf,San Francisco,PDR-1-D,Production distribution and repair (design),industrial,allowed,not allowed,conditional,not allowed,no
 sf,San Francisco,PDR-1-G,Production distribution and repair (general),industrial,allowed,allowed,allowed,not allowed,no
