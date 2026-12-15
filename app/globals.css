@@ -77,9 +77,12 @@
   html,
   body {
     @apply h-full overflow-hidden bg-background text-foreground;
-    font-size: 13px;
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
+  }
+  /* 13px text by default, set on body so rem spacing stays at 16px like before */
+  body {
+    font-size: 13px;
   }
   ::selection {
     background: rgb(75 156 211 / 0.35);
