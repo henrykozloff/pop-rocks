@@ -84,7 +84,7 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
         <div className="max-h-[260px] overflow-auto">
           <table className="w-full text-[12.5px]">
             <thead className="sticky top-0 bg-card text-[11.5px] text-muted-foreground">
-              <tr className="[&>th]:px-3 [&>th]:py-1.5 [&>th]:font-semibold [&>th]:text-left [&>th]:whitespace-nowrap">
+              <tr className="[&>th]:px-[9px] [&>th]:py-1.5 [&>th]:font-semibold [&>th]:text-left [&>th]:whitespace-nowrap">
                 <th>#</th>
                 <th>Site</th>
                 <th>Best fit</th>
@@ -102,7 +102,7 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
             </thead>
             <tbody>
               {sorted.map((s, i) => (
-                <tr key={s.id} onClick={() => onOpen(s)} className="cursor-pointer border-t hover:bg-primary/[0.06] [&>td]:px-3 [&>td]:py-1.5 [&>td]:whitespace-nowrap">
+                <tr key={s.id} onClick={() => onOpen(s)} className="cursor-pointer border-t hover:bg-primary/[0.06] [&>td]:px-[9px] [&>td]:py-1.5 [&>td]:whitespace-nowrap">
                   <td className="num text-faint">{i + 1}</td>
                   <td>
                     <div className="font-semibold">{s.name}</div>
@@ -113,7 +113,7 @@ export function Shortlist({ sites, onOpen, onRemove, onClose, panelOpen = false 
                   <td className="num text-right">{s.match ?? "n/a"}</td>
                   <td className="num text-right">{s.whMatch ?? "n/a"}</td>
                   <td className="num text-right">{s.facMatch ?? "n/a"}</td>
-                  <td className="whitespace-nowrap">{s.zoning ?? "n/a"}</td>
+                  <td className="max-w-[160px] leading-snug !whitespace-normal">{s.zoning ?? "n/a"}</td>
                   <td className="num text-right">
                     {fmtMi(s.subMi)} <span className="text-faint">{s.subKv ? fmtKv(s.subKv) : ""}</span>
                   </td>
