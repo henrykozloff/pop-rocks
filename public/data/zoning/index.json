@@ -1,0 +1,124 @@
+{
+ "markets": [
+  {
+   "key": "nyc",
+   "name": "New York City",
+   "source": "NYC Department of City Planning zoning districts",
+   "url": "https://www.nyc.gov/site/planning/data-maps/open-data.page",
+   "bbox": [
+    -74.2562,
+    40.4911,
+    -73.7002,
+    40.9158
+   ]
+  },
+  {
+   "key": "la_city",
+   "name": "City of Los Angeles",
+   "source": "City of Los Angeles zoning (LA open data)",
+   "url": "https://data.lacity.org/d/jjxn-vhan",
+   "bbox": [
+    -118.6682,
+    33.6994,
+    -118.1556,
+    34.3373
+   ]
+  },
+  {
+   "key": "sf",
+   "name": "San Francisco",
+   "source": "San Francisco zoning districts (DataSF)",
+   "url": "https://data.sf.gov/d/3i4a-hu95",
+   "bbox": [
+    -122.5146,
+    37.7081,
+    -122.357,
+    37.8333
+   ]
+  },
+  {
+   "key": "seattle",
+   "name": "Seattle",
+   "source": "City of Seattle current land use zoning",
+   "url": "https://data.seattle.gov/",
+   "bbox": [
+    -122.4412,
+    47.4946,
+    -122.2343,
+    47.7342
+   ]
+  },
+  {
+   "key": "austin",
+   "name": "Austin",
+   "source": "City of Austin zoning",
+   "url": "https://data.austintexas.gov/",
+   "bbox": [
+    -97.9383,
+    30.0755,
+    -97.5276,
+    30.5167
+   ]
+  },
+  {
+   "key": "dfw_atlas",
+   "name": "Dallas Fort Worth cities",
+   "source": "National Zoning Atlas, DFW 2024 (Mercatus Center)",
+   "url": "https://www.zoningatlas.org",
+   "bbox": [
+    -98.3734,
+    31.9732,
+    -95.8736,
+    33.4055
+   ]
+  },
+  {
+   "key": "pittsburgh",
+   "name": "Pittsburgh",
+   "source": "City of Pittsburgh zoning (WPRDC)",
+   "url": "https://data.wprdc.org/dataset/zoning",
+   "bbox": [
+    -80.0953,
+    40.3616,
+    -79.8658,
+    40.501
+   ]
+  },
+  {
+   "key": "indianapolis",
+   "name": "Indianapolis",
+   "source": "Indianapolis and Marion County zoning",
+   "url": "https://data.indy.gov/",
+   "bbox": [
+    -86.3281,
+    39.6322,
+    -85.9381,
+    39.9275
+   ]
+  },
+  {
+   "key": "miami_city",
+   "name": "City of Miami",
+   "source": "City of Miami, Miami 21 zoning",
+   "url": "https://www.miamigov.com/",
+   "bbox": [
+    -80.3185,
+    25.709,
+    -80.1423,
+    25.8556
+   ]
+  },
+  {
+   "key": "miami_dade",
+   "name": "Miami-Dade County (unincorporated)",
+   "source": "Miami-Dade County zoning",
+   "url": "https://gis-mdc.opendata.arcgis.com/",
+   "bbox": [
+    -80.6743,
+    25.235,
+    -80.1108,
+    25.9752
+   ]
+  }
+ ]
+}

@@ -1,39 +1,44 @@
-market,jurisdiction,code_prefix,meaning,class,verified
-nyc,New York City,M1,Light manufacturing,industrial,no
-nyc,New York City,M2,Medium manufacturing,industrial,no
-nyc,New York City,M3,Heavy manufacturing,industrial,no
-la,City of Los Angeles,MR1,Restricted industrial,industrial,no
-la,City of Los Angeles,MR2,Restricted light industrial,industrial,no
-la,City of Los Angeles,CM,Commercial manufacturing,industrial,no
-la,City of Los Angeles,M1,Limited industrial,industrial,no
-la,City of Los Angeles,M2,Light industrial,industrial,no
-la,City of Los Angeles,M3,Heavy industrial,industrial,no
-sf,San Francisco,PDR-1-B,Production distribution and repair (light),industrial,no
-sf,San Francisco,PDR-1-D,Production distribution and repair (design),industrial,no
-sf,San Francisco,PDR-1-G,Production distribution and repair (general),industrial,no
-sf,San Francisco,PDR-2,Core production distribution and repair,industrial,no
-sf,San Francisco,M-1,Light industrial,industrial,no
-sf,San Francisco,M-2,Heavy industrial,industrial,no
-seattle,Seattle,IG1,General industrial 1,industrial,no
-seattle,Seattle,IG2,General industrial 2,industrial,no
-seattle,Seattle,IB,Industrial buffer,industrial,no
-seattle,Seattle,IC,Industrial commercial,industrial,no
-austin,Austin,LI,Limited industrial services,industrial,no
-austin,Austin,MI,Major industry,industrial,no
-austin,Austin,IP,Industrial park,industrial,no
-austin,Austin,W/LO,Warehouse limited office,industrial,no
-dfw,Dallas,IR,Industrial research,industrial,no
-dfw,Dallas,IM,Industrial manufacturing,industrial,no
-dfw,Dallas,LI,Light industrial,industrial,no
-pittsburgh,Pittsburgh,GI,General industrial,industrial,no
-pittsburgh,Pittsburgh,UI,Urban industrial,industrial,no
-indianapolis,Indianapolis,I-1,Restricted industrial,industrial,no
-indianapolis,Indianapolis,I-2,Light industrial,industrial,no
-indianapolis,Indianapolis,I-3,Medium industrial,industrial,no
-indianapolis,Indianapolis,I-4,Heavy industrial,industrial,no
-miami,City of Miami,D1,Work place,industrial,no
-miami,City of Miami,D2,Industrial,industrial,no
-miami,Miami-Dade County,IU-1,Industrial light manufacturing,industrial,no
-miami,Miami-Dade County,IU-2,Industrial heavy manufacturing,industrial,no
-miami,Miami-Dade County,IU-3,Industrial unlimited manufacturing,industrial,no
-miami,Miami-Dade County,IU-C,Industrial conditional,industrial,no
+market,jurisdiction,code_prefix,meaning,class,warehouse,fleet,factory,heavy,verified
+nyc,New York City,M1,Light manufacturing,industrial,allowed,allowed,allowed,not allowed,no
+nyc,New York City,M2,Medium manufacturing,industrial,allowed,allowed,allowed,conditional,no
+nyc,New York City,M3,Heavy manufacturing,industrial,allowed,allowed,allowed,allowed,no
+la,City of Los Angeles,MR1,Restricted industrial,industrial,allowed,conditional,conditional,not allowed,no
+la,City of Los Angeles,MR2,Restricted light industrial,industrial,allowed,conditional,allowed,not allowed,no
+la,City of Los Angeles,CM,Commercial manufacturing,industrial,allowed,conditional,conditional,not allowed,no
+la,City of Los Angeles,M1,Limited industrial,industrial,allowed,allowed,allowed,not allowed,no
+la,City of Los Angeles,M2,Light industrial,industrial,allowed,allowed,allowed,conditional,no
+la,City of Los Angeles,M3,Heavy industrial,industrial,allowed,allowed,allowed,allowed,no
+sf,San Francisco,PDR-1-B,Production distribution and repair (light),industrial,allowed,conditional,conditional,not allowed,no
+sf,San Francisco,PDR-1-D,Production distribution and repair (design),industrial,allowed,not allowed,conditional,not allowed,no
+sf,San Francisco,PDR-1-G,Production distribution and repair (general),industrial,allowed,allowed,allowed,not allowed,no
+sf,San Francisco,PDR-2,Core production distribution and repair,industrial,allowed,allowed,allowed,conditional,no
+sf,San Francisco,M-1,Light industrial,industrial,allowed,allowed,allowed,conditional,no
+sf,San Francisco,M-2,Heavy industrial,industrial,allowed,allowed,allowed,allowed,no
+seattle,Seattle,IG1,General industrial 1,industrial,allowed,allowed,allowed,allowed,no
+seattle,Seattle,IG2,General industrial 2,industrial,allowed,allowed,allowed,conditional,no
+seattle,Seattle,IB,Industrial buffer,industrial,allowed,allowed,allowed,not allowed,no
+seattle,Seattle,IC,Industrial commercial,industrial,allowed,conditional,conditional,not allowed,no
+seattle,Seattle,MML,Maritime manufacturing and logistics,industrial,allowed,allowed,allowed,conditional,no
+seattle,Seattle,II,Industry and innovation,industrial,allowed,conditional,allowed,not allowed,no
+seattle,Seattle,UI,Urban industrial,industrial,allowed,conditional,conditional,not allowed,no
+austin,Austin,LI,Limited industrial services,industrial,allowed,allowed,allowed,not allowed,no
+austin,Austin,MI,Major industry,industrial,allowed,allowed,allowed,allowed,no
+austin,Austin,IP,Industrial park,industrial,allowed,allowed,allowed,conditional,no
+austin,Austin,W/LO,Warehouse limited office,industrial,allowed,conditional,not allowed,not allowed,no
+austin,Austin,R&D,Research and development,industrial,allowed,not allowed,conditional,not allowed,no
+dfw,Dallas,IR,Industrial research,industrial,allowed,conditional,conditional,not allowed,no
+dfw,Dallas,IM,Industrial manufacturing,industrial,allowed,allowed,allowed,conditional,no
+dfw,Dallas,LI,Light industrial,industrial,allowed,allowed,allowed,not allowed,no
+pittsburgh,Pittsburgh,GI,General industrial,industrial,allowed,allowed,allowed,conditional,no
+pittsburgh,Pittsburgh,UI,Urban industrial,industrial,allowed,conditional,allowed,not allowed,no
+indianapolis,Indianapolis,I-1,Restricted industrial,industrial,allowed,conditional,allowed,not allowed,no
+indianapolis,Indianapolis,I-2,Light industrial,industrial,allowed,allowed,allowed,not allowed,no
+indianapolis,Indianapolis,I-3,Medium industrial,industrial,allowed,allowed,allowed,conditional,no
+indianapolis,Indianapolis,I-4,Heavy industrial,industrial,allowed,allowed,allowed,allowed,no
+miami,City of Miami,D1,Work place,industrial,allowed,allowed,conditional,not allowed,no
+miami,City of Miami,D2,Industrial,industrial,allowed,allowed,allowed,conditional,no
+miami,Miami-Dade County,IU-1,Industrial light manufacturing,industrial,allowed,allowed,allowed,not allowed,no
+miami,Miami-Dade County,IU-2,Industrial heavy manufacturing,industrial,allowed,allowed,allowed,allowed,no
+miami,Miami-Dade County,IU-3,Industrial unlimited manufacturing,industrial,allowed,allowed,allowed,allowed,no
+miami,Miami-Dade County,IU-C,Industrial conditional,industrial,conditional,conditional,conditional,conditional,no
+sf,San Francisco,SALI,Service arts and light industrial,industrial,allowed,conditional,conditional,not allowed,no
