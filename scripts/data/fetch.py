@@ -449,12 +449,25 @@ def gas():
 
 
 def ports():
-    """Top 150 US ports by tonnage (USACE via NOAA) and the National Highway System with STRAHNET and intermodal connectors."""
-    arcgis_layer("https://coast.noaa.gov/arcgis/rest/services/Hosted/PrincipalPorts/FeatureServer/0",
-                 RAW / "ports" / "principal_ports.geojson", page=2000)
-    arcgis_layer(f"{BTS}/NTAD_National_Highway_System/FeatureServer/0",
-                 RAW / "highways" / "national_highway_system.geojson", page=1000,
-                 extra={"maxAllowableOffset": "0.0005"})
+    """Top 150 US ports by tonnage (USACE) and the Interstates and freeways of the National Highway System (FHWA via BTS)."""
+    failed = []
+    # NOAA's copy of the ports layer is gone (404, December 2026); USACE publishes it itself.
+    try:
+        arcgis_layer("https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0",
+                     RAW / "ports" / "principal_ports.geojson", page=2000)
+    except SystemExit as e:
+        failed.append(f"ports: {e}")
+    # Only Interstates (FCLASS 1) and other freeways and expressways (2): the roads a truck
+    # depot or warehouse wants to be near. The full NHS is about 492,000 segments.
+    try:
+        arcgis_layer(f"{BTS}/NTAD_National_Highway_System/FeatureServer/0",
+                     RAW / "highways" / "nhs_freeways.geojson", where="FCLASS IN (1,2)",
+                     out_fields="ROUTEID,SIGN1,SIGNT1,SIGNN1,LNAME,FCLASS,STFIPS,AADT,AADT_COM,AADT_SINGL", page=2000,
+                     extra={"maxAllowableOffset": "0.0003"})
+    except SystemExit as e:
+        failed.append(f"highways: {e}")
+    if failed:
+        raise SystemExit("; ".join(failed))
 
 
 def rates():
@@ -490,23 +503,41 @@ def qcew():
             for r in csv.DictReader(open(src, newline="")):
                 # Private ownership, county level rows only (agglvl 7x).
                 if r["own_code"] == "5" and r["agglvl_code"].startswith("7") and not r["area_fips"].endswith("999"):
-                    w.writerow([r["area_fips"], name, r["month3_emplvl"], r["avg_wkly_wage"], r["lq_month3_emplvl"]])
+                    # BLS hides counties with too few employers (disclosure code N): leave those blank, not 0.
+                    hidden = r["disclosure_code"] == "N"
+                    w.writerow([r["area_fips"], name] + (["", "", ""] if hidden else
+                               [r["month3_emplvl"], r["avg_wkly_wage"], r["lq_month3_emplvl"]]))
+    # County names for the FIPS codes, from the same BLS site.
+    get("https://data.bls.gov/cew/doc/titles/area/area_titles.csv", RAW / "qcew" / "area_titles.csv")
     print(f"  wrote {out.relative_to(ROOT)} for {year} Q{q}")
 
 
 def parcels():
-    """Industrial parcels: New Jersey side of the NY metro (MOD-IV class 4B) and every Allegheny County parcel."""
-    nyc = dict(market_boxes())["nyc"]
-    arcgis_layer("https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",
-                 RAW / "parcels" / "nj_industrial.geojson", where="PROP_CLASS='4B'",
-                 out_fields="PAMS_PIN,PROP_CLASS,COUNTY,MUN_NAME,PROP_LOC,CALC_ACRE,LAND_VAL,IMPRVT_VAL,BLDG_DESC,YR_CONSTR",
-                 page=2000, extra={"geometry": ",".join(map(str, [nyc[0] - 0.4, nyc[1], nyc[2], nyc[3] + 0.2])),
-                                   "geometryType": "esriGeometryEnvelope", "inSR": "4326",
-                                   "spatialRel": "esriSpatialRelIntersects"})
-    get("https://data.wprdc.org/datastore/dump/518b583f-7cc8-4f60-94d0-174cc98310dc",
-        RAW / "parcels" / "allegheny_assessments.csv")
-    print("  Allegheny: filter CLASSDESC to INDUSTRIAL; PARID joins to the county parcel map.")
+    """Industrial parcels: every New Jersey parcel in tax class 4B (industrial) and every Allegheny County parcel."""
+    failed = []
+    # Statewide class 4B is only about 16,000 parcels, and this layer times out when a box filter
+    # and paging are combined, so take the whole state.
+    try:
+        arcgis_layer("https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",
+                     RAW / "parcels" / "nj_industrial.geojson", where="PROP_CLASS='4B'",
+                     out_fields="PAMS_PIN,PROP_CLASS,COUNTY,MUN_NAME,PROP_LOC,CALC_ACRE,LAND_VAL,IMPRVT_VAL,BLDG_DESC,YR_CONSTR",
+                     page=2000)
+    except SystemExit as e:
+        failed.append(f"New Jersey: {e}")
+    # Allegheny County publishes on WPRDC. The assessments have no location, so WPRDC's parcel
+    # centroids (one point per PIN) place them. The old datastore dump link was retired in 2023.
+    wprdc = "https://data.wprdc.org/dataset"
+    try:
+        get(f"{wprdc}/2b3df818-601e-4f06-b150-643557229491/resource/9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5/download/assessments.csv",
+            RAW / "parcels" / "allegheny_assessments.csv")
+        get(f"{wprdc}/2536e5e2-253b-4c58-969d-687828bb94c6/resource/3fab7152-3f11-4788-8372-4c33f86ea813/download/parcel_centroids_2025_march.csv",
+            RAW / "parcels" / "allegheny_parcel_centroids.csv")
+        print("  Allegheny: CLASSDESC INDUSTRIAL marks industrial parcels; PARID joins the centroids.")
+    except SystemExit as e:
+        failed.append(f"Allegheny: {e}")
     print("  Houston (HCAD) and other Texas counties (TxGIO) are manual downloads: see MANIFEST.")
+    if failed:
+        raise SystemExit("; ".join(failed))
 
 
 # ---------- zoning ----------
