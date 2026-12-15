@@ -6,7 +6,7 @@
 
 **Pop Rocks shows, for any US site, how much spare power the nearby grid can deliver**, so a site team can screen factory and depot
 sites in minutes instead of waiting months on utility studies. Pick what you're building, let Pop Rocks pin the best spots, then
-open any site for its grid, utility, power price, queue, zoning, rail, flood zone and water, and ask a local AI about it. It all runs on your Mac.
+open any site for its grid, utility, power price, queue, zoning, rail, freeways, ports, gas, flood zone, water and local jobs and pay, and ask a local AI about it. It all runs on your Mac.
 
 <a href="https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-4B9CD3?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="40"></a>
 
@@ -30,11 +30,13 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 ## Features
 
-- **The whole grid on one map**: 92,000 transmission lines colored by voltage, substations from OpenStreetMap with their names and owners, 14,500 power plants and 1,600 planned ones from EIA's October 2026 list, highways and built up areas for the lower 48 states
+- **The whole grid on one map**: 92,000 transmission lines colored by voltage, substations from OpenStreetMap with their names and owners, 14,500 power plants and 1,600 planned ones from EIA's October 2026 list, every interstate and freeway, gas pipelines and built up areas for the lower 48 states
 - **Spare capacity from five utilities**: how many MW of new load each local line can take, from SCE (Southern California), Con Edison (New York City and Westchester), National Grid (upstate New York and Massachusetts) and Rhode Island Energy. Everywhere else the report says plainly that the utility does not publish it
 - **Utility, price and queue for every site**: which utility serves it, its 2025 industrial power price from EIA, and how many MW of generators and batteries are waiting in the county's interconnection queue
 - **Zoning in the ten Atoms markets**: the district under the site from the city's own zoning map (plus unincorporated LA County), and whether it likely allows a warehouse, depot, factory or heavy plant. Houston and Texas land outside cities are called out as unzoned
-- **Rail, flood, water and brownfields**: the nearest freight line with its owner and the railroads that can use it, the nearest rail to truck terminal, FEMA's 100 year flood zones in the ten markets, the water system that serves the site, and EPA brownfields nearby
+- **Rail, roads and ports**: the nearest freight line with its owner and the railroads that can use it, the nearest rail to truck terminal, the nearest interstate or freeway, and the nearest of the 150 principal US ports with its cargo tonnage
+- **Land, flood and water**: FEMA's 100 year flood zones in the ten markets, the water system that serves the site, EPA brownfields nearby, and industrial parcels on the tax roll within a mile in New Jersey and Allegheny County (Pittsburgh)
+- **Gas and labor**: the nearest natural gas transmission pipeline and who runs it, and jobs, average pay and how concentrated manufacturing, warehousing and trucking work is in the county
 - **Pick what you're building**: Kitchen, Warehouse, Fleet depot, Factory or Heavy plant, each with the power it draws and the grid it needs
 - **Best spots**: one button tests about 100 points across the current view and pins the top five for what you're building
 - **Ask the local AI**: chat about the site, like "what's the closest big power plant?" or "what should I ask the utility?" A model on your Mac answers from the site's facts
@@ -137,32 +139,32 @@ The sidebar opens on US cities where Atoms, the robotics company, lists offices 
 | Factory | Factory | 2,400 factories from the EPA Facility Registry (NAICS 31 to 33), at most 50 per state |
 | Data center | Heavy plant | 1,492 real data center sites with exact coordinates |
 
-Each model compares its real sites with three times as many random points 3 to 25 miles from them, plus as many points spread across the country, all in 48 states and DC. It uses twelve measurements: substation distance, the strongest substation voltage and the number of substations within 5 miles, distance to 220 kV and 345 kV lines, generation within 25 miles, highway distance, distance to a city of 100,000 or more, whether the spot is in a built up area, the county's interconnection queue, the utility's industrial power price, and distance to freight rail. Grid measurements are held to a sensible direction (a closer substation never lowers the score). Queue, price and rail can go either way, and the warehouse and factory models are also free on generation and the high voltage backbone, which those buildings don't need.
+Each model compares its real sites with three times as many random points 3 to 25 miles from them, plus as many points spread across the country, all in 48 states and DC. It uses twelve measurements: substation distance, the strongest substation voltage and the number of substations within 5 miles, distance to 220 kV and 345 kV lines, generation within 25 miles, distance to the nearest interstate or freeway, distance to a city of 100,000 or more, whether the spot is in a built up area, the county's interconnection queue, the utility's industrial power price, and distance to freight rail. Grid measurements are held to a sensible direction (a closer substation never lowers the score). Queue, price and rail can go either way, and the warehouse and factory models are also free on generation and the high voltage backbone, which those buildings don't need.
 
 Every model is benchmarked three ways on the same measurements: XGBoost, LightGBM and a random forest, all with the same direction rules. Each one is trained on eight Census divisions and tested on the ninth, nine times over, so the score is always on a part of the country the model never saw. The app ships the best one (highest held-out AUC, then the closer test against nearby land):
 
 | Model | XGBoost | LightGBM | Random forest | Rule score | Shipped |
 | --- | --- | --- | --- | --- | --- |
-| Warehouse and depot | **0.874** (0.852) | 0.874 (0.851) | 0.872 (0.847) | 0.704 (0.646) | XGBoost |
-| Factory | **0.876** (0.858) | 0.876 (0.857) | 0.876 (0.854) | 0.691 (0.636) | XGBoost |
-| Data center | 0.857 (0.820) | 0.851 (0.813) | **0.860** (0.824) | 0.752 (0.688) | Random forest |
+| Warehouse and depot | 0.876 (0.854) | **0.877** (0.855) | 0.874 (0.849) | 0.704 (0.646) | LightGBM |
+| Factory | **0.877** (0.859) | 0.875 (0.857) | 0.877 (0.855) | 0.691 (0.636) | XGBoost |
+| Data center | 0.862 (0.827) | 0.858 (0.821) | **0.864** (0.830) | 0.752 (0.688) | Random forest |
 
-Held-out AUC against all background land, with real sites against land 3 to 25 miles away in brackets. The weakest single region scores 0.835 (warehouse), 0.812 (factory) and 0.808 (data center). All three models beat the rule score by a wide margin, and the three algorithms are within about 0.01 of each other, so the choice between them matters much less than the data.
+Held-out AUC against all background land, with real sites against land 3 to 25 miles away in brackets. The weakest single region scores 0.836 (warehouse), 0.816 (factory) and 0.810 (data center). All three models beat the rule score by a wide margin, and the three algorithms are within about 0.01 of each other, so the choice between them matters much less than the data.
 
 What each model leans on (share of the shipped model's gain or impurity decrease):
 
 | Measurement | Warehouse and depot | Factory | Data center |
 | --- | --- | --- | --- |
-| Freight rail distance | 48% | 45% | 16% |
-| Substation distance | 22% | 31% | 43% |
-| Highway distance | 11% | 4% | 9% |
-| Substations within 5 miles | 5% | 4% | 15% |
+| Freight rail distance | 46% | 45% | 14% |
+| Substation distance | 23% | 32% | 41% |
+| Freeway distance | 13% | 5% | 17% |
+| Substations within 5 miles | 4% | 3% | 11% |
 | Generation within 25 miles | 5% | 5% | 0% |
 | Industrial power price | 2% | 3% | 6% |
 | Queue in the county | 2% | 2% | 6% |
-| Everything else | 5% | 6% | 5% |
+| Everything else | 6% | 6% | 4% |
 
-Rail is the strongest sign of a real warehouse or factory: the median one sits 0.4 miles from track, against about 3 miles for the land around it. Part of that is history (industrial land grew up along rail lines), so read a high score as "this looks like where industry already is", not as a promise of rail service.
+Rail is the strongest sign of a real warehouse or factory: the median one sits 0.4 miles from track, against about 3 miles for the land around it. Freeways come next for warehouses and data centers: the median warehouse is 0.9 miles from an interstate or freeway and the median data center 0.7 miles, against 3.9 miles for the land around them. Part of that is history (industrial land grew up along rail lines), so read a high score as "this looks like where industry already is", not as a promise of rail service.
 
 These scores are screening tools built from public data. They do not confirm available capacity, which needs a utility load study, and they do not cover zoning, parcels or land price. Zoning is in the site report where Pop Rocks has the city's map.
 
@@ -187,7 +189,12 @@ These scores are screening tools built from public data. They do not confirm ava
 | Flood zones | FEMA [National Flood Hazard Layer](https://msc.fema.gov/portal/search), 100 year zones and floodways, for the ten market boxes | Downloaded December 2026 |
 | Water systems | EPA [community water system service areas](https://www.epa.gov/ground-water-and-drinking-water/community-water-system-service-area-boundaries), version 3 | March 2026 |
 | Brownfields | EPA brownfield properties (ACRES records in the [Facility Registry Service](https://www.epa.gov/brownfields)) | Downloaded December 2026 |
-| Highways, urban areas, cities | [Natural Earth](https://github.com/nvkelso/natural-earth-vector) 1:10m | v5 |
+| Interstates and freeways | FHWA [National Highway System](https://geodata.bts.gov/datasets/usdot::national-highway-system-nhs/about) via BTS, functional classes 1 and 2 | August 2025 |
+| Gas pipelines | EIA [natural gas interstate and intrastate pipelines](https://www.eia.gov/naturalgas/data.php), as hosted by USDOT | 2020 |
+| Ports | U.S. Army Corps of Engineers [Principal Ports of the United States](https://www.iwr.usace.army.mil/About/Technical-Centers/WCSC-Waterborne-Commerce-Statistics-Center/), tons of cargo by port | 2023 |
+| Jobs and pay | BLS [Quarterly Census of Employment and Wages](https://www.bls.gov/cew/), private employers by county | 2026 Q2 |
+| Industrial parcels | New Jersey parcel composite (NJ Office of GIS, tax class 4B) and Allegheny County assessments with parcel centroids ([WPRDC](https://data.wprdc.org/dataset/property-assessments)) | Downloaded December 2026 |
+| Urban areas, cities | [Natural Earth](https://github.com/nvkelso/natural-earth-vector) 1:10m | v5 |
 | States and counties | US Census boundaries via [us-atlas](https://github.com/topojson/us-atlas) | 2017 |
 | Address search | [US Census Bureau Geocoder](https://geocoding.geo.census.gov/geocoder/), looked up live when you search an address | Live |
 
@@ -200,6 +207,9 @@ These scores are screening tools built from public data. They do not confirm ava
 - **Zoning readings are not yet checked.** What each district allows comes from the district's name and type, not a line by line read of each city's use tables, and the report says so. Suburbs outside the ten markets and the City of Dallas have no zoning file yet.
 - **Flood zones cover the ten markets only.** Outside those boxes the report says no flood map is loaded. Inside them, check FEMA's map for recent changes before buying.
 - **Water areas are partly estimated.** About 4 in 10 water service boundaries are EPA's estimates, not the utility's own map, and the report marks them.
+- **Gas pipelines are the big lines only.** EIA's map has interstate and intrastate transmission pipelines (2020). The local gas company's mains, and HIFLD's gas utility territories, are not in the app.
+- **Industrial parcels cover two places so far.** New Jersey (tax class 4B, which doesn't say the use) and Allegheny County. Houston and the rest of Texas need manual downloads, and other counties are not loaded. The report shows acreage, address and use, not assessed values.
+- **County jobs are by place of work.** BLS counts jobs where the employer is, and hides an industry in a county with only a few employers; the report says so. Connecticut now reports by planning region, so its counties have no row yet.
 - **Prices are averages.** The industrial price is what a utility's industrial customers paid on average in 2025, not the tariff a new large load would get.
 - **Nothing here confirms capacity.** A site that looks strong still needs a utility load study, and the queue for large loads can take years.
 
@@ -264,7 +274,7 @@ streamlit run explorer.py           # explore the model and score any point
 
 `scripts/build_data.py` turns the raw public files into the compact files in `public/data`. See the top of that script for the inputs.
 
-For power plants, run `python3 scripts/data/fetch.py eia860m` to download the newest EIA-860M month, then `python3 scripts/build_plants.py` to write `public/data/plants.json`. After that, run `python build_training.py --refresh` and `python train.py --all` in `python/` so the models see the same plants as the app. Do the same after rebuilding substations or rail, which the models measure too.
+For power plants, run `python3 scripts/data/fetch.py eia860m` to download the newest EIA-860M month, then `python3 scripts/build_plants.py` to write `public/data/plants.json`. After that, run `python build_training.py --refresh` and `python train.py --all` in `python/` so the models see the same plants as the app. Do the same after rebuilding substations, rail or highways, which the models measure too.
 
 Everything else starts with `python3 scripts/data/fetch.py all`, which downloads each public source into `data/raw/` (see [data/MANIFEST.md](data/MANIFEST.md) for each one and what failed last time). Install what the scripts need with `python3 -m pip install -r scripts/data/requirements.txt`, then run each layer's builder from the repo root:
 
@@ -279,6 +289,11 @@ Everything else starts with `python3 scripts/data/fetch.py all`, which downloads
 | `scripts/build_flood.py` | `public/data/flood/`, FEMA flood zones for each market in `lib/constants.ts` |
 | `scripts/build_water.py` | `public/data/water/`, one file of water service areas per state |
 | `scripts/build_brownfields.py` | `public/data/brownfields.json` |
+| `scripts/build_highways.py` | `public/data/highways.json`, every interstate and freeway from the National Highway System |
+| `scripts/build_gas.py` | `public/data/gas.json`, interstate and intrastate gas pipelines |
+| `scripts/build_ports.py` | `public/data/ports.json`, the 150 principal ports and their areas |
+| `scripts/build_labor.py` | `public/data/labor.json`, jobs and pay by county |
+| `scripts/build_parcels.py` | `public/data/parcels.json`, industrial parcels in New Jersey and Allegheny County |
 
 SCE's capacity is not in `fetch.py`: download the "ICA - Circuit Segments" shapefile from DRPEP, run `python tools/shrink_ica.py` to cut it down to CSVs in `python/raw/sce_ica/`, and `build_capacity.py` picks it up. Without it, the script reuses `data/clean/load_capacity_sce.csv`.
 
@@ -299,7 +314,7 @@ Ideas and fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to r
 
 ## Acknowledgments
 
-Built with [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [MapLibre GL](https://maplibre.org), [Electron](https://www.electronjs.org), [XGBoost](https://xgboost.ai), [LightGBM](https://lightgbm.readthedocs.io), [scikit-learn](https://scikit-learn.org) and [Ollama](https://ollama.com), on public data from OpenStreetMap contributors, HIFLD, PNNL, EIA, Berkeley Lab, EPA, SCE, Con Edison, National Grid, the cities' zoning offices, Natural Earth and the US Census Bureau.
+Built with [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [MapLibre GL](https://maplibre.org), [Electron](https://www.electronjs.org), [XGBoost](https://xgboost.ai), [LightGBM](https://lightgbm.readthedocs.io), [scikit-learn](https://scikit-learn.org) and [Ollama](https://ollama.com), on public data from OpenStreetMap contributors, HIFLD, PNNL, EIA, Berkeley Lab, EPA, FEMA, BTS, FHWA, the Army Corps of Engineers, BLS, SCE, Con Edison, National Grid, the cities' zoning offices, New Jersey and Allegheny County, Natural Earth and the US Census Bureau.
 
 ## Why "Pop Rocks"?
 

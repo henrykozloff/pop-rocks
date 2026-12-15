@@ -15,6 +15,10 @@
 - The water system that serves each site (EPA service areas for the lower 48), and EPA brownfields within 1 and 3 miles, with a brownfields map layer
 - Zoning for unincorporated LA County
 - Freight rail distance is a new input to all three site models
+- Highways now come from FHWA's National Highway System: every interstate and freeway, named by route. The site models measure freeway distance from it and were retrained (warehouse and depot now ships LightGBM)
+- The site report adds the nearest natural gas pipeline and its operator (EIA), the nearest of the 150 principal US ports with its cargo tonnage (Army Corps of Engineers), and a section on county jobs and pay for manufacturing, warehousing and trucking (BLS)
+- Industrial parcels on the New Jersey and Allegheny County tax rolls: on the map once you zoom in, and counted within a mile of a site in the report
+- A natural gas pipeline map layer
 - Three site models (data centers, warehouses and depots, factories), trained on national data and benchmarked across XGBoost, LightGBM and a random forest with whole regions held out. The Amazon list from 2014 is gone
 - The local AI runs at temperature 0.2 and is told to use only numbers from the site's facts
 - The welcome screen and side panel say what Pop Rocks does for a site team

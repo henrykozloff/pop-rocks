@@ -31,7 +31,8 @@ Pitch, for the README and the demo (keep it about this short):
 
 - Map of the lower 48: about 92,000 transmission lines, substations from OpenStreetMap (with
   names and owners) plus estimates from line ends where OSM has none, 14,500 plants plus 1,600
-  planned ones (EIA-860M, October 2026), highways, urban areas, counties.
+  planned ones (EIA-860M, October 2026), every interstate and freeway (FHWA National Highway
+  System), gas pipelines (EIA), urban areas, counties.
 - Spare capacity for five utilities in one schema in MW (`scripts/build_capacity.py`): SCE
   (Southern California), Con Edison (New York City, Westchester), National Grid (upstate New York
   and Massachusetts) and Rhode Island Energy. MA and RI publish MVA, converted at a 0.9 power
@@ -46,11 +47,18 @@ Pitch, for the README and the demo (keep it about this short):
   model input too, computed the same way in Python and in the app.
 - FEMA 100 year flood zones for the ten market boxes, the EPA water system serving each site
   (lower 48, one file per state, loaded on demand) and EPA brownfields within 1 and 3 miles.
+- The site report also gives the nearest gas transmission pipeline and its operator, the nearest
+  interstate or freeway, the nearest of the Army Corps' 150 principal ports (2023 tonnage),
+  industrial parcels within a mile on the New Jersey and Allegheny County tax rolls (acreage,
+  address, use; no dollar values) and county jobs and pay for manufacturing, warehousing and
+  trucking (BLS QCEW, 2026 Q2). Line files (rail, gas, freeways) share one decoder, `lib/chain.ts`.
 - Three site models: data centers, warehouses and depots, factories. Each benchmarks XGBoost,
   LightGBM and a random forest (same twelve inputs, same direction rules) with one Census division
-  held out at a time, and ships the best. December 2026: XGBoost for warehouses (AUC 0.874) and
-  factories (0.876), random forest for data centers (0.860), against 0.69 to 0.75 for the rule
-  score. Rail distance is the top input for warehouses and factories. Results are in the README.
+  held out at a time, and ships the best. December 2026: LightGBM for warehouses (AUC 0.877),
+  XGBoost for factories (0.877), random forest for data centers (0.864), against 0.69 to 0.75 for
+  the rule score. Rail distance is the top input for warehouses and factories, and freeway
+  distance (from the National Highway System, not Natural Earth) is now second for data centers.
+  Results are in the README.
   `tests` do not cover the Python side; compare a few points in Python and the app after changes
   to the features (they matched to 4 decimals in December 2026).
 - Local AI: Ollama with Llama 3.2 3B at temperature 0.2 writes the site memo and answers chat,
@@ -60,7 +68,9 @@ Pitch, for the README and the demo (keep it about this short):
 Still missing: PJM and ISO-NE live queues (PJM needs a free API key, ISO-NE timed out), load
 capacity for PG&E and SDG&E (free accounts the owner has to create), any free load map for
 Texas, Georgia, Florida, Pittsburgh or Indianapolis, and zoning outside the ten markets. Flood
-zones cover only the ten market boxes. The app still offers a Kitchen building type, which the
+zones cover only the ten market boxes. HIFLD gas utility territories, compressors and hubs are
+only on NASA's IPv6 server. Industrial parcels cover New Jersey and Allegheny County only
+(Houston's HCAD and other Texas counties are manual downloads). The app still offers a Kitchen building type, which the
 owner may want removed.
 
 ## What to do next
