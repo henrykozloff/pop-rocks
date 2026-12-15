@@ -1,11 +1,15 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { PLANT_GROUPS, REGIONS, SOURCES, VOLTAGE_TIERS, type Region } from "@/lib/constants";
 import { BUILDINGS, type AssetId } from "@/lib/fit";
 import type { LayerState } from "./map-view";
 import type { Spot } from "@/lib/spots";
+import { blindTestText, type BlindTest } from "@/lib/model";
+import type { RankedSite } from "@/lib/sitelist";
+import type { SiteList } from "./site-atlas";
 import { cn } from "@/lib/utils";
 import { Choice, Fold, Heading, Toggle } from "./parts";
 
@@ -33,7 +37,19 @@ type Props = {
   spotNote: string | null;
   onFindSpots: () => void;
   onOpenSpot: (s: Spot) => void;
+  blind: BlindTest | null;
+  ranked: RankedSite[] | null;
+  siteList: SiteList | null;
+  listBusy: string | null;
+  listNote: string | null;
+  onListFile: (f: File) => void;
+  onSampleList: () => void;
+  onExportList: () => void;
+  onClearList: () => void;
+  onOpenRanked: (r: RankedSite) => void;
 };
+
+const MODEL_NAMES: Record<string, string> = { "data center": "data center model", warehouse: "warehouse and depot model", factory: "factory model" };
 
 // Typical load of each building type in MW, drawn on a log scale from 0.5 to 200 MW so the
 // small and big buildings both read. Heavy plants have no top end, so their bar runs off the right.
@@ -84,7 +100,15 @@ export function Sidebar(p: Props) {
   const layersOn = Object.values(p.layers).filter(Boolean).length;
   const asset = BUILDINGS.find((a) => a.id === p.focus) ?? BUILDINGS[0];
   const busy = p.spotProgress != null;
-  const isOpen = (s: Spot) => p.site?.lon === s.lon && p.site?.lat === s.lat;
+  const isOpen = (s: { lon: number; lat: number }) => p.site?.lon === s.lon && p.site?.lat === s.lat;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const listing = p.listBusy != null;
+  // Bring a freshly ranked list into view
+  const listTop = useRef<HTMLDivElement>(null);
+  const listFile = p.ranked ? p.siteList?.file : null;
+  useEffect(() => {
+    if (listFile) listTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [listFile]);
 
   return (
     <aside className="absolute top-3 bottom-3 left-3 z-20 flex w-[340px] flex-col overflow-hidden rounded-2xl border bg-card/[0.86] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl animate-in fade-in-0 slide-in-from-left-2 duration-200">
@@ -152,6 +176,12 @@ export function Sidebar(p: Props) {
           <p className="mt-2 text-[12px] leading-[1.5] text-muted-foreground">
             {asset.atoms}. Needs {asset.needs.charAt(0).toLowerCase() + asset.needs.slice(1)}.
           </p>
+          {p.blind && (
+            <p className="mt-2 text-[12px] leading-[1.5] text-muted-foreground">
+              <span className="text-foreground">Blind tested.</span> The {MODEL_NAMES[p.blind.kind] ?? "site model"} was hidden from one region
+              at a time: {blindTestText(p.blind)}.
+            </p>
+          )}
         </section>
 
         <section className="px-5 pt-6">
@@ -183,7 +213,83 @@ export function Sidebar(p: Props) {
               "Find the best spots in view"
             )}
           </Button>
+          <Button variant="secondary" className="mt-2 h-10 w-full rounded-[10px] text-[13px]" onClick={() => fileInput.current?.click()} disabled={listing || !p.counts}>
+            {p.listBusy ?? "Rank your own sites from a CSV"}
+          </Button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".csv,.tsv,.txt,text/csv"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) p.onListFile(f);
+              e.target.value = "";
+            }}
+          />
+          <p className="mt-2 text-[11.5px] leading-snug text-faint">
+            Addresses or lat and lon, one site per row. You can also drop the file on the map, or{" "}
+            <button onClick={p.onSampleList} disabled={listing || !p.counts} className="underline underline-offset-2 hover:text-foreground">
+              try a sample list
+            </button>
+            .
+          </p>
           {p.spotNote && <p className="mt-2.5 text-[12px] leading-snug text-amber">{p.spotNote}</p>}
+          {p.listNote && <p className="mt-2.5 text-[12px] leading-snug text-amber">{p.listNote}</p>}
+          {/* While a new building re-ranks the list, the old order stays up */}
+          {p.ranked && p.siteList && (
+            <div ref={listTop} className="mt-5 scroll-mt-3">
+              <Heading right={p.siteList.file} className="mb-1">
+                Your sites, ranked for a {asset.name.toLowerCase()}
+              </Heading>
+              <div className="-mx-2.5 grid">
+                {p.ranked.map((s) => {
+                  const color = s.blocked ? "text-coral" : s.level === "good" ? "text-primary" : s.level === "maybe" ? "text-amber" : "text-faint";
+                  const fit = s.blocked ? "Zoned against it" : s.level === "good" ? "Good fit" : s.level === "maybe" ? "Possible" : "Unlikely";
+                  return (
+                    <button
+                      key={s.input.row}
+                      onClick={() => p.onOpenRanked(s)}
+                      className={cn("group flex items-start gap-3 rounded-lg px-2.5 py-2 text-left", isOpen(s) ? "bg-primary/[0.14]" : "hover:bg-secondary/70")}
+                    >
+                      <span className="num w-4 shrink-0 pt-[3px] text-[11px] text-faint">{String(s.n).padStart(2, "0")}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] group-hover:text-foreground">{s.name}</span>
+                        <span className="block text-[11.5px] leading-snug text-muted-foreground">
+                          <span className={color}>{fit}.</span> {s.reason}
+                        </span>
+                        {s.facts && <span className="block text-[11px] leading-snug text-faint">{s.facts}</span>}
+                      </span>
+                      <span className={cn("num shrink-0 pt-px text-right text-[14px] font-semibold", color)} title={s.pct != null ? `The site model rates it ${s.pct} of 100` : undefined}>
+                        {s.pct ?? ""}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {p.siteList.unplaced.length > 0 && (
+                <div className="mt-2 grid gap-0.5 text-[11px] leading-snug text-faint">
+                  {p.siteList.unplaced.map((u) => (
+                    <div key={u.input.row}>
+                      Row {u.input.row}, {u.input.name}: {u.why.toLowerCase()}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3 flex gap-5 text-[12.5px]">
+                <button onClick={p.onExportList} className="font-semibold text-primary hover:underline underline-offset-2">
+                  Export ranked CSV
+                </button>
+                <button onClick={p.onClearList} className="text-muted-foreground hover:text-foreground">
+                  Clear
+                </button>
+              </div>
+              <p className="mt-1.5 text-[10.5px] leading-snug text-faint">
+                Ranked by fit for a {asset.name.toLowerCase()}, then the site model, then the power score. Sites zoned against it go last.
+                The CSV names the source and date of every column.
+              </p>
+            </div>
+          )}
           {!busy && p.spots && p.spots.length > 0 && (
             <div className="mt-5">
               <Heading right="In view" className="mb-1">

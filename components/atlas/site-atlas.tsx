@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { loadAtlas, type AtlasData } from "@/lib/data";
 import { analyzeSite, placeLabel } from "@/lib/score";
-import { modelFor, runModel, siteFeatures } from "@/lib/model";
+import { blindTestFor, modelFor, runModel, siteFeatures } from "@/lib/model";
+import { coords, parseSiteList, rankSites, rankedCsv, type InputSite, type RankedSite, type Unplaced } from "@/lib/sitelist";
+import { geocode } from "@/lib/geocode";
 import { zoningAt, type SiteZoning } from "@/lib/zoning";
 import { floodAt, type SiteFlood } from "@/lib/flood";
 import { waterAt, type SiteWater } from "@/lib/water";
@@ -27,6 +29,16 @@ const MapView = dynamic(() => import("./map-view").then((m) => m.MapView), { ssr
 
 const STORE_KEY = "poprocks.shortlist.v1";
 
+type Placed = InputSite & { lon: number; lat: number };
+export type SiteList = { file: string; placed: Placed[]; unplaced: Unplaced[]; note: string | null };
+
+function saveFile(name: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = name;
+  a.click();
+}
+
 export function SiteAtlas() {
   const [data, setData] = useState<AtlasData | null>(null);
   const [progress, setProgress] = useState(0);
@@ -38,7 +50,8 @@ export function SiteAtlas() {
   const [fuels, setFuels] = useState<string[]>(FUELS.map((f) => f.id));
   const [minMw, setMinMw] = useState(0);
   const [radius, setRadius] = useState(25);
-  const [site, setSite] = useState<{ lon: number; lat: number } | null>(null);
+  // name is set when the site came from your own list
+  const [site, setSite] = useState<{ lon: number; lat: number; name?: string } | null>(null);
   const [flyTo, setFlyTo] = useState<MapViewProps["flyTo"]>(null);
   const [activeRegion, setActiveRegion] = useState<string | null>(null);
   const [cursor, setCursor] = useState<{ lon: number; lat: number; zoom: number } | null>(null);
@@ -49,6 +62,13 @@ export function SiteAtlas() {
   const [spotNote, setSpotNote] = useState<string | null>(null);
   const view = useRef<Bounds | null>(null);
   const pendingSpots = useRef(false);
+  // Your own sites, from a CSV. One ranked list is on the map at a time: yours or the best spots.
+  const [siteList, setSiteList] = useState<SiteList | null>(null);
+  const [ranked, setRanked] = useState<RankedSite[] | null>(null);
+  const [listBusy, setListBusy] = useState<string | null>(null);
+  const [listNote, setListNote] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const listRun = useRef(0);
   const [setupStep, setSetupStep] = useState<number | null>(null);
   const [aiName, setAiName] = useState<string | null | undefined>(undefined);
 
@@ -91,6 +111,11 @@ export function SiteAtlas() {
       return;
     }
     const run = ++spotRun.current;
+    listRun.current++;
+    setSiteList(null);
+    setRanked(null);
+    setListBusy(null);
+    setListNote(null);
     setSpotNote(null);
     setSpots(null);
     setSpotProgress(0);
@@ -100,6 +125,112 @@ export function SiteAtlas() {
     setSpots(found);
     if (!found.length) setSpotNote(`Nothing here clears the bar for a ${ASSETS.find((a) => a.id === focus)!.name.toLowerCase()}. Try another market or a smaller building.`);
   }, [data, focus]);
+
+  // Read a CSV of sites, look up any addresses (three at a time), then rank them below.
+  const loadList = useCallback(
+    async (file: string, text: string) => {
+      if (!data) return;
+      const parsed = parseSiteList(text);
+      const run = ++listRun.current;
+      spotRun.current++;
+      setSpots(null);
+      setSpotNote(null);
+      setSpotProgress(null);
+      setRanked(null);
+      setSiteList(null);
+      setListNote(parsed.note);
+      if (!parsed.sites.length) return;
+      const lookups = parsed.sites.filter((s) => s.lat == null).length;
+      let looked = 0;
+      setListBusy(lookups ? `Finding addresses 0 of ${lookups}` : "Scoring");
+      const placed: Placed[] = [];
+      const unplaced: Unplaced[] = [];
+      const queue = [...parsed.sites];
+      const worker = async () => {
+        for (let s = queue.shift(); s; s = queue.shift()) {
+          if (s.lat != null && s.lon != null) {
+            placed.push({ ...s, lon: s.lon, lat: s.lat });
+            continue;
+          }
+          try {
+            const hit = (await geocode(s.address ?? ""))[0];
+            const c = hit ? coords(hit.lat, hit.lon) : null;
+            if (hit && c) placed.push({ ...s, lon: hit.lon, lat: hit.lat });
+            else unplaced.push({ input: s, why: hit ? "Outside the lower 48" : "Address not found" });
+          } catch {
+            unplaced.push({ input: s, why: "Address lookup did not respond" });
+          }
+          looked++;
+          if (run === listRun.current) setListBusy(`Finding addresses ${looked} of ${lookups}`);
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      if (run !== listRun.current) return;
+      placed.sort((a, b) => a.row - b.row);
+      unplaced.sort((a, b) => a.input.row - b.input.row);
+      setSiteList({ file, placed, unplaced, note: parsed.note });
+      if (!placed.length) {
+        setListBusy(null);
+        return;
+      }
+      const xs = placed.map((p) => p.lon), ys = placed.map((p) => p.lat);
+      const [w, s, e, n] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      setActiveRegion(null);
+      setFlyTo(placed.length === 1 || (e - w < 0.02 && n - s < 0.02) ? { center: [placed[0].lon, placed[0].lat], zoom: 11, key: Date.now() } : { bounds: [w, s, e, n], key: Date.now() });
+    },
+    [data],
+  );
+
+  // Rank the list for the building picked, again whenever the pick changes.
+  useEffect(() => {
+    if (!data || !siteList?.placed.length) return;
+    const run = ++listRun.current;
+    setListBusy("Scoring 0%");
+    rankSites(data, siteList.placed, focus, (share) => run === listRun.current && setListBusy(`Scoring ${Math.round(share * 100)}%`)).then((r) => {
+      if (run !== listRun.current) return;
+      setRanked(r);
+      setListBusy(null);
+    });
+  }, [data, siteList, focus]);
+
+  const clearList = () => {
+    listRun.current++;
+    setSiteList(null);
+    setRanked(null);
+    setListBusy(null);
+    setListNote(null);
+  };
+
+  const exportList = () => {
+    if (!data || !ranked || !siteList) return;
+    saveFile(`pop-rocks-ranked-${focus}.csv`, rankedCsv(data, ranked, siteList.unplaced, focus));
+  };
+
+  const loadSample = () =>
+    fetch("sample-sites.csv")
+      .then((r) => r.text())
+      .then((t) => loadList("sample-sites.csv", t))
+      .catch(() => setListNote("The sample list did not load."));
+
+  // Dropping a file anywhere on the window ranks it. Stop the desktop app from opening the file instead.
+  useEffect(() => {
+    const stop = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => {
+      window.removeEventListener("dragover", stop);
+      window.removeEventListener("drop", stop);
+    };
+  }, []);
+
+  // What the map numbers: your ranked list, or else the best spots in view.
+  const mapSpots = useMemo<Spot[] | undefined>(
+    () =>
+      ranked
+        ? ranked.map((r) => ({ n: r.n, lon: r.lon, lat: r.lat, name: r.name, level: r.blocked ? "poor" : r.level, reason: r.reason, pct: r.pct, score: r.report.score }))
+        : (spots ?? undefined),
+    [ranked, spots],
+  );
 
   useEffect(() => {
     loadAtlas((d, t) => setProgress(d / t))
@@ -177,7 +308,7 @@ export function SiteAtlas() {
       setShortlist((l) => l.filter((s) => s.id !== siteId));
       return;
     }
-    const name = placeLabel(report);
+    const name = site?.name ?? placeLabel(report);
     setShortlist((l) => [
       ...l,
       {
@@ -212,7 +343,7 @@ export function SiteAtlas() {
       },
     ]);
     setShowList(true);
-  }, [report, data, features, shortlist, siteId]);
+  }, [report, data, features, shortlist, siteId, site?.name]);
 
   const onRegion = (r: Region) => {
     setActiveRegion(r.id);
@@ -236,7 +367,25 @@ export function SiteAtlas() {
 
   return (
     <TooltipProvider>
-      <main className="relative h-full overflow-hidden bg-[#0b0e14]" data-panel={report ? "open" : "closed"} data-side={sideOpen ? "open" : "closed"}>
+      <main
+        className="relative h-full overflow-hidden bg-[#0b0e14]"
+        data-panel={report ? "open" : "closed"}
+        data-side={sideOpen ? "open" : "closed"}
+        onDragOver={(e) => {
+          if (!data || !e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const f = e.dataTransfer.files[0];
+          if (f) f.text().then((t) => loadList(f.name, t));
+        }}
+      >
         {data ? (
           <MapView
             data={data}
@@ -257,7 +406,7 @@ export function SiteAtlas() {
                 findSpots();
               }
             }}
-            spots={spots ?? undefined}
+            spots={mapSpots}
           />
         ) : (
           <div className="absolute inset-0 grid place-items-center">
@@ -300,6 +449,19 @@ export function SiteAtlas() {
             onOpenSpot={(sp) => {
               setSite({ lon: sp.lon, lat: sp.lat });
               setFlyTo({ center: [sp.lon, sp.lat], zoom: 11.5, key: Date.now() });
+            }}
+            blind={data ? blindTestFor(data, modelFor(data, focus)) : null}
+            ranked={ranked}
+            siteList={siteList}
+            listBusy={listBusy}
+            listNote={listNote}
+            onListFile={(f) => f.text().then((t) => loadList(f.name, t))}
+            onSampleList={loadSample}
+            onExportList={exportList}
+            onClearList={clearList}
+            onOpenRanked={(r) => {
+              setSite({ lon: r.lon, lat: r.lat, name: r.name });
+              setFlyTo({ center: [r.lon, r.lat], zoom: 12, key: Date.now() });
             }}
           />
         )}
@@ -364,7 +526,17 @@ export function SiteAtlas() {
           />
         )}
         {report && (
-          <SitePanel report={report} model={activeModel!} result={modelResult} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} chatContext={chatContext} />
+          <SitePanel report={report} model={activeModel!} result={modelResult} blind={data ? blindTestFor(data, activeModel) : null} name={site?.name} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} chatContext={chatContext} />
+        )}
+        {dragging && (
+          <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center bg-[#0b0e14]/55 backdrop-blur-[2px]">
+            <div className="rounded-2xl border border-primary/50 bg-card/[0.94] px-9 py-7 text-center shadow-[0_14px_40px_rgb(0_0_0/0.45)]">
+              <div className="text-[17px] font-semibold">Drop to rank these sites</div>
+              <div className="mt-1 text-[12.5px] text-muted-foreground">
+                For a {ASSETS.find((a) => a.id === focus)!.name.toLowerCase()}, with the same rules and models as the site report
+              </div>
+            </div>
+          </div>
         )}
       </main>
       {setupStep !== null && data && (

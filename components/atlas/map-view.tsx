@@ -666,7 +666,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
     else map.once("load", apply);
   }, [report]);
 
-  // Small markers for the best spots
+  // Small numbered markers for the best spots, or for your own ranked sites
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -678,7 +678,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         el.title = sp.name;
         // A small rounded tag with the spot's number from the side panel list
         el.className = "num grid h-5 min-w-[26px] cursor-pointer place-items-center rounded-md border-[1.5px] bg-[#0b1017]/90 px-1 text-[10.5px] font-semibold text-[#e9eef4] shadow-[0_4px_12px_rgb(0_0_0/0.5)]";
-        el.style.borderColor = sp.level === "good" ? "#4b9cd3" : "#f2b544";
+        el.style.borderColor = sp.level === "good" ? "#4b9cd3" : sp.level === "maybe" ? "#f2b544" : "#5b6678";
         el.textContent = String(sp.n).padStart(2, "0");
         for (const ev of ["mousedown", "mouseup", "click", "dblclick"]) el.addEventListener(ev, (e) => e.stopPropagation());
         el.addEventListener("click", () => cb.current.onPick(sp.lon, sp.lat));
