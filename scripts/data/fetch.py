@@ -414,7 +414,7 @@ def brownfields():
 
 
 def flood():
-    """FEMA 100 year flood zones (NFHL, SFHA only) clipped to each Atoms market box."""
+    """FEMA 100 year flood zones (NFHL, SFHA only) clipped to each preset market box."""
     # FEMA's own NFHL service first (the publisher). NASA's HIFLD copy is IPv6 only, so it is
     # only a fallback for networks that can reach it.
     urls = ["https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
@@ -592,7 +592,7 @@ ZONING = {
 
 
 def zoning():
-    """Official zoning districts for the Atoms markets (NYC, LA city and county, SF, Seattle, Austin, DFW, Pittsburgh, Indy, Miami)."""
+    """Official zoning districts for the preset markets (NYC, LA city and county, SF, Seattle, Austin, DFW, Pittsburgh, Indy, Miami)."""
     d = RAW / "zoning"
     failed = []
     for key, (how, url, note) in ZONING.items():

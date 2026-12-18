@@ -2,7 +2,7 @@
 
 Source: FEMA National Flood Hazard Layer, Flood Hazard Zones (layer 28 of FEMA's NFHL map
 service), only the Special Flood Hazard Areas (SFHA_TF = 'T': zones A, AE, AH, AO, AR, A99, V
-and VE), one file per Atoms market box (made by `python3 scripts/data/fetch.py flood`).
+and VE), one file per preset market box (made by `python3 scripts/data/fetch.py flood`).
 
 For each polygon the app keeps the zone and whether it is a floodway (ZONE_SUBTY says
 "FLOODWAY"), the strictest part of the zone. Polygons are already simplified to about 20 m by
