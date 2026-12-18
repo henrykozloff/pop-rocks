@@ -62,3 +62,23 @@ test("loads too big for local lines fall back to the substation rule", () => {
   assert.equal(big.localMw, 6);
   assert.equal(big.utility, "SCE");
 });
+
+test("each preset sets a typical load, and any MW maps back to a building", async () => {
+  const { PRESETS, presetFor } = await import("../lib/answer");
+  for (const p of PRESETS) assert.equal(presetFor(p.mw).id, p.id);
+  assert.equal(presetFor(0.5).id, "warehouse");
+  assert.equal(presetFor(500).id, "heavy");
+});
+
+test("the best spots nearby sit by the strong grid, and empty land has none", async () => {
+  const { bestNearby } = await import("../lib/answer");
+  // A weak 69 kV substation by the site, and a 230 kV one 5 miles north
+  const data = makeAtlas({ subs: [{ at: north(SITE, 0.3), kv: 69 }, { at: north(SITE, 5), kv: 230 }] });
+  assert.equal(answerFor(analyzeSite(data, LON, LAT, 25), 25).level, "no");
+  const options = await bestNearby(data, LON, LAT, 25);
+  assert.ok(options.length > 0 && options.length <= 3);
+  assert.equal(options[0].answer.level, "yes");
+  assert.equal(options[0].dir, "north");
+  assert.ok(options.every((o) => o.answer.level !== "no"));
+  assert.equal((await bestNearby(makeAtlas(), LON, LAT, 25)).length, 0);
+});

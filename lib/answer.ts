@@ -1,4 +1,6 @@
-import { fmtKv, fmtMi, type SiteReport } from "./score";
+import type { AtlasData } from "./data";
+import type { AssetId } from "./fit";
+import { analyzeSite, fmtKv, fmtMi, milesBetween, placeLabel, type SiteReport } from "./score";
 import { fmtCap } from "./capacity";
 import { capacitySource, SRC } from "./sources";
 
@@ -88,4 +90,62 @@ export function answerFor(r: SiteReport, mw: number): Answer {
     };
   // Too big for the local lines anyway: the substation decides
   return { ...rule, basis: "big", ...known, source: RULE_SOURCE };
+}
+
+// The building types as presets for the MW box, with the load each one usually draws.
+export const PRESETS: { id: AssetId; name: string; mw: number; range: [number, number]; label: string }[] = [
+  { id: "warehouse", name: "Warehouse", mw: 3, range: [0, 5], label: "Up to 5 MW" },
+  { id: "fleet", name: "Fleet depot", mw: 6, range: [5, 10], label: "5 to 10 MW" },
+  { id: "factory", name: "Factory", mw: 25, range: [10, 50], label: "10 to 50 MW" },
+  { id: "heavy", name: "Heavy plant", mw: 100, range: [50, Infinity], label: "50 MW and up" },
+];
+export const presetFor = (mw: number) => PRESETS.find((p) => mw > p.range[0] && mw <= p.range[1]) ?? PRESETS[0];
+
+const RANK: Record<Level, number> = { yes: 2, maybe: 1, no: 0 };
+
+// How much room a spot likely has: its answer first, then the utility's published spare MW,
+// then the power score (substations, lines and plants nearby).
+export function headroom(r: SiteReport, a: Answer) {
+  return RANK[a.level] * 1000 + (a.basis === "map" ? Math.min(a.localMw ?? 0, 50) * 4 : 0) + r.score;
+}
+
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+function bearing(lon1: number, lat1: number, lon2: number, lat2: number) {
+  const k = Math.cos((lat1 * Math.PI) / 180);
+  const deg = ((Math.atan2((lon2 - lon1) * k, lat2 - lat1) * 180) / Math.PI + 360) % 360;
+  return COMPASS[Math.round(deg / 45) % 8];
+}
+
+export type Option = { lon: number; lat: number; name: string; mi: number; dir: string; answer: Answer; report: SiteReport };
+
+// The spots within a few miles with the most room for this load, best first and spread apart.
+// Only spots that likely or possibly work. Around a weak site these are the stronger options;
+// around a strong one, the alternatives.
+export async function bestNearby(data: AtlasData, lon: number, lat: number, mw: number, radiusMi = 8, keep = 3): Promise<Option[]> {
+  const dLat = radiusMi / 69;
+  const dLon = radiusMi / (69 * Math.cos((lat * Math.PI) / 180));
+  const steps = 16;
+  const found: { o: Option; room: number }[] = [];
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < steps; j++) {
+      const x = lon - dLon + ((j + 0.5) / steps) * 2 * dLon;
+      const y = lat - dLat + ((i + 0.5) / steps) * 2 * dLat;
+      const mi = milesBetween(lon, lat, x, y);
+      if (mi > radiusMi || mi < 0.75) continue;
+      const r = analyzeSite(data, x, y, 25);
+      const a = answerFor(r, mw);
+      if (a.level === "no") continue;
+      const room = headroom(r, a);
+      found.push({ o: { lon: x, lat: y, name: placeLabel(r), mi, dir: bearing(lon, lat, x, y), answer: a, report: r }, room });
+    }
+    // Let the screen redraw between rows
+    await new Promise((done) => setTimeout(done, 0));
+  }
+  const picks: Option[] = [];
+  for (const { o } of found.sort((a, b) => b.room - a.room || a.o.mi - b.o.mi)) {
+    if (picks.some((p) => milesBetween(p.lon, p.lat, o.lon, o.lat) < 1.5)) continue;
+    picks.push(o);
+    if (picks.length === keep) break;
+  }
+  return picks;
 }
