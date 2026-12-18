@@ -1,6 +1,6 @@
 import type { ModelResult } from "./model";
 import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "./score";
-import { ASSETS, assetFits, bestFit } from "./fit";
+import { ASSETS, assetFits, bestFit, type AssetId, type FitLevel } from "./fit";
 import { fmtCap } from "./capacity";
 import { fmtCents } from "./grid-context";
 import { VERDICT_TEXT, zoningLine } from "./zoning";
@@ -9,80 +9,8 @@ import { portText } from "./ports";
 import { laborLine } from "./labor";
 import { parcelLine } from "./parcels";
 
-// Local AI memo. Pop Rocks talks to Ollama on this Mac; nothing leaves the machine.
-// The desktop app proxies Ollama at ./ollama, and dev mode can reach it directly.
-// Meta Llama 3.2 3B Instruct (open weights, about 2 GB). Any other Ollama model works too.
-export const DEFAULT_MODEL = "llama3.2:3b";
-const PREFERRED = [DEFAULT_MODEL, "llama3.2", "qwen2.5:3b", "hf.co/bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M", "qwen2.5:7b", "llama3.1:8b"];
-const BASES = ["ollama", "http://127.0.0.1:11434"];
-
-export type LocalAI = { base: string; models: string[]; model: string | null };
-
-export async function detectLocalAI(): Promise<LocalAI | null> {
-  for (const base of BASES) {
-    try {
-      const res = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(1500) });
-      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) continue;
-      const json = (await res.json()) as { models?: { name: string }[] };
-      const models = (json.models ?? []).map((m) => m.name);
-      const model = PREFERRED.find((p) => models.some((m) => m.toLowerCase() === p.toLowerCase() || m.toLowerCase() === `${p}:latest`)) ?? models[0] ?? null;
-      return { base, models, model: model ? (models.find((m) => m.toLowerCase().startsWith(model.toLowerCase())) ?? model) : null };
-    } catch {
-      // not running here, try the next address
-    }
-  }
-  return null;
-}
-
-async function* ndjson(res: Response) {
-  const reader = res.body!.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (line) yield JSON.parse(line);
-    }
-  }
-  if (buf.trim()) yield JSON.parse(buf);
-}
-
-export async function pullModel(ai: LocalAI, onProgress: (status: string, share: number | null) => void) {
-  const res = await fetch(`${ai.base}/api/pull`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: DEFAULT_MODEL, stream: true }) });
-  if (!res.ok) throw new Error(`Ollama could not download the model (${res.status})`);
-  for await (const m of ndjson(res)) {
-    if (m.error) throw new Error(m.error);
-    onProgress(m.status ?? "", m.total ? (m.completed ?? 0) / m.total : null);
-  }
-}
-
-export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
-
-export async function streamChat(ai: LocalAI, messages: ChatMessage[], onText: (t: string) => void, signal?: AbortSignal) {
-  const res = await fetch(`${ai.base}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify({ model: ai.model, stream: true, options: { temperature: 0.2, num_ctx: 8192 }, messages }),
-  });
-  if (!res.ok) throw new Error(`Ollama returned ${res.status}`);
-  let text = "";
-  for await (const m of ndjson(res)) {
-    if (m.error) throw new Error(m.error);
-    text += m.message?.content ?? "";
-    onText(text);
-  }
-  return text;
-}
-
-export function streamMemo(ai: LocalAI, prompt: { system: string; user: string }, onText: (t: string) => void, signal?: AbortSignal) {
-  return streamChat(ai, [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }], onText, signal);
-}
+// The site summary and the plain facts behind it, written straight from the data.
+// Every number comes from the site report, with its source and date, so nothing is guessed.
 
 function siteName(r: SiteReport) {
   return placeLabel(r);
@@ -132,7 +60,7 @@ export function railLine(r: SiteReport) {
   return `Rail (BTS/FRA, October 2026): ${line}${term}`;
 }
 
-// FEMA flood zone, from the market flood maps (only the ten Atoms markets).
+// FEMA flood zone, from the market flood maps (only the ten preset markets).
 export function floodLine(r: SiteReport) {
   const f = r.flood;
   if (!f || f.status === "none") return "Flood zone: no FEMA flood map loaded for this spot, needs checking";
@@ -181,7 +109,7 @@ export function facts(r: SiteReport, m: ModelResult | null) {
   const lines = [
     `Site: ${siteName(r)}${r.county ? ` (${r.county})` : ""}, ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
     `Power readiness score (rules): ${r.score}/100, ${r.grade}`,
-    `What the grid can likely support: ${assetFits(r).map((f) => `${ASSETS.find((a) => a.id === f.id)!.name} ${f.level === "good" ? "good fit" : f.level === "maybe" ? "possible" : "unlikely"} (${f.reason})`).join("; ")}`,
+    `What the grid can likely support: ${assetFits(r).filter((f) => f.id !== "kitchen").map((f) => `${ASSETS.find((a) => a.id === f.id)!.name} ${f.level === "good" ? "good fit" : f.level === "maybe" ? "possible" : "unlikely"} (${f.reason})`).join("; ")}`,
     m && peers ? `${peers[0]} model match: beats ${m.percentile}% of land 3 to 25 miles from ${peers[1]}` : "",
     subFact(r),
     `Strongest substation within 5 miles (OpenStreetMap): ${r.strongestSub ? `${fmtKv(r.strongestSub.props.kv)} at ${fmtMi(r.strongestSub.mi)}` : "none"}`,
@@ -216,48 +144,108 @@ export function capLine(r: SiteReport) {
   return `Spare capacity (${u.source}): the nearest ${u.id} line, ${c.nearest.circuit} (${c.nearest.kv} kV${fed}), ${fmtMi(c.nearest.mi)} away, can take ${fmtCap(c.nearest.mw)} of new load; the most on any line within half a mile is ${fmtCap(c.best.mw)}`;
 }
 
-export function memoPrompt(r: SiteReport, m: ModelResult | null) {
-  return {
-    system:
-      "You are a real estate analyst at a robotics and automation company that needs power-heavy industrial sites " +
-      "(factories, robot fleet depots, warehouses). Write a short site screening memo from the facts given. Use only those facts. " +
-      "Every number you write must appear in the facts. Never invent numbers, owners, zoning or prices. If zoning is not in the facts, say it needs checking. " +
-      "Plain English, no em dashes, no bullet symbols. " +
-      "Write three short paragraphs titled Verdict, Power, and Next steps, each 2 or 3 sentences.",
-    user: `Facts from public data:\n${facts(r, m)}\n\nWrite the memo.`,
-  };
+
+// The written summary at the top of the site report, for the building the user picked.
+export type SiteSummary = { verdict: string; power: string; site: string; ask: string[] };
+
+const CAN: Record<FitLevel, string> = { good: "likely can", maybe: "might be able to", poor: "probably can't" };
+
+// "Maspeth substation (138 kV, 1.2 mi away)" or "the unnamed 138 kV substation 1.2 mi away"
+function subRef(s: NonNullable<SiteReport["nearestSub"]>) {
+  const name = s.props.name && !s.props.est ? (/substation/i.test(s.props.name) ? s.props.name : `${s.props.name} substation`) : null;
+  if (name) return `${name} (${fmtKv(s.props.kv)}, ${fmtMi(s.mi)} away)`;
+  return `the ${s.props.est ? "estimated" : "unnamed"} ${fmtKv(s.props.kv)} substation ${fmtMi(s.mi)} away`;
 }
 
-// Used when no local model is installed, so the memo never comes up empty.
-export function builtInMemo(r: SiteReport, m: ModelResult | null) {
+// Where a building of this size would likely connect, as a question for the utility.
+function connectQuestion(r: SiteReport, focus: AssetId, load: string) {
+  const near = r.nearestSub, strong = r.strongestSub;
+  const hv = r.nearestHv, ehv = r.nearestEhv;
+  // The nearest substation when it is strong enough for the building, else the strongest within 5 miles
+  const fit = (kv: number) => (near && near.props.kv >= kv ? near : strong && strong.props.kv >= kv && strong.mi <= 5 ? strong : null);
+  if (focus === "warehouse" && near) return `Would ${subRef(near)} serve ${load} here?`;
+  if (focus === "fleet" && fit(69)) return `Does ${subRef(fit(69)!)} have room for ${load} of charging?`;
+  if (focus === "factory" && fit(115)) return `Does ${subRef(fit(115)!)} have room for a new ${load} service?`;
+  if (focus === "heavy" && ehv && ehv.mi <= 6) return `What would a new substation off the ${fmtKv(ehv.kv)} line ${fmtMi(ehv.mi)} away cost, and who pays for it?`;
+  if (focus === "heavy" && strong && strong.props.kv >= 230 && strong.mi <= 5) return `Does ${subRef(strong)} have room for ${load}?`;
+  if ((focus === "factory" || focus === "heavy") && hv && hv.mi <= 5) return `What would a tap off the ${fmtKv(hv.kv)} line ${fmtMi(hv.mi)} away cost?`;
+  return `Which substation would serve ${load} here, and does it need upgrades first? Pop Rocks found no strong one close by.`;
+}
+
+export function siteSummary(r: SiteReport, m: ModelResult | null, focus: AssetId): SiteSummary {
+  const asset = ASSETS.find((a) => a.id === focus)!;
+  const fits = assetFits(r);
+  const fit = fits.find((f) => f.id === focus)!;
+  const what = asset.name.toLowerCase();
+  const where = r.place ? placeLabel(r).replace(/^In /, "in ") : `at ${placeLabel(r)}`;
+  const best = bestFit(fits.filter((f) => f.id !== "kitchen"));
+  const load = asset.load.charAt(0).toLowerCase() + asset.load.slice(1);
+
+  const verdict =
+    `The grid ${where} ${CAN[fit.level]} power a ${what} (${load}). ${fit.reason}.` +
+    ` The site scores ${r.score} of 100 on the power rules` +
+    (m ? ` and beats ${m.percentile}% of nearby land on the site model.` : ".") +
+    (best && best.asset.id !== focus ? ` The biggest use it likely carries is a ${best.asset.name.toLowerCase()}.` : "");
+
   const hv = r.nearestHv?.mi ?? Infinity;
-  const best = bestFit(assetFits(r));
-  const fitLine = best ? ` The grid here looks able to carry ${best.level === "good" ? "up to" : "possibly"} a ${best.asset.name.toLowerCase()} (${best.asset.load}).` : " The grid here suits only small, light uses.";
-  const verdict = `${r.grade} power site ${siteName(r).replace(/^In /, "in ")}, scoring ${r.score} out of 100 on the readiness rules` +
-    (m ? ` and beating ${m.percentile}% of nearby land on the site model.` : ".") +
-    fitLine;
   const power =
     `The closest substation is ${fmtMi(r.nearestSub?.mi)} away` +
-    (r.strongestSub ? `, and the strongest within 5 miles runs at ${fmtKv(r.strongestSub.props.kv)}.` : ", with no substation found within 5 miles.") +
+    (r.strongestSub ? `, and the strongest within 5 miles runs at ${fmtKv(r.strongestSub.props.kv)}.` : ", with none found within 5 miles.") +
     ` The nearest 220 kV or higher line is ${fmtMi(hv)} away, and ${fmtMw(r.gen.totalMw)} of generation sits within ${r.radiusMi} miles.` +
     (r.capacity
-      ? ` ${r.capacity.nearest.utility.id}'s own capacity map says the lines within half a mile can take up to ${fmtCap(r.capacity.best.mw)} of new load without upgrades.`
+      ? ` ${r.capacity.nearest.utility.id}'s own map says the lines within half a mile can take up to ${fmtCap(r.capacity.best.mw)} of new load without upgrades.`
       : " The utility does not publish spare line capacity here, so only a load study can confirm it.") +
-    (r.utility ? ` ${r.utility.name} serves the area${r.utility.cents ? `, with industrial power around ${fmtCents(r.utility.cents)}` : ""}.` : "") +
-    (r.queue?.projects ? ` ${fmtMw(r.queue.mw)} of new generators and batteries are waiting in the county's interconnection queue.` : "");
+    (r.utility ? ` ${r.utility.name} serves the area${r.utility.cents ? `, with industrial power around ${fmtCents(r.utility.cents)}` : ""}.` : "");
+
   const z = r.zoning;
   const f = r.flood;
+  const zoning =
+    z?.status === "district"
+      ? `Zoning is ${z.code} (${z.cls}), which Pop Rocks reads as ${VERDICT_TEXT[z.verdicts[focus] ?? "check"].toLowerCase()} for a ${what}${z.verified ? "" : ", not yet checked against the city's code"}.`
+      : z?.status === "unzoned"
+        ? "There is no city zoning here, so deed restrictions and development rules decide what can be built."
+        : "Pop Rocks has no zoning map here, so check the city or county.";
   const site =
+    zoning +
     (f?.status === "in" ? ` The site sits in FEMA flood zone ${f.zone}${f.floodway ? ", inside the floodway," : ""} so the building must be raised or flood proofed.` : "") +
     (r.rail?.line && r.rail.line.mi <= 1 ? ` Freight rail runs ${fmtMi(r.rail.line.mi)} away (${railLineText(r.rail.line)}).` : "") +
-    (r.water?.status === "system" ? ` ${r.water.name} supplies water here.` : "");
-  const zoningNext =
-    z?.status === "district"
-      ? `. Zoning is ${z.code} (${z.cls}), which Pop Rocks reads as ${VERDICT_TEXT[z.verdicts.factory ?? "check"].toLowerCase()} for a factory; confirm with the city, then check parcel size and title`
-      : ". Then check zoning, parcel size and title, which this screen does not cover";
-  const next =
-    (hv < 3 ? "Ask the utility for a load study on the nearby high voltage line" : "Ask the utility what a new service extension would cost and how long it would take") +
-    zoningNext +
-    (r.highway && r.highway.mi > 5 ? `, and budget for road access since the nearest freeway is ${fmtMi(r.highway.mi)} away.` : ".");
-  return `Verdict\n${verdict}${site}\n\nPower\n${power}\n\nNext steps\n${next}`;
+    (r.highway && r.highway.mi > 5 ? ` The nearest freeway is ${fmtMi(r.highway.mi)} away, so budget for road access.` : "") +
+    (r.water?.status === "system" ? ` ${r.water.name} supplies water.` : "");
+
+  const ask: string[] = [];
+  const c = r.capacity;
+  if (c)
+    ask.push(
+      `Can ${c.nearest.circuit}${c.nearest.sub ? `, fed by ${c.nearest.sub} substation,` : ""} take ${load} here? Its map shows ${fmtCap(c.nearest.mw)} spare on that line and ${fmtCap(c.best.mw)} on the best line within half a mile.`,
+    );
+  else ask.push(`How much new load can the lines here take? Capacity isn't published for this spot, so ask for a preliminary load check for ${load}.`);
+  ask.push(connectQuestion(r, focus, load));
+  ask.push(`How long until ${load} could be switched on here, and what would the upgrades cost?`);
+  const u = r.utility;
+  if (u?.cents)
+    ask.push(`Which large power rate would apply? ${u.basis === "s" ? `The state's ${u.priceYear} average` : `${u.name}'s ${u.priceYear} average`} industrial price was ${fmtCents(u.cents)}.`);
+
+  return { verdict, power, site, ask };
+}
+
+// The whole report as plain text, to paste into an email or a deal memo.
+export function reportText(title: string, r: SiteReport, m: ModelResult | null, focus: AssetId) {
+  const s = siteSummary(r, m, focus);
+  return [
+    `${title} (${r.lat.toFixed(4)}, ${r.lon.toFixed(4)})`,
+    "",
+    s.verdict,
+    "",
+    s.power,
+    "",
+    s.site,
+    "",
+    "What to ask the utility:",
+    ...s.ask.map((q) => `- ${q}`),
+    "",
+    "Facts and sources:",
+    facts(r, m),
+    "",
+    "Screening estimate from public data, made with Pop Rocks. Confirm load capacity with the utility before signing anything.",
+  ].join("\n");
 }

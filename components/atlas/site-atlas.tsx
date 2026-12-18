@@ -15,14 +15,12 @@ import { waterAt, type SiteWater } from "@/lib/water";
 import { FUELS, type Region } from "@/lib/constants";
 import { ASSETS, assetFits, bestFit, type AssetId } from "@/lib/fit";
 import { findBestSpots, viewTooWide, type Bounds, type Spot } from "@/lib/spots";
-import { nearbyContext } from "@/lib/nearby";
 import { MapKey } from "./map-key";
 import { Sidebar } from "./sidebar";
 import { SitePanel } from "./site-panel";
 import { SearchBox } from "./search-box";
 import { Shortlist, type SavedSite } from "./shortlist";
-import { Setup, SETUP_KEY } from "./setup";
-import { getAI } from "./site-intel";
+import { Welcome, WELCOME_KEY } from "./welcome";
 import type { LayerState, MapViewProps } from "./map-view";
 
 const MapView = dynamic(() => import("./map-view").then((m) => m.MapView), { ssr: false });
@@ -69,29 +67,23 @@ export function SiteAtlas() {
   const [listNote, setListNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const listRun = useRef(0);
-  const [setupStep, setSetupStep] = useState<number | null>(null);
-  const [aiName, setAiName] = useState<string | null | undefined>(undefined);
+  const [welcome, setWelcome] = useState(false);
 
-  // First run shows the setup; the bottom bar can reopen its AI step later.
+  // The first run opens on the welcome card.
   useEffect(() => {
     try {
-      if (!localStorage.getItem(SETUP_KEY)) setSetupStep(0);
+      if (!localStorage.getItem(WELCOME_KEY)) setWelcome(true);
     } catch {
       /* storage not available */
     }
-    const refresh = () => getAI().then((a) => setAiName(a?.model ?? null));
-    refresh();
-    window.addEventListener("poprocks-ai", refresh);
-    return () => window.removeEventListener("poprocks-ai", refresh);
   }, []);
-  const finishSetup = () => {
-    setSetupStep(null);
+  const finishWelcome = () => {
+    setWelcome(false);
     try {
-      localStorage.setItem(SETUP_KEY, "done");
+      localStorage.setItem(WELCOME_KEY, "done");
     } catch {
       /* storage not available */
     }
-    getAI(true).then((a) => setAiName(a?.model ?? null));
   };
   const spotRun = useRef(0);
 
@@ -305,8 +297,6 @@ export function SiteAtlas() {
   );
   const modelResult = useMemo(() => (activeModel && features ? runModel(activeModel, features) : null), [activeModel, features]);
 
-  const chatContext = useMemo(() => (data && report ? nearbyContext(data, report, modelResult) : ""), [data, report, modelResult]);
-
   const isSaved = shortlist.some((s) => s.id === siteId);
 
   const toggleSave = useCallback(() => {
@@ -445,8 +435,6 @@ export function SiteAtlas() {
             onRegion={onRegion}
             built={data?.meta.built ?? ""}
             counts={data?.meta.counts ?? null}
-            aiName={aiName}
-            onSetupAI={() => setSetupStep(1)}
             onHide={() => setSideOpen(false)}
             site={site}
             spots={spots}
@@ -534,7 +522,7 @@ export function SiteAtlas() {
           />
         )}
         {report && (
-          <SitePanel report={report} model={activeModel!} result={modelResult} blind={data ? blindTestFor(data, activeModel) : null} name={site?.name} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} chatContext={chatContext} />
+          <SitePanel report={report} model={activeModel!} result={modelResult} blind={data ? blindTestFor(data, activeModel) : null} name={site?.name} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} />
         )}
         {dragging && (
           <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center bg-[#0b0e14]/55 backdrop-blur-[2px]">
@@ -547,13 +535,11 @@ export function SiteAtlas() {
           </div>
         )}
       </main>
-      {setupStep !== null && data && (
-        <Setup
-          startStep={setupStep}
+      {welcome && data && (
+        <Welcome
           counts={data.meta.counts}
-          onClose={finishSetup}
           onDone={(pick) => {
-            finishSetup();
+            finishWelcome();
             if (!pick) return;
             setFocus(pick.focus);
             if (pick.region) {

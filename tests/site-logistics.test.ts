@@ -4,7 +4,7 @@ import { decodeGas, gasAt } from "../lib/gas";
 import { decodePorts, portNear, portText } from "../lib/ports";
 import { laborAt, laborLine, lqText, vsUs, type LaborFile } from "../lib/labor";
 import { decodeParcels, parcelLine, parcelsNear } from "../lib/parcels";
-import { gasLine, highwayLine, portLine } from "../lib/memo";
+import { gasLine, highwayLine, portLine } from "../lib/summary";
 import { analyzeSite } from "../lib/score";
 import { chainOf, makeAtlas } from "./fixtures";
 

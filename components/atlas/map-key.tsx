@@ -97,12 +97,12 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
           <Item
             mark={<span className="size-3 border border-[#4b9cd3] bg-[#4b9cd3]/25" />}
             title="Blue patches: industrial zoning"
-            text="Districts zoned for industry, from each city's own zoning map. Zoom in to a city to see them. Ten Atoms markets so far."
+            text="Districts zoned for industry, from each city's own zoning map. Zoom in to a city to see them. The ten preset markets so far."
           />
           <Item
             mark={<span className="size-3 border border-[#2cc5b5] bg-[#2cc5b5]/25" />}
             title="Teal patches: flood zones"
-            text="FEMA's 100 year flood zones. Darker teal is a floodway, where building is very restricted. Zoom in to an Atoms market to see them."
+            text="FEMA's 100 year flood zones. Darker teal is a floodway, where building is very restricted. Zoom in to one of the ten preset markets to see them."
           />
           <Item
             mark={<span className="h-0.5 w-6 bg-[#a08b72]" />}

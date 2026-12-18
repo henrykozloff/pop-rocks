@@ -1,7 +1,7 @@
 import type { FeatureCollection, Polygon } from "geojson";
 import { inBox, indexPolys, polysAt, type PolyIndex, type PolyRow } from "./polygons";
 
-// FEMA 100 year flood zones (Special Flood Hazard Areas) for the Atoms markets, built by
+// FEMA 100 year flood zones (Special Flood Hazard Areas) for the ten preset markets, built by
 // scripts/build_flood.py from FEMA's National Flood Hazard Layer. One file per market, loaded the
 // first time a site or the map needs it. Outside those markets the app says it has no flood map.
 

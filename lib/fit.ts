@@ -8,16 +8,16 @@ import { fmtCap } from "./capacity";
 export type AssetId = "kitchen" | "warehouse" | "fleet" | "factory" | "heavy";
 export type FitLevel = "good" | "maybe" | "poor";
 
-export const ASSETS: { id: AssetId; name: string; load: string; needs: string; atoms: string; hotspotKv: number }[] = [
-  { id: "kitchen", name: "Kitchen", load: "Under 1 MW", needs: "Local power and a short drive to customers", atoms: "Robot run kitchens close to the people they deliver to", hotspotKv: 0 },
-  { id: "warehouse", name: "Warehouse", load: "1 to 5 MW", needs: "A substation within a few miles and a highway", atoms: "Parts, spares and finished robots staged near customers", hotspotKv: 69 },
-  { id: "fleet", name: "Fleet depot", load: "2 to 10 MW", needs: "A 69 kV+ substation close by, a highway and a city nearby", atoms: "Charging and service hubs for delivery robots and self driving trucks", hotspotKv: 69 },
-  { id: "factory", name: "Factory", load: "10 to 50 MW", needs: "A 115 kV or stronger substation close by", atoms: "Robot and component assembly lines", hotspotKv: 115 },
-  { id: "heavy", name: "Heavy plant", load: "50 MW and up", needs: "A 230 kV+ substation or 345 kV line next door", atoms: "Large scale manufacturing, or compute to train Atoms' AI", hotspotKv: 230 },
+export const ASSETS: { id: AssetId; name: string; load: string; needs: string; use: string; hotspotKv: number }[] = [
+  { id: "kitchen", name: "Kitchen", load: "Under 1 MW", needs: "Local power and a short drive to customers", use: "Small food and delivery sites close to customers", hotspotKv: 0 },
+  { id: "warehouse", name: "Warehouse", load: "1 to 5 MW", needs: "A substation within a few miles and a highway", use: "Distribution centers and light assembly near customers", hotspotKv: 69 },
+  { id: "fleet", name: "Fleet depot", load: "2 to 10 MW", needs: "A 69 kV+ substation close by, a highway and a city nearby", use: "Charging and service depots for electric trucks and buses", hotspotKv: 69 },
+  { id: "factory", name: "Factory", load: "10 to 50 MW", needs: "A 115 kV or stronger substation close by", use: "Assembly plants and production lines", hotspotKv: 115 },
+  { id: "heavy", name: "Heavy plant", load: "50 MW and up", needs: "A 230 kV+ substation or 345 kV line next door", use: "Data centers and heavy industry, like chip fabs and steel mills", hotspotKv: 230 },
 ];
 
-// The building types the app offers to pick. Atoms doesn't site kitchens, so they stay out of
-// the pickers and the site report, though the fit rules below still cover them.
+// The building types the app offers to pick. Kitchens draw too little power for the grid to
+// matter, so they stay out of the pickers and the site report, though the fit rules still cover them.
 export const BUILDINGS = ASSETS.filter((a) => a.id !== "kitchen");
 
 export type AssetFit = { id: AssetId; level: FitLevel; reason: string };

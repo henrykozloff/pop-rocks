@@ -11,14 +11,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 app.whenReady().then(async () => {
   log("ready");
   const server = http.createServer((req, res) => {
-    if (req.url.startsWith("/ollama/")) {
-      const up = http.request({ host: "127.0.0.1", port: 11434, method: req.method, path: req.url.slice(7), headers: { "content-type": "application/json" } }, (u) => {
-        res.writeHead(u.statusCode, { "content-type": u.headers["content-type"] || "application/json" });
-        u.pipe(res);
-      });
-      up.on("error", () => res.writeHead(502).end("no ollama"));
-      return req.pipe(up);
-    }
     if (req.url.startsWith("/geocode?")) {
       http.get("http://127.0.0.1:4666/?" + req.url.split("?")[1], (u) => {
         res.writeHead(u.statusCode, { "content-type": "application/json" });

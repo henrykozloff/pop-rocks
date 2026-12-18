@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { plantGroupOf } from "@/lib/constants";
-import { BUILDINGS, assetFits, bestFit, type AssetId, type FitLevel } from "@/lib/fit";
+import { ASSETS, BUILDINGS, assetFits, bestFit, type AssetId, type FitLevel } from "@/lib/fit";
 import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "@/lib/score";
 import { cn } from "@/lib/utils";
 import { fmtCap } from "@/lib/capacity";
@@ -16,7 +16,7 @@ import { fmtAcres } from "@/lib/parcels";
 import type { SubProps } from "@/lib/data";
 import type { BlindTest, ModelResult, SiteModel } from "@/lib/model";
 import { SRC, capacitySource, modelSource, tag, zoningSource, type Source } from "@/lib/sources";
-import { ChatCard, MemoCard, ModelCard } from "./site-intel";
+import { ModelCard, SummaryCard } from "./site-intel";
 import { Fold, Heading } from "./parts";
 
 // Carolina blue when the grid is ready, amber when it might be, coral when it likely isn't.
@@ -69,29 +69,35 @@ const levelStyle: Record<FitLevel, { label: string; text: string; bar: string }>
   poor: { label: "Unlikely", text: "text-faint", bar: "bg-border" },
 };
 
-// The score, the biggest building the grid can likely carry, and the site model, in one block.
-function Hero({ report, model, result }: { report: SiteReport; model: SiteModel; result: ModelResult | null }) {
-  const best = bestFit(assetFits(report).filter((f) => f.id !== "kitchen"));
+// The answer for the building you picked, with the score, the reason and the site model in one block.
+const ANSWER: Record<FitLevel, { text: string; cls: string }> = {
+  good: { text: "Likely yes", cls: "text-primary" },
+  maybe: { text: "Possibly", cls: "text-amber" },
+  poor: { text: "Unlikely", cls: "text-coral" },
+};
+
+function Hero({ report, model, result, focus }: { report: SiteReport; model: SiteModel; result: ModelResult | null; focus: AssetId }) {
+  const fits = assetFits(report);
+  const asset = ASSETS.find((a) => a.id === focus)!;
+  const mine = fits.find((f) => f.id === focus)!;
+  const best = bestFit(fits.filter((f) => f.id !== "kitchen"));
   return (
-    <div className="mx-4 flex items-center gap-4 rounded-xl bg-secondary/80 p-4">
-      <ScoreRing score={report.score} grade={report.grade} />
-      <div className="min-w-0 flex-1">
-        <div className="text-[11px] text-muted-foreground">What the grid here can support</div>
-        <div className="mt-0.5 text-[19px] leading-tight font-semibold">
-          {best ? (
-            <>
-              {best.level === "good" ? "Up to a " : "Maybe a "}
-              <span className={best.level === "good" ? "text-primary" : "text-amber"}>{best.asset.name.toLowerCase()}</span>
-            </>
-          ) : (
-            "Only small, light uses"
-          )}
+    <div className="mx-4 rounded-xl bg-secondary/80 p-4">
+      <div className="mb-3 text-[12px] text-muted-foreground">
+        Can the grid here power a {asset.name.toLowerCase()} <span className="num">({asset.load})</span>?
+      </div>
+      <div className="flex items-center gap-4">
+        <ScoreRing score={report.score} grade={report.grade} />
+        <div className="min-w-0 flex-1">
+          <div className={cn("text-[21px] leading-tight font-semibold", ANSWER[mine.level].cls)}>{ANSWER[mine.level].text}</div>
+          <div className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{mine.reason}</div>
+          <div className="mt-1 text-[10px] text-faint">
+            Power score <span className="num">{report.score}</span>, {report.grade.toLowerCase()}.{" "}
+            {best && best.asset.id !== focus ? `Biggest it can likely carry: ${best.level === "good" ? "a" : "maybe a"} ${best.asset.name.toLowerCase()}. ` : ""}
+            From OSM, HIFLD and {tag(SRC.plants)}
+          </div>
+          {result ? <ModelCard model={model} result={result} compact /> : <div className="mt-3 text-[11px] text-faint">Site model not loaded</div>}
         </div>
-        <div className="mt-0.5 text-[12px] text-muted-foreground">
-          Power score <span className="num">{report.score}</span>, {report.grade.toLowerCase()}
-        </div>
-        <div className="text-[10px] text-faint">From OSM, HIFLD and {tag(SRC.plants)}</div>
-        {result ? <ModelCard model={model} result={result} compact /> : <div className="mt-3 text-[11px] text-faint">Site model not loaded</div>}
       </div>
     </div>
   );
@@ -100,8 +106,6 @@ function Hero({ report, model, result }: { report: SiteReport; model: SiteModel;
 // One rounded bar per building type: blue for a good fit, amber for possible.
 function FitLadder({ report, focus }: { report: SiteReport; focus: AssetId }) {
   const fits = assetFits(report);
-  const picked = BUILDINGS.find((a) => a.id === focus);
-  const mine = fits.find((f) => f.id === focus);
   return (
     <section className="px-5 pt-5">
       <Heading right="Rule of thumb" className="mb-2.5">
@@ -119,12 +123,7 @@ function FitLadder({ report, focus }: { report: SiteReport; focus: AssetId }) {
           );
         })}
       </div>
-      {picked && mine && (
-        <p className="mt-3 text-[12px] leading-snug text-muted-foreground">
-          <span className="text-foreground">{picked.name}:</span> {mine.reason}.
-        </p>
-      )}
-      <p className="mt-1 text-[10.5px] leading-snug text-faint">Rules of thumb from typical loads. The utility confirms real capacity.</p>
+      <p className="mt-3 text-[10.5px] leading-snug text-faint">Rules of thumb from typical loads. The utility confirms real capacity.</p>
     </section>
   );
 }
@@ -282,7 +281,7 @@ function LandFold({ report }: { report: SiteReport }) {
           flood === undefined
             ? "Looking up the flood map"
             : !flood || flood.status === "none"
-              ? "Pop Rocks has FEMA flood maps for the ten Atoms markets only. Check FEMA's map for this spot."
+              ? "Pop Rocks has FEMA flood maps for the ten preset markets only. Check FEMA's map for this spot."
               : flood.status === "out"
                 ? `Outside the mapped 100 year zones in FEMA's ${flood.market} maps`
                 : flood.text
@@ -429,7 +428,7 @@ function SourcesFold({ report, model }: { report: SiteReport; model: SiteModel }
   );
 }
 
-export function SitePanel({ report, model, result, blind, name, focus, saved, onSave, onClose, radius, setRadius, chatContext }: { report: SiteReport; model: SiteModel; result: ModelResult | null; blind: BlindTest | null; name?: string; focus: AssetId; saved: boolean; onSave: () => void; onClose: () => void; radius: number; setRadius: (r: number) => void; chatContext: string }) {
+export function SitePanel({ report, model, result, blind, name, focus, saved, onSave, onClose, radius, setRadius }: { report: SiteReport; model: SiteModel; result: ModelResult | null; blind: BlindTest | null; name?: string; focus: AssetId; saved: boolean; onSave: () => void; onClose: () => void; radius: number; setRadius: (r: number) => void }) {
   const title = name ?? placeLabel(report);
   const fuelColor = (f: string) => plantGroupOf(f).color;
   const byGroup = Object.values(
@@ -458,17 +457,14 @@ export function SitePanel({ report, model, result, blind, name, focus, saved, on
         </button>
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <Hero report={report} model={model} result={result} />
+        <Hero report={report} model={model} result={result} focus={focus} />
         <FitLadder report={report} focus={focus} />
         <Figures report={report} />
         <CapacityCard report={report} />
         <ZoningCard report={report} focus={focus} />
 
         <div className="mt-5 border-t">
-          <MemoCard report={report} result={result} />
-        </div>
-        <div className="border-t">
-          <ChatCard context={chatContext} siteKey={`${report.lat},${report.lon}`} />
+          <SummaryCard title={title} report={report} result={result} focus={focus} />
         </div>
 
         <Fold title="How the power score is built">

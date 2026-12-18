@@ -4,7 +4,7 @@ import { decodeRail, nearestRail, railAt, railLineText } from "../lib/rail";
 import { brownfieldsNear, decodeBrownfields } from "../lib/brownfields";
 import { indexPolys, polyAt, polysAt } from "../lib/polygons";
 import { floodText } from "../lib/flood";
-import { brownfieldLine, floodLine, railLine } from "../lib/memo";
+import { brownfieldLine, floodLine, railLine } from "../lib/summary";
 import { analyzeSite } from "../lib/score";
 import { makeAtlas } from "./fixtures";
 

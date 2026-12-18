@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { indexUtilities, queueAt, tidyUtilityName, utilityAt, type QueueFile, type Utilities } from "../lib/grid-context";
 import { zoningLine } from "../lib/zoning";
-import { capLine, facts } from "../lib/memo";
+import { capLine, facts } from "../lib/summary";
 import { modelFor } from "../lib/model";
 import { analyzeSite } from "../lib/score";
 import { makeAtlas } from "./fixtures";

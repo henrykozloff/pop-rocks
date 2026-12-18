@@ -7,19 +7,19 @@ export type Region = {
 };
 
 // Starter metros. Each one sits in a state whose full grid data ships with the app.
-// Preset views: US cities where Atoms lists an office or has announced work
-// (company profile, Oct 2026). The map itself covers the lower 48 states.
+// Preset views: ten big industrial metros, and the ones where Pop Rocks also has city zoning and
+// FEMA flood maps. The map itself covers the lower 48 states.
 export const REGIONS: Region[] = [
-  { id: "la", name: "Los Angeles", state: "CA", bounds: [-118.75, 33.6, -117.55, 34.3], note: "Atoms headquarters, ports of LA and Long Beach" },
-  { id: "sf", name: "SF Bay Area", state: "CA", bounds: [-122.65, 37.2, -121.55, 38.15], note: "San Francisco and Mountain View offices" },
-  { id: "sea", name: "Seattle", state: "WA", bounds: [-122.75, 47.15, -121.85, 47.85], note: "Seattle office, cheap hydro power" },
-  { id: "dfw", name: "Dallas Fort Worth", state: "TX", bounds: [-97.65, 32.5, -96.45, 33.25], note: "Dallas office, biggest US industrial market" },
-  { id: "aus", name: "Austin", state: "TX", bounds: [-98.2, 29.95, -97.3, 30.65], note: "Austin office, Picnic expansion in 2025" },
-  { id: "hou", name: "Houston", state: "TX", bounds: [-95.85, 29.45, -94.85, 30.15], note: "Picnic expansion, port and heavy power belt" },
-  { id: "pit", name: "Pittsburgh", state: "PA", bounds: [-80.35, 40.2, -79.6, 40.75], note: "Pittsburgh office, robotics talent from CMU" },
-  { id: "ind", name: "Indianapolis", state: "IN", bounds: [-86.55, 39.5, -85.75, 40.05], note: "Indianapolis office, central logistics hub" },
-  { id: "mia", name: "Miami", state: "FL", bounds: [-80.6, 25.55, -80.05, 26.15], note: "Miami office, gateway to Latin America" },
-  { id: "nyc", name: "New York metro", state: "NY / NJ", bounds: [-74.45, 40.5, -73.7, 41.0], note: "New York office and real estate team" },
+  { id: "la", name: "Los Angeles", state: "CA", bounds: [-118.75, 33.6, -117.55, 34.3], note: "Ports of LA and Long Beach, SCE capacity data" },
+  { id: "sf", name: "SF Bay Area", state: "CA", bounds: [-122.65, 37.2, -121.55, 38.15], note: "Tech and advanced manufacturing" },
+  { id: "sea", name: "Seattle", state: "WA", bounds: [-122.75, 47.15, -121.85, 47.85], note: "Cheap hydro power" },
+  { id: "dfw", name: "Dallas Fort Worth", state: "TX", bounds: [-97.65, 32.5, -96.45, 33.25], note: "Biggest US industrial market" },
+  { id: "aus", name: "Austin", state: "TX", bounds: [-98.2, 29.95, -97.3, 30.65], note: "Fast growing chip and EV plants" },
+  { id: "hou", name: "Houston", state: "TX", bounds: [-95.85, 29.45, -94.85, 30.15], note: "Port and petrochemical belt, no city zoning" },
+  { id: "pit", name: "Pittsburgh", state: "PA", bounds: [-80.35, 40.2, -79.6, 40.75], note: "Old industrial land along rail and river" },
+  { id: "ind", name: "Indianapolis", state: "IN", bounds: [-86.55, 39.5, -85.75, 40.05], note: "Central logistics hub" },
+  { id: "mia", name: "Miami", state: "FL", bounds: [-80.6, 25.55, -80.05, 26.15], note: "Gateway to Latin America" },
+  { id: "nyc", name: "New York metro", state: "NY / NJ", bounds: [-74.45, 40.5, -73.7, 41.0], note: "Con Edison capacity data, ports of NY and NJ" },
 ];
 
 export const US_BOUNDS: [number, number, number, number] = [-125, 24.5, -66.5, 49.5];
@@ -107,14 +107,14 @@ export const SOURCES = [
   },
   {
     layer: "Zoning",
-    name: "City zoning maps for ten Atoms markets",
+    name: "City zoning maps for the ten preset markets",
     detail: "NYC, Los Angeles city and unincorporated county (county map last fully refreshed in 2014), San Francisco, Seattle, Austin, Dallas Fort Worth suburbs (Texas Zoning Atlas), Pittsburgh, Indianapolis, Miami and Miami-Dade. What each district allows is Pop Rocks' reading of the code, not yet checked by the cities.",
     url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md",
   },
   {
     layer: "Flood zones",
     name: "FEMA National Flood Hazard Layer, 100 year flood zones",
-    detail: "Special flood hazard areas (zones A and V, with floodways) inside the ten Atoms market boxes, from FEMA's own map service.",
+    detail: "Special flood hazard areas (zones A and V, with floodways) inside the ten preset market boxes, from FEMA's own map service.",
     url: "https://msc.fema.gov/portal/search",
   },
   {

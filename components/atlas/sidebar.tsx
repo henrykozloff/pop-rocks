@@ -28,8 +28,6 @@ type Props = {
   onRegion: (r: Region) => void;
   built: string;
   counts: Record<string, number> | null;
-  aiName: string | null | undefined;
-  onSetupAI: () => void;
   onHide: () => void;
   site: { lon: number; lat: number } | null;
   spots: Spot[] | null;
@@ -124,7 +122,7 @@ export function Sidebar(p: Props) {
         <img src="logo.png" alt="" className="size-8 rounded-[9px]" />
         <div className="min-w-0 flex-1 leading-none">
           <div className="text-[15px] font-semibold tracking-[-0.01em]">Pop Rocks</div>
-          <div className="mt-[4px] text-[11px] text-muted-foreground">Grid and land for Atoms sites</div>
+          <div className="mt-[4px] text-[11px] text-muted-foreground">Power for industrial sites</div>
         </div>
         <button onClick={p.onHide} className="text-[12px] text-muted-foreground hover:text-foreground">
           Hide
@@ -179,7 +177,7 @@ export function Sidebar(p: Props) {
             <span className="w-[78px] shrink-0" />
           </div>
           <p className="mt-2 text-[12px] leading-[1.5] text-muted-foreground">
-            {asset.atoms}. Needs {asset.needs.charAt(0).toLowerCase() + asset.needs.slice(1)}.
+            {asset.use}. Needs {asset.needs.charAt(0).toLowerCase() + asset.needs.slice(1)}.
           </p>
           {p.blind && (
             <p className="mt-2 text-[12px] leading-[1.5] text-muted-foreground">
@@ -410,18 +408,7 @@ export function Sidebar(p: Props) {
 
       <footer className="border-t px-5 py-3 text-[10.5px] leading-[1.6] text-faint">
         <div>
-          {p.counts ? "Runs offline. " : "Loading the grid. "}
-          <button onClick={p.onSetupAI} className="hover:text-foreground" title="Set up the local AI">
-            {p.aiName === undefined ? (
-              "Local AI"
-            ) : p.aiName ? (
-              <>
-                Local AI ready: <span className="text-muted-foreground">{p.aiName.replace(/^hf\.co\/[^/]+\//, "")}</span>
-              </>
-            ) : (
-              <span className="text-amber">Local AI not set up</span>
-            )}
-          </button>
+          {p.counts ? "Runs offline. Screening estimates from public data." : "Loading the grid."}
         </div>
         {p.counts && (
           <div className="num">

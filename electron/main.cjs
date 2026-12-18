@@ -20,32 +20,6 @@ const TYPES = {
   ".ico": "image/x-icon",
 };
 
-// Local AI: pass /ollama/* through to Ollama on this Mac (127.0.0.1:11434).
-// Going through our own server keeps the page same-origin, so no CORS setup is needed.
-function proxyOllama(req, res) {
-  const up = http.request(
-    {
-      host: "127.0.0.1",
-      port: 11434,
-      method: req.method,
-      path: req.url.slice("/ollama".length),
-      headers: { "content-type": req.headers["content-type"] || "application/json" },
-    },
-    (upRes) => {
-      res.writeHead(upRes.statusCode || 502, { "content-type": upRes.headers["content-type"] || "application/json" });
-      upRes.pipe(res);
-    },
-  );
-  up.on("error", () => {
-    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
-    res.end("Ollama is not running");
-  });
-  res.on("close", () => {
-    if (!res.writableEnded) up.destroy();
-  });
-  req.pipe(up);
-}
-
 // Address search: pass /geocode?address=... to the free US Census Bureau geocoder.
 // POPROCKS_GEOCODER can point somewhere else for testing.
 const GEOCODER = process.env.POPROCKS_GEOCODER || "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
@@ -68,7 +42,6 @@ function proxyGeocode(req, res) {
 function startServer(root) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
-      if ((req.url || "").startsWith("/ollama/")) return proxyOllama(req, res);
       if ((req.url || "").startsWith("/geocode?")) return proxyGeocode(req, res);
       const url = decodeURIComponent((req.url || "/").split("?")[0]);
       let file = path.normalize(path.join(root, url));

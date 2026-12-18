@@ -2,7 +2,7 @@ import type { FeatureCollection, Polygon } from "geojson";
 import type { AssetId } from "./fit";
 import { inBox, indexPolys, polyAt, type PolyIndex, type PolyRow } from "./polygons";
 
-// Zoning districts for the Atoms markets, built by scripts/build_zoning.py from each city's own
+// Zoning districts for the ten preset markets, built by scripts/build_zoning.py from each city's own
 // zoning file. Each market loads the first time a site or the map needs it.
 
 export type ZoningMarket = { key: string; name: string; source: string; url: string; bbox: [number, number, number, number] };
