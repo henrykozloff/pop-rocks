@@ -83,7 +83,7 @@ function Basis({ answer, mw }: { answer: Answer; mw: number }) {
     );
   const big = answer.basis === "big";
   return (
-    <div className="mt-4 rounded-xl bg-amber/[0.1] px-4 py-3">
+    <div className="mt-4 rounded-xl bg-secondary/80 px-4 py-3">
       <div className="text-[13px] font-semibold text-amber">{big ? "Too big for the published numbers" : "Spare capacity not published here"}</div>
       <p className="mt-1 text-[12px] leading-snug text-muted-foreground">
         {big
@@ -220,7 +220,7 @@ export function QuickCheck() {
   }
 
   return (
-    <main className="relative h-full overflow-hidden bg-[#0b0e14]">
+    <main className="relative h-full overflow-hidden bg-[#050912]">
       {data && (
         <MapView
           data={data}
@@ -246,6 +246,7 @@ export function QuickCheck() {
         className="absolute top-3 left-3 z-20 flex max-h-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border bg-card/[0.92] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl"
         style={{ width: CARD }}
       >
+        <div className="h-[3px] shrink-0 bg-candy" />
         <div className="traffic-space app-drag" />
         <div className="min-h-0 flex-1 overflow-y-auto px-7 pt-6 pb-6">
           <div className="app-drag flex items-center gap-2.5">
@@ -278,11 +279,11 @@ export function QuickCheck() {
                     aria-pressed={picked?.id === p.id}
                     className={cn(
                       "flex items-baseline justify-between rounded-lg px-2.5 py-2 text-left text-[13px]",
-                      picked?.id === p.id ? "bg-primary/[0.14] font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+                      picked?.id === p.id ? "bg-primary/[0.22] font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
                     )}
                   >
                     {p.name}
-                    <span className="num text-[11px] font-normal text-faint">{p.label}</span>
+                    <span className={cn("num text-[11px] font-normal", picked?.id === p.id ? "text-primary" : "text-faint")}>{p.label}</span>
                   </button>
                 ))}
               </div>
@@ -318,18 +319,21 @@ export function QuickCheck() {
           {loadError && <p className="mt-4 text-[12.5px] text-coral">The grid data did not load: {loadError}</p>}
 
           {report && answer && (
-            <div className="mt-7 border-t pt-6">
-              <div className="text-[12px] text-muted-foreground">
-                {place}, <span className="num">{fmtNeed(mw)}</span>
+            <div className="mt-7">
+              {/* The answer sits on a Carolina blue band, edge to edge across the card */}
+              <div className="-mx-7 bg-primary/[0.12] px-7 py-6">
+                <div className="text-[12px] text-muted-foreground">
+                  {place}, <span className="num">{fmtNeed(mw)}</span>
+                </div>
+                <div className={cn("mt-1 text-[38px] leading-none font-bold tracking-tight", LEVEL_CLS[answer.level])}>{LEVEL_TEXT[answer.level]}</div>
+                {/* Right under the answer, so a rule of thumb never reads like a measured number */}
+                <div className={cn("mt-2 text-[12.5px] font-medium", answer.basis === "map" ? "text-primary" : "text-amber")}>
+                  {answer.basis === "map" ? "From the utility's own numbers" : "Rule of thumb, not the utility's numbers"}
+                </div>
+                <p className="mt-2.5 text-[14px] leading-snug">{answer.why}</p>
               </div>
-              <div className={cn("mt-1 text-[34px] leading-none font-semibold tracking-tight", LEVEL_CLS[answer.level])}>{LEVEL_TEXT[answer.level]}</div>
-              {/* Right under the answer, so a rule of thumb never reads like a measured number */}
-              <div className={cn("mt-2 text-[12.5px] font-medium", answer.basis === "map" ? "text-primary" : "text-amber")}>
-                {answer.basis === "map" ? "From the utility's own numbers" : "Rule of thumb, not the utility's numbers"}
-              </div>
-              <p className="mt-2.5 text-[14px] leading-snug">{answer.why}</p>
 
-              <div className="mt-5 border-y py-1.5">
+              <div className="mt-3 border-b py-1.5">
                 {keyFacts(report, mw).map((f) => (
                   <Row key={f.label} label={f.label} sub={f.sub} value={f.value} />
                 ))}

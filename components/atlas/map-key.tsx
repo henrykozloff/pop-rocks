@@ -31,7 +31,7 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
       {open && (
         <div className="grid max-h-[46vh] gap-3.5 overflow-y-auto border-t px-3.5 pt-3 pb-3.5">
           <Item
-            mark={<span className="size-5 rounded-full bg-[radial-gradient(circle,#fff0dc_0%,#ffbe3c_35%,#28aaaa_70%,transparent_72%)]" />}
+            mark={<span className="size-5 rounded-full bg-[radial-gradient(circle,#ffecf4_0%,#ff3d7f_24%,#ffc21a_44%,#4b9cd3_66%,transparent_72%)]" />}
             title="Glow: power hotspots"
             text="Places where strong substations cluster. Brighter glow means more grid nearby for the site type you picked."
           />
@@ -59,14 +59,14 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             </div>
           </div>
           <Item
-            mark={<span className="size-3 rounded-full border-2 border-[#ffb43d] bg-[#0b0e14]" />}
+            mark={<span className="size-3 rounded-full border-2 border-[#ffc21a] bg-[#050912]" />}
             title="Rings: substations"
             text="Where a site would plug into the grid. Zoom in to see them. From OpenStreetMap, or estimated from where lines meet where it has none."
           />
           <div className="flex gap-3">
             <div className="flex w-7 shrink-0 items-start justify-center gap-0.5 pt-1.5">
-              <span className="size-1.5 rounded-full bg-[#ff6b8a]" />
-              <span className="size-1.5 rounded-full bg-[#ffc93d]" />
+              <span className="size-1.5 rounded-full bg-[#ff4f7b]" />
+              <span className="size-1.5 rounded-full bg-[#ffc21a]" />
               <span className="size-1.5 rounded-full bg-[#4b9cd3]" />
             </div>
             <div className="min-w-0">
@@ -78,8 +78,8 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
           </div>
           <div className="flex gap-3">
             <div className="flex w-7 shrink-0 items-end justify-center gap-0.5 pt-1">
-              <span className="size-1.5 rounded-full bg-[#ff7a2f]" />
-              <span className="size-3 rounded-full bg-[#b18cff]" />
+              <span className="size-1.5 rounded-full bg-[#ff7a1a]" />
+              <span className="size-3 rounded-full bg-[#a98bff]" />
             </div>
             <div className="min-w-0">
               <div className="text-[12.5px] font-semibold">Dots: power plants</div>
@@ -100,32 +100,32 @@ export function MapKey({ collapse = false }: { collapse?: boolean }) {
             text="Districts zoned for industry, from each city's own zoning map. Zoom in to a city to see them. The ten preset markets so far."
           />
           <Item
-            mark={<span className="size-3 border border-[#2cc5b5] bg-[#2cc5b5]/25" />}
+            mark={<span className="size-3 border border-[#22d3c0] bg-[#22d3c0]/25" />}
             title="Teal patches: flood zones"
             text="FEMA's 100 year flood zones. Darker teal is a floodway, where building is very restricted. Zoom in to one of the ten preset markets to see them."
           />
           <Item
-            mark={<span className="h-0.5 w-6 bg-[#a08b72]" />}
+            mark={<span className="h-0.5 w-6 bg-[#c2a27a]" />}
             title="Brown lines: freight rail"
             text="Main lines show first; spurs, sidings and yards appear as you zoom in. Sand dots are rail to truck terminals."
           />
           <Item
-            mark={<span className="size-2 rounded-full border border-[#0b0e14] bg-[#c08a4e]" />}
+            mark={<span className="size-2 rounded-full border border-[#050912] bg-[#d99550]" />}
             title="Ochre dots: EPA brownfields"
             text="Old industrial land assessed or cleaned up with EPA grants. Turn them on in the layer list and zoom in."
           />
           <Item
-            mark={<span className="size-2.5 rounded-full border border-[#0b0e14] bg-[#cfd8e3]" />}
+            mark={<span className="size-2.5 rounded-full border border-[#050912] bg-[#cfd8e3]" />}
             title="Pale dots: industrial parcels"
             text="Industrial properties on the tax roll, sized by acreage. New Jersey and Allegheny County (Pittsburgh) only. Zoom in to a city."
           />
           <Item
-            mark={<span className="h-0 w-6 border-t-2 border-dashed border-[#a48ad6]" />}
+            mark={<span className="h-0 w-6 border-t-2 border-dashed border-[#b09af0]" />}
             title="Dashed violet lines: gas pipelines"
             text="Interstate and intrastate natural gas pipelines from EIA. Turn them on in the layer list."
           />
           <Item
-            mark={<span className="size-3.5 rounded-full border-2 border-[#0b0e14] bg-primary ring-[1.5px] ring-primary" />}
+            mark={<span className="size-3.5 rounded-full border-2 border-[#050912] bg-primary ring-[1.5px] ring-primary" />}
             title="Blue pin: your site"
             text="Dashed lines point to its nearest substation and nearest big line."
           />

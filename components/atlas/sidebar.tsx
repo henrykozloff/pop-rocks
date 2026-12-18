@@ -115,6 +115,7 @@ export function Sidebar(p: Props) {
 
   return (
     <aside className="absolute top-3 bottom-3 left-3 z-20 flex w-[340px] flex-col overflow-hidden rounded-2xl border bg-card/[0.86] shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl animate-in fade-in-0 slide-in-from-left-2 duration-200">
+      <div className="h-[3px] shrink-0 bg-candy" />
       {/* Room for the Mac window buttons, which also drags the window */}
       <div className="traffic-space app-drag" />
       <div className="app-drag flex items-center gap-3 px-5 pt-4 pb-3">
@@ -154,7 +155,7 @@ export function Sidebar(p: Props) {
                   aria-pressed={on}
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-2.5 py-[9px] text-left",
-                    on ? "bg-primary/[0.14]" : "hover:bg-secondary/70",
+                    on ? "bg-primary/[0.22]" : "hover:bg-secondary/70",
                   )}
                 >
                   <span className={cn("w-[86px] shrink-0 text-[13px]", on ? "font-semibold text-primary" : "text-foreground")}>{a.name}</span>
@@ -201,7 +202,7 @@ export function Sidebar(p: Props) {
                 title={r.note}
                 className={cn(
                   "truncate rounded-lg px-2.5 py-[7px] text-left text-[13px]",
-                  p.activeRegion === r.id ? "bg-primary/[0.14] font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+                  p.activeRegion === r.id ? "bg-primary/[0.22] font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
                 )}
               >
                 {r.name}
@@ -257,7 +258,7 @@ export function Sidebar(p: Props) {
                     <button
                       key={s.input.row}
                       onClick={() => p.onOpenRanked(s)}
-                      className={cn("group flex items-start gap-3 rounded-lg px-2.5 py-2 text-left", isOpen(s) ? "bg-primary/[0.14]" : "hover:bg-secondary/70")}
+                      className={cn("group flex items-start gap-3 rounded-lg px-2.5 py-2 text-left", isOpen(s) ? "bg-primary/[0.22]" : "hover:bg-secondary/70")}
                     >
                       <span className="num w-4 shrink-0 pt-[3px] text-[11px] text-faint">{String(s.n).padStart(2, "0")}</span>
                       <span className="min-w-0 flex-1">
@@ -309,7 +310,7 @@ export function Sidebar(p: Props) {
                     <button
                       key={s.n}
                       onClick={() => p.onOpenSpot(s)}
-                      className={cn("group flex items-center gap-3 rounded-lg px-2.5 py-2 text-left", isOpen(s) ? "bg-primary/[0.14]" : "hover:bg-secondary/70")}
+                      className={cn("group flex items-center gap-3 rounded-lg px-2.5 py-2 text-left", isOpen(s) ? "bg-primary/[0.22]" : "hover:bg-secondary/70")}
                     >
                       {/* The same number the spot wears on the map */}
                       <span className="num w-4 shrink-0 text-[11px] text-faint">{String(s.n).padStart(2, "0")}</span>

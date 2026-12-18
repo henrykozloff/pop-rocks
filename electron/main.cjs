@@ -74,7 +74,7 @@ async function createWindow() {
     minWidth: 1100,
     minHeight: 680,
     title: "Pop Rocks",
-    backgroundColor: "#0b0e14",
+    backgroundColor: "#050912",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     // The window buttons sit inside the top corner of the floating side panel
     trafficLightPosition: { x: 28, y: 28 },

@@ -23,7 +23,7 @@ export function ModelCard({ model, result, blind, compact = false }: { model: Si
   // Newer models hold out one Census division at a time, older ones held out states.
   const heldOut = model.training.split ? "regions of the country" : "states";
   // Carolina blue when the model likes the site, amber in the middle, coral below that
-  const color = pct >= 60 ? "#4b9cd3" : pct >= 40 ? "#f2b544" : "#ee6c4d";
+  const color = pct >= 60 ? "#4b9cd3" : pct >= 40 ? "#ffbb33" : "#ff5a47";
   if (compact)
     return (
       <div className="mt-3">

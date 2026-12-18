@@ -345,7 +345,7 @@ export function SiteAtlas() {
   return (
     <TooltipProvider>
       <main
-        className="relative h-full overflow-hidden bg-[#0b0e14]"
+        className="relative h-full overflow-hidden bg-[#050912]"
         data-panel={report ? "open" : "closed"}
         data-side={sideOpen ? "open" : "closed"}
         onDragOver={(e) => {
@@ -463,7 +463,7 @@ export function SiteAtlas() {
             </div>
           )}
           {cursor && (
-            <span className="num hidden shrink-0 rounded-md bg-[#0b0e14]/60 px-1.5 py-0.5 text-[10.5px] text-faint xl:block">
+            <span className="num hidden shrink-0 rounded-md bg-[#050912]/60 px-1.5 py-0.5 text-[10.5px] text-faint xl:block">
               {cursor.lat.toFixed(4)}, {cursor.lon.toFixed(4)}&nbsp;&nbsp;z{cursor.zoom.toFixed(1)}
             </span>
           )}
@@ -472,7 +472,7 @@ export function SiteAtlas() {
         <button
           onClick={() => setShowList((v) => !v)}
           aria-pressed={showList}
-          className={`absolute top-3 right-3 z-30 flex h-10 items-center gap-2.5 rounded-xl border px-4 text-[13px] font-semibold shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl ${showList ? "border-primary/50 bg-primary/[0.16]" : "bg-card/[0.86] hover:border-input"}`}
+          className={`absolute top-3 right-3 z-30 flex h-10 items-center gap-2.5 rounded-xl border px-4 text-[13px] font-semibold shadow-[0_14px_40px_rgb(0_0_0/0.45)] backdrop-blur-xl ${showList ? "border-primary/50 bg-primary/[0.22]" : "bg-card/[0.86] hover:border-input"}`}
         >
           Shortlist
           <span className={`num text-[12.5px] ${shortlist.length ? "text-primary" : "text-faint"}`}>{shortlist.length}</span>
@@ -501,7 +501,7 @@ export function SiteAtlas() {
           <SitePanel report={report} model={activeModel!} result={modelResult} blind={data ? blindTestFor(data, activeModel) : null} name={site?.name} focus={focus} saved={isSaved} onSave={toggleSave} onClose={() => setSite(null)} radius={radius} setRadius={setRadius} />
         )}
         {dragging && (
-          <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center bg-[#0b0e14]/55 backdrop-blur-[2px]">
+          <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center bg-[#050912]/55 backdrop-blur-[2px]">
             <div className="rounded-2xl border border-primary/50 bg-card/[0.94] px-9 py-7 text-center shadow-[0_14px_40px_rgb(0_0_0/0.45)]">
               <div className="text-[17px] font-semibold">Drop to rank these sites</div>
               <div className="mt-1 text-[12.5px] text-muted-foreground">

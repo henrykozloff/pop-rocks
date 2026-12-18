@@ -23,8 +23,8 @@ import { Fold, Heading } from "./parts";
 const gradeColor: Record<SiteReport["grade"], string> = {
   Excellent: "#4b9cd3",
   Strong: "#4b9cd3",
-  Moderate: "#f2b544",
-  Weak: "#ee6c4d",
+  Moderate: "#ffbb33",
+  Weak: "#ff5a47",
 };
 
 // The power score as a round gauge with a rounded end
@@ -156,7 +156,7 @@ function Figures({ report }: { report: SiteReport }) {
 }
 
 function capColor(mw: number) {
-  return mw < 1 ? "#ee6c4d" : mw < 5 ? "#f2b544" : "#4b9cd3";
+  return mw < 1 ? "#ff5a47" : mw < 5 ? "#ffbb33" : "#4b9cd3";
 }
 
 // Spare capacity on the nearest line, where the utility publishes it. Elsewhere, say so plainly.
@@ -272,7 +272,7 @@ function LandFold({ report }: { report: SiteReport }) {
   return (
     <Fold
       title="Land, flood and water"
-      aside={inZone ? <span className="text-[12px] text-[#ffc93d]">Flood zone {flood.zone}</span> : undefined}
+      aside={inZone ? <span className="text-[12px] text-[#ffc21a]">Flood zone {flood.zone}</span> : undefined}
       open={inZone}
     >
       <Row

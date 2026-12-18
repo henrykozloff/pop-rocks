@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A bolder look taken from the mascot: a deep blue-black night instead of gray navy, richer Carolina blue, hot pink backbone lines and electric yellow regional lines with a soft glow, a candy red edge on the main panel, and the answer on a Carolina blue band
 - Pop Rocks opens on one question: type a site and the MW it needs, and get one answer, from Likely yes to Unlikely. Right under it, a line says whether the utility's own numbers decided it or a rule of thumb did
 - Under the answer sit the substations, lines and plants nearby, zoning and flood zone where Pop Rocks has them, and the utility to call with two questions to ask it. The three best spots within 8 miles are listed and pinned on the map, and "Copy as text" copies all of it
 - The full map, with every layer, site lists and the metro top twenty, is one link away at the bottom of the card, and "Quick check" in its side panel leads back

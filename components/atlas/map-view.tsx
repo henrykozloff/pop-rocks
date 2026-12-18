@@ -69,7 +69,7 @@ const kvColor: ExpressionSpecification = [
   345, VOLTAGE_TIERS[0].color,
 ];
 
-const fuelColor = ["match", ["get", "fuel"], ...FUELS.flatMap((f) => [f.id, f.color]), "#94a3b8"] as unknown as ExpressionSpecification;
+const fuelColor = ["match", ["get", "fuel"], ...FUELS.flatMap((f) => [f.id, f.color]), "#8ea3c4"] as unknown as ExpressionSpecification;
 
 function circlePolygon(lon: number, lat: number, miles: number, steps = 96) {
   const coords: [number, number][] = [];
@@ -153,20 +153,20 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         connectors: { type: "geojson", data: empty },
       },
       layers: [
-        { id: "bg", type: "background", paint: { "background-color": "#0b0e14" } },
+        { id: "bg", type: "background", paint: { "background-color": "#050912" } },
         {
           id: "states-fill",
           type: "fill",
           source: "states",
-          paint: { "fill-color": ["case", ["get", "covered"], "#161b25", "#11151c"] },
+          paint: { "fill-color": ["case", ["get", "covered"], "#0c1730", "#081020"] },
         },
-        { id: "urban", type: "fill", source: "urban", paint: { "fill-color": "#222a38", "fill-opacity": 0.85 } },
+        { id: "urban", type: "fill", source: "urban", paint: { "fill-color": "#132445", "fill-opacity": 0.85 } },
         {
           id: "counties",
           type: "line",
           source: "counties",
           minzoom: 5.5,
-          paint: { "line-color": "#262e3c", "line-width": 0.6 },
+          paint: { "line-color": "#16243f", "line-width": 0.6 },
         },
         {
           // Industrial zoning in Carolina blue, other districts as faint outlines.
@@ -181,7 +181,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           type: "line",
           source: "zoning",
           minzoom: ZONING_ZOOM,
-          paint: { "line-color": ["case", ["==", ["get", "ind"], 1], "#4b9cd3", "#3a4556"], "line-width": ["case", ["==", ["get", "ind"], 1], 0.9, 0.4] },
+          paint: { "line-color": ["case", ["==", ["get", "ind"], 1], "#4b9cd3", "#2e4366"], "line-width": ["case", ["==", ["get", "ind"], 1], 0.9, 0.4] },
         },
         {
           // FEMA 100 year flood zones in teal, floodways stronger.
@@ -189,14 +189,14 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           type: "fill",
           source: "flood",
           minzoom: FLOOD_ZOOM,
-          paint: { "fill-color": "#2cc5b5", "fill-opacity": ["case", ["==", ["get", "fw"], 1], 0.32, 0.16] },
+          paint: { "fill-color": "#22d3c0", "fill-opacity": ["case", ["==", ["get", "fw"], 1], 0.32, 0.16] },
         },
         {
           id: "flood-line",
           type: "line",
           source: "flood",
           minzoom: FLOOD_ZOOM,
-          paint: { "line-color": "#2cc5b5", "line-width": 0.5, "line-opacity": 0.6 },
+          paint: { "line-color": "#22d3c0", "line-width": 0.5, "line-opacity": 0.6 },
         },
         {
           // Who serves the power: utility service territories as thin outlines.
@@ -204,13 +204,13 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           type: "line",
           source: "utilities",
           minzoom: 5,
-          paint: { "line-color": "#7a6a9e", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 10, 1.2], "line-opacity": 0.7, "line-dasharray": [4, 2] },
+          paint: { "line-color": "#8a74d0", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 10, 1.2], "line-opacity": 0.7, "line-dasharray": [4, 2] },
         },
         {
           id: "states-line",
           type: "line",
           source: "states",
-          paint: { "line-color": ["case", ["get", "covered"], "#4a5468", "#2b3240"], "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.4] },
+          paint: { "line-color": ["case", ["get", "covered"], "#2c4675", "#1a2742"], "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.4] },
         },
         {
           id: "highways",
@@ -218,7 +218,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           source: "highways",
           minzoom: 5,
           layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": "#3a4252", "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["==", ["get", "ex"], 1], 0.8, 0.5], 10, 2.2, 14, 4] },
+          paint: { "line-color": "#22355c", "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["==", ["get", "ex"], 1], 0.8, 0.5], 10, 2.2, 14, 4] },
         },
         {
           // Natural gas transmission pipelines: thin dashed violet lines.
@@ -227,7 +227,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           source: "gas",
           minzoom: 5,
           paint: {
-            "line-color": "#a48ad6",
+            "line-color": "#b09af0",
             "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.45, 10, 0.85],
             "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.6],
             "line-dasharray": [3, 2],
@@ -242,7 +242,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           filter: ["any", ["==", ["get", "main"], 1], [">=", ["zoom"], 9]],
           layout: { "line-cap": "round", "line-join": "round" },
           paint: {
-            "line-color": "#a08b72",
+            "line-color": "#c2a27a",
             "line-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 10, 0.85],
             "line-width": ["interpolate", ["linear"], ["zoom"], 6, ["case", ["==", ["get", "main"], 1], 0.6, 0.3], 12, ["case", ["==", ["get", "main"], 1], 2.2, 1.2]],
           },
@@ -263,11 +263,11 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
               ["linear"],
               ["heatmap-density"],
               0, "rgba(0,0,0,0)",
-              0.15, "rgba(30,90,110,0.35)",
-              0.4, "rgba(40,170,170,0.55)",
-              0.65, "rgba(255,190,60,0.7)",
-              0.9, "rgba(255,110,70,0.85)",
-              1, "rgba(255,240,220,0.95)",
+              0.15, "rgba(40,90,170,0.35)",
+              0.4, "rgba(75,156,211,0.6)",
+              0.65, "rgba(255,194,26,0.75)",
+              0.9, "rgba(255,61,127,0.85)",
+              1, "rgba(255,236,244,0.95)",
             ],
           },
         },
@@ -278,9 +278,28 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           source: "capacity",
           minzoom: 8,
           paint: {
-            "circle-color": ["case", ["<", ["get", "mw"], 1], "#ff6b8a", ["<", ["get", "mw"], 5], "#ffc93d", "#4b9cd3"],
+            "circle-color": ["case", ["<", ["get", "mw"], 1], "#ff4f7b", ["<", ["get", "mw"], 5], "#ffc21a", "#4b9cd3"],
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 11, 1.6, 14, 4],
             "circle-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.3, 11, 0.6, 14, 0.8],
+          },
+        },
+        {
+          // A soft glow under the regional and backbone lines, so the big wires read first.
+          id: "lines-glow",
+          type: "line",
+          source: "lines",
+          filter: [">=", ["get", "kv"], 115],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": kvColor,
+            "line-blur": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 6, 14, 10],
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.25, 8, 0.3, 12, 0.22],
+            "line-width": [
+              "interpolate", ["linear"], ["zoom"],
+              4, ["case", [">=", ["get", "kv"], 345], 4, 2.5],
+              10, ["case", [">=", ["get", "kv"], 345], 10, 7],
+              14, ["case", [">=", ["get", "kv"], 345], 16, 12],
+            ],
           },
         },
         {
@@ -329,7 +348,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           source: "plants",
           // Planned plants are hollow rings in their fuel color.
           paint: {
-            "circle-color": ["case", ["has", "plan"], "#0b0e14", fuelColor],
+            "circle-color": ["case", ["has", "plan"], "#050912", fuelColor],
             "circle-opacity": [
               "interpolate", ["linear"], ["zoom"],
               4, ["case", [">=", ["get", "mw"], 300], 0.9, 0.12],
@@ -342,7 +361,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
               7, ["case", ["has", "plan"], ["case", [">=", ["get", "mw"], 50], 0.9, 0.45], 1],
               9, ["case", ["has", "plan"], 0.9, 1],
             ],
-            "circle-stroke-color": ["case", ["has", "plan"], fuelColor, "#0b0e14"],
+            "circle-stroke-color": ["case", ["has", "plan"], fuelColor, "#050912"],
             "circle-stroke-width": ["case", ["has", "plan"], 1.5, 0.8],
             "circle-radius": [
               "interpolate", ["linear"], ["zoom"],
@@ -359,7 +378,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           minzoom: 5,
           paint: {
             "circle-color": "#e8d5b5",
-            "circle-stroke-color": "#0b0e14",
+            "circle-stroke-color": "#050912",
             "circle-stroke-width": 1,
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 2.5, 10, 5],
           },
@@ -371,8 +390,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           source: "brownfields",
           minzoom: 9,
           paint: {
-            "circle-color": "#c08a4e",
-            "circle-stroke-color": "#0b0e14",
+            "circle-color": "#d99550",
+            "circle-stroke-color": "#050912",
             "circle-stroke-width": 0.6,
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2, 14, 5],
           },
@@ -386,7 +405,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           paint: {
             "circle-color": "#cfd8e3",
             "circle-opacity": 0.75,
-            "circle-stroke-color": "#0b0e14",
+            "circle-stroke-color": "#050912",
             "circle-stroke-width": 0.6,
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, ["interpolate", ["linear"], ["sqrt", ["get", "acres"]], 0, 1.5, 10, 5], 15, ["interpolate", ["linear"], ["sqrt", ["get", "acres"]], 0, 3, 10, 12]],
           },
@@ -399,7 +418,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
           paint: {
             "circle-opacity": ["interpolate", ["linear"], ["zoom"], 8, ["case", [">=", ["get", "kv"], 115], 1, 0], 10, 1],
             "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 8, ["case", [">=", ["get", "kv"], 115], 1, 0], 10, 1],
-            "circle-color": "#0b0e14",
+            "circle-color": "#050912",
             "circle-stroke-color": kvColor,
             "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 7, 1, 12, 2],
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, ["case", [">=", ["get", "kv"], 220], 2.5, 1.5], 12, ["case", [">=", ["get", "kv"], 220], 6, 4]],
@@ -450,8 +469,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         .filter((p) => p.kind === "city" && p.pop >= 60000)
         .map((p) => {
           const el = document.createElement("div");
-          el.className = "pointer-events-none select-none whitespace-nowrap text-[11.5px] font-semibold tracking-[0.01em] text-[#9aa4b8]";
-          el.style.textShadow = "0 0 3px #0b0e14, 0 0 6px #0b0e14";
+          el.className = "pointer-events-none select-none whitespace-nowrap text-[11.5px] font-semibold tracking-[0.01em] text-[#a9bddb]";
+          el.style.textShadow = "0 0 3px #050912, 0 0 6px #050912";
           el.textContent = p.name;
           el.dataset.pop = String(p.pop);
           return new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(map);
@@ -496,41 +515,41 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       if (f.layer.id === "plants") {
         const size = `${fmtMw(Number(p.mw))}${p.mwh ? ` / ${Math.round(Number(p.mwh)).toLocaleString()} MWh` : ""}`;
         const when = p.plan
-          ? `<div style="color:#9aa4b8">${p.plan !== "null" ? `Due ${esc(monthName(String(p.plan)))} (${esc(p.stage)})` : `Date not reported (${esc(p.stage)})`}</div>`
+          ? `<div style="color:#a9bddb">${p.plan !== "null" ? `Due ${esc(monthName(String(p.plan)))} (${esc(p.stage)})` : `Date not reported (${esc(p.stage)})`}</div>`
           : "";
         html =
           `<div style="font-weight:600">${esc(p.name)}</div>` +
-          `<div style="color:#9aa4b8">${p.plan ? `Planned ${esc(String(p.fuel).toLowerCase())}` : `${esc(p.fuel)} plant`}, ${esc(size)}${!p.plan && p.year ? `, since ${esc(p.year)}` : ""}</div>` +
+          `<div style="color:#a9bddb">${p.plan ? `Planned ${esc(String(p.fuel).toLowerCase())}` : `${esc(p.fuel)} plant`}, ${esc(size)}${!p.plan && p.year ? `, since ${esc(p.year)}` : ""}</div>` +
           when +
-          (p.operator && p.operator !== "null" ? `<div style="color:#9aa4b8">${esc(p.operator)}</div>` : "");
+          (p.operator && p.operator !== "null" ? `<div style="color:#a9bddb">${esc(p.operator)}</div>` : "");
       } else if (f.layer.id === "substations") {
         const kv = `${esc(fmtKv(Number(p.kv)))}${Number(p.minKv) > 0 && p.minKv !== p.kv ? ` / ${esc(fmtKv(Number(p.minKv)))}` : ""}`;
         const named = p.name && p.name !== "null" ? String(p.name) : "";
         const op = p.op && p.op !== "null" ? String(p.op) : "";
         html = Number(p.est)
-          ? `<div style="font-weight:600">Substation (estimated)</div><div style="color:#9aa4b8">${kv}, placed where ${esc(p.n)} lines end</div>`
-          : `<div style="font-weight:600">${esc(named || "Substation")}</div><div style="color:#9aa4b8">${kv}${op ? `, ${esc(op)}` : ""}</div>`;
+          ? `<div style="font-weight:600">Substation (estimated)</div><div style="color:#a9bddb">${kv}, placed where ${esc(p.n)} lines end</div>`
+          : `<div style="font-weight:600">${esc(named || "Substation")}</div><div style="color:#a9bddb">${kv}${op ? `, ${esc(op)}` : ""}</div>`;
       } else if (f.layer.id === "capacity") {
-        html = `<div style="font-weight:600">${esc(fmtCap(Number(p.mw)))} of spare load</div><div style="color:#9aa4b8">${esc(p.utility)} line ${esc(p.circuit)}, ${esc(p.kv)} kV</div>`;
+        html = `<div style="font-weight:600">${esc(fmtCap(Number(p.mw)))} of spare load</div><div style="color:#a9bddb">${esc(p.utility)} line ${esc(p.circuit)}, ${esc(p.kv)} kV</div>`;
       } else if (f.layer.id === "zoning-fill") {
-        html = `<div style="font-weight:600">Zoning ${esc(p.code)}</div><div style="color:#9aa4b8">${esc(p.cls)} district</div>`;
+        html = `<div style="font-weight:600">Zoning ${esc(p.code)}</div><div style="color:#a9bddb">${esc(p.cls)} district</div>`;
       } else if (f.layer.id === "flood-fill") {
-        html = `<div style="font-weight:600">FEMA flood zone ${esc(p.zone)}</div><div style="color:#9aa4b8">${Number(p.fw) ? "Floodway, building is very restricted" : "100 year flood zone"}</div>`;
+        html = `<div style="font-weight:600">FEMA flood zone ${esc(p.zone)}</div><div style="color:#a9bddb">${Number(p.fw) ? "Floodway, building is very restricted" : "100 year flood zone"}</div>`;
       } else if (f.layer.id === "rail") {
-        html = `<div style="font-weight:600">Freight rail</div><div style="color:#9aa4b8">${esc(p.owner)} ${esc(p.kind)}</div>`;
+        html = `<div style="font-weight:600">Freight rail</div><div style="color:#a9bddb">${esc(p.owner)} ${esc(p.kind)}</div>`;
       } else if (f.layer.id === "terminals") {
-        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">Rail to truck terminal, ${esc(p.city)} ${esc(p.state)}${p.railroad ? `, ${esc(p.railroad)}` : ""}</div>`;
+        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#a9bddb">Rail to truck terminal, ${esc(p.city)} ${esc(p.state)}${p.railroad ? `, ${esc(p.railroad)}` : ""}</div>`;
       } else if (f.layer.id === "brownfields") {
-        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">EPA brownfield, ${esc(p.city)} ${esc(p.state)}</div>`;
+        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#a9bddb">EPA brownfield, ${esc(p.city)} ${esc(p.state)}</div>`;
       } else if (f.layer.id === "parcels") {
-        html = `<div style="font-weight:600">${esc(p.use)}, ${esc(fmtAcres(Number(p.acres)))}</div><div style="color:#9aa4b8">${p.address ? `${esc(p.address)}, ` : ""}${esc(p.town)}</div>`;
+        html = `<div style="font-weight:600">${esc(p.use)}, ${esc(fmtAcres(Number(p.acres)))}</div><div style="color:#a9bddb">${p.address ? `${esc(p.address)}, ` : ""}${esc(p.town)}</div>`;
       } else if (f.layer.id === "gas") {
-        html = `<div style="font-weight:600">Natural gas pipeline</div><div style="color:#9aa4b8">${esc(p.operator)}, ${esc(p.kind)}</div>`;
+        html = `<div style="font-weight:600">Natural gas pipeline</div><div style="color:#a9bddb">${esc(p.operator)}, ${esc(p.kind)}</div>`;
       } else if (f.layer.id === "highways") {
-        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#9aa4b8">${Number(p.ex) ? "Interstate" : "Freeway or expressway"}</div>`;
+        html = `<div style="font-weight:600">${esc(p.name)}</div><div style="color:#a9bddb">${Number(p.ex) ? "Interstate" : "Freeway or expressway"}</div>`;
       } else {
         const st = { in: "In service", uc: "Under construction", off: "Inactive", na: "Status not reported" }[String(p.s)] ?? "";
-        html = `<div style="font-weight:600">Transmission line, ${esc(fmtKv(Number(p.kv)))}</div><div style="color:#9aa4b8">${esc(st)}</div>`;
+        html = `<div style="font-weight:600">Transmission line, ${esc(fmtKv(Number(p.kv)))}</div><div style="color:#a9bddb">${esc(st)}</div>`;
       }
       popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
     });
@@ -550,6 +569,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       const vis = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
       vis("hotspots", layers.hotspots);
       vis("lines", layers.lines);
+      vis("lines-glow", layers.lines);
       vis("lines-hit", layers.lines);
       vis("substations", layers.substations);
       vis("plants", layers.plants);
@@ -569,6 +589,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       vis("parcels", layers.parcels);
       const kvFilter: ExpressionSpecification = minKv < 0 ? ["literal", true] as unknown as ExpressionSpecification : [">=", ["get", "kv"], minKv];
       map.setFilter("lines", kvFilter);
+      map.setFilter("lines-glow", [">=", ["get", "kv"], Math.max(minKv, 115)]);
       map.setFilter("lines-hit", kvFilter);
       map.setFilter("substations", kvFilter);
       map.setFilter("hotspots", [">=", ["get", "kv"], Math.max(hotspotKv, 1)]);
@@ -644,7 +665,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         return;
       }
       const el = document.createElement("div");
-      el.innerHTML = `<div style="position:relative;width:22px;height:22px"><span style="position:absolute;inset:0;border-radius:999px;background:#4b9cd3;opacity:.4;animation:pin-pulse 1.8s ease-out infinite"></span><span style="position:absolute;inset:5px;border-radius:999px;background:#4b9cd3;border:2px solid #0b0e14;box-shadow:0 0 0 1.5px #4b9cd3"></span></div>`;
+      el.innerHTML = `<div style="position:relative;width:22px;height:22px"><span style="position:absolute;inset:0;border-radius:999px;background:#4b9cd3;opacity:.4;animation:pin-pulse 1.8s ease-out infinite"></span><span style="position:absolute;inset:5px;border-radius:999px;background:#4b9cd3;border:2px solid #050912;box-shadow:0 0 0 1.5px #4b9cd3"></span></div>`;
       siteMarker.current = new maplibregl.Marker({ element: el }).setLngLat([report.lon, report.lat]).addTo(map);
       radius?.setData({ type: "FeatureCollection", features: [circlePolygon(report.lon, report.lat, report.radiusMi)] });
       const targets: { lon: number; lat: number; label: string }[] = [];
@@ -657,7 +678,7 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
       for (const t of targets) {
         const lab = document.createElement("div");
         lab.dataset.connectorLabel = "1";
-        lab.className = "num pointer-events-none whitespace-nowrap rounded border border-[#2f3a4a] bg-[#0b0e14]/90 px-1.5 pt-[3px] pb-[1px] text-[10.5px] text-[#e6fffb]";
+        lab.className = "num pointer-events-none whitespace-nowrap rounded border border-[#2a4272] bg-[#050912]/90 px-1.5 pt-[3px] pb-[1px] text-[10.5px] text-[#e6fffb]";
         lab.textContent = t.label;
         new maplibregl.Marker({ element: lab, anchor: "bottom", offset: [0, -6] }).setLngLat([t.lon, t.lat]).addTo(map);
       }
@@ -677,8 +698,8 @@ export function MapView({ data, layers, minKv, fuels, minMw, hotspotKv, report, 
         el.type = "button";
         el.title = sp.name;
         // A small rounded tag with the spot's number from the side panel list
-        el.className = "num grid h-5 min-w-[26px] cursor-pointer place-items-center rounded-md border-[1.5px] bg-[#0b1017]/90 px-1 text-[10.5px] font-semibold text-[#e9eef4] shadow-[0_4px_12px_rgb(0_0_0/0.5)]";
-        el.style.borderColor = sp.level === "good" ? "#4b9cd3" : sp.level === "maybe" ? "#f2b544" : "#5b6678";
+        el.className = "num grid h-5 min-w-[26px] cursor-pointer place-items-center rounded-md border-[1.5px] bg-[#060b16]/90 px-1 text-[10.5px] font-semibold text-[#f1f6fc] shadow-[0_4px_12px_rgb(0_0_0/0.5)]";
+        el.style.borderColor = sp.level === "good" ? "#4b9cd3" : sp.level === "maybe" ? "#ffbb33" : "#5a6f96";
         el.textContent = String(sp.n).padStart(2, "0");
         for (const ev of ["mousedown", "mouseup", "click", "dblclick"]) el.addEventListener(ev, (e) => e.stopPropagation());
         el.addEventListener("click", () => cb.current.onPick(sp.lon, sp.lat));

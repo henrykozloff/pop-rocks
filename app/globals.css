@@ -4,35 +4,36 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Pop Rocks look. The map fills the window and everything else floats over it on soft,
-   see-through navy panels with round corners: the side panel, search, shortlist, map key and
-   site report. Carolina blue for whatever matters on screen, candy red only for the brand.
-   Type is Inter with even-width figures. */
+/* Pop Rocks look, taken from the mascot: a deep blue-black night, Carolina blue for whatever
+   matters on screen, hot pink and electric yellow for the big power lines, candy red for the
+   brand. The map fills the window and everything else floats over it on see-through deep navy
+   panels with round corners. Type is Inter with even-width figures. */
 :root {
   --radius: 0.5rem;
-  --background: #0b1017;
-  --foreground: #e7ecf2;
-  --card: #10161f;
-  --card-foreground: #e7ecf2;
-  --popover: #141b25;
-  --popover-foreground: #e7ecf2;
+  --background: #060b16;
+  --foreground: #f1f6fc;
+  --card: #0a1324;
+  --card-foreground: #f1f6fc;
+  --popover: #0f1a2f;
+  --popover-foreground: #f1f6fc;
   --primary: #4b9cd3;
-  --primary-foreground: #06182a;
-  --secondary: #18212c;
-  --secondary-foreground: #e7ecf2;
-  --muted: #1b2430;
-  --muted-foreground: #95a1b3;
-  --accent: #18212c;
-  --accent-foreground: #f2f5f8;
-  --destructive: #ee6c4d;
-  --border: #222c39;
-  --input: #2c3747;
+  --primary-foreground: #031322;
+  --secondary: #13203a;
+  --secondary-foreground: #f1f6fc;
+  --muted: #15233d;
+  --muted-foreground: #9fb4d0;
+  --accent: #13203a;
+  --accent-foreground: #f4f8fc;
+  --destructive: #ff5a47;
+  --border: #1b2b4a;
+  --input: #284069;
   --ring: #4b9cd3;
-  --faint: #66717f;
+  --faint: #627aa0;
   --candy: #ee2a3c;
-  --amber: #f2b544;
-  --coral: #ee6c4d;
-  --teal: #2cc5b5;
+  --amber: #ffbb33;
+  --coral: #ff5a47;
+  --teal: #22d3c0;
+  --ink: #050912;
 }
 
 @theme inline {
@@ -59,6 +60,7 @@
   --color-amber: var(--amber);
   --color-coral: var(--coral);
   --color-teal: var(--teal);
+  --color-ink: var(--ink);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -107,7 +109,7 @@
   display: none;
 }
 .maplibregl-ctrl-group {
-  background: rgb(16 22 31 / 0.86) !important;
+  background: rgb(10 19 36 / 0.86) !important;
   border: 1px solid var(--border);
   border-radius: 10px !important;
   box-shadow: 0 14px 40px rgb(0 0 0 / 0.45) !important;
@@ -121,7 +123,7 @@
   filter: invert(1);
 }
 .maplibregl-ctrl-attrib {
-  background: rgb(11 16 23 / 0.6) !important;
+  background: rgb(6 11 22 / 0.6) !important;
   color: var(--faint);
   font: 10px/1.6 var(--font-sans);
 }
@@ -129,7 +131,7 @@
   color: var(--muted-foreground);
 }
 .maplibregl-ctrl-scale {
-  background: rgb(11 16 23 / 0.6);
+  background: rgb(6 11 22 / 0.6);
   color: var(--muted-foreground);
   border-color: var(--faint);
   font: 10px var(--font-mono);

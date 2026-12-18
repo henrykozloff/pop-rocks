@@ -116,8 +116,13 @@ How the app looks now (December 2026), so it stays custom rather than template-l
 
 - Type: Inter (Henry prefers it to Overpass, which was tried and dropped), with tabular figures
   for numbers (`num` in `app/globals.css`).
-- Colors: navy shell (`--background` #0b1017, panels #10161f), Carolina blue for what matters,
-  amber for "possible", coral for "no", candy red (#ee2a3c) only for the brand.
+- Colors (December 2026, after Henry called the gray navy look "washed" and "dry"): taken from the
+  mascot. Deep blue-black shell (`--background` #060b16, panels #0a1324, map ink #050912), Carolina
+  blue for what matters, amber (#ffbb33) for "possible", coral (#ff5a47) for "no". Backbone lines hot
+  pink (#ff3d7f), regional lines electric yellow (#ffc21a), both with a soft glow (`lines-glow` in
+  `map-view.tsx`), local lines steel blue. Candy red (#ee2a3c) is the brand: the logo and a thin edge
+  across the top of the quick check card and the full map's side panel. The answer sits on a
+  Carolina blue band. Warm colors at low opacity turn gray on navy, so tinted boxes stay blue or navy.
 - Rounded corners everywhere (Henry asked for them back). The map fills the window and
   everything floats over it on see-through navy panels (86% opaque with a soft blur): the
   side panel on the left, search and the Shortlist button along the top, the map key at the

@@ -120,7 +120,7 @@ export function SearchBox({ places, onSelect }: { places: Place[]; onSelect: (r:
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(r)}
                 onMouseEnter={() => setActive(i)}
-                className={cn("flex w-full items-baseline gap-2.5 rounded-lg px-2.5 py-1.5 text-left", i === active && "bg-primary/[0.14]")}
+                className={cn("flex w-full items-baseline gap-2.5 rounded-lg px-2.5 py-1.5 text-left", i === active && "bg-primary/[0.22]")}
               >
                 <span className="text-[13px]">{r.label}</span>
                 <span className="ml-auto text-[11.5px] text-muted-foreground">{r.sub}</span>

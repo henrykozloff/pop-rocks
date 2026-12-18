@@ -26,11 +26,11 @@ export const US_BOUNDS: [number, number, number, number] = [-125, 24.5, -66.5, 4
 
 // Line and substation color by voltage (kV), in three plain tiers.
 export const VOLTAGE_TIERS = [
-  { id: "backbone", min: 345, name: "Backbone", kv: "345 kV and up", color: "#ff5c8a", meaning: "Long distance lines that can feed the biggest sites" },
-  { id: "regional", min: 115, name: "Regional", kv: "115 to 300 kV", color: "#ffb43d", meaning: "The usual supply for factories and big warehouses" },
-  { id: "local", min: 0, name: "Local", kv: "Under 115 kV", color: "#7c8aa8", meaning: "Neighborhood scale, enough for small sites" },
+  { id: "backbone", min: 345, name: "Backbone", kv: "345 kV and up", color: "#ff3d7f", meaning: "Long distance lines that can feed the biggest sites" },
+  { id: "regional", min: 115, name: "Regional", kv: "115 to 300 kV", color: "#ffc21a", meaning: "The usual supply for factories and big warehouses" },
+  { id: "local", min: 0, name: "Local", kv: "Under 115 kV", color: "#4f78b8", meaning: "Neighborhood scale, enough for small sites" },
 ] as const;
-export const UNKNOWN_KV_COLOR = "#46506a";
+export const UNKNOWN_KV_COLOR = "#34476b";
 
 export function tierOf(kv: number) {
   return VOLTAGE_TIERS.find((t) => kv >= t.min) ?? null;
@@ -38,10 +38,10 @@ export function tierOf(kv: number) {
 
 // Power plants: eleven fuels shown as four easy groups.
 export const PLANT_GROUPS = [
-  { id: "fossil", name: "Gas, coal and oil", color: "#ff7a2f", fuels: ["Gas", "Coal", "Oil"] },
-  { id: "steady", name: "Nuclear and hydro", color: "#b18cff", fuels: ["Nuclear", "Hydro", "Geothermal"] },
-  { id: "renewable", name: "Solar, wind and batteries", color: "#4ade80", fuels: ["Solar", "Wind", "Storage"] },
-  { id: "other", name: "Other", color: "#94a3b8", fuels: ["Biomass", "Other"] },
+  { id: "fossil", name: "Gas, coal and oil", color: "#ff7a1a", fuels: ["Gas", "Coal", "Oil"] },
+  { id: "steady", name: "Nuclear and hydro", color: "#a98bff", fuels: ["Nuclear", "Hydro", "Geothermal"] },
+  { id: "renewable", name: "Solar, wind and batteries", color: "#2fe38a", fuels: ["Solar", "Wind", "Storage"] },
+  { id: "other", name: "Other", color: "#8ea3c4", fuels: ["Biomass", "Other"] },
 ] as const;
 
 export const FUELS = PLANT_GROUPS.flatMap((g) => g.fuels.map((id) => ({ id, color: g.color as string, group: g.id as string })));
