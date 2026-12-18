@@ -20,7 +20,6 @@ import { Sidebar } from "./sidebar";
 import { SitePanel } from "./site-panel";
 import { SearchBox } from "./search-box";
 import { Shortlist, type SavedSite } from "./shortlist";
-import { Welcome, WELCOME_KEY } from "./welcome";
 import type { LayerState, MapViewProps } from "./map-view";
 
 const MapView = dynamic(() => import("./map-view").then((m) => m.MapView), { ssr: false });
@@ -59,7 +58,6 @@ export function SiteAtlas() {
   const [spotProgress, setSpotProgress] = useState<number | null>(null);
   const [spotNote, setSpotNote] = useState<string | null>(null);
   const view = useRef<Bounds | null>(null);
-  const pendingSpots = useRef(false);
   // Your own sites, from a CSV. One ranked list is on the map at a time: yours or the best spots.
   const [siteList, setSiteList] = useState<SiteList | null>(null);
   const [ranked, setRanked] = useState<RankedSite[] | null>(null);
@@ -67,26 +65,6 @@ export function SiteAtlas() {
   const [listNote, setListNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const listRun = useRef(0);
-  const [welcome, setWelcome] = useState(false);
-
-  // The first run opens on the welcome card, and so does every run where storage isn't available.
-  useEffect(() => {
-    let seen = false;
-    try {
-      seen = !!localStorage.getItem(WELCOME_KEY);
-    } catch {
-      /* storage not available */
-    }
-    if (!seen) setWelcome(true);
-  }, []);
-  const finishWelcome = () => {
-    setWelcome(false);
-    try {
-      localStorage.setItem(WELCOME_KEY, "done");
-    } catch {
-      /* storage not available */
-    }
-  };
   const spotRun = useRef(0);
 
   // Best spots belong to one building type, so a new pick clears them.
@@ -400,10 +378,6 @@ export function SiteAtlas() {
             onCursor={setCursor}
             onView={(b) => {
               view.current = b;
-              if (pendingSpots.current) {
-                pendingSpots.current = false;
-                findSpots();
-              }
             }}
             spots={mapSpots}
           />
@@ -537,20 +511,6 @@ export function SiteAtlas() {
           </div>
         )}
       </main>
-      {welcome && data && (
-        <Welcome
-          counts={data.meta.counts}
-          onDone={(pick) => {
-            finishWelcome();
-            if (!pick) return;
-            setFocus(pick.focus);
-            if (pick.region) {
-              pendingSpots.current = true;
-              onRegion(pick.region);
-            }
-          }}
-        />
-      )}
     </TooltipProvider>
   );
 }

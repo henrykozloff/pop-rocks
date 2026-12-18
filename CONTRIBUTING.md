@@ -28,8 +28,8 @@ The same checks run on every pull request through `.github/workflows/test.yml`.
 
 - `lib/fit.ts` holds the building types and the rules for what the grid can support. Start here to add a building type or tune a rule.
 - `lib/score.ts` holds the power readiness score and the distance helpers.
-- `lib/nearby.ts` and `lib/memo.ts` build the facts and prompts the local AI sees.
-- `components/atlas/` holds every screen. `site-atlas.tsx` ties them together.
+- `lib/answer.ts` holds the quick check's answer rules, the facts under it and the best spots nearby. `lib/summary.ts` writes the full map's site summary.
+- `components/check/quick-check.tsx` is the first screen. `components/atlas/` holds the full map, and `site-atlas.tsx` ties it together.
 - `python/` trains the XGBoost models and writes them to `public/data/`.
 - `tests/` checks the scoring rules and best spots against a small made up grid built in `tests/fixtures.ts`. If you change a rule or a weight, update the test that covers it.
 

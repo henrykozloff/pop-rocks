@@ -49,8 +49,9 @@ function startServer(root) {
         res.writeHead(403).end();
         return;
       }
-      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
-      if (!fs.existsSync(file) && fs.existsSync(file + ".html")) file += ".html";
+      // "/map" is map.html. Check that first, because the export also makes a map/ folder.
+      if (!path.extname(file) && fs.existsSync(file + ".html")) file += ".html";
+      else if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
       fs.readFile(file, (err, buf) => {
         if (err) {
           res.writeHead(404).end("Not found");

@@ -5,8 +5,9 @@
 # Pop Rocks
 
 **Pop Rocks tells you whether the grid near any US site can power what you want to build there**, so you can rule land in or
-out in minutes instead of waiting months on a utility study. Pick what you're building, let Pop Rocks pin the best spots, then
-open any site for its grid, spare capacity, utility and price, zoning, rail, flood zone and more, each number with its source and date. It all runs on your Mac.
+out in minutes instead of waiting months on a utility study. Type an address and the MW your building needs, and Pop Rocks answers
+from Likely yes to Unlikely. It says whether the utility's own numbers or a rule of thumb decided it, names the utility to call and
+what to ask, and pins the best spots nearby. It all runs on your Mac.
 
 <a href="https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-4B9CD3?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="40"></a>
 
@@ -26,7 +27,7 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 </div>
 
-<p align="center"><img src="docs/screenshot.jpg" alt="Pop Rocks pinning the best fleet depot spots around Dallas Fort Worth"></p>
+<p align="center"><img src="docs/screenshot.jpg" alt="Pop Rocks answering Likely yes for a 6 MW fleet depot in Queens, from Con Edison's own capacity map"></p>
 
 ## Who it's for
 
@@ -44,16 +45,31 @@ looking to connect to the grid.
 
 ## How it answers
 
+- **The utility's own numbers first**: where the utility publishes spare capacity (SCE, Con Edison, National Grid, Rhode Island Energy), its map decides loads up to 10 MW. Enough spare MW on a line within half a mile means Likely yes
+- **A rule of thumb everywhere else**: bigger loads, and sites where nothing is published, are judged by the voltage and distance of the substations and lines nearby. The answer says "Rule of thumb, not the utility's numbers" right under it
 - **The grid map**: every transmission line (HIFLD), substations from OpenStreetMap (estimated where lines end when it has none) and every power plant on EIA's October 2026 list
-- **Spare capacity, in MW**: from the utility's own published map where one exists (SCE, Con Edison, National Grid, Rhode Island Energy). Everywhere else the report says it isn't published instead of guessing
-- **Fit by building**: rules of thumb that tie each building's load to the substation voltage and distance it needs
-- **Site models**: trained on where real factories, warehouses and data centers already sit, and blind tested on regions they never saw
-- **The rest of the site**: utility and price, the county's interconnection queue, zoning, rail, freeways, flood zone, water and more
+- **Best spots nearby**: about 250 points within 8 miles are checked the same way, and the three with the most room for the load are listed and pinned
+- **The rest of the site**: utility and price, zoning and flood zone in the preset markets, and on the full map the county's interconnection queue, rail, freeways, water, site models and more
 
-The report and its summary are written straight from those numbers. There is no AI model writing text, so nothing in the report is
-made up.
+The answer and everything under it are written straight from those numbers. There is no AI model writing text, so nothing is made
+up.
 
 ## Features
+
+### The quick check
+
+Pop Rocks opens on one card over the map.
+
+- **One answer for one site**: type an address or coordinates, pick what you're building (or type the MW) and press **Check**. Clicking the map checks that spot
+- **Where the answer came from**: right under it, either "From the utility's own numbers" with a link to the utility's map, or "Rule of thumb, not the utility's numbers"
+- **The facts behind it**: the nearest and strongest substations, the nearest high voltage line and the power plants within 25 miles. Zoning and flood zone join them in the ten preset markets
+- **Who to call**: the utility that serves the site, its industrial power price, and two questions to ask it about your load, naming the substation it would likely come from
+- **Best spots nearby**: the three spots within 8 miles with the most room for your load, listed and pinned on the map. Click one to check it
+- **Copy as text**: the whole answer with its facts, questions and sources, ready for an email or a deal memo
+
+### The full map
+
+**Open the full map** at the bottom of the card has everything else. **Quick check** at the top of its side panel brings you back.
 
 - **The whole grid on one map**: 92,000 transmission lines colored by voltage, substations from OpenStreetMap with their names and owners, 14,500 power plants and 1,600 planned ones from EIA's October 2026 list, every interstate and freeway, gas pipelines and built up areas for the lower 48 states
 - **Spare capacity from five utilities**: how many MW of new load each local line can take, from SCE (Southern California), Con Edison (New York City and Westchester), National Grid (upstate New York and Massachusetts) and Rhode Island Energy. Everywhere else the report says plainly that the utility does not publish it
@@ -92,16 +108,12 @@ xattr -cr "/Applications/Pop Rocks.app"
 
 Each release also has a plain .zip of the app if you prefer that.
 
-**2. Pick what you're building and where.** The first time Pop Rocks opens, one card asks what you're building and where. Pick a building type and a market and press **Find spots**, or later use the side panel and press **Find the best spots in view**. Pop Rocks flies to the market and pins its top 20 picks. Click any pin, or anywhere on the map, to open a site report. To check sites you already have in mind, press **Rank your own sites from a CSV** or drop the file on the window.
+**2. Ask about a site.** Type an address or coordinates (like `40.7300, -73.9250`), pick what you're building and press **Check**. You can also type the MW yourself, or click anywhere on the map. The answer comes first, with the line under it saying where it came from. Below it are the facts behind it, who to call and the three best spots nearby. Press **Copy as text** to paste it all into an email.
+
+**3. Go deeper on the full map.** Press **Open the full map** at the bottom of the card for every map layer, the top 20 spots in a metro and ranking your own site list from a CSV. Click any site there for the full report, with the utility's queue, rail, water, the site models and a source and date under every number.
 
 <p align="center">
-  <img src="docs/welcome.jpg" width="49%" alt="The welcome card: pick a building and a market">
-</p>
-
-**3. Read the site report.** It opens with whether the grid there can power your building, then how much spare capacity the local line has where the utility publishes it, and what the zoning allows. A short written summary follows, ending with what to ask the utility. Below that are the utility and its price, the county queue, the substations, lines and plants nearby, the flood zone, water system and brownfields, and the nearest rail, roads and city. Each number has its source and date in small type under it.
-
-<p align="center">
-  <img src="docs/site-report.jpg" width="40%" alt="Site report">
+  <img src="docs/full-map.jpg" alt="The full map pinning the best fleet depot spots around Dallas Fort Worth">
 </p>
 
 ## Building types
@@ -113,7 +125,7 @@ Each release also has a plain .zip of the app if you prefer that.
 | Factory | 10 to 50 MW | A 115 kV or stronger substation close by | Assembly plants and production lines |
 | Heavy plant | 50 MW and up | A 230 kV+ substation or a 345 kV line next door | Data centers and heavy industry, like chip fabs and steel mills |
 
-These are rules of thumb from typical loads. Where a utility publishes spare capacity (SCE, Con Edison, National Grid, Rhode Island Energy), Warehouse and Fleet depot also check it: a site whose nearby lines can't take the building's load drops from a good fit to possible. Only the utility can confirm real capacity.
+In the quick check each type fills in a typical load (3, 6, 25 and 100 MW), and you can type any other. These are rules of thumb from typical loads. Where a utility publishes spare capacity (SCE, Con Edison, National Grid, Rhode Island Energy), Warehouse and Fleet depot also check it: a site whose nearby lines can't take the building's load drops from a good fit to possible. Only the utility can confirm real capacity.
 
 Best spots skip any spot whose zoning district Pop Rocks reads as not allowing the building type, where it has the city's zoning.
 
@@ -122,7 +134,7 @@ Best spots skip any spot whose zoning district Pop Rocks reads as not allowing t
 | Part | Where it runs |
 | --- | --- |
 | Map data, scores and site models | On your Mac, shipped inside the app |
-| Site summaries | On your Mac, written from the report's numbers |
+| Answers and site summaries | On your Mac, written from the report's numbers |
 | Shortlist | On your Mac, in the app's local storage |
 | Address search | Sends only the address you type to the free [US Census Bureau Geocoder](https://geocoding.geo.census.gov/geocoder/) |
 
@@ -130,7 +142,7 @@ There are no accounts, no analytics and no tracking.
 
 ## Preset markets
 
-The side panel offers ten big industrial metros: Los Angeles, the SF Bay Area, Seattle, Dallas Fort Worth, Austin, Houston, Pittsburgh, Indianapolis, Miami and New York. They are also the markets where Pop Rocks has city zoning and FEMA flood maps. You can search any city, county or address in the lower 48, and the grid, plants, utilities and site models cover all of it.
+The full map's side panel offers ten big industrial metros: Los Angeles, the SF Bay Area, Seattle, Dallas Fort Worth, Austin, Houston, Pittsburgh, Indianapolis, Miami and New York. They are also the markets where Pop Rocks has city zoning and FEMA flood maps. You can search any city, county or address in the lower 48, and the grid, plants, utilities and site models cover all of it.
 
 ## How the scores work
 
@@ -328,8 +340,9 @@ SCE's capacity is not in `fetch.py`: download the "ICA - Circuit Segments" shape
 
 | Folder | What's in it |
 | --- | --- |
-| `app/`, `components/atlas/` | The app's screens: map, sidebar, site report, setup and shortlist |
-| `lib/` | Scoring, building type rules, best spots, site list ranking (`sitelist.ts`), each number's source and date (`sources.ts`), the site summary and data loading |
+| `app/`, `components/check/` | The quick check, the first screen (`quick-check.tsx`) |
+| `app/map/`, `components/atlas/` | The full map: sidebar, site report and shortlist |
+| `lib/` | The quick check's answer rules and best spots nearby (`answer.ts`), scoring, building type rules, site list ranking (`sitelist.ts`), each number's source and date (`sources.ts`), the site summary and data loading |
 | `electron/` | The desktop wrapper, which serves the app locally and passes address searches to the geocoder |
 | `python/` | Model training and the Streamlit explorer |
 | `public/data/` | The compact map data and trained models the app loads |

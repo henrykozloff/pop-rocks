@@ -158,7 +158,7 @@ function subRef(s: NonNullable<SiteReport["nearestSub"]>) {
 }
 
 // Where a building of this size would likely connect, as a question for the utility.
-function connectQuestion(r: SiteReport, focus: AssetId, load: string) {
+export function connectQuestion(r: SiteReport, focus: AssetId, load: string) {
   const near = r.nearestSub, strong = r.strongestSub;
   const hv = r.nearestHv, ehv = r.nearestEhv;
   // The nearest substation when it is strong enough for the building, else the strongest within 5 miles

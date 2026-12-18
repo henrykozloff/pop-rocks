@@ -82,3 +82,31 @@ test("the best spots nearby sit by the strong grid, and empty land has none", as
   assert.ok(options.every((o) => o.answer.level !== "no"));
   assert.equal((await bestNearby(makeAtlas(), LON, LAT, 25)).length, 0);
 });
+
+test("the facts under the answer add zoning and flood only where those maps exist", async () => {
+  const { keyFacts } = await import("../lib/answer");
+  const r = at([{ at: north(SITE, 0.5), kv: 69 }, { at: north(SITE, 2), kv: 230 }]);
+  const labels = keyFacts(r, 25).map((f) => f.label);
+  assert.deepEqual(labels, ["Nearest substation", "Strongest within 5 miles", "Nearest high voltage line", "Power plants within 25 miles"]);
+
+  const zoned = {
+    ...r,
+    zoning: { status: "district", market: "nyc", source: "NYC", url: "", code: "M3-1", meaning: "M3-1", cls: "heavy manufacturing", verdicts: { factory: "allowed" }, verified: true },
+    flood: { status: "in", zone: "AE", floodway: false, text: "", market: "nyc", source: "FEMA", url: "", asOf: "Dec 2026" },
+  } as SiteReport;
+  const facts = keyFacts(zoned, 25);
+  assert.deepEqual(facts.at(-2), { label: "Zoning for a factory", sub: "M3-1, heavy manufacturing", value: "Allowed" });
+  assert.equal(facts.at(-1)?.value, "Zone AE");
+});
+
+test("the next steps ask the utility about this load, and the copy text carries it all", async () => {
+  const { nextSteps, answerText } = await import("../lib/answer");
+  const r = at([{ at: north(SITE, 1), kv: 138 }]);
+  const steps = nextSteps(r, 25);
+  assert.equal(steps.ask.length, 2);
+  assert.match(steps.ask[0], /the unnamed 138 kV substation 1\.0 mi away have room for a new 25 MW service/);
+  const text = answerText("Testville", r, 25, answerFor(r, 25), null);
+  assert.match(text, /^Testville \(40\.0000, -100\.0000\), 25 MW\nLikely yes\./);
+  assert.match(text, /Rule of thumb/);
+  assert.match(text, /Who to call: the local utility/);
+});

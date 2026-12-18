@@ -124,6 +124,10 @@ export function Sidebar(p: Props) {
           <div className="text-[15px] font-semibold tracking-[-0.01em]">Pop Rocks</div>
           <div className="mt-[4px] text-[11px] text-muted-foreground">Power for industrial sites</div>
         </div>
+        {/* Back to the one-question check, keeping ?mac=1 for the Mac window buttons */}
+        <button onClick={() => (location.href = "./" + location.search)} className="text-[12px] text-primary hover:underline underline-offset-2">
+          Quick check
+        </button>
         <button onClick={p.onHide} className="text-[12px] text-muted-foreground hover:text-foreground">
           Hide
         </button>

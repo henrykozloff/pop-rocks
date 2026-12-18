@@ -4,15 +4,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MapView, type LayerState, type MapViewProps } from "@/components/atlas/map-view";
 import { loadAtlas, type AtlasData } from "@/lib/data";
-import { analyzeSite, fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "@/lib/score";
+import { analyzeSite, fmtMi, placeLabel } from "@/lib/score";
 import { onCoveredLand, type Spot } from "@/lib/spots";
-import { answerFor, fmtNeed, LEVEL_TEXT, PRESETS, presetFor, bestNearby, type Answer, type Level, type Option } from "@/lib/answer";
+import { answerFor, answerText, bestNearby, fmtNeed, keyFacts, LEVEL_TEXT, nextSteps, PRESETS, presetFor, type Answer, type Level, type Option } from "@/lib/answer";
 import { fmtCap } from "@/lib/capacity";
 import { geocode } from "@/lib/geocode";
+import { zoningAt, type SiteZoning } from "@/lib/zoning";
+import { floodAt, type SiteFlood } from "@/lib/flood";
 import { cn } from "@/lib/utils";
 
 // One question at the center: type a site and the power it needs, get one answer. Around it, just
-// enough to act on: the substations and lines on the map, a few facts, and stronger spots nearby.
+// enough to act on: the substations and lines on the map, a few facts, who to call, and the best
+// spots nearby. Everything else lives on the full map (app/map).
 
 const LAYERS: LayerState = {
   hotspots: false,
@@ -60,8 +63,9 @@ function Row({ label, sub, value }: { label: string; sub?: string; value: string
   );
 }
 
-function subText(s: NonNullable<SiteReport["nearestSub"]>) {
-  return `${s.props.est ? "Estimated from where lines end" : s.props.name || "Unnamed"}, ${fmtKv(s.props.kv)}`;
+// Same page, other route: keeps ?mac=1 so the Mac app still leaves room for the window buttons
+function goTo(path: string) {
+  location.href = path + location.search;
 }
 
 // Where the answer came from. A rule of thumb is marked plainly, never dressed up as a measurement.
@@ -104,6 +108,8 @@ export function QuickCheck() {
   const [note, setNote] = useState<string | null>(null);
   const [flyTo, setFlyTo] = useState<MapViewProps["flyTo"]>(null);
   const [options, setOptions] = useState<Option[] | null>(null);
+  const [extras, setExtras] = useState<{ id: string; zoning?: SiteZoning; flood?: SiteFlood } | null>(null);
+  const [copied, setCopied] = useState(false);
   const run = useRef(0);
 
   // The Mac app opens with ?mac=1: leave room for the window buttons.
@@ -117,10 +123,31 @@ export function QuickCheck() {
       .catch((e) => setLoadError(String(e?.message ?? e)));
   }, []);
 
-  const report = useMemo(() => (data && site ? analyzeSite(data, site.lon, site.lat, 25) : null), [data, site]);
+  // Zoning and flood maps load on demand, so those facts arrive a moment after the answer
+  const siteId = site ? `${site.lat.toFixed(4)},${site.lon.toFixed(4)}` : "";
+  const baseReport = useMemo(() => (data && site ? analyzeSite(data, site.lon, site.lat, 25) : null), [data, site]);
+  const report = useMemo(() => {
+    if (!baseReport) return null;
+    const x = extras?.id === siteId ? extras : null;
+    return { ...baseReport, zoning: x?.zoning, flood: x?.flood };
+  }, [baseReport, extras, siteId]);
   const answer = useMemo(() => (report ? answerFor(report, mw) : null), [report, mw]);
-  const strongerSub = report?.strongestSub && report.nearestSub && report.strongestSub.props.kv > report.nearestSub.props.kv ? report.strongestSub : null;
+  const steps = useMemo(() => (report ? nextSteps(report, mw) : null), [report, mw]);
+  const place = site?.label ?? (report ? placeLabel(report) : "");
   const typed = Number(mwText);
+
+  useEffect(() => {
+    if (!baseReport) return;
+    const id = siteId;
+    const { lon, lat } = baseReport;
+    let live = true;
+    const add = (part: { zoning?: SiteZoning; flood?: SiteFlood }) => live && setExtras((e) => ({ ...(e?.id === id ? e : {}), ...part, id }));
+    zoningAt(lon, lat, baseReport.county?.slice(-2) ?? null).then((zoning) => add({ zoning }));
+    floodAt(lon, lat).then((flood) => add({ flood }));
+    return () => {
+      live = false;
+    };
+  }, [baseReport, siteId]);
   const picked = typed > 0 ? presetFor(typed) : null;
 
   // Look for the best spots nearby once the answer is up
@@ -178,6 +205,13 @@ export function QuickCheck() {
   function pick(mwFor: number) {
     setMwText(String(mwFor));
     if (site) setMw(mwFor);
+  }
+
+  async function copy() {
+    if (!report || !answer) return;
+    await navigator.clipboard.writeText(answerText(place, report, mw, answer, options));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   }
 
   function openOption(o: Option) {
@@ -286,7 +320,7 @@ export function QuickCheck() {
           {report && answer && (
             <div className="mt-7 border-t pt-6">
               <div className="text-[12px] text-muted-foreground">
-                {site?.label ?? placeLabel(report)}, <span className="num">{fmtNeed(mw)}</span>
+                {place}, <span className="num">{fmtNeed(mw)}</span>
               </div>
               <div className={cn("mt-1 text-[34px] leading-none font-semibold tracking-tight", LEVEL_CLS[answer.level])}>{LEVEL_TEXT[answer.level]}</div>
               {/* Right under the answer, so a rule of thumb never reads like a measured number */}
@@ -296,21 +330,29 @@ export function QuickCheck() {
               <p className="mt-2.5 text-[14px] leading-snug">{answer.why}</p>
 
               <div className="mt-5 border-y py-1.5">
-                {report.nearestSub ? (
-                  <Row label="Nearest substation" sub={subText(report.nearestSub)} value={fmtMi(report.nearestSub.mi)} />
-                ) : (
-                  <Row label="Nearest substation" value="None found" />
-                )}
-                {strongerSub && <Row label="Strongest within 5 miles" sub={subText(strongerSub)} value={fmtMi(strongerSub.mi)} />}
-                <Row
-                  label="Nearest high voltage line"
-                  sub={report.nearestHv ? `${fmtKv(report.nearestHv.kv)} transmission` : "220 kV and up"}
-                  value={report.nearestHv && report.nearestHv.mi <= 60 ? fmtMi(report.nearestHv.mi) : "Over 60 mi"}
-                />
-                <Row label="Power plants within 25 miles" sub={`${report.gen.count} plants, EIA October 2026`} value={fmtMw(report.gen.totalMw)} />
+                {keyFacts(report, mw).map((f) => (
+                  <Row key={f.label} label={f.label} sub={f.sub} value={f.value} />
+                ))}
               </div>
 
               <Basis answer={answer} mw={mw} />
+
+              {steps && (
+                <div className="mt-6">
+                  <h2 className="text-[13px] font-semibold">Who to call</h2>
+                  <p className="mt-1.5 text-[13px] leading-snug">
+                    {steps.utility ? `${steps.utility} serves this site.` : "Pop Rocks found no utility territory here, so start with the local utility."}{" "}
+                    <span className="text-muted-foreground">{steps.price}</span>
+                  </p>
+                  <div className="mt-2.5 grid gap-2">
+                    {steps.ask.map((q) => (
+                      <p key={q} className="border-l-2 border-primary/50 pl-3 text-[12.5px] leading-snug text-muted-foreground">
+                        {q}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-6">
                 <div className="flex items-baseline justify-between">
@@ -332,7 +374,10 @@ export function QuickCheck() {
                           </span>
                           <span className="block text-[11.5px] leading-snug text-muted-foreground">{o.answer.why}</span>
                         </span>
-                        <span className={cn("shrink-0 pt-px text-[12px] font-semibold", LEVEL_CLS[o.answer.level])}>{LEVEL_TEXT[o.answer.level]}</span>
+                        <span className="shrink-0 pt-px text-right">
+                          <span className={cn("block text-[12px] font-semibold", LEVEL_CLS[o.answer.level])}>{LEVEL_TEXT[o.answer.level]}</span>
+                          <span className="block text-[10.5px] text-faint">{o.answer.basis === "map" ? "Utility's numbers" : "Rule of thumb"}</span>
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -347,6 +392,19 @@ export function QuickCheck() {
               it. Everywhere else the answer is a rule of thumb, and it says so.
             </p>
           )}
+
+          <div className="mt-6 flex items-baseline justify-between gap-4 border-t pt-4 text-[12px]">
+            {report && answer ? (
+              <button onClick={copy} className="text-muted-foreground hover:text-foreground">
+                {copied ? "Copied" : "Copy as text"}
+              </button>
+            ) : (
+              <span className="text-faint">Checking a list of sites?</span>
+            )}
+            <button onClick={() => goTo("map")} className="text-primary hover:underline underline-offset-2">
+              Open the full map
+            </button>
+          </div>
         </div>
       </section>
     </main>

@@ -1,8 +1,11 @@
 import type { AtlasData } from "./data";
 import type { AssetId } from "./fit";
-import { analyzeSite, fmtKv, fmtMi, milesBetween, placeLabel, type SiteReport } from "./score";
+import { analyzeSite, fmtKv, fmtMi, fmtMw, milesBetween, placeLabel, type SiteReport } from "./score";
 import { fmtCap } from "./capacity";
 import { capacitySource, SRC } from "./sources";
+import { fmtCents } from "./grid-context";
+import { connectQuestion } from "./summary";
+import { VERDICT_TEXT } from "./zoning";
 
 // One question: can the grid near this site likely carry this many MW of new load?
 // Where the utility publishes spare capacity, its own number decides. Everywhere else the answer
@@ -148,4 +151,67 @@ export async function bestNearby(data: AtlasData, lon: number, lat: number, mw: 
     if (picks.length === keep) break;
   }
   return picks;
+}
+
+// The few facts under the answer, as label, detail and value. Zoning and flood show up only
+// where Pop Rocks has those maps, and once they have loaded.
+export type Fact = { label: string; sub?: string; value: string };
+
+function subText(s: NonNullable<SiteReport["nearestSub"]>) {
+  return `${s.props.est ? "Estimated from where lines end" : s.props.name || "Unnamed"}, ${fmtKv(s.props.kv)}`;
+}
+
+export function keyFacts(r: SiteReport, mw: number): Fact[] {
+  const near = r.nearestSub, strong = r.strongestSub, hv = r.nearestHv;
+  const facts: Fact[] = [near ? { label: "Nearest substation", sub: subText(near), value: fmtMi(near.mi) } : { label: "Nearest substation", value: "None found" }];
+  if (near && strong && strong.props.kv > near.props.kv) facts.push({ label: "Strongest within 5 miles", sub: subText(strong), value: fmtMi(strong.mi) });
+  facts.push({ label: "Nearest high voltage line", sub: hv ? `${fmtKv(hv.kv)} transmission` : "220 kV and up", value: hv && hv.mi <= 60 ? fmtMi(hv.mi) : "Over 60 mi" });
+  facts.push({ label: `Power plants within ${r.radiusMi} miles`, sub: `${r.gen.count} plants, ${SRC.plants.short} ${SRC.plants.asOf}`, value: fmtMw(r.gen.totalMw) });
+  const z = r.zoning;
+  if (z?.status === "district") {
+    const p = presetFor(mw);
+    facts.push({
+      label: `Zoning for a ${p.name.toLowerCase()}`,
+      sub: `${z.code}, ${z.cls}${z.verified ? "" : ", Pop Rocks' reading"}`,
+      value: VERDICT_TEXT[z.verdicts[p.id] ?? "check"],
+    });
+  }
+  const f = r.flood;
+  if (f?.status === "in")
+    facts.push({ label: "Flood zone", sub: f.floodway ? "Floodway, building is very restricted" : "Build raised or flood proofed", value: `Zone ${f.zone}` });
+  return facts;
+}
+
+// Who serves the site and what to ask them about this load.
+export function nextSteps(r: SiteReport, mw: number) {
+  const need = fmtNeed(mw);
+  const u = r.utility;
+  return {
+    utility: u?.name ?? null,
+    price: u?.cents ? `Industrial power ran about ${fmtCents(u.cents)} in ${u.priceYear}${u.basis === "s" ? ", the state average" : ""}.` : null,
+    ask: [connectQuestion(r, presetFor(mw).id, need), `How long until ${need} could be switched on here, and what would the upgrades cost?`],
+  };
+}
+
+// The whole answer as plain text, to paste into an email or a deal memo.
+export function answerText(place: string, r: SiteReport, mw: number, a: Answer, options: Option[] | null) {
+  const steps = nextSteps(r, mw);
+  const at = (lat: number, lon: number) => `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  return [
+    `${place} (${at(r.lat, r.lon)}), ${fmtNeed(mw)}`,
+    `${LEVEL_TEXT[a.level]}. ${a.why}`,
+    a.basis === "map"
+      ? `From ${a.utility}'s own capacity map: ${a.source.text}, ${a.source.url}`
+      : `Rule of thumb from the substations and lines nearby, not the utility's numbers.${a.basis === "big" ? ` ${a.utility} publishes up to ${fmtCap(a.localMw ?? 0)} on local lines here, but a load this size usually gets its own feed.` : ""} Sources: ${a.source.text}.`,
+    "",
+    ...keyFacts(r, mw).map((f) => `${f.label}: ${f.value}${f.sub ? ` (${f.sub})` : ""}`),
+    "",
+    `Who to call: ${steps.utility ?? "the local utility, Pop Rocks found no service territory here"}`,
+    ...steps.ask.map((q) => `- ${q}`),
+    ...(options?.length
+      ? ["", "Best spots nearby:", ...options.map((o, i) => `${i + 1}. ${fmtMi(o.mi)} ${o.dir} (${at(o.lat, o.lon)}): ${LEVEL_TEXT[o.answer.level]}. ${o.answer.why}`)]
+      : []),
+    "",
+    "Screening estimate from public data, made with Pop Rocks. Confirm with the utility before signing anything.",
+  ].join("\n");
 }

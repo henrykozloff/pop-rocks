@@ -79,6 +79,9 @@ test("each building type uses its own model when the data has one", () => {
 test("utility names read cleanly in the report", () => {
   assert.equal(tidyUtilityName("City Of Garland - (Tx)"), "City of Garland");
   assert.equal(tidyUtilityName("Central Lincoln People'S Ut Dt"), "Central Lincoln People's Utility District");
-  assert.equal(tidyUtilityName("Gulf Coast Electric Coop, Inc"), "Gulf Coast Electric Cooperative, Inc");
+  assert.equal(tidyUtilityName("Gulf Coast Electric Coop, Inc"), "Gulf Coast Electric Cooperative");
+  assert.equal(tidyUtilityName("Consolidated Edison Co-Ny Inc"), "Consolidated Edison");
+  assert.equal(tidyUtilityName("Big Electric Co-Op"), "Big Electric Co-Op");
+  assert.equal(tidyUtilityName("Oncor Electric Delivery Company LLC"), "Oncor Electric Delivery Company");
   assert.equal(tidyUtilityName("Southern California Edison Co"), "Southern California Edison Co");
 });

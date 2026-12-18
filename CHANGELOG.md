@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- Pop Rocks opens on one question: type a site and the MW it needs, and get one answer, from Likely yes to Unlikely. Right under it, a line says whether the utility's own numbers decided it or a rule of thumb did
+- Under the answer sit the substations, lines and plants nearby, zoning and flood zone where Pop Rocks has them, and the utility to call with two questions to ask it. The three best spots within 8 miles are listed and pinned on the map, and "Copy as text" copies all of it
+- The full map, with every layer, site lists and the metro top twenty, is one link away at the bottom of the card, and "Quick check" in its side panel leads back
+- Utility names drop "Inc", "LLC" and tags like "Co-NY", so Con Edison reads as Consolidated Edison
 - Pop Rocks is for anyone who needs to know whether a site can get enough power: brokers, site selectors, data center developers, fleet depot builders and manufacturers, not one company. The README, the side panel, the building descriptions and the preset market notes say so
 - The local AI is gone, along with Ollama and its 2 GB model download, and chat with it. The site summary is written straight from the report's numbers, so it can't make one up
 - The site report opens with the answer for the building you picked ("Can the grid here power a fleet depot? Likely yes"), with the reason and the spare MW where the utility publishes it
 - The summary ends with what to ask the utility, naming that spot's own circuits and MW figures, and "Copy report as text" copies the summary with every fact and its source
-- The first run is one card that asks the question and holds the building and market pickers, instead of three steps
 
 ## 1.3.0 (December 2026)
 

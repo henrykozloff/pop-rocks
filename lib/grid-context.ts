@@ -67,9 +67,13 @@ const SPELLED_OUT: [RegExp, string][] = [
   [/\bCoop\b/g, "Cooperative"],
   [/\bElec\b/g, "Electric"],
   [/\bAssn\b/g, "Association"],
+  [/\bAep\b/g, "AEP"],
+  [/\bDte\b/g, "DTE"],
 ];
 export function tidyUtilityName(name: string) {
   let n = name.replace(/\s+-\s+\([A-Za-z]{2}\)$/, "");
+  // Drop the legal tail, "Inc" or "LLC", and a state tag like "Co-NY": people call the utility by its name
+  n = n.replace(/,?\s+(Inc\.?|LLC)$/i, "").replace(/\s+Co-(?!op$)[A-Za-z]{2}$/i, "");
   n = n.replace(/ (Of|And|The|For) /g, (w) => w.toLowerCase());
   for (const [re, to] of SPELLED_OUT) n = n.replace(re, to);
   return n;

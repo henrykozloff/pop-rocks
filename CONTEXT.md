@@ -6,7 +6,10 @@ is built, what the owner wants it to look like, and what to do next.
 ## What it is
 
 Pop Rocks is a Mac app that shows, for any site in the lower 48 states, whether the power grid
-nearby can carry the building you want to put there. You pick what you're building (warehouse,
+nearby can carry the building you want to put there. It opens on the quick check: one card where you
+type a site and the MW it needs and get one answer (Likely yes, Possibly or Unlikely), the facts behind
+it, the utility to call and the best spots nearby. The full map behind "Open the full map" is the
+deeper tool: you pick what you're building (warehouse,
 fleet depot, factory or heavy plant), the app maps the lines, substations and plants
 around it, adds the utility, its power price, the county's interconnection queue, the zoning
 district, freight rail, the flood zone, the water system and nearby brownfields, scores spots with
@@ -132,8 +135,12 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   capacity, zoning, the summary and what to ask the utility, with the details in folds below.
 - Kitchen is no longer offered as a building type (too small for the grid to matter). `BUILDINGS` in
   `lib/fit.ts` is the list the pickers use; the fit rules still compute it.
-- Henry likes the welcome as one centered card with a small logo. Keep that. Since December 2026 it is the whole first
-  run: the question as its headline, the building and market pickers, and one button (`components/atlas/welcome.tsx`).
+- The first screen is the quick check (`components/check/quick-check.tsx`, December 2026). Henry went back and forth:
+  the full map felt like "too much going on", a bare card with only the answer was "too simple". The middle ground is
+  one card with the answer, a line under it saying "From the utility's own numbers" or "Rule of thumb", a few facts,
+  who to call and the three best spots nearby, over a map that shows only lines, substations and capacity. Keep new
+  features off this card unless they help answer the one question; put them on the full map instead.
+- The full map (`app/map/page.tsx`) has no welcome card: the quick check is the welcome.
 - "Heavy plant" stays the name for 50 MW and up even though data centers are its main users, because the zoning readings
   for that type are for heavy industry and would mislabel districts where data centers are allowed.
 
@@ -151,8 +158,10 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   `lib/summary.ts` writes the site summary, the questions for the utility and the plain text report, `lib/sources.ts` names each
   layer's source and date, `lib/sitelist.ts` reads and ranks an uploaded site list, `lib/model.ts` runs the
   exported trees (XGBoost, LightGBM or random forest) in the browser.
-- UI lives in `components/atlas/` (`site-atlas.tsx` holds the page, `map-view.tsx` the map,
-  `sidebar.tsx` the one side panel, `site-panel.tsx` the site report).
+- The quick check lives in `components/check/quick-check.tsx` with its rules in `lib/answer.ts` (the answer,
+  its basis, the facts, who to call, best spots nearby and the copy text). The full map lives in
+  `components/atlas/` (`site-atlas.tsx` holds the page, `map-view.tsx` the map, shared with the quick
+  check, `sidebar.tsx` the side panel, `site-panel.tsx` the site report).
 - Electron wraps the static site: `electron/main.cjs`. `scripts/package-mac.mjs` builds the app,
   `scripts/make-dmg.mjs` the .dmg. Both sign with a Developer ID and notarize when the Apple
   settings in `scripts/apple.mjs` are set, and fall back to an ad hoc signature otherwise.
