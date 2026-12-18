@@ -69,13 +69,15 @@ export function SiteAtlas() {
   const listRun = useRef(0);
   const [welcome, setWelcome] = useState(false);
 
-  // The first run opens on the welcome card.
+  // The first run opens on the welcome card, and so does every run where storage isn't available.
   useEffect(() => {
+    let seen = false;
     try {
-      if (!localStorage.getItem(WELCOME_KEY)) setWelcome(true);
+      seen = !!localStorage.getItem(WELCOME_KEY);
     } catch {
       /* storage not available */
     }
+    if (!seen) setWelcome(true);
   }, []);
   const finishWelcome = () => {
     setWelcome(false);

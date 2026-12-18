@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 
 // First run: one card that asks the question Pop Rocks answers, then opens the map on it.
 
-export const WELCOME_KEY = "poprocks.setup.v1";
+// A new key, so people who saw the old three step setup see this card once.
+export const WELCOME_KEY = "poprocks.welcome.v2";
 
 // "92,000" style, so the card stays readable.
 function roundCount(n: number | undefined) {
