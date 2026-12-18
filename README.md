@@ -4,9 +4,9 @@
 
 # Pop Rocks
 
-**Pop Rocks shows, for any US site, how much spare power the nearby grid can deliver**, so a site team can screen factory and depot
-sites in minutes instead of waiting months on utility studies. Pick what you're building, let Pop Rocks pin the best spots, then
-open any site for its grid, utility, power price, queue, zoning, rail, freeways, ports, gas, flood zone, water and local jobs and pay, and ask a local AI about it. It all runs on your Mac.
+**Pop Rocks tells you whether the grid near any US site can power what you want to build there**, so you can rule land in or
+out in minutes instead of waiting months on a utility study. Pick what you're building, let Pop Rocks pin the best spots, then
+open any site for its grid, spare capacity, utility and price, zoning, rail, flood zone and more, each number with its source and date. It all runs on your Mac.
 
 <a href="https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-4B9CD3?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="40"></a>
 
@@ -16,7 +16,7 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 ![MIT license](https://img.shields.io/badge/license-MIT-4fd1c5)
 &nbsp;
-![AI runs locally](https://img.shields.io/badge/AI-runs_locally-ff3d9a)
+![Runs offline](https://img.shields.io/badge/runs-offline-ff3d9a)
 &nbsp;
 ![Lower 48 states](https://img.shields.io/badge/lower_48-states-ffc93d)
 &nbsp;
@@ -28,20 +28,46 @@ macOS 12+ · Apple Silicon (an [Intel build](https://github.com/hkozloff4/pop-ro
 
 <p align="center"><img src="docs/screenshot.jpg" alt="Pop Rocks pinning the best fleet depot spots around Dallas Fort Worth"></p>
 
+## Who it's for
+
+Power is now the first thing that kills an industrial site. Before anyone pays for land, a load study or a letter of intent, someone
+has to ask whether the grid there can carry the building, and the answer is scattered across dozens of utility maps in different
+formats. Pop Rocks puts that in one place for anyone who asks that question:
+
+- **Industrial brokers and site selectors** screening land for a client before a tour
+- **Data center developers** looking for 50 MW and up near strong substations and high voltage lines
+- **Fleet operators** planning charging depots for electric trucks and buses
+- **Manufacturers** picking a new plant site
+
+It answers how much new load the grid can take, not how much power it can accept, so it isn't built for solar or battery projects
+looking to connect to the grid.
+
+## How it answers
+
+- **The grid map**: every transmission line (HIFLD), substations from OpenStreetMap (estimated where lines end when it has none) and every power plant on EIA's October 2026 list
+- **Spare capacity, in MW**: from the utility's own published map where one exists (SCE, Con Edison, National Grid, Rhode Island Energy). Everywhere else the report says it isn't published instead of guessing
+- **Fit by building**: rules of thumb that tie each building's load to the substation voltage and distance it needs
+- **Site models**: trained on where real factories, warehouses and data centers already sit, and blind tested on regions they never saw
+- **The rest of the site**: utility and price, the county's interconnection queue, zoning, rail, freeways, flood zone, water and more
+
+The report and its summary are written straight from those numbers. There is no AI model writing text, so nothing in the report is
+made up.
+
 ## Features
 
 - **The whole grid on one map**: 92,000 transmission lines colored by voltage, substations from OpenStreetMap with their names and owners, 14,500 power plants and 1,600 planned ones from EIA's October 2026 list, every interstate and freeway, gas pipelines and built up areas for the lower 48 states
 - **Spare capacity from five utilities**: how many MW of new load each local line can take, from SCE (Southern California), Con Edison (New York City and Westchester), National Grid (upstate New York and Massachusetts) and Rhode Island Energy. Everywhere else the report says plainly that the utility does not publish it
 - **Utility, price and queue for every site**: which utility serves it, its 2025 industrial power price from EIA, and how many MW of generators and batteries are waiting in the county's interconnection queue
-- **Zoning in the ten Atoms markets**: the district under the site from the city's own zoning map (plus unincorporated LA County), and whether it likely allows a warehouse, depot, factory or heavy plant. Houston and Texas land outside cities are called out as unzoned
+- **Zoning in the ten preset markets**: the district under the site from the city's own zoning map (plus unincorporated LA County), and whether it likely allows a warehouse, depot, factory or heavy plant. Houston and Texas land outside cities are called out as unzoned
 - **Rail, roads and ports**: the nearest freight line with its owner and the railroads that can use it, the nearest rail to truck terminal, the nearest interstate or freeway, and the nearest of the 150 principal US ports with its cargo tonnage
 - **Land, flood and water**: FEMA's 100 year flood zones in the ten markets, the water system that serves the site, EPA brownfields nearby, and industrial parcels on the tax roll within a mile in New Jersey and Allegheny County (Pittsburgh)
 - **Gas and labor**: the nearest natural gas transmission pipeline and who runs it, and jobs, average pay and how concentrated manufacturing, warehousing and trucking work is in the county
 - **Pick what you're building**: Warehouse, Fleet depot, Factory or Heavy plant, each with the power it draws and the grid it needs
 - **Best spots for a whole metro**: one button tests about 260 points across the current view and pins the top 20 for what you're building, each with its spare capacity and zoning. Export them as a ranked CSV
 - **Rank your own site list**: drop a CSV of addresses or coordinates on the window (or pick one from the side panel) and every site is scored and ranked with the same rules and models as the site report. Sites zoned against the building drop to the bottom. Export the ranked list with each column's source and date in its header
-- **A source and date under every number**: each figure in the site report says where it came from and how fresh it is, and a fold at the bottom links every source the report used. The local AI is handed the same sources and names them when it quotes a number
-- **Ask the local AI**: chat about the site, like "what's the closest big power plant?" or "what should I ask the utility?" A model on your Mac answers from the site's facts
+- **A clear answer first**: the site report opens with whether the grid can power the building you picked, the reason, and the spare MW where the utility publishes it
+- **A source and date under every number**: each figure in the site report says where it came from and how fresh it is, and a fold at the bottom links every source the report used
+- **What to ask the utility**: a short summary of the site ends with the questions to take to the utility, naming the real circuits and MW figures for that spot. Copy the whole report as text for an email or a memo
 - **Address search**: type a street address to jump to it and check it
 - **Trained site models, blind tested**: one each for data centers, warehouses and depots, and factories, benchmarked across XGBoost, LightGBM and a random forest. Hidden from one region at a time, the factory model's top 10 picks in each region were real factories 87 times out of 90, against about 22 for random picks
 - **Shortlist and export**: save sites, rank them side by side and export to CSV or paste straight into Excel
@@ -66,16 +92,13 @@ xattr -cr "/Applications/Pop Rocks.app"
 
 Each release also has a plain .zip of the app if you prefer that.
 
-**2. Set up the local AI.** The first time Pop Rocks opens, a short setup walks you through it. It checks for [Ollama](https://ollama.com/download), the free app that runs AI models on your Mac, and downloads Llama 3.2 3B (about 2 GB) with one button. It only downloads once. You can skip this step and Pop Rocks will write site memos with its simpler built-in writer until you come back to it from the **Local AI** line at the bottom of the side panel.
+**2. Pick what you're building and where.** The first time Pop Rocks opens, one card asks what you're building and where. Pick a building type and a market and press **Find spots**, or later use the side panel and press **Find the best spots in view**. Pop Rocks flies to the market and pins its top 20 picks. Click any pin, or anywhere on the map, to open a site report. To check sites you already have in mind, press **Rank your own sites from a CSV** or drop the file on the window.
 
 <p align="center">
-  <img src="docs/setup-welcome.jpg" width="49%" alt="Pop Rocks welcome screen">
-  <img src="docs/setup-ai.jpg" width="49%" alt="Setting up Ollama and the local model">
+  <img src="docs/welcome.jpg" width="49%" alt="The welcome card: pick a building and a market">
 </p>
 
-**3. Pick what you're building and where.** Choose a building type and a market, then press **Find the best spots in view**. Pop Rocks flies to the market and pins its top 20 picks. Click any pin, or anywhere on the map, to open a site report. To check sites you already have in mind, press **Rank your own sites from a CSV** or drop the file on the window.
-
-**4. Read the site report.** It says what the grid there can support, how much spare capacity the local line has where the utility publishes it, and what the zoning allows, then gives a short written description of the land with a chat box under it for questions. Below that are the utility and its price, the county queue, the substations, lines and plants nearby, the flood zone, water system and brownfields, and the nearest rail, roads and city. Each number has its source and date in small type under it.
+**3. Read the site report.** It opens with whether the grid there can power your building, then how much spare capacity the local line has where the utility publishes it, and what the zoning allows. A short written summary follows, ending with what to ask the utility. Below that are the utility and its price, the county queue, the substations, lines and plants nearby, the flood zone, water system and brownfields, and the nearest rail, roads and city. Each number has its source and date in small type under it.
 
 <p align="center">
   <img src="docs/site-report.jpg" width="40%" alt="Site report">
@@ -85,41 +108,29 @@ Each release also has a plain .zip of the app if you prefer that.
 
 | Type | Power draw | What it needs from the grid | Example use |
 | --- | --- | --- | --- |
-| Warehouse | 1 to 5 MW | A substation within a few miles and a highway | Parts, spares and finished goods near customers |
-| Fleet depot | 2 to 10 MW | A 69 kV+ substation close by, a highway and a city nearby | Charging and service hubs for delivery robots and self driving trucks |
-| Factory | 10 to 50 MW | A 115 kV or stronger substation close by | Robot and component assembly lines |
-| Heavy plant | 50 MW and up | A 230 kV+ substation or a 345 kV line next door | Large scale manufacturing or AI compute |
+| Warehouse | 1 to 5 MW | A substation within a few miles and a highway | Distribution centers and light assembly near customers |
+| Fleet depot | 2 to 10 MW | A 69 kV+ substation close by, a highway and a city nearby | Charging and service depots for electric trucks and buses |
+| Factory | 10 to 50 MW | A 115 kV or stronger substation close by | Assembly plants and production lines |
+| Heavy plant | 50 MW and up | A 230 kV+ substation or a 345 kV line next door | Data centers and heavy industry, like chip fabs and steel mills |
 
 These are rules of thumb from typical loads. Where a utility publishes spare capacity (SCE, Con Edison, National Grid, Rhode Island Energy), Warehouse and Fleet depot also check it: a site whose nearby lines can't take the building's load drops from a good fit to possible. Only the utility can confirm real capacity.
 
 Best spots skip any spot whose zoning district Pop Rocks reads as not allowing the building type, where it has the city's zoning.
-
-## The local AI
-
-Pop Rocks talks to [Ollama](https://ollama.com) on your Mac. Nothing you ask leaves the computer.
-
-| Model | Size | Notes |
-| --- | --- | --- |
-| **Llama 3.2 3B** (default) | about 2 GB | Downloaded from the setup screen or the memo box |
-| Any model already in Ollama | varies | Pop Rocks uses it if Llama 3.2 3B is missing, including Hugging Face GGUF models such as `hf.co/bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M` |
-
-The model runs at temperature 0.2 and gets a plain list of facts about the site: nearby substations and lines with distance and direction, spare line capacity where published, the utility and its price, the county queue, the zoning district, the flood zone, rail, water system and brownfields, the largest and closest power plants within 50 miles, planned plants nearby, nearby cities and the scores. It is told that every number it writes must come from those facts, and to say when the data does not cover something, like land prices or zoning outside the covered markets.
 
 ## What stays on your Mac
 
 | Part | Where it runs |
 | --- | --- |
 | Map data, scores and site models | On your Mac, shipped inside the app |
-| Site memos and chat | On your Mac, through Ollama |
+| Site summaries | On your Mac, written from the report's numbers |
 | Shortlist | On your Mac, in the app's local storage |
 | Address search | Sends only the address you type to the free [US Census Bureau Geocoder](https://geocoding.geo.census.gov/geocoder/) |
-| Model download | One time, from Ollama's library |
 
 There are no accounts, no analytics and no tracking.
 
 ## Preset markets
 
-The sidebar opens on US cities where Atoms, the robotics company, lists offices or has announced work, based on its public company profile (October 2026): Los Angeles (headquarters), the SF Bay Area, Seattle, Dallas Fort Worth, Austin, Houston, Pittsburgh, Indianapolis, Miami and New York. You can search any city, county or address in the lower 48.
+The side panel offers ten big industrial metros: Los Angeles, the SF Bay Area, Seattle, Dallas Fort Worth, Austin, Houston, Pittsburgh, Indianapolis, Miami and New York. They are also the markets where Pop Rocks has city zoning and FEMA flood maps. You can search any city, county or address in the lower 48, and the grid, plants, utilities and site models cover all of it.
 
 ## How the scores work
 
@@ -240,7 +251,7 @@ npm run package:mac    # build dist/PopRocks-mac-arm64.zip and dist/PopRocks-mac
 npm run package:dmg    # on a Mac: also wrap each app in a drag-to-Applications .dmg
 ```
 
-The web version is a static export (`npm run build` writes `out/`), so it can be hosted on Vercel or any static host. Address search and the local AI need the desktop app, which passes those requests along for the page.
+The web version is a static export (`npm run build` writes `out/`), so it can be hosted on Vercel or any static host. Address search needs the desktop app, which passes the request along for the page.
 
 To check your changes, run the tests and the type check. Both also run on every pull request.
 
@@ -318,8 +329,8 @@ SCE's capacity is not in `fetch.py`: download the "ICA - Circuit Segments" shape
 | Folder | What's in it |
 | --- | --- |
 | `app/`, `components/atlas/` | The app's screens: map, sidebar, site report, setup and shortlist |
-| `lib/` | Scoring, building type rules, best spots, site list ranking (`sitelist.ts`), each number's source and date (`sources.ts`), the AI prompts and data loading |
-| `electron/` | The desktop wrapper, which serves the app locally and passes requests to Ollama and the geocoder |
+| `lib/` | Scoring, building type rules, best spots, site list ranking (`sitelist.ts`), each number's source and date (`sources.ts`), the site summary and data loading |
+| `electron/` | The desktop wrapper, which serves the app locally and passes address searches to the geocoder |
 | `python/` | Model training and the Streamlit explorer |
 | `public/data/` | The compact map data and trained models the app loads |
 | `tests/` | Tests for the scoring rules, best spots and site lists, run on a small made up grid |
@@ -331,7 +342,7 @@ Ideas and fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to r
 
 ## Acknowledgments
 
-Built with [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [MapLibre GL](https://maplibre.org), [Electron](https://www.electronjs.org), [XGBoost](https://xgboost.ai), [LightGBM](https://lightgbm.readthedocs.io), [scikit-learn](https://scikit-learn.org) and [Ollama](https://ollama.com), on public data from OpenStreetMap contributors, HIFLD, PNNL, EIA, Berkeley Lab, EPA, FEMA, BTS, FHWA, the Army Corps of Engineers, BLS, SCE, Con Edison, National Grid, the cities' zoning offices, New Jersey and Allegheny County, Natural Earth and the US Census Bureau.
+Built with [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [MapLibre GL](https://maplibre.org), [Electron](https://www.electronjs.org), [XGBoost](https://xgboost.ai), [LightGBM](https://lightgbm.readthedocs.io) and [scikit-learn](https://scikit-learn.org), on public data from OpenStreetMap contributors, HIFLD, PNNL, EIA, Berkeley Lab, EPA, FEMA, BTS, FHWA, the Army Corps of Engineers, BLS, SCE, Con Edison, National Grid, the cities' zoning offices, New Jersey and Allegheny County, Natural Earth and the US Census Bureau.
 
 ## Why "Pop Rocks"?
 

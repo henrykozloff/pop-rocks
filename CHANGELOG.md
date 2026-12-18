@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Pop Rocks is for anyone who needs to know whether a site can get enough power: brokers, site selectors, data center developers, fleet depot builders and manufacturers, not one company. The README, the side panel, the building descriptions and the preset market notes say so
+- The local AI is gone, along with Ollama and its 2 GB model download, and chat with it. The site summary is written straight from the report's numbers, so it can't make one up
+- The site report opens with the answer for the building you picked ("Can the grid here power a fleet depot? Likely yes"), with the reason and the spare MW where the utility publishes it
+- The summary ends with what to ask the utility, naming that spot's own circuits and MW figures, and "Copy report as text" copies the summary with every fact and its source
+- The first run is one card that asks the question and holds the building and market pickers, instead of three steps
+
 ## 1.3.0 (December 2026)
 
 - Rank your own site list: drop a CSV of addresses or coordinates on the window, or pick one from the side panel, and every site is scored and ranked for the chosen building with the same rules and models as the site report. Land zoned against the building drops to the bottom. Switching the building re-ranks the list, and the ranked list exports to CSV. A sample list ships with the app

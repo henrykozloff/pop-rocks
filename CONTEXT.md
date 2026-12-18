@@ -10,22 +10,22 @@ nearby can carry the building you want to put there. You pick what you're buildi
 fleet depot, factory or heavy plant), the app maps the lines, substations and plants
 around it, adds the utility, its power price, the county's interconnection queue, the zoning
 district, freight rail, the flood zone, the water system and nearby brownfields, scores spots with
-trained tree models, and writes a short memo about the site with a local AI model. Everything runs on the user's Mac: no account, no API keys, no paid AI.
+trained tree models, and writes a short summary of the site straight from those numbers, ending with what to ask the
+utility. Everything runs on the user's Mac: no account, no API keys and no AI model writing text.
 
 ## Who it is for
 
-The real estate and site selection team at Atoms (atoms.co), the physical AI company that builds
-robots and automated facilities for food, mining and transport. They pick land for factories,
-robot depots and warehouses across the US and abroad. Their first question about a site is
-whether it can get enough power soon enough. Pop Rocks is being built as a working demo for that
-team, so it has to look credible to someone who does this job.
+Anyone who has to know whether a site can get enough power before spending money on it: industrial brokers and site
+selectors, data center developers, fleets planning charging depots for electric trucks and buses, and manufacturers picking a
+new plant. It started as a demo for the site team at Atoms (atoms.co) and was broadened in December 2026, when Henry put it in
+his portfolio as a tool and wanted it useful beyond one company. Pop Rocks measures room for new load, not room to export
+power, so it is not pitched to solar or battery developers.
 
 Pitch, for the README and the demo (keep it about this short):
 
-> Pop Rocks tells you, for any US site, whether the local grid can actually power a factory,
-> robot depot or warehouse, using public data on lines, substations, plants and each utility's
-> own spare capacity. It turns a day of digging through utility maps into a few clicks, so a site
-> team can rule out land that can't get power before paying for a load study.
+> Pop Rocks tells you whether the grid near any US site can power what you want to build there, using public data on lines,
+> substations, plants and each utility's own spare capacity. It turns a day of digging through utility maps into a few clicks,
+> so you can rule out land that can't get power before paying for a load study.
 
 ## Where it stands (December 2026, branch data-national)
 
@@ -38,7 +38,7 @@ Pitch, for the README and the demo (keep it about this short):
   and Massachusetts) and Rhode Island Energy. MA and RI publish MVA, converted at a 0.9 power
   factor. Everywhere else the site report says it is not published.
 - Every site report names the utility and its 2025 industrial price (EIA-861), the county's
-  interconnection queue (Berkeley Lab, end of 2025) and, in the ten Atoms markets, the zoning
+  interconnection queue (Berkeley Lab, end of 2025) and, in the ten preset markets, the zoning
   district with what it likely allows. Houston and Texas outside cities are called unzoned.
   Zoning readings in `data/zoning_districts.csv` are all `verified=no` and the app says so.
   Unincorporated LA County is an eleventh zoning area (its map was last fully refreshed in 2014).
@@ -61,14 +61,14 @@ Pitch, for the README and the demo (keep it about this short):
   Results are in the README.
   `tests` do not cover the Python side; compare a few points in Python and the app after changes
   to the features (they matched to 4 decimals in December 2026).
-- Local AI: Ollama with Llama 3.2 3B at temperature 0.2 writes the site memo and answers chat,
-  using only the facts it is handed. A built in writer is the fallback.
+- No local AI. It was removed in December 2026 (Henry's call: it added a 2 GB download and a risk of made up numbers just
+  to rephrase figures the app already had). `lib/summary.ts` writes the site summary from the report's own numbers and ends
+  it with questions for the utility. "Copy report as text" copies the summary plus every fact with its source.
 - Address search through the free Census geocoder.
 - Built to answer "why not just ask ChatGPT?" (December 2026): a site list upload
   (`lib/sitelist.ts`, drop a CSV or use `public/sample-sites.csv`) that ranks every row with the
   same rules and models as the report; best spots for a whole metro (top 20 in view, CSV export);
-  a source and date under every number in the report (`lib/sources.ts`, also handed to the local
-  AI); and a blind test (`python/backtest.py` writes `public/data/backtest.json`): with one region
+  a source and date under every number in the report (`lib/sources.ts`); and a blind test (`python/backtest.py` writes `public/data/backtest.json`): with one region
   hidden at a time, the factory model's top 10 picks per region were real 87 of 90 times,
   warehouses 78, data centers 67, against about 22 by chance. Rerun it after retraining.
 
@@ -99,7 +99,8 @@ only on NASA's IPv6 server. Industrial parcels cover New Jersey and Allegheny Co
 ## The owner's design rules (their words, keep to them)
 
 - No icons. No double filters. One scrolling side panel. No tabs.
-- The chat sits under the site description.
+- The site summary sits under the zoning card, with what to ask the utility right under it. There is no chat since
+  the local AI was removed in December 2026.
 - No "1 2 3" steps, no bubbles, nothing that looks "super AI obvious".
 - Keep it simple: pick an asset class, map the nearby grid.
 - The underwriting feature was removed on purpose. Don't bring it back or suggest it.
@@ -122,15 +123,19 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   corner (`trafficLightPosition` in `electron/main.cjs`, `.traffic-space` in `globals.css`).
 - Side panel: building types with a small load bar on a log scale, markets and spots as rounded
   rows with a light blue fill when picked, On and Off text instead of pill switches, no badges or
-  step dots. Best spots carry the same 01 to 05 numbers on the map. Local AI status and data
-  counts sit at the bottom of the panel. Shared pieces live in `components/atlas/parts.tsx`
+  step dots. Best spots carry the same 01 to 05 numbers on the map. Data counts sit at the
+  bottom of the panel. Shared pieces live in `components/atlas/parts.tsx`
   (Heading, Fold, Choice, Toggle).
-- Site report (Henry likes the round score gauge and rounded bars, keep them): a score ring with a rounded end sits beside "Up to a factory" and the site model
-  bar, then a row of rounded bars for fit by building, four distances, then spare capacity, zoning,
-  memo and chat, with the details in folds below.
-- Kitchen is no longer offered as a building type (Atoms doesn't site kitchens). `BUILDINGS` in
+- Site report (Henry likes the round score gauge and rounded bars, keep them): the question for the picked building
+  ("Can the grid here power a fleet depot (2 to 10 MW)?") over a score ring beside the answer (Likely yes, Possibly or
+  Unlikely), its reason and the site model bar, then a row of rounded bars for fit by building, four distances, spare
+  capacity, zoning, the summary and what to ask the utility, with the details in folds below.
+- Kitchen is no longer offered as a building type (too small for the grid to matter). `BUILDINGS` in
   `lib/fit.ts` is the list the pickers use; the fit rules still compute it.
-- Henry likes the welcome as one centered card with a small logo. Keep that.
+- Henry likes the welcome as one centered card with a small logo. Keep that. Since December 2026 it is the whole first
+  run: the question as its headline, the building and market pickers, and one button (`components/atlas/welcome.tsx`).
+- "Heavy plant" stays the name for 50 MW and up even though data centers are its main users, because the zoning readings
+  for that type are for heavy industry and would mislabel districts where data centers are allowed.
 
 ## How it's built
 
@@ -143,7 +148,7 @@ How the app looks now (December 2026), so it stays custom rather than template-l
   `lib/flood.ts` and `lib/water.ts` do the same for flood zones and water systems (all three on
   `lib/polygons.ts`), `lib/rail.ts` finds the nearest rail line and terminal, `lib/brownfields.ts`
   counts brownfields,
-  `lib/memo.ts` and `lib/nearby.ts` write the memo and chat prompt, `lib/sources.ts` names each
+  `lib/summary.ts` writes the site summary, the questions for the utility and the plain text report, `lib/sources.ts` names each
   layer's source and date, `lib/sitelist.ts` reads and ranks an uploaded site list, `lib/model.ts` runs the
   exported trees (XGBoost, LightGBM or random forest) in the browser.
 - UI lives in `components/atlas/` (`site-atlas.tsx` holds the page, `map-view.tsx` the map,
