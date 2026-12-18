@@ -1,5 +1,5 @@
-import { SiteAtlas } from "@/components/atlas/site-atlas";
+import { QuickCheck } from "@/components/check/quick-check";
 
 export default function Home() {
-  return <SiteAtlas />;
+  return <QuickCheck />;
 }

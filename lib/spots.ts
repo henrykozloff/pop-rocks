@@ -25,7 +25,7 @@ function inRing(ring: number[][], x: number, y: number) {
   return inside;
 }
 
-function onCoveredLand(data: AtlasData, lon: number, lat: number) {
+export function onCoveredLand(data: AtlasData, lon: number, lat: number) {
   for (const f of data.states.features) {
     if (!f.properties.covered) continue;
     const g = f.geometry;
