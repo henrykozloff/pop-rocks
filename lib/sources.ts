@@ -25,8 +25,6 @@ export const SRC = {
   places: { short: "Natural Earth", asOf: "v5", name: "Natural Earth big cities and urban areas", url: "https://www.naturalearthdata.com/" },
 } satisfies Record<string, Source>;
 
-export type SourceId = keyof typeof SRC;
-
 // "EIA-861, 2025"
 export function tag(s: Pick<Source, "short" | "asOf">) {
   return `${s.short}, ${s.asOf}`;
