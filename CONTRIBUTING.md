@@ -9,10 +9,8 @@ You need Node 20 or newer. Python 3 is only needed if you want to retrain the si
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm run desktop    # the Electron window, with address search and the local AI wired up
+npm run desktop    # the Mac app's window, with street address search
 ```
-
-For the local AI, install [Ollama](https://ollama.com/download) and run `ollama pull llama3.2:3b`, or use the setup screen in the app.
 
 Before you open a pull request, check that these pass:
 
@@ -26,11 +24,11 @@ The same checks run on every pull request through `.github/workflows/test.yml`.
 
 ## Where things live
 
-- `lib/fit.ts` holds the building types and the rules for what the grid can support. Start here to add a building type or tune a rule.
-- `lib/score.ts` holds the power readiness score and the distance helpers.
-- `lib/answer.ts` holds the quick check's answer rules, the facts under it and the best spots nearby. `lib/summary.ts` writes the full map's site summary.
-- `components/check/quick-check.tsx` is the first screen. `components/atlas/` holds the full map, and `site-atlas.tsx` ties it together.
-- `python/` trains the XGBoost models and writes them to `public/data/`.
+- `lib/uses.ts` holds what people can power and how each one turns into MW. Start here to add a use.
+- `lib/answer.ts` decides Likely yes, Possibly or Unlikely, everywhere in the app. Start here to tune a rule.
+- `lib/score.ts` builds the site report and the grid score. `lib/summary.ts` writes it out in words.
+- `components/panel/` is the panel, one file per part. `components/map/layers.ts` lists every map layer.
+- `python/` trains the site models and writes them to `public/data/`.
 - `tests/` checks the scoring rules and best spots against a small made up grid built in `tests/fixtures.ts`. If you change a rule or a weight, update the test that covers it.
 
 ## Good changes
@@ -41,9 +39,9 @@ The same checks run on every pull request through `.github/workflows/test.yml`.
 
 ## Ground rules
 
-- Keep the app working offline. Only address search and the one time model download go online.
+- Keep the app working offline. Only a street address search goes online.
 - Don't add analytics, tracking or accounts.
-- Keep AI prompts grounded in the site's facts. The model should say when the data doesn't cover something.
+- Say plainly when the data doesn't cover something, and never fill the gap with a guess.
 
 ## Reporting a problem
 

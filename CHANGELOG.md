@@ -2,15 +2,28 @@
 
 ## Unreleased
 
-- A bolder look taken from the mascot: a deep blue-black night instead of gray navy, richer Carolina blue, hot pink backbone lines and electric yellow regional lines with a soft glow, a candy red edge on the main panel, and the answer on a Carolina blue band
-- Pop Rocks opens on one question: type a site and the MW it needs, and get one answer, from Likely yes to Unlikely. Right under it, a line says whether the utility's own numbers decided it or a rule of thumb did
-- Under the answer sit the substations, lines and plants nearby, zoning and flood zone where Pop Rocks has them, and the utility to call with two questions to ask it. The three best spots within 8 miles are listed and pinned on the map, and "Copy as text" copies all of it
-- The full map, with every layer, site lists and the metro top twenty, is one link away at the bottom of the card, and "Quick check" in its side panel leads back
-- Utility names drop "Inc", "LLC" and tags like "Co-NY", so Con Edison reads as Consolidated Edison
-- Pop Rocks is for anyone who needs to know whether a site can get enough power: brokers, site selectors, data center developers, fleet depot builders and manufacturers, not one company. The README, the side panel, the building descriptions and the preset market notes say so
-- The local AI is gone, along with Ollama and its 2 GB model download, and chat with it. The site summary is written straight from the report's numbers, so it can't make one up
-- The site report opens with the answer for the building you picked ("Can the grid here power a fleet depot? Likely yes"), with the reason and the spare MW where the utility publishes it
-- The summary ends with what to ask the utility, naming that spot's own circuits and MW figures, and "Copy report as text" copies the summary with every fact and its source
+### For more people
+- Pop Rocks now answers one question for anyone: can the grid power it? Pick homes, EV charging, a warehouse, a truck depot, a factory or a data center, and size it in homes, chargers, trucks or square feet. "Why?" shows where each number comes from
+- Every use shows its own answer for the spot, so you can see what the land is good for at a glance
+- Search finds any town of 1,000 people or more (16,298, up from 679), every ZIP code, and counties and states, all without going online
+
+### A new look
+- One map and one panel replace the quick check card and the separate full map. The answer comes first in a solid band of color, then who to call and better spots, with the rest of the report in folds below
+- Colors taken from the mascot: a deep blue-black night, hot pink backbone lines, electric yellow regional lines and a candy red edge
+- The map names towns, freeways, substations and line voltages, and the pin wears the color of the answer
+- The app fits a phone screen, and a report prints cleanly or saves as a PDF
+
+### Better answers
+- The right utility. Territories overlap, and Pop Rocks used to name the wrong one in most of those places (Garland for Irving, a village for downtown Chicago). It now goes by who owns the substations nearby: right 87% of the time in a hidden test, up from 25%. Names match the one on the bill, and prices are the utility's own in that state
+- The answer looks for the closest substation that is strong enough, so a bigger one farther out no longer hides it
+- The voltages California and the Carolinas use (66, 100 and 220 kV) count like the ones they match
+- All three site models retrained on the corrected prices
+
+### Under the hood
+- Checking a site takes less than half the time (under 6 ms, from 13), and the app is ready in about 1.5 seconds instead of 4
+- Saved sites stay saved when the Mac app closes. Before, they were lost each time
+- The local AI, Ollama and its 2 GB download are gone. The report is written straight from the numbers, so nothing can be made up
+- 103 tests, including 18 real cities checked against the real data
 
 ## 1.3.0 (December 2026)
 

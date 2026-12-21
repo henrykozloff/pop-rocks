@@ -44,6 +44,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | Power plants | EIA-860M, October 2026 | `scripts/build_plants.py` | `plants.json` | 14,499 operating plants and 1,573 planned |
 | Spare capacity | SCE ICA (June 2026), Con Edison EV load map, National Grid NY load headroom, National Grid MA feeder room, Rhode Island Energy potential load | `scripts/build_capacity.py` | `capacity.json` | SCE area, New York City and Westchester, upstate New York, Massachusetts (National Grid towns), Rhode Island. 245,464 points on 7,375 circuits. Everywhere else the app says it is not published |
 | Utility and price | PNNL service territories, EIA-861 2025 industrial sales | `scripts/build_utilities.py` | `utilities.json` | Lower 48. 1,061 territories use the utility's own price, the rest their state's average |
+| Who serves each spot | OpenStreetMap substation operators and the utilities' own capacity maps, matched to the PNNL territories, with EIA-861 2025 prices per utility and state | `scripts/build_serving.py` | `serving.json` (0.4 MB) | Lower 48, 23,933 points of proof for 841 utilities. In overlapping territories it names the right one 86.6% of the time (`--check`) |
 | Interconnection queue | Berkeley Lab, through 2025 | `scripts/build_queue.py` | `queue.json` | 1,771 counties, 1,720 GW active. 7.3 GW could not be placed in a county (Mexico entries and misspelled counties) |
 | Zoning | Each city's own zoning map | `scripts/build_zoning.py` | `zoning/<market>.json` | Ten preset markets plus unincorporated LA County, below |
 | Freight rail | BTS/FRA North American Rail Network, October 2026; BTS intermodal terminals | `scripts/build_rail.py` | `rail.json` (3.8 MB), `data/clean/intermodal_terminals.csv` | Lower 48. 134,876 track pieces: main lines, industrial leads, spurs, sidings and yards in service (abandoned, removed, out of service, trail and ferry lines dropped), with owner and trackage rights. 241 terminals |
@@ -55,6 +56,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | Ports | U.S. Army Corps of Engineers Principal Ports, 2023 tonnage | `scripts/build_ports.py` | `ports.json` (0.1 MB) | The 150 busiest US ports with the area each covers |
 | Jobs and pay | BLS QCEW, 2026 Q2, private employers | `scripts/build_labor.py` | `labor.json` (0.2 MB), `data/clean/qcew_county_2026q2.csv` | 3,093 counties. Values BLS hides stay blank. Connecticut reports by planning region, which doesn't match the county map, so its counties have no row |
 | Industrial parcels | NJ Office of GIS parcel composite (class 4B); Allegheny County assessments (CLASSDESC INDUSTRIAL) placed with WPRDC parcel centroids | `scripts/build_parcels.py` | `parcels.json` (0.8 MB) | New Jersey (16,433) and Allegheny County (3,536). Acreage, address, town and use; assessed values left out |
+| Towns and ZIP codes | GeoNames (CC BY 4.0) | `scripts/build_towns.mjs` | `towns.json` (0.6 MB), `zips.json` (1.4 MB) | 16,298 towns of 1,000 people or more and 40,532 ZIP codes in the lower 48. Mail-only ZIP codes without a real location are left out |
 | Site models | Data centers (ATLAS), factories and warehouses (EPA FRS) | `python/build_training.py`, `python/train.py` | `model.json`, `factory_model.json`, `warehouse_model.json` | National, tested by holding out one Census division at a time |
 
 ## National sources
@@ -83,6 +85,20 @@ same day. The section below lists what came down, what failed and what needs a f
 | `qcew` | Jobs, average weekly wage and location quotient by county for manufacturing (31-33), warehousing (493), trucking (484) and all private work. Tells a site team what labor costs and how deep the pool is | BLS QCEW open data, `https://data.bls.gov/cew/data/api/{year}/{quarter}/industry/{code}.csv` (guide: https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm) | CSV, public domain. Script writes `data/clean/qcew_county_<year>q<q>.csv` | newest quarter (script searches back) | script |
 | `parcels` | Industrial parcels with acreage, land and building value, year built. All of New Jersey's MOD-IV property class 4B and all Allegheny County parcels (filter CLASSDESC to INDUSTRIAL). The app keeps acreage, address, town and use only | NJ: NJ Office of GIS statewide composite, https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0 (owner names redacted by state law). Allegheny: county assessments on WPRDC, https://data.wprdc.org/dataset/property-assessments (file `assessments.csv`), placed with WPRDC's parcel centroids, https://data.wprdc.org/dataset/parcel-centroids-in-allegheny-county-with-geographic-identifiers (March 2025) | ArcGIS to GeoJSON; CSV | NJ edited August 2026; Allegheny assessments monthly (December 1, 2026) | script |
 | `frs` | Every EPA regulated facility with NAICS and lat/lon. Filtered to factories, warehouses and trucking: the best free national list of real industrial sites | EPA Facility Registry Service, https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip (page: https://www.epa.gov/frs/frs-facilities-state-single-file-csv-download) | zip of CSV, cleaned to `data/clean/frs_industrial_facilities.csv` (54 MB, not in git) | current | script; trains the factory and warehouse models |
+| (by hand) | Towns with population, and ZIP codes with their location, for the place search | GeoNames, https://www.geonames.org. Its own download server is blocked from the cloud, so this copy comes through two npm packages that repackage it: `all-the-cities` 3.1.0 (published March 2020) and `zipcodes` 8.0.0 (October 2018). Steps are at the top of `scripts/build_towns.mjs` | npm tarballs, CC BY 4.0 | 2020 and 2018. A fresh copy of `cities1000.zip` and `US.zip` from GeoNames would bring populations up to date | by hand |
+
+## How much power each use needs
+
+These turn homes, chargers, trucks and floor space into MW (`lib/uses.ts`). The per unit number comes from the source. Where the
+source gives a yearly total, the step from average to peak is Pop Rocks' own assumption, and the app says so under "Why?".
+
+| Use | Per unit | Source |
+| --- | --- | --- |
+| Homes | 4 kW at the busiest hour | ERCOT fact sheet, February 2022: 1 MW powers about 250 homes at peak, https://www.ercot.com/files/docs/2022/02/08/ERCOT_Fact_Sheet.pdf |
+| EV charging | 150 kW a charger | Federal minimum for highway fast charging, 23 CFR 680.106, https://www.law.cornell.edu/cfr/text/23/680.106 |
+| Warehouse | 2 W a square foot | EIA CBECS 2018, table C14: 5.8 kWh a square foot a year. Peak taken as three times average, https://www.eia.gov/consumption/commercial/data/2018/ce/pdf/c14.pdf |
+| Truck depot | 100 kW a truck | NREL depot charging study in Nature Energy, 2021, https://www.osti.gov/biblio/1807669 |
+| Factory | 13 W a square foot | EIA MECS 2022: 75 kWh a square foot a year. Peak taken as one and a half times average, https://www.eia.gov/consumption/manufacturing/data/2022/ |
 
 ## Utility load capacity (the part that matters most)
 
@@ -124,8 +140,7 @@ links to each utility's own map. Most maps are ArcGIS apps: open the map, find i
 
 ## Zoning (can a factory or depot be built here)
 
-Goal: site to zoning district to the uses that district allows, handed to the site report and
-the local AI so it stops guessing. Zoning is set by each city or county, so there is no free
+Goal: site to zoning district to the uses that district allows, handed to the site report. Zoning is set by each city or county, so there is no free
 national zoning map. The `zoning` source in the script pulls the official files for the markets
 Pop Rocks opens on, and `scripts/build_zoning.py` turns them into one file per market.
 
