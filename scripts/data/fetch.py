@@ -542,7 +542,7 @@ def parcels():
 
 # ---------- zoning ----------
 # There is no free national zoning map. These are the official files for the markets
-# Pop Rocks opens on (lib/constants.ts REGIONS), plus the regional atlases that exist.
+# Pop Rocks has zoning and flood maps for, plus the regional atlases that exist.
 # Each lands in data/raw/zoning/<key>.geojson with the city's own district codes.
 # data/zoning_districts.csv maps those codes to what each building type is allowed.
 
