@@ -145,7 +145,9 @@ test("placeLabel names the nearest city and the direction to it", () => {
   assert.equal(placeLabel(analyzeSite(data, LON, LAT, 25)), "In Testville, TS");
   const [x, y] = east(SITE, 10);
   assert.equal(placeLabel(analyzeSite(data, x, y, 25)), "10 mi E of Testville, TS");
-  // No cities at all falls back to coordinates
+  // Far from any town it's the county, and with neither it's the coordinates
+  assert.equal(placeLabel({ lon: LON, lat: LAT, place: null, county: "Nye County, NV" }), "In Nye County, NV");
+  assert.equal(placeLabel({ lon: LON, lat: LAT, place: null, county: "Cameron County, LA" }), "In Cameron Parish, LA");
   assert.equal(placeLabel(analyzeSite(makeAtlas(), LON, LAT, 25)), "40.000, -100.000");
 });
 

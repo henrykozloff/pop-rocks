@@ -1,5 +1,5 @@
 import type { FeatureCollection, Point } from "geojson";
-import { milesBetween } from "./score";
+import { milesBetween } from "./near";
 
 // Industrial parcels on the tax roll, where the county or state publishes them: New Jersey
 // (property class 4B) and Allegheny County, PA. From public/data/parcels.json, built by

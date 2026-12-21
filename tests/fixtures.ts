@@ -113,22 +113,11 @@ export function makeAtlas(g: FakeGrid = {}): AtlasData {
       })),
     },
     places: (g.cities ?? []).map((c) => ({ name: c.name, kind: "city" as const, state: c.state, lon: c.at[0], lat: c.at[1], pop: c.pop ?? 500_000 })),
+    towns: (g.cities ?? []).map((c) => ({ name: c.name, state: c.state, lon: c.at[0], lat: c.at[1], pop: c.pop ?? 500_000 })),
     meta: { built: "test", states: ["TS"], counts: {} },
+    stage: "all",
     model: TINY_MODEL,
-    index: {
-      lines: lines.map((f) => {
-        const xs = f.geometry.coordinates.map((c) => c[0]);
-        const ys = f.geometry.coordinates.map((c) => c[1]);
-        return {
-          kv: f.properties.kv,
-          coords: f.geometry.coordinates.flat(),
-          minX: Math.min(...xs),
-          minY: Math.min(...ys),
-          maxX: Math.max(...xs),
-          maxY: Math.max(...ys),
-          s: f.properties.s,
-        };
-      }),
-    },
+    warehouseModel: TINY_MODEL,
+    factoryModel: TINY_MODEL,
   };
 }

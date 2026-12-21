@@ -1,7 +1,10 @@
 import type { ModelResult } from "./model";
-import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport } from "./score";
-import { ASSETS, assetFits, bestFit, type AssetId, type FitLevel } from "./fit";
-import { fmtCap } from "./capacity";
+import { countyText } from "./places";
+import { fmtKv, fmtMi, fmtMw, placeLabel, type SiteReport, type SubHit } from "./score";
+import { answerFor, LEVEL_TEXT, supplySub, zoningVerdict, type Level } from "./answer";
+import { fmtNeed, needText, useOf, USES, type Need } from "./uses";
+import type { Spot } from "./spots";
+import { fmtCap, sameReading } from "./capacity";
 import { fmtCents } from "./grid-context";
 import { VERDICT_TEXT, zoningLine } from "./zoning";
 import { railLineText } from "./rail";
@@ -12,8 +15,9 @@ import { parcelLine } from "./parcels";
 // The site summary and the plain facts behind it, written straight from the data.
 // Every number comes from the site report, with its source and date, so nothing is guessed.
 
-function siteName(r: SiteReport) {
-  return placeLabel(r);
+// The same name inside a sentence: "in Dallas, TX", "6 mi SE of Dallas, TX", "at 40.000, -100.000"
+export function whereText(r: SiteReport) {
+  return r.place || r.county ? placeLabel(r).replace(/^(In|Near) /, (w) => w.toLowerCase()) : `at ${placeLabel(r)}`;
 }
 
 // What each model compares a site against, in plain words.
@@ -34,21 +38,22 @@ export function utilityLine(r: SiteReport) {
   const u = r.utility;
   if (!u) return "Utility: no service territory found here";
   const price = u.cents
-    ? `industrial power price ${fmtCents(u.cents)} (${u.basis === "s" ? `state average for ${u.priceYear}, this utility only delivers power` : `this utility's ${u.priceYear} average`}, EIA-861)`
+    ? `industrial power price ${fmtCents(u.cents)} (${u.basis === "s" ? `state average for ${u.priceYear}, no price of its own published` : `this utility's ${u.priceYear} average`}, EIA-861)`
     : "no industrial price published";
-  return `Utility: ${u.name} (${u.type})${u.others.length ? `, other utilities nearby: ${u.others.join(", ")}` : ""}; ${price}`;
+  return `Utility: ${u.sure ? "" : "most likely "}${u.name} (${u.legal ? `legally ${u.legal}, ` : ""}${u.type.toLowerCase()})${u.others.length ? `, also with territory here: ${u.others.join(", ")}` : ""}; ${price}`;
 }
 
 export function queueLine(r: SiteReport) {
   const q = r.queue;
   if (!q) return "";
-  if (!q.projects) return `Interconnection queue in ${r.county}: no active generator or battery projects as of ${q.asOf}`;
+  const county = r.county ? countyText(r.county) : "the county";
+  if (!q.projects) return `Interconnection queue in ${county}: no active generator or battery projects as of ${q.asOf}`;
   const mix = (["solar", "storage", "wind", "gas", "other"] as const)
     .filter((k) => q[k] > 0)
     .sort((a, b) => q[b] - q[a])
     .map((k) => `${k === "storage" ? "batteries" : k} ${fmtMw(q[k])}`)
     .join(", ");
-  return `Interconnection queue in ${r.county}: ${q.projects} active projects, ${fmtMw(q.mw)} of generators and batteries waiting (${mix}), ${fmtMw(q.signedMw)} with signed agreements, as of ${q.asOf} (Berkeley Lab)`;
+  return `Interconnection queue in ${county}: ${q.projects} active projects, ${fmtMw(q.mw)} of generators and batteries waiting (${mix}), ${fmtMw(q.signedMw)} with signed agreements, as of ${q.asOf} (Berkeley Lab)`;
 }
 
 // Freight rail and the nearest rail to truck terminal (BTS/FRA).
@@ -107,9 +112,9 @@ export function brownfieldLine(r: SiteReport) {
 export function facts(r: SiteReport, m: ModelResult | null) {
   const peers = m ? (MODEL_PEERS[m.kind ?? "data center"] ?? MODEL_PEERS["data center"]) : null;
   const lines = [
-    `Site: ${siteName(r)}${r.county ? ` (${r.county})` : ""}, ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
+    `Site: ${placeLabel(r)}${r.county ? ` (${countyText(r.county)})` : ""}, ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}`,
     `Power readiness score (rules): ${r.score}/100, ${r.grade}`,
-    `What the grid can likely support: ${assetFits(r).filter((f) => f.id !== "kitchen").map((f) => `${ASSETS.find((a) => a.id === f.id)!.name} ${f.level === "good" ? "good fit" : f.level === "maybe" ? "possible" : "unlikely"} (${f.reason})`).join("; ")}`,
+    `What the grid can likely support: ${USES.map((u) => `${u.name} at ${fmtNeed(u.startMw)}, ${LEVEL_TEXT[answerFor(r, u.startMw).level].toLowerCase()}`).join("; ")}`,
     m && peers ? `${peers[0]} model match: beats ${m.percentile}% of land 3 to 25 miles from ${peers[1]}` : "",
     subFact(r),
     `Strongest substation within 5 miles (OpenStreetMap): ${r.strongestSub ? `${fmtKv(r.strongestSub.props.kv)} at ${fmtMi(r.strongestSub.mi)}` : "none"}`,
@@ -144,108 +149,97 @@ export function capLine(r: SiteReport) {
   return `Spare capacity (${u.source}): the nearest ${u.id} line, ${c.nearest.circuit} (${c.nearest.kv} kV${fed}), ${fmtMi(c.nearest.mi)} away, can take ${fmtCap(c.nearest.mw)} of new load; the most on any line within half a mile is ${fmtCap(c.best.mw)}`;
 }
 
+// ---------- the written report ----------
 
-// The written summary at the top of the site report, for the building the user picked.
-export type SiteSummary = { verdict: string; power: string; site: string; ask: string[] };
-
-const CAN: Record<FitLevel, string> = { good: "likely can", maybe: "might be able to", poor: "probably can't" };
+const CAN: Record<Level, string> = { yes: "likely can", maybe: "might be able to", no: "probably can't" };
 
 // "Maspeth substation (138 kV, 1.2 mi away)" or "the unnamed 138 kV substation 1.2 mi away"
-function subRef(s: NonNullable<SiteReport["nearestSub"]>) {
+function subRef(s: SubHit) {
+  const kv = s.props.kv > 0 ? `${fmtKv(s.props.kv)} ` : "";
   const name = s.props.name && !s.props.est ? (/substation/i.test(s.props.name) ? s.props.name : `${s.props.name} substation`) : null;
-  if (name) return `${name} (${fmtKv(s.props.kv)}, ${fmtMi(s.mi)} away)`;
-  return `the ${s.props.est ? "estimated" : "unnamed"} ${fmtKv(s.props.kv)} substation ${fmtMi(s.mi)} away`;
+  if (name) return `${name} (${kv ? `${kv.trim()}, ` : ""}${fmtMi(s.mi)} away)`;
+  return `the ${s.props.est ? "estimated" : "unnamed"} ${kv}substation ${fmtMi(s.mi)} away`;
 }
 
-// Where a building of this size would likely connect, as a question for the utility.
-export function connectQuestion(r: SiteReport, focus: AssetId, load: string) {
-  const near = r.nearestSub, strong = r.strongestSub;
-  const hv = r.nearestHv, ehv = r.nearestEhv;
-  // The nearest substation when it is strong enough for the building, else the strongest within 5 miles
-  const fit = (kv: number) => (near && near.props.kv >= kv ? near : strong && strong.props.kv >= kv && strong.mi <= 5 ? strong : null);
-  if (focus === "warehouse" && near) return `Would ${subRef(near)} serve ${load} here?`;
-  if (focus === "fleet" && fit(69)) return `Does ${subRef(fit(69)!)} have room for ${load} of charging?`;
-  if (focus === "factory" && fit(115)) return `Does ${subRef(fit(115)!)} have room for a new ${load} service?`;
-  if (focus === "heavy" && ehv && ehv.mi <= 6) return `What would a new substation off the ${fmtKv(ehv.kv)} line ${fmtMi(ehv.mi)} away cost, and who pays for it?`;
-  if (focus === "heavy" && strong && strong.props.kv >= 230 && strong.mi <= 5) return `Does ${subRef(strong)} have room for ${load}?`;
-  if ((focus === "factory" || focus === "heavy") && hv && hv.mi <= 5) return `What would a tap off the ${fmtKv(hv.kv)} line ${fmtMi(hv.mi)} away cost?`;
-  return `Which substation would serve ${load} here, and does it need upgrades first? Pop Rocks found no strong one close by.`;
+// Where a load this size would likely connect, as a question for the utility
+export function connectQuestion(r: SiteReport, mw: number) {
+  const need = fmtNeed(mw);
+  const sub = supplySub(r, mw);
+  if (sub && sub.mi <= 8) return mw <= 5 ? `Would ${subRef(sub)} serve ${need} here?` : `Does ${subRef(sub)} have room for ${need}?`;
+  const line = mw > 50 && r.nearestEhv && r.nearestEhv.mi <= 6 ? r.nearestEhv : r.nearestHv;
+  if (mw > 10 && line && line.mi <= 6) return `What would a new substation off the ${fmtKv(line.kv)} line ${fmtMi(line.mi)} away cost, and who pays for it?`;
+  return `Which substation would serve ${need} here, and does it need upgrades first? Pop Rocks found no strong one close by.`;
 }
 
-export function siteSummary(r: SiteReport, m: ModelResult | null, focus: AssetId): SiteSummary {
-  const asset = ASSETS.find((a) => a.id === focus)!;
-  const fits = assetFits(r);
-  const fit = fits.find((f) => f.id === focus)!;
-  const what = asset.name.toLowerCase();
-  const where = r.place ? placeLabel(r).replace(/^In /, "in ") : `at ${placeLabel(r)}`;
-  const best = bestFit(fits.filter((f) => f.id !== "kitchen"));
-  const load = asset.load.charAt(0).toLowerCase() + asset.load.slice(1);
+// Who to call and what to ask, written for this spot and this project
+export function questionsFor(r: SiteReport, need: Need) {
+  const mw = fmtNeed(need.mw);
+  const c = r.capacity;
+  const ask = [
+    c
+      ? `Can the ${c.nearest.circuit} line${c.nearest.sub ? `, fed by ${c.nearest.sub} substation,` : ""} take ${mw} here? Your map shows ${fmtCap(c.nearest.mw)} spare on it${sameReading(c) ? "" : ` and ${fmtCap(c.best.mw)} at the best spot within half a mile`}.`
+      : connectQuestion(r, need.mw),
+    `How long until ${mw} could be switched on here, and what would the upgrades cost?`,
+  ];
+  if (c && need.mw > c.best.mw) ask.splice(1, 0, connectQuestion(r, need.mw));
+  if (need.mw >= 50) ask.push("How many MW of other big projects are already in line ahead of this one?");
+  return ask;
+}
 
-  const verdict =
-    `The grid ${where} ${CAN[fit.level]} power a ${what} (${load}). ${fit.reason}.` +
-    ` The site scores ${r.score} of 100 on the power rules` +
-    (m ? ` and beats ${m.percentile}% of nearby land on the site model.` : ".") +
-    (best && best.asset.id !== focus ? ` The biggest use it likely carries is a ${best.asset.name.toLowerCase()}.` : "");
+export function utilityText(r: SiteReport) {
+  const u = r.utility;
+  if (!u) return "Pop Rocks found no utility territory here, so start with the local power company.";
+  if (u.sure) return `${u.name} serves this spot.`;
+  return `Most likely ${u.name}${u.others.length ? `, though ${u.others[0]} has territory here too. Ask either one who serves the address` : ""}.`;
+}
 
-  const hv = r.nearestHv?.mi ?? Infinity;
+// Two short paragraphs: the power, then the land
+export function siteSummary(r: SiteReport, need: Need) {
+  const z = r.zoning, f = r.flood;
+  const verdict = zoningVerdict(z, need);
   const power =
-    `The closest substation is ${fmtMi(r.nearestSub?.mi)} away` +
-    (r.strongestSub ? `, and the strongest within 5 miles runs at ${fmtKv(r.strongestSub.props.kv)}.` : ", with none found within 5 miles.") +
-    ` The nearest 220 kV or higher line is ${fmtMi(hv)} away, and ${fmtMw(r.gen.totalMw)} of generation sits within ${r.radiusMi} miles.` +
-    (r.capacity
-      ? ` ${r.capacity.nearest.utility.id}'s own map says the lines within half a mile can take up to ${fmtCap(r.capacity.best.mw)} of new load without upgrades.`
-      : " The utility does not publish spare line capacity here, so only a load study can confirm it.") +
-    (r.utility ? ` ${r.utility.name} serves the area${r.utility.cents ? `, with industrial power around ${fmtCents(r.utility.cents)}` : ""}.` : "");
-
-  const z = r.zoning;
-  const f = r.flood;
+    `The grid ${whereText(r)} ${CAN[answerFor(r, need.mw).level]} power ${needText(need)}.` +
+    ` ${fmtMw(r.gen.totalMw)} of power plants run within ${r.radiusMi} miles` +
+    (r.queue?.projects ? `, and ${fmtMw(r.queue.mw)} of new plants and batteries are waiting to connect in ${r.county ? countyText(r.county).replace(/, [A-Z]{2}$/, "") : "the county"}.` : ".") +
+    (r.capacity ? "" : " The utility doesn't publish spare capacity here, so only its load study can confirm the answer.");
   const zoning =
     z?.status === "district"
-      ? `Zoning is ${z.code} (${z.cls}), which Pop Rocks reads as ${VERDICT_TEXT[z.verdicts[focus] ?? "check"].toLowerCase()} for a ${what}${z.verified ? "" : ", not yet checked against the city's code"}.`
+      ? `The land is zoned ${z.code} (${z.cls})${verdict ? `, which Pop Rocks reads as ${VERDICT_TEXT[verdict].toLowerCase()} for ${useOf(need.use).one}` : ""}.`
       : z?.status === "unzoned"
         ? "There is no city zoning here, so deed restrictions and development rules decide what can be built."
-        : "Pop Rocks has no zoning map here, so check the city or county.";
-  const site =
+        : "Pop Rocks has no zoning map here, so check with the city or county.";
+  const land =
     zoning +
-    (f?.status === "in" ? ` The site sits in FEMA flood zone ${f.zone}${f.floodway ? ", inside the floodway," : ""} so the building must be raised or flood proofed.` : "") +
+    (f?.status === "in" ? ` It sits in FEMA flood zone ${f.zone}${f.floodway ? ", inside the floodway" : ""}, so a building must be raised or flood proofed.` : "") +
     (r.rail?.line && r.rail.line.mi <= 1 ? ` Freight rail runs ${fmtMi(r.rail.line.mi)} away (${railLineText(r.rail.line)}).` : "") +
-    (r.highway && r.highway.mi > 5 ? ` The nearest freeway is ${fmtMi(r.highway.mi)} away, so budget for road access.` : "") +
-    (r.water?.status === "system" ? ` ${r.water.name} supplies water.` : "");
-
-  const ask: string[] = [];
-  const c = r.capacity;
-  if (c)
-    ask.push(
-      `Can ${c.nearest.circuit}${c.nearest.sub ? `, fed by ${c.nearest.sub} substation,` : ""} take ${load} here? Its map shows ${fmtCap(c.nearest.mw)} spare on that line and ${fmtCap(c.best.mw)} on the best line within half a mile.`,
-    );
-  else ask.push(`How much new load can the lines here take? Capacity isn't published for this spot, so ask for a preliminary load check for ${load}.`);
-  ask.push(connectQuestion(r, focus, load));
-  ask.push(`How long until ${load} could be switched on here, and what would the upgrades cost?`);
-  const u = r.utility;
-  if (u?.cents)
-    ask.push(`Which large power rate would apply? ${u.basis === "s" ? `The state's ${u.priceYear} average` : `${u.name}'s ${u.priceYear} average`} industrial price was ${fmtCents(u.cents)}.`);
-
-  return { verdict, power, site, ask };
+    (r.highway && r.highway.mi <= 60 ? ` The nearest freeway${r.highway.name ? ` (${r.highway.name})` : ""} is ${fmtMi(r.highway.mi)} away.` : "") +
+    (r.water?.status === "system" ? ` ${r.water.name} supplies the water.` : "");
+  return { power, land };
 }
 
-// The whole report as plain text, to paste into an email or a deal memo.
-export function reportText(title: string, r: SiteReport, m: ModelResult | null, focus: AssetId) {
-  const s = siteSummary(r, m, focus);
+// The whole report as plain text, to paste into an email or a deal memo
+export function reportText(title: string, r: SiteReport, m: ModelResult | null, need: Need, spots: Spot[] | null = null) {
+  const a = answerFor(r, need.mw);
+  const s = siteSummary(r, need);
+  const at = (lat: number, lon: number) => `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   return [
-    `${title} (${r.lat.toFixed(4)}, ${r.lon.toFixed(4)})`,
-    "",
-    s.verdict,
+    `${title} (${at(r.lat, r.lon)})`,
+    `Can the grid here power ${needText(need)}? ${LEVEL_TEXT[a.level]}. ${a.why}`,
+    a.basis === "map"
+      ? `From ${a.utility}'s own capacity map: ${a.source.text}, ${a.source.url}`
+      : `Rule of thumb from the substations and lines nearby, not the utility's numbers.${a.basis === "big" ? ` ${a.utility} publishes up to ${fmtCap(a.localMw ?? 0)} on local lines here, but a load this size usually gets its own feed.` : ""}`,
     "",
     s.power,
     "",
-    s.site,
+    s.land,
     "",
-    "What to ask the utility:",
-    ...s.ask.map((q) => `- ${q}`),
+    `Who to call: ${utilityText(r)}`,
+    ...questionsFor(r, need).map((q) => `- ${q}`),
+    ...(spots?.length ? ["", "Best spots nearby:", ...spots.map((o) => `${o.n}. ${fmtMi(o.mi)} ${o.dir} (${at(o.lat, o.lon)}): ${LEVEL_TEXT[o.answer.level]}. ${o.answer.why}`)] : []),
     "",
     "Facts and sources:",
     facts(r, m),
     "",
-    "Screening estimate from public data, made with Pop Rocks. Confirm load capacity with the utility before signing anything.",
+    "Screening estimate from public data, made with Pop Rocks. Confirm with the utility before signing anything.",
   ].join("\n");
 }

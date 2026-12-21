@@ -1,7 +1,10 @@
-import type { AtlasData, PlantProps, SubProps } from "./data";
+import type { AtlasData, LineProps, PlantProps, SubProps } from "./data";
+import { eachWithin, lineGrid, milesBetween, nearestLineIn, once, pointGrid } from "./near";
 import { capacityAt, type SiteCapacity } from "./capacity";
 import { queueAt, utilityAt, type CountyQueue, type SiteUtility } from "./grid-context";
 import { inUrban } from "./model";
+import { countyText, nearestTown, type Town } from "./places";
+import { inRing } from "./polygons";
 import type { SiteZoning } from "./zoning";
 import { railAt, type SiteRail } from "./rail";
 import { brownfieldsNear, type SiteBrownfields } from "./brownfields";
@@ -13,20 +16,19 @@ import { portNear, type SitePort } from "./ports";
 import { laborAt, type SiteLabor } from "./labor";
 import { parcelsNear, type SiteParcels } from "./parcels";
 
-const MI_PER_DEG = 69.0;
-
-export function milesBetween(lon1: number, lat1: number, lon2: number, lat2: number) {
-  const r = 3958.8;
-  const toRad = Math.PI / 180;
-  const dLat = (lat2 - lat1) * toRad;
-  const dLon = (lon2 - lon1) * toRad;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
-  return 2 * r * Math.asin(Math.sqrt(a));
-}
+export { milesBetween } from "./near";
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export type ScorePart = { key: string; label: string; points: number; max: number; detail: string };
+
+export type SubHit = { props: SubProps; lon: number; lat: number; mi: number };
+export type LineNear = { kv: number; lon: number; lat: number; mi: number };
+
+// The voltages that matter for the power answer (lib/answer.ts). Utilities don't all use the same
+// ones: most run 69, 115 and 230 kV, but California runs 60, 66 and 220 and the Carolinas run 100.
+export const KV_STEPS = [60, 100, 220, 345] as const;
+export type KvStep = (typeof KV_STEPS)[number];
 
 export type SiteReport = {
   lon: number;
@@ -35,10 +37,13 @@ export type SiteReport = {
   score: number;
   grade: "Excellent" | "Strong" | "Moderate" | "Weak";
   parts: ScorePart[];
-  nearestSub: { props: SubProps; lon: number; lat: number; mi: number } | null;
-  strongestSub: { props: SubProps; lon: number; lat: number; mi: number } | null;
-  nearestHv: { kv: number; lon: number; lat: number; mi: number } | null;
-  nearestEhv: { kv: number; lon: number; lat: number; mi: number } | null;
+  nearestSub: SubHit | null;
+  strongestSub: SubHit | null; // highest voltage within 5 miles
+  // The closest substation within 5 miles that runs at each voltage or higher. The strongest one can
+  // sit miles past a closer one that is already strong enough, so the answer looks here instead.
+  subAtLeast: Partial<Record<KvStep, SubHit>>;
+  nearestHv: LineNear | null;
+  nearestEhv: LineNear | null;
   gen: {
     totalMw: number;
     count: number;
@@ -47,7 +52,7 @@ export type SiteReport = {
     planned: { mw: number; count: number; buildingMw: number };
   };
   highway: SiteHighway | null;
-  place: { name: string; state: string; mi: number; lon: number; lat: number } | null;
+  place: (Town & { mi: number }) | null; // the nearest town
   county: string | null;
   urban?: boolean;
   capacity: SiteCapacity;
@@ -65,42 +70,46 @@ export type SiteReport = {
   water?: SiteWater | null;
 };
 
-// Nearest point on a polyline (flat [x0,y0,x1,y1,...]) using a local flat projection.
-export function nearestOnPolyline(coords: number[], lon: number, lat: number) {
-  const kx = Math.cos((lat * Math.PI) / 180);
-  let best = Infinity, bx = 0, by = 0;
-  for (let i = 0; i < coords.length - 2; i += 2) {
-    const ax = (coords[i] - lon) * kx, ay = coords[i + 1] - lat;
-    const cx = (coords[i + 2] - lon) * kx, cy = coords[i + 3] - lat;
-    const dx = cx - ax, dy = cy - ay;
-    const len = dx * dx + dy * dy;
-    const t = len ? clamp01(-(ax * dx + ay * dy) / len) : 0;
-    const px = ax + t * dx, py = ay + t * dy;
-    const d = px * px + py * py;
-    if (d < best) {
-      best = d;
-      bx = px / kx + lon;
-      by = py + lat;
-    }
-  }
-  return { mi: Math.sqrt(best) * MI_PER_DEG, lon: bx, lat: by };
+// Lookup grids, built once per layer the first time a site is checked
+const subGrid = once((d: AtlasData["substations"]) => pointGrid(d.features, (f) => f.geometry.coordinates));
+const plantGrid = once((d: AtlasData["plants"]) => pointGrid(d.features, (f) => f.geometry.coordinates, 0.25));
+const bigLines = (minKv: number) =>
+  once((d: AtlasData["lines"]) => {
+    const kept = d.features.filter((f) => f.properties.kv >= minKv && f.properties.s !== "off");
+    return { props: kept.map((f): LineProps => f.properties), grid: lineGrid(kept.map((f) => f.geometry.coordinates.flat())) };
+  });
+const lines220 = bigLines(220);
+const lines345 = bigLines(345);
+const LINE_REACH_MI = 100;
+
+function lineNear(lines: ReturnType<typeof lines220>, lon: number, lat: number): LineNear | null {
+  const hit = nearestLineIn(lines.grid, lon, lat, LINE_REACH_MI);
+  return hit && { kv: lines.props[hit.i].kv, lon: hit.lon, lat: hit.lat, mi: hit.mi };
 }
 
-export function nearestLine(data: AtlasData, lon: number, lat: number, minKv: number) {
-  const kx = Math.cos((lat * Math.PI) / 180);
-  let best: { kv: number; lon: number; lat: number; mi: number } | null = null;
-  for (const l of data.index.lines) {
-    if (l.kv < minKv || l.s === "off") continue;
-    if (best) {
-      // Skip lines whose bounding box is already farther than the best hit.
-      const dx = Math.max(l.minX - lon, 0, lon - l.maxX) * kx;
-      const dy = Math.max(l.minY - lat, 0, lat - l.maxY);
-      if (Math.hypot(dx, dy) * MI_PER_DEG > best.mi) continue;
-    }
-    const hit = nearestOnPolyline(l.coords, lon, lat);
-    if (!best || hit.mi < best.mi) best = { kv: l.kv, ...hit };
+// Every substation within a number of miles
+export function subsWithin(data: AtlasData, lon: number, lat: number, mi: number): SubHit[] {
+  const out: SubHit[] = [];
+  eachWithin(subGrid(data.substations), lon, lat, mi, (f, d) => out.push({ props: f.properties, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], mi: d }));
+  return out;
+}
+
+// Operating capacity within a number of miles, in MW
+export function generationWithin(data: AtlasData, lon: number, lat: number, mi: number) {
+  let mw = 0;
+  eachWithin(plantGrid(data.plants), lon, lat, mi, (f) => (mw += f.properties.plan === undefined ? f.properties.mw : 0));
+  return mw;
+}
+
+const closest = (hits: SubHit[]) => hits.reduce<SubHit | null>((best, h) => (!best || h.mi < best.mi ? h : best), null);
+
+// The closest substation within 40 miles. Looks close by first, because most sites have one there.
+export function nearestSubstation(data: AtlasData, lon: number, lat: number): SubHit | null {
+  for (const mi of [5, 15, 40]) {
+    const hit = closest(subsWithin(data, lon, lat, mi));
+    if (hit) return hit;
   }
-  return best;
+  return null;
 }
 
 function kvPoints(kv: number) {
@@ -115,48 +124,37 @@ function kvPoints(kv: number) {
 
 export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi: number): SiteReport {
   // Substations
-  let nearestSub: SiteReport["nearestSub"] = null;
-  let strongestSub: SiteReport["strongestSub"] = null;
-  for (const f of data.substations.features) {
-    const [x, y] = f.geometry.coordinates;
-    if (Math.abs(y - lat) > 0.6) continue;
-    const mi = milesBetween(lon, lat, x, y);
-    if (!nearestSub || mi < nearestSub.mi) nearestSub = { props: f.properties, lon: x, lat: y, mi };
-    if (mi <= 5 && (!strongestSub || f.properties.kv > strongestSub.props.kv || (f.properties.kv === strongestSub.props.kv && mi < strongestSub.mi)))
-      strongestSub = { props: f.properties, lon: x, lat: y, mi };
-  }
+  const near5 = subsWithin(data, lon, lat, 5);
+  const nearestSub = closest(near5) ?? nearestSubstation(data, lon, lat);
+  const strongestSub = near5.reduce<SubHit | null>(
+    (best, h) => (!best || h.props.kv > best.props.kv || (h.props.kv === best.props.kv && h.mi < best.mi) ? h : best),
+    null,
+  );
+  const subAtLeast: SiteReport["subAtLeast"] = {};
+  for (const kv of KV_STEPS) subAtLeast[kv] = closest(near5.filter((h) => h.props.kv >= kv)) ?? undefined;
 
-  const nearestHv = nearestLine(data, lon, lat, 220);
-  const nearestEhv = nearestLine(data, lon, lat, 345);
+  const nearestHv = lineNear(lines220(data.lines), lon, lat);
+  const nearestEhv = lineNear(lines345(data.lines), lon, lat);
 
   // Generation inside the radius
   const fuelMw = new Map<string, number>();
   const inRadius: (PlantProps & { mi: number })[] = [];
   const planned = { mw: 0, buildingMw: 0, ids: new Set<number>() };
-  for (const f of data.plants.features) {
-    const [x, y] = f.geometry.coordinates;
-    if (Math.abs(y - lat) > radiusMi / 60) continue;
-    const mi = milesBetween(lon, lat, x, y);
-    if (mi > radiusMi) continue;
-    if (f.properties.plan !== undefined) {
-      planned.mw += f.properties.mw;
-      planned.ids.add(f.properties.id);
-      if (f.properties.stage === "under construction" || f.properties.stage === "built, not yet running") planned.buildingMw += f.properties.mw;
-      continue;
+  eachWithin(plantGrid(data.plants), lon, lat, radiusMi, ({ properties: p }, mi) => {
+    if (p.plan !== undefined) {
+      planned.mw += p.mw;
+      planned.ids.add(p.id);
+      if (p.stage === "under construction" || p.stage === "built, not yet running") planned.buildingMw += p.mw;
+      return;
     }
-    inRadius.push({ ...f.properties, mi });
-    fuelMw.set(f.properties.fuel, (fuelMw.get(f.properties.fuel) ?? 0) + f.properties.mw);
-  }
+    inRadius.push({ ...p, mi });
+    fuelMw.set(p.fuel, (fuelMw.get(p.fuel) ?? 0) + p.mw);
+  });
   const totalMw = inRadius.reduce((s, p) => s + p.mw, 0);
 
   // Logistics context
   const highway = highwayNear(data.highways, lon, lat);
-  let place: SiteReport["place"] = null;
-  for (const p of data.places) {
-    if (p.kind !== "city") continue;
-    const mi = milesBetween(lon, lat, p.lon, p.lat);
-    if (!place || mi < place.mi) place = { name: p.name, state: p.state, mi, lon: p.lon, lat: p.lat };
-  }
+  const place = nearestTown(data.towns, lon, lat);
 
   // Score, out of 100. Every input is shown in the panel.
   const subMi = nearestSub?.mi ?? Infinity;
@@ -204,6 +202,7 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     parts,
     nearestSub,
     strongestSub,
+    subAtLeast,
     nearestHv,
     nearestEhv,
     gen: {
@@ -218,7 +217,7 @@ export function analyzeSite(data: AtlasData, lon: number, lat: number, radiusMi:
     county,
     urban: inUrban(data, lon, lat),
     capacity: capacityAt(data.capacity, lon, lat),
-    utility: utilityAt(data.utilities, lon, lat),
+    utility: utilityAt(data.utilities, lon, lat, county?.slice(-2) ?? null),
     queue: queueAt(data.queue, county),
     rail: railAt(data.rail, lon, lat),
     brownfields: brownfieldsNear(data.brownfields, lon, lat),
@@ -246,16 +245,6 @@ export function monthName(ym: string) {
 
 export function fmtKv(kv: number) {
   return kv > 0 ? `${Math.round(kv)} kV` : "unknown kV";
-}
-
-type Ring = number[][];
-function inRing(ring: Ring, x: number, y: number) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
 }
 
 // Each county's polygons and outer box, built once, so best spots can look up hundreds of points.
@@ -294,11 +283,14 @@ export function countyAt(data: AtlasData, lon: number, lat: number): string | nu
 }
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-// "In Dallas, TX" or "6 mi SE of Dallas, TX", so nearby sites get different names.
-export function placeLabel(r: Pick<SiteReport, "lon" | "lat" | "place">) {
+// "In Dallas, TX", "Near Dallas, TX" or "6 mi SE of Dallas, TX", so nearby sites get different names.
+// How far out counts as "in" grows with the town: about half its radius at a typical US density.
+// Far from any town it's the county.
+export function placeLabel(r: Pick<SiteReport, "lon" | "lat" | "place" | "county">) {
   const p = r.place;
-  if (!p) return `${r.lat.toFixed(3)}, ${r.lon.toFixed(3)}`;
-  if (p.mi < 2) return `In ${p.name}, ${p.state}`;
+  if (!p) return r.county ? `In ${countyText(r.county)}` : `${r.lat.toFixed(3)}, ${r.lon.toFixed(3)}`;
+  if (p.mi < 0.005 * Math.sqrt(p.pop)) return `In ${p.name}, ${p.state}`;
+  if (p.mi < 1) return `Near ${p.name}, ${p.state}`;
   const toRad = Math.PI / 180;
   const y = Math.sin((r.lon - p.lon) * toRad) * Math.cos(r.lat * toRad);
   const x = Math.cos(p.lat * toRad) * Math.sin(r.lat * toRad) - Math.sin(p.lat * toRad) * Math.cos(r.lat * toRad) * Math.cos((r.lon - p.lon) * toRad);

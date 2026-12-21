@@ -1,9 +1,11 @@
 import type { FeatureCollection, Polygon } from "geojson";
-import type { AssetId } from "./fit";
 import { inBox, indexPolys, polyAt, type PolyIndex, type PolyRow } from "./polygons";
 
 // Zoning districts for the ten preset markets, built by scripts/build_zoning.py from each city's own
 // zoning file. Each market loads the first time a site or the map needs it.
+
+// The building types the zoning reading covers (data/zoning_districts.csv)
+export type BuildingZoning = "warehouse" | "fleet" | "factory" | "heavy";
 
 export type ZoningMarket = { key: string; name: string; source: string; url: string; bbox: [number, number, number, number] };
 type CodeRow = [code: string, meaning: string, cls: string, verdict: string, verified: boolean];
@@ -12,7 +14,7 @@ type MarketFile = { key: string; name: string; source: string; url: string; code
 export type Verdict = "allowed" | "conditional" | "not allowed" | "unlikely" | "check";
 const VERDICT: Record<string, Verdict> = { a: "allowed", c: "conditional", n: "not allowed", u: "unlikely", "?": "check" };
 // Order of the letters in each district's verdict string.
-const USES: AssetId[] = ["warehouse", "fleet", "factory", "heavy"];
+const USES: BuildingZoning[] = ["warehouse", "fleet", "factory", "heavy"];
 
 export type SiteZoning =
   | {
@@ -23,7 +25,7 @@ export type SiteZoning =
       code: string;
       meaning: string;
       cls: string;
-      verdicts: Partial<Record<AssetId, Verdict>>;
+      verdicts: Partial<Record<BuildingZoning, Verdict>>;
       verified: boolean;
     }
   | { status: "unzoned" | "none"; note: string };
@@ -68,7 +70,7 @@ export async function zoningAt(lon: number, lat: number, state: string | null): 
     const row = m && districtAt(m, lon, lat);
     if (!row) continue;
     const [code, meaning, cls, verdict, verified] = row;
-    const verdicts: Partial<Record<AssetId, Verdict>> = {};
+    const verdicts: Partial<Record<BuildingZoning, Verdict>> = {};
     USES.forEach((u, i) => (verdicts[u] = VERDICT[verdict[i]] ?? "check"));
     return { status: "district", market: mk.name, source: mk.source, url: mk.url, code, meaning, cls, verdicts, verified };
   }
@@ -113,7 +115,7 @@ export const VERDICT_TEXT: Record<Verdict, string> = {
 export function zoningLine(z: SiteZoning | null | undefined) {
   if (!z) return "";
   if (z.status !== "district") return `Zoning: ${z.note}`;
-  const uses = (["warehouse", "fleet", "factory", "heavy"] as AssetId[])
+  const uses = USES
     .map((u) => `${u === "fleet" ? "fleet depot" : u === "heavy" ? "heavy plant" : u} ${VERDICT_TEXT[z.verdicts[u] ?? "check"].toLowerCase()}`)
     .join(", ");
   return (

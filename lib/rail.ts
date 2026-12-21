@@ -1,5 +1,5 @@
 import type { FeatureCollection, LineString, Point } from "geojson";
-import { milesBetween } from "./score";
+import { milesBetween } from "./near";
 import { decodeChain, nearestPiece, pieceCoords, type ChainHit, type ChainLines } from "./chain";
 
 // Freight rail lines and rail to truck terminals, from public/data/rail.json (built by

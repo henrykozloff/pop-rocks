@@ -1,14 +1,15 @@
 import type { AtlasData } from "./data";
-import { ASSETS, assetFits, type AssetId, type FitLevel } from "./fit";
-import { modelFor, runModel, siteFeatures } from "./model";
+import { LEVEL_TEXT, rate, zoningVerdict, type Answer } from "./answer";
+import { modelFor } from "./model";
 import { analyzeSite, placeLabel, type SiteReport } from "./score";
 import { zoningAt, VERDICT_TEXT, type SiteZoning } from "./zoning";
 import { floodAt, type SiteFlood } from "./flood";
 import { fmtCap } from "./capacity";
 import { SRC, capacitySource, modelSource, tag, zoningSource } from "./sources";
+import { fmtNeed, useOf, type Need } from "./uses";
 
-// Your own sites: a CSV of candidate addresses or coordinates from the site team, scored and
-// ranked with the same rules and models as the site report and best spots.
+// Your own sites: ones you saved from the map, or a CSV of addresses or coordinates, ranked for one
+// project with the same rules and models as the answer and best spots.
 
 export type InputSite = { row: number; name: string; address: string | null; lon: number | null; lat: number | null };
 export type ParsedList = { sites: InputSite[]; note: string | null };
@@ -114,87 +115,75 @@ export function parseSiteList(text: string): ParsedList {
   return { sites: kept, note: more };
 }
 
+export type PlacedSite = InputSite & { lon: number; lat: number };
 export type RankedSite = {
   n: number; // rank, 1 is best
   input: InputSite;
   lon: number;
   lat: number;
   name: string;
-  level: FitLevel;
-  reason: string;
+  answer: Answer;
   facts: string; // zoning, spare capacity and flood, when known
   pct: number | null;
-  blocked: boolean; // zoned against this kind of building
+  blocked: boolean; // zoned against this kind of project
   report: SiteReport;
   zoning: SiteZoning;
   flood: SiteFlood;
-  key: number;
+  points: number;
 };
 export type Unplaced = { input: InputSite; why: string };
 
-const LEVEL: Record<FitLevel, number> = { good: 2, maybe: 1, poor: 0 };
-
-// Score one placed site for one kind of building
-export async function scoreSite(data: AtlasData, s: InputSite & { lon: number; lat: number }, asset: AssetId): Promise<Omit<RankedSite, "n">> {
+// Score one placed site for one project
+export async function scoreSite(data: AtlasData, s: PlacedSite, need: Need): Promise<Omit<RankedSite, "n">> {
   const report = analyzeSite(data, s.lon, s.lat, 25);
-  const fit = assetFits(report).find((f) => f.id === asset)!;
-  const model = modelFor(data, asset);
-  const pct = model ? runModel(model, siteFeatures(data, report)).percentile : null;
   const state = report.county?.slice(-2) ?? null;
   const [zoning, flood] = await Promise.all([zoningAt(s.lon, s.lat, state), floodAt(s.lon, s.lat)]);
-  const verdict = zoning.status === "district" ? (zoning.verdicts[asset] ?? "check") : null;
-  const blocked = verdict === "not allowed" || verdict === "unlikely";
+  const rating = rate(data, report, need, zoning);
+  const verdict = zoningVerdict(zoning, need);
   const cap = report.capacity;
   const facts = [
-    zoning.status === "district" ? `Zoned ${zoning.code}, ${VERDICT_TEXT[verdict ?? "check"].toLowerCase()}` : zoning.status === "unzoned" ? "No zoning (Houston)" : "",
+    zoning.status === "district" ? `Zoned ${zoning.code}${verdict ? `, ${VERDICT_TEXT[verdict].toLowerCase()}` : ""}` : zoning.status === "unzoned" ? "No zoning (Houston)" : "",
     cap ? `${fmtCap(cap.best.mw)} spare on ${cap.best.utility.id} lines` : "",
     flood.status === "in" ? `Flood zone ${flood.zone}` : "",
   ]
     .filter(Boolean)
     .join(". ");
-  // Fit first, then the site model, then the power score to break ties. A site zoned against
-  // this kind of building drops below every site that isn't.
-  const key = LEVEL[fit.level] * 1000 - (blocked ? 3000 : 0) + (pct ?? 0) * 5 + report.score / 100;
   const name = s.name.startsWith("Row ") && !s.address ? placeLabel(report) : s.name;
-  return { input: s, lon: s.lon, lat: s.lat, name, level: fit.level, reason: fit.reason, facts, pct, blocked, report, zoning, flood, key };
+  return { input: s, lon: s.lon, lat: s.lat, name, facts, report, zoning, flood, ...rating };
 }
 
-export async function rankSites(data: AtlasData, placed: (InputSite & { lon: number; lat: number })[], asset: AssetId, onProgress?: (share: number) => void): Promise<RankedSite[]> {
+export async function rankSites(data: AtlasData, placed: PlacedSite[], need: Need): Promise<RankedSite[]> {
   const out: Omit<RankedSite, "n">[] = [];
   for (let i = 0; i < placed.length; i++) {
-    out.push(await scoreSite(data, placed[i], asset));
-    if (i % 4 === 3) {
-      onProgress?.((i + 1) / placed.length);
-      await new Promise((r) => setTimeout(r, 0));
-    }
+    out.push(await scoreSite(data, placed[i], need));
+    // Let the screen redraw now and then
+    if (i % 20 === 19) await new Promise((r) => setTimeout(r, 0));
   }
-  return out.sort((a, b) => b.key - a.key).map((s, i) => ({ ...s, n: i + 1 }));
+  return out.sort((a, b) => b.points - a.points).map((s, i) => ({ ...s, n: i + 1 }));
 }
-
-const LEVEL_TEXT: Record<FitLevel, string> = { good: "Good fit", maybe: "Possible", poor: "Unlikely" };
 
 // The ranked list as a CSV. Each column header names its source and date, so the file can be
 // forwarded and still say where every number came from.
-export function rankedCsv(data: AtlasData, ranked: RankedSite[], unplaced: Unplaced[], asset: AssetId) {
-  const building = ASSETS.find((a) => a.id === asset)!.name;
-  const model = modelFor(data, asset);
+export function rankedCsv(data: AtlasData, ranked: RankedSite[], unplaced: Unplaced[], need: Need) {
+  const what = `${useOf(need.use).one}, ${fmtNeed(need.mw)}`;
+  const model = modelFor(data, need.use);
   const head = [
     "Rank",
     "Site",
     "Address as given",
     "Latitude",
     "Longitude",
-    `Fit for a ${building.toLowerCase()}`,
+    `Power for ${what}`,
     "Why",
-    `Site model, of 100 (${tag(modelSource(model))})`,
+    `Site model, of 100 (${model ? tag(modelSource(model)) : "none for this use"})`,
     "Power score, of 100",
     "Spare capacity MW, most within half a mile (utility's own map)",
     "Spare capacity source",
     "Zoning district",
-    `Zoning for a ${building.toLowerCase()} (Pop Rocks reading, not checked by the city)`,
+    `Zoning for ${useOf(need.use).one} (Pop Rocks reading, not checked by the city)`,
     "Zoning source",
     `100 year flood zone (${tag(SRC.flood)})`,
-    `Utility (${tag(SRC.utility)})`,
+    `Most likely utility (${tag(SRC.utility)})`,
     `Industrial price, cents per kWh (${tag(SRC.price)})`,
     `Nearest substation, mi (${tag(SRC.substations)})`,
     "Substation kV",
@@ -215,14 +204,14 @@ export function rankedCsv(data: AtlasData, ranked: RankedSite[], unplaced: Unpla
       s.input.address ?? "",
       s.lat.toFixed(5),
       s.lon.toFixed(5),
-      s.blocked ? `${LEVEL_TEXT[s.level]}, but zoned against it` : LEVEL_TEXT[s.level],
-      s.reason,
+      s.blocked ? `${LEVEL_TEXT[s.answer.level]}, but zoned against it` : LEVEL_TEXT[s.answer.level],
+      s.answer.why,
       s.pct ?? "",
       r.score,
       cap ? cap.best.mw : "Not published",
       cap ? tag(capacitySource(cap.best.utility)) : "",
       z.status === "district" ? `${z.code}${z.meaning && z.meaning !== z.code ? `, ${z.meaning}` : ""}` : z.status === "unzoned" ? "No zoning" : "No zoning file",
-      z.status === "district" ? VERDICT_TEXT[z.verdicts[asset] ?? "check"] : "",
+      z.status === "district" ? VERDICT_TEXT[zoningVerdict(z, need) ?? "check"] : "",
       z.status === "district" ? tag(zoningSource(z)) : "",
       s.flood.status === "in" ? `Zone ${s.flood.zone}${s.flood.floodway ? ", floodway" : ""}` : s.flood.status === "out" ? "No" : "No flood map loaded",
       r.utility?.name ?? "",

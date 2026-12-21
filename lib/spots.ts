@@ -1,29 +1,17 @@
 import type { AtlasData } from "./data";
-import { assetFits, type AssetId, type FitLevel } from "./fit";
-import { modelFor, runModel, siteFeatures } from "./model";
-import { zoningAt } from "./zoning";
-import { analyzeSite, milesBetween, placeLabel } from "./score";
+import { LEVEL_RANK, rate, type Answer } from "./answer";
 import { fmtCap } from "./capacity";
+import { milesBetween } from "./near";
+import { inRing } from "./polygons";
+import { analyzeSite, placeLabel, type SiteReport } from "./score";
+import type { Need } from "./uses";
+import { zoningAt } from "./zoning";
 
-// "Best spots": test a grid of points across the current view (a whole metro) for one kind of
-// building and keep the top twenty, spread apart. Same rules and models as the site report.
+// Best spots: check a grid of points for one project and keep the best few, spread apart. The same
+// search runs around a site ("what's better nearby?") and across the whole map view.
 
-// facts: spare capacity and zoning where Pop Rocks has them
-export type Spot = { n: number; lon: number; lat: number; name: string; level: FitLevel; reason: string; pct: number | null; score: number; facts?: string };
-
-export const TOP_SPOTS = 20;
+export type Spot = { n: number; lon: number; lat: number; name: string; answer: Answer; pct: number | null; facts: string; report: SiteReport; mi?: number; dir?: string };
 export type Bounds = [number, number, number, number]; // west, south, east, north
-
-const LEVEL: Record<FitLevel, number> = { good: 2, maybe: 1, poor: 0 };
-
-function inRing(ring: number[][], x: number, y: number) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
 
 export function onCoveredLand(data: AtlasData, lon: number, lat: number) {
   for (const f of data.states.features) {
@@ -39,49 +27,76 @@ export function viewTooWide(b: Bounds) {
   return b[2] - b[0] > 7 || b[3] - b[1] > 5;
 }
 
-export async function findBestSpots(data: AtlasData, b: Bounds, asset: AssetId, onProgress?: (share: number) => void): Promise<Spot[]> {
-  const [w, s, e, n] = b;
-  const kx = Math.cos((((s + n) / 2) * Math.PI) / 180);
-  const cols = 20;
-  const rows = Math.max(6, Math.round((cols * (n - s)) / ((e - w) * kx)));
-  const model = modelFor(data, asset);
-  const pts: { lon: number; lat: number }[] = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) pts.push({ lon: w + ((c + 0.5) / cols) * (e - w), lat: s + ((r + 0.5) / rows) * (n - s) });
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+function bearing(lon1: number, lat1: number, lon2: number, lat2: number) {
+  const k = Math.cos((lat1 * Math.PI) / 180);
+  const deg = ((Math.atan2((lon2 - lon1) * k, lat2 - lat1) * 180) / Math.PI + 360) % 360;
+  return COMPASS[Math.round(deg / 45) % 8];
+}
 
-  const scored: Omit<Spot, "n">[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const { lon, lat } = pts[i];
-    if (onCoveredLand(data, lon, lat)) {
-      const rep = analyzeSite(data, lon, lat, 25);
-      const fit = assetFits(rep).find((f) => f.id === asset)!;
-      if (fit.level !== "poor") {
-        const pct = model ? runModel(model, siteFeatures(data, rep)).percentile : null;
-        const name = placeLabel(rep);
-        const cap = rep.capacity ? `${fmtCap(rep.capacity.best.mw)} spare on ${rep.capacity.best.utility.id} lines` : "";
-        scored.push({ lon, lat, name, level: fit.level, reason: fit.reason, pct, score: LEVEL[fit.level] * 1000 + (pct ?? 0) * 5 + rep.score, facts: cap });
-      }
+type Search = {
+  keep: number;
+  columns: number;
+  gapMi: number; // how far apart the picks have to be
+  around?: { lon: number; lat: number; mi: number }; // only spots this close to a site
+  onProgress?: (share: number) => void;
+};
+
+async function search(data: AtlasData, [w, s, e, n]: Bounds, need: Need, o: Search): Promise<Spot[]> {
+  const kx = Math.cos((((s + n) / 2) * Math.PI) / 180);
+  const rows = Math.max(6, Math.round((o.columns * (n - s)) / ((e - w) * kx)));
+  const found: (Omit<Spot, "n"> & { points: number })[] = [];
+  let pause = performance.now();
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < o.columns; col++) {
+      const lon = w + ((col + 0.5) / o.columns) * (e - w), lat = s + ((row + 0.5) / rows) * (n - s);
+      const mi = o.around ? milesBetween(o.around.lon, o.around.lat, lon, lat) : undefined;
+      if (o.around && (mi! > o.around.mi || mi! < 0.75)) continue;
+      if (!onCoveredLand(data, lon, lat)) continue;
+      const report = analyzeSite(data, lon, lat, 25);
+      const { answer, pct, points } = rate(data, report, need);
+      if (answer.level === "no") continue;
+      const cap = report.capacity;
+      const facts = cap ? `${fmtCap(cap.best.mw)} spare on ${cap.best.utility.id} lines` : "";
+      found.push({ lon, lat, name: placeLabel(report), answer, pct, facts, report, points, ...(o.around ? { mi, dir: bearing(o.around.lon, o.around.lat, lon, lat) } : {}) });
     }
-    // Let the screen redraw every few points
-    if (i % 6 === 5) {
-      onProgress?.((i + 1) / pts.length);
-      await new Promise((r) => setTimeout(r, 0));
+    // Let the screen redraw now and then
+    if (performance.now() - pause > 30) {
+      o.onProgress?.((row + 1) / rows);
+      await new Promise((done) => setTimeout(done, 0));
+      pause = performance.now();
     }
   }
-  // Keep the best, spread at least a twelfth of the view apart
-  const gap = (milesBetween(w, s, e, s) + milesBetween(w, s, w, n)) / 2 / 12;
   const picks: Spot[] = [];
-  for (const c of scored.sort((a, b2) => b2.score - a.score)) {
-    if (picks.some((p) => milesBetween(p.lon, p.lat, c.lon, c.lat) < gap)) continue;
-    // Where Pop Rocks has the city's zoning, skip spots zoned against this kind of building.
-    let facts = c.facts ?? "";
-    if (asset !== "kitchen") {
-      const z = await zoningAt(c.lon, c.lat, null);
-      if (z.status === "district" && (z.verdicts[asset] === "unlikely" || z.verdicts[asset] === "not allowed")) continue;
-      if (z.status === "district") facts = [`Zoned ${z.code}`, facts].filter(Boolean).join(". ");
-    }
+  for (const { points: _, ...c } of found.sort((a, b) => b.points - a.points || (a.mi ?? 0) - (b.mi ?? 0))) {
+    if (picks.some((p) => milesBetween(p.lon, p.lat, c.lon, c.lat) < o.gapMi)) continue;
+    // Where Pop Rocks has the city's zoning, skip land zoned against this kind of project
+    const zoning = await zoningAt(c.lon, c.lat, null);
+    if (rate(data, c.report, need, zoning).blocked) continue;
+    const facts = zoning.status === "district" ? [`Zoned ${zoning.code}`, c.facts].filter(Boolean).join(". ") : c.facts;
     picks.push({ ...c, facts, n: picks.length + 1 });
-    if (picks.length === TOP_SPOTS) break;
+    if (picks.length === o.keep) break;
   }
   return picks;
 }
+
+export const NEARBY_MI = 8;
+
+// The three best spots within a few miles of a site
+export function bestNearby(data: AtlasData, lon: number, lat: number, need: Need): Promise<Spot[]> {
+  const dLat = NEARBY_MI / 69;
+  const dLon = dLat / Math.cos((lat * Math.PI) / 180);
+  return search(data, [lon - dLon, lat - dLat, lon + dLon, lat + dLat], need, { keep: 3, columns: 24, gapMi: 1.5, around: { lon, lat, mi: NEARBY_MI } });
+}
+
+export const TOP_SPOTS = 20;
+
+// The best twenty in the part of the map you can see
+export function bestInView(data: AtlasData, b: Bounds, need: Need, onProgress?: (share: number) => void): Promise<Spot[]> {
+  const [w, s, e, n] = b;
+  const gapMi = (milesBetween(w, s, e, s) + milesBetween(w, s, w, n)) / 2 / 12;
+  return search(data, b, need, { keep: TOP_SPOTS, columns: 28, gapMi, onProgress });
+}
+
+// True when a spot nearby has a better answer than the site itself
+export const beats = (spot: Spot, here: Answer) => LEVEL_RANK[spot.answer.level] > LEVEL_RANK[here.level];

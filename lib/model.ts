@@ -1,6 +1,8 @@
 import type { AtlasData } from "./data";
-import type { AssetId } from "./fit";
-import { milesBetween, type SiteReport } from "./score";
+import { useOf, type UseId } from "./uses";
+import { milesBetween } from "./near";
+import { inRing } from "./polygons";
+import { generationWithin, subsWithin, type SiteReport } from "./score";
 
 // The site models, trained in python/train.py and exported as plain trees. Each target keeps
 // whichever of XGBoost, LightGBM or a random forest scored best on regions it never saw.
@@ -43,13 +45,13 @@ export function blindTestFor(data: Pick<AtlasData, "backtest">, model: SiteModel
   return data.backtest.targets.find((t) => t.kind === (model.kind ?? "data center")) ?? null;
 }
 
-// Warehouses and fleet depots are judged by the warehouse and depot model, factories by the
-// factory model, heavy plants by the data center model (the closest public stand-in for very
-// big power users). Older data packages without a model fall back to the data center model.
-export function modelFor(data: AtlasData, asset: AssetId): SiteModel {
-  if ((asset === "kitchen" || asset === "warehouse" || asset === "fleet") && data.warehouseModel) return data.warehouseModel;
-  if (asset === "factory" && data.factoryModel) return data.factoryModel;
-  return data.model;
+// Warehouses and truck depots are judged by the warehouse and depot model, factories by the factory
+// model and data centers by the data center model. No model has learned homes or charging stops.
+export function modelFor(data: Pick<AtlasData, "model" | "warehouseModel" | "factoryModel">, use: UseId): SiteModel | null {
+  const kind = useOf(use).model;
+  if (kind === "warehouse") return data.warehouseModel ?? null;
+  if (kind === "factory") return data.factoryModel ?? null;
+  return kind ? (data.model ?? null) : null;
 }
 
 export type ModelFactor = { feature: string; label: string; value: string; effect: number };
@@ -68,22 +70,7 @@ export const DEFAULT_PRICE = 8.0;
 // Same measurements as python/poprocks/atlas.py
 export function siteFeatures(data: AtlasData, report: SiteReport): Record<string, number> {
   const { lon, lat } = report;
-  let kv5 = 0, n5 = 0;
-  for (const f of data.substations.features) {
-    const [x, y] = f.geometry.coordinates;
-    if (Math.abs(y - lat) > 0.1) continue;
-    if (milesBetween(lon, lat, x, y) <= 5) {
-      n5++;
-      if (f.properties.kv > kv5) kv5 = f.properties.kv;
-    }
-  }
-  let mw25 = 0;
-  for (const f of data.plants.features) {
-    if (f.properties.plan !== undefined) continue; // operating plants only
-    const [x, y] = f.geometry.coordinates;
-    if (Math.abs(y - lat) > 0.5) continue;
-    if (milesBetween(lon, lat, x, y) <= 25) mw25 += f.properties.mw;
-  }
+  const subs = subsWithin(data, lon, lat, 5);
   let city = 150;
   for (const p of data.places) {
     if (p.kind !== "city" || p.pop < 100_000) continue;
@@ -91,11 +78,11 @@ export function siteFeatures(data: AtlasData, report: SiteReport): Record<string
   }
   return {
     sub_mi: Math.min(report.nearestSub?.mi ?? CAP, CAP),
-    sub_kv5: kv5,
-    sub_n5: n5,
+    sub_kv5: Math.max(0, ...subs.map((h) => h.props.kv)),
+    sub_n5: subs.length,
     hv220_mi: Math.min(report.nearestHv?.mi ?? CAP, CAP),
     hv345_mi: Math.min(report.nearestEhv?.mi ?? CAP, CAP),
-    gen_mw25: Math.log1p(mw25),
+    gen_mw25: Math.log1p(generationWithin(data, lon, lat, 25)),
     hwy_mi: Math.min(report.highway?.mi ?? CAP, CAP),
     city_mi: city,
     urban: (report.urban ?? inUrban(data, lon, lat)) ? 1 : 0,
@@ -103,15 +90,6 @@ export function siteFeatures(data: AtlasData, report: SiteReport): Record<string
     price: report.utility?.cents ?? DEFAULT_PRICE,
     rail_mi: Math.min(report.rail?.line?.mi ?? CAP, CAP),
   };
-}
-
-function inRing(ring: number[][], x: number, y: number) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
 }
 
 export function inUrban(data: AtlasData, lon: number, lat: number) {

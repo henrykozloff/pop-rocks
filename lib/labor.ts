@@ -2,6 +2,8 @@
 // from BLS QCEW, private employers). Tells a site team how deep the local labor pool is for
 // factory, warehouse and trucking work, and what it costs.
 
+import { countyText } from "./places";
+
 export type LaborFile = {
   source: string;
   url: string;
@@ -45,7 +47,7 @@ export function laborAt(labor: LaborFile | undefined, county: string | null): Si
 }
 
 export const fmtJobs = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString("en-US"));
-export const fmtWage = (w: number) => `$${w.toLocaleString("en-US")}/wk`;
+export const fmtWage = (w: number) => `$${w.toLocaleString("en-US")} a week`;
 
 // "12% above the US average" or "about the US average".
 export function vsUs(wage: number, us: number) {
@@ -69,5 +71,5 @@ export function laborLine(l: SiteLabor | null) {
       ? `${r.name.toLowerCase()}: not disclosed by BLS`
       : `${r.name.toLowerCase()} ${fmtJobs(r.jobs)} jobs at ${fmtWage(r.wage)} on average (${vsUs(r.wage, r.usWage)}${r.lq != null ? `, ${lqText(r.lq)}` : ""})`,
   );
-  return `Jobs and pay in ${l.county} (BLS QCEW, ${l.asOf}, private employers): ${parts.join("; ")}`;
+  return `Jobs and pay in ${countyText(l.county)} (BLS QCEW, ${l.asOf}, private employers): ${parts.join("; ")}`;
 }

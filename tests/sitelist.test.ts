@@ -75,23 +75,24 @@ const grid = makeAtlas({
   subs: [{ at: center, kv: 230 }],
   lines: [{ path: [[-100.05, 40], [-99.95, 40]], kv: 230 }],
 });
+const FACTORY = { use: "factory", mw: 13 } as const;
 const site = (row: number, name: string, [lon, lat]: [number, number]) => ({ row, name, address: null, lon, lat });
 
-test("ranks good fits first, then possible, then unlikely, numbered from 1", async () => {
-  const ranked = await rankSites(grid, [site(2, "Far", north(center, 40)), site(3, "Near", center), site(4, "Middle", north(center, 4))], "factory");
+test("ranks likely yes first, then possible, then unlikely, numbered from 1", async () => {
+  const ranked = await rankSites(grid, [site(2, "Far", north(center, 40)), site(3, "Near", center), site(4, "Middle", north(center, 4))], FACTORY);
   assert.deepEqual(
-    ranked.map((r) => [r.n, r.name, r.level]),
+    ranked.map((r) => [r.n, r.name, r.answer.level]),
     [
-      [1, "Near", "good"],
+      [1, "Near", "yes"],
       [2, "Middle", "maybe"],
-      [3, "Far", "poor"],
+      [3, "Far", "no"],
     ],
   );
 });
 
 test("the ranked CSV names the source and date in its headers and lists sites that were not found", async () => {
-  const ranked = await rankSites(grid, [site(2, "Near", center)], "factory");
-  const csv = rankedCsv(grid, ranked, [{ input: { row: 3, name: "Lost", address: "1 Nowhere Rd", lon: null, lat: null }, why: "Address not found" }], "factory");
+  const ranked = await rankSites(grid, [site(2, "Near", center)], FACTORY);
+  const csv = rankedCsv(grid, ranked, [{ input: { row: 3, name: "Lost", address: "1 Nowhere Rd", lon: null, lat: null }, why: "Address not found" }], FACTORY);
   const [head, first, last] = csv.split("\n");
   assert.match(head, /Industrial price, cents per kWh \(EIA-861, 2025\)/);
   assert.match(head, /Nearest substation, mi \(OpenStreetMap, Dec 2026\)/);

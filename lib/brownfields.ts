@@ -1,5 +1,5 @@
 import type { FeatureCollection, Point } from "geojson";
-import { milesBetween } from "./score";
+import { milesBetween } from "./near";
 
 // EPA brownfields: properties assessed or cleaned up with EPA brownfield grants, from
 // public/data/brownfields.json (built by scripts/build_brownfields.py from EPA's ACRES records

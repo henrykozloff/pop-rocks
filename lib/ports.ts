@@ -1,5 +1,5 @@
 import { indexPolys, inRing, type PolyIndex, type PolyRow } from "./polygons";
-import { nearestOnPolyline } from "./score";
+import { nearestOnPolyline } from "./near";
 
 // The 150 principal US ports from public/data/ports.json (built by scripts/build_ports.py from the
 // U.S. Army Corps of Engineers). Each port is the area the Corps counts cargo in, so distance is

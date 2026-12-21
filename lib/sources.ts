@@ -21,7 +21,8 @@ export const SRC = {
   brownfields: { short: "EPA ACRES", asOf: "Dec 2026", name: "EPA brownfield properties (ACRES, Facility Registry Service)", url: "https://www.epa.gov/brownfields" },
   labor: { short: "BLS QCEW", asOf: "2026 Q2", name: "BLS Quarterly Census of Employment and Wages", url: "https://www.bls.gov/cew/" },
   parcels: { short: "County tax rolls", asOf: "Dec 2026", name: "NJ Office of GIS parcel composite and Allegheny County assessments", url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md" },
-  places: { short: "Natural Earth", asOf: "v5", name: "Natural Earth populated places and urban areas", url: "https://www.naturalearthdata.com/" },
+  towns: { short: "GeoNames", asOf: "2020 copy", name: "GeoNames towns of 1,000 people or more", url: "https://www.geonames.org/" },
+  places: { short: "Natural Earth", asOf: "v5", name: "Natural Earth big cities and urban areas", url: "https://www.naturalearthdata.com/" },
 } satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SRC;
@@ -35,7 +36,7 @@ export function tag(s: Pick<Source, "short" | "asOf">) {
 // downloaded from the utility's own portal in December 2026.
 const CAPACITY_DATES: Record<string, string> = { SCE: "June 2026" };
 export function capacitySource(u: { id: string; source: string; url: string }): Source {
-  return { short: u.id === "SCE" ? "SCE ICA" : u.id, asOf: CAPACITY_DATES[u.id] ?? "Dec 2026", name: u.source, url: u.url };
+  return { short: u.id === "SCE" ? "SCE ICA" : u.id, asOf: CAPACITY_DATES[u.id] ?? "Dec 2026", name: u.source.replace(/, \w+ \d{4} refresh$/, ""), url: u.url };
 }
 
 // Zoning, by market. Most maps were downloaded in December 2026; two are older than that.

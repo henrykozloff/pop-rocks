@@ -84,7 +84,7 @@ test("labor reads the county row, keeps hidden values hidden and compares pay wi
   assert.equal(laborAt(laborFile, "Nowhere County, TS"), null);
   const hidden = laborLine(laborAt(laborFile, "Hidden County, TS"));
   assert.match(hidden, /manufacturing: not disclosed by BLS/);
-  assert.match(hidden, /warehousing 120 jobs at \$900\/wk/);
+  assert.match(hidden, /warehousing 120 jobs at \$900 a week/);
 });
 
 // Two industrial parcels in New Jersey, a quarter mile and two miles east of the site.

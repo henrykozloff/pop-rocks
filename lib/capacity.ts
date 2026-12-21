@@ -74,6 +74,11 @@ export function capacityAt(cap: Capacity | undefined, lon: number, lat: number):
   return { nearest, best: best ?? nearest };
 }
 
+// True when the closest reading is also the best one, so there's no need to say it twice
+export function sameReading(c: NonNullable<SiteCapacity>) {
+  return c.best.circuit === c.nearest.circuit && c.best.mw === c.nearest.mw;
+}
+
 export function fmtCap(mw: number) {
   return mw >= 10 ? `${Math.round(mw)} MW` : `${mw.toFixed(1).replace(/\.0$/, "")} MW`;
 }

@@ -1,26 +1,6 @@
-export type Region = {
-  id: string;
-  name: string;
-  state: string;
-  bounds: [number, number, number, number];
-  note: string;
-};
-
-// Starter metros. Each one sits in a state whose full grid data ships with the app.
-// Preset views: ten big industrial metros, and the ones where Pop Rocks also has city zoning and
-// FEMA flood maps. The map itself covers the lower 48 states.
-export const REGIONS: Region[] = [
-  { id: "la", name: "Los Angeles", state: "CA", bounds: [-118.75, 33.6, -117.55, 34.3], note: "Ports of LA and Long Beach, SCE capacity data" },
-  { id: "sf", name: "SF Bay Area", state: "CA", bounds: [-122.65, 37.2, -121.55, 38.15], note: "Tech and advanced manufacturing" },
-  { id: "sea", name: "Seattle", state: "WA", bounds: [-122.75, 47.15, -121.85, 47.85], note: "Cheap hydro power" },
-  { id: "dfw", name: "Dallas Fort Worth", state: "TX", bounds: [-97.65, 32.5, -96.45, 33.25], note: "Biggest US industrial market" },
-  { id: "aus", name: "Austin", state: "TX", bounds: [-98.2, 29.95, -97.3, 30.65], note: "Fast growing chip and EV plants" },
-  { id: "hou", name: "Houston", state: "TX", bounds: [-95.85, 29.45, -94.85, 30.15], note: "Port and petrochemical belt, no city zoning" },
-  { id: "pit", name: "Pittsburgh", state: "PA", bounds: [-80.35, 40.2, -79.6, 40.75], note: "Old industrial land along rail and river" },
-  { id: "ind", name: "Indianapolis", state: "IN", bounds: [-86.55, 39.5, -85.75, 40.05], note: "Central logistics hub" },
-  { id: "mia", name: "Miami", state: "FL", bounds: [-80.6, 25.55, -80.05, 26.15], note: "Gateway to Latin America" },
-  { id: "nyc", name: "New York metro", state: "NY / NJ", bounds: [-74.45, 40.5, -73.7, 41.0], note: "Con Edison capacity data, ports of NY and NJ" },
-];
+// Carolina blue when the grid is likely ready, amber when it might be, coral when it likely isn't.
+// The same three colors as --primary, --amber and --coral in app/globals.css.
+export const LEVEL_COLOR = { yes: "#4b9cd3", maybe: "#ffbb33", no: "#ff5a47" } as const;
 
 export const US_BOUNDS: [number, number, number, number] = [-125, 24.5, -66.5, 49.5];
 
@@ -31,10 +11,6 @@ export const VOLTAGE_TIERS = [
   { id: "local", min: 0, name: "Local", kv: "Under 115 kV", color: "#4f78b8", meaning: "Neighborhood scale, enough for small sites" },
 ] as const;
 export const UNKNOWN_KV_COLOR = "#34476b";
-
-export function tierOf(kv: number) {
-  return VOLTAGE_TIERS.find((t) => kv >= t.min) ?? null;
-}
 
 // Power plants: eleven fuels shown as four easy groups.
 export const PLANT_GROUPS = [
@@ -96,7 +72,7 @@ export const SOURCES = [
   {
     layer: "Utility and power price",
     name: "Electric service territories (PNNL copy of HIFLD) and EIA-861 sales to industrial customers, 2025",
-    detail: "Price is industrial revenue over sales for the utility that serves the site. Where the utility only delivers power, the state average is shown.",
+    detail: "The territories overlap, so who owns the substations around a site settles it. Price is what the utility's industrial customers paid on average in that state. Where the utility only delivers power, the state average is shown.",
     url: "https://www.eia.gov/electricity/data/eia861/",
   },
   {
@@ -163,6 +139,18 @@ export const SOURCES = [
     layer: "Industrial parcels",
     name: "New Jersey parcel composite (NJ Office of GIS) and Allegheny County assessments (WPRDC)",
     detail: "Industrial properties on the tax roll, with acreage, address and use. New Jersey and Allegheny County only so far.",
+    url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md",
+  },
+  {
+    layer: "Towns and ZIP codes",
+    name: "GeoNames (CC BY 4.0)",
+    detail: "Every town of 1,000 people or more and every ZIP code, for the search box and the names on the map. From a 2020 copy, so populations are a few years old.",
+    url: "https://www.geonames.org/",
+  },
+  {
+    layer: "How much power each use needs",
+    name: "ERCOT, 23 CFR 680.106, EIA building surveys and NREL",
+    detail: "Per home, charger, truck and square foot. Press Why? beside the size to see the number, its source and what Pop Rocks assumed.",
     url: "https://github.com/hkozloff4/pop-rocks/blob/main/data/MANIFEST.md",
   },
   {
