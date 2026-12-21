@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { indexUtilities, queueAt, tidyUtilityName, utilityAt, type QueueFile, type Utilities } from "../lib/grid-context";
+import { indexUtilities, queueAt, tidyUtilityName, utilityAt, type QueueFile, type ServingFile, type Utilities } from "../lib/grid-context";
+import { knownAs } from "../lib/utility-names";
 import { zoningLine } from "../lib/zoning";
 import { capLine, facts } from "../lib/summary";
 import { modelFor } from "../lib/model";
@@ -22,14 +23,46 @@ const utilities: Utilities = {
   ],
 };
 
-test("the smallest territory around a site is its utility, and the bigger one is listed as nearby", () => {
+test("with no proof nearby, the smallest territory around a site is the pick, and it says it isn't sure", () => {
   const u = utilityAt(indexUtilities(utilities), -100, 40)!;
   assert.equal(u.name, "City Power");
-  assert.equal(u.cents, 6.4);
-  assert.equal(u.basis, "s");
+  assert.equal(u.sure, false);
   assert.deepEqual(u.others, ["Big Co-op"]);
-  assert.equal(utilityAt(indexUtilities(utilities), -100.5, 40.5)!.name, "Big Co-op");
+  const alone = utilityAt(indexUtilities(utilities), -100.5, 40.5)!;
+  assert.equal(alone.name, "Big Co-op");
+  assert.equal(alone.sure, true);
   assert.equal(utilityAt(indexUtilities(utilities), -90, 40), null);
+});
+
+// Two substations the co-op owns right by the site, and one of the city's 8 miles off
+const serving: ServingFile = {
+  source: "test",
+  x: [-100_010, -99_990, -100_000],
+  y: [40_000, 40_010, 40_115],
+  u: [0, 0, 1],
+  prices: { "1|TS": 8.8, "1|TX": 5.5 },
+  averages: { TS: 7.7 },
+};
+
+test("a utility with its own substations around the site beats a smaller territory drawn over it", () => {
+  const u = utilityAt(indexUtilities(utilities, serving), -100, 40, "TS")!;
+  assert.equal(u.name, "Big Co-op");
+  assert.equal(u.sure, true);
+});
+
+test("the price is the utility's own in the site's state, then that state's average", () => {
+  const idx = indexUtilities(utilities, serving);
+  assert.deepEqual([utilityAt(idx, -100, 40, "TS")!.cents, utilityAt(idx, -100, 40, "TX")!.cents], [8.8, 5.5]);
+  // City Power has no price of its own on file, so its customers see the state average
+  const city = utilityAt(indexUtilities(utilities, { ...serving, u: [1, 1, 1] }), -100, 40, "TS")!;
+  assert.deepEqual([city.name, city.cents, city.basis], ["City Power", 7.7, "s"]);
+});
+
+test("a wholesale agency is never named as the one to call when a retail utility covers the spot", () => {
+  const federal = { ...utilities, features: [...utilities.features, { ...utilities.features[1], properties: { ...utilities.features[1].properties, id: 3, name: "Dam Agency", type: "Federal", area: 0.1 } }] };
+  const u = utilityAt(indexUtilities(federal), -100, 40)!;
+  assert.equal(u.name, "City Power");
+  assert.ok(!u.others.includes("Dam Agency"));
 });
 
 const queue: QueueFile = {
@@ -38,6 +71,13 @@ const queue: QueueFile = {
   fields: ["mw", "n", "solar", "storage", "wind", "gas", "other", "ia"],
   counties: { "Test|TS": [1200, 7, 800, 300, 0, 100, 0, 150] },
 };
+
+test("a utility goes by the name on its bills, which can change by state", () => {
+  assert.equal(knownAs(54913, "MA"), "Eversource");
+  assert.equal(knownAs(14354, "UT"), "Rocky Mountain Power");
+  assert.equal(knownAs(14354, "OR"), "Pacific Power");
+  assert.equal(knownAs(1, "TS"), null);
+});
 
 test("the county queue is read from the county name", () => {
   const q = queueAt(queue, "Test County, TS")!;
@@ -67,13 +107,14 @@ test("a site with no published line capacity says so instead of guessing", () =>
   assert.match(facts(report, null), /not published/);
 });
 
-test("each building type uses its own model when the data has one", () => {
+test("each use gets the model that learned that kind of site, and homes and chargers get none", () => {
   const data = makeAtlas();
-  assert.equal(modelFor(data, "heavy"), data.model);
-  assert.equal(modelFor(data, "factory"), data.model);
-  data.factoryModel = { ...data.model, kind: "factory" };
+  data.factoryModel = { ...data.model!, kind: "factory" };
+  data.warehouseModel = { ...data.model!, kind: "warehouse" };
+  assert.equal(modelFor(data, "datacenter"), data.model);
   assert.equal(modelFor(data, "factory"), data.factoryModel);
-  assert.equal(modelFor(data, "warehouse"), data.model);
+  assert.equal(modelFor(data, "depot"), data.warehouseModel);
+  assert.equal(modelFor(data, "homes"), null);
 });
 
 test("utility names read cleanly in the report", () => {
@@ -82,6 +123,6 @@ test("utility names read cleanly in the report", () => {
   assert.equal(tidyUtilityName("Gulf Coast Electric Coop, Inc"), "Gulf Coast Electric Cooperative");
   assert.equal(tidyUtilityName("Consolidated Edison Co-Ny Inc"), "Consolidated Edison");
   assert.equal(tidyUtilityName("Big Electric Co-Op"), "Big Electric Co-Op");
-  assert.equal(tidyUtilityName("Oncor Electric Delivery Company LLC"), "Oncor Electric Delivery Company");
-  assert.equal(tidyUtilityName("Southern California Edison Co"), "Southern California Edison Co");
+  assert.equal(tidyUtilityName("Oncor Electric Delivery Company LLC"), "Oncor Electric Delivery");
+  assert.equal(tidyUtilityName("Southern California Edison Co"), "Southern California Edison");
 });

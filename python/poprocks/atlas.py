@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from poprocks.serving import Serving
+
 MI_PER_DEG = 69.0
 CAP_MI = 60.0
 FEATURES = [
@@ -127,7 +129,7 @@ class Atlas:
         big = [p for p in places if p["kind"] == "city" and p["pop"] >= 100_000]
         self.city_xy = np.asarray([[p["lon"], p["lat"]] for p in big], dtype=float)
 
-        # Counties (for the queue) and utility territories (for the price). Same lookups as the app.
+        # Counties, for the queue. Same lookup as the app.
         from shapely.geometry import Point, shape
         from shapely.strtree import STRtree
         self._Point = Point
@@ -137,10 +139,8 @@ class Atlas:
         self.county_tree = STRtree(self.county_geoms)
         q = json.loads((d / "queue.json").read_text()) if (d / "queue.json").exists() else {"fields": ["mw"], "counties": {}}
         self.queue_mw = {k: v[q["fields"].index("mw")] for k, v in q["counties"].items()}
-        utils = json.loads((d / "utilities.json").read_text())["features"] if (d / "utilities.json").exists() else []
-        self.util_geoms = [shape(f["geometry"]) for f in utils]
-        self.util_props = [f["properties"] for f in utils]
-        self.util_tree = STRtree(self.util_geoms) if utils else None
+        # Who serves each spot and what they charge (scripts/build_serving.py)
+        self.serving = Serving(d) if (d / "serving.json").exists() else None
 
         self.urban_rings = []
         for f in urban:
@@ -190,14 +190,10 @@ class Atlas:
                 return self.county_keys[i]
         return None
 
-    def price(self, lon: float, lat: float) -> float:
-        """Smallest territory around the site wins, like utilityAt in lib/grid-context.ts."""
-        if self.util_tree is None:
-            return DEFAULT_PRICE
-        p = self._Point(lon, lat)
-        hits = [self.util_props[i] for i in self.util_tree.query(p) if self.util_geoms[i].contains(p)]
-        hits.sort(key=lambda h: h["area"])
-        return float(hits[0]["cents"]) if hits and hits[0].get("cents") is not None else DEFAULT_PRICE
+    def price(self, lon: float, lat: float, county: str | None) -> float:
+        """Price of the utility that most likely serves the site, like utilityAt in lib/grid-context.ts."""
+        cents = self.serving.price(lon, lat, county[-2:] if county else None) if self.serving else None
+        return float(cents) if cents is not None else DEFAULT_PRICE
 
     def features(self, lon: float, lat: float) -> dict:
         sd = miles_between(lon, lat, self.sub_xy[:, 0], self.sub_xy[:, 1])
@@ -206,6 +202,7 @@ class Atlas:
         kv5 = kv5[kv5 > 0]
         pd25 = miles_between(lon, lat, self.plant_xy[:, 0], self.plant_xy[:, 1]) <= 25
         cd = miles_between(lon, lat, self.city_xy[:, 0], self.city_xy[:, 1])
+        county = self.county(lon, lat)
         return {
             "sub_mi": min(float(sd.min()), CAP_MI),
             "sub_kv5": float(kv5.max()) if len(kv5) else 0.0,
@@ -216,8 +213,8 @@ class Atlas:
             "hwy_mi": min(self._nearest_line(self.highways, lon, lat), CAP_MI),
             "city_mi": min(float(cd.min()), 150.0),
             "urban": 1.0 if self.in_urban(lon, lat) else 0.0,
-            "queue_gw": float(math.log1p(self.queue_mw.get(self.county(lon, lat) or "", 0) / 1000)),
-            "price": self.price(lon, lat),
+            "queue_gw": float(math.log1p(self.queue_mw.get(county or "", 0) / 1000)),
+            "price": self.price(lon, lat, county),
             "rail_mi": min(self._nearest_line(self.rail, lon, lat), CAP_MI) if self.rail else CAP_MI,
         }
 

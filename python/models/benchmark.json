@@ -1,5 +1,5 @@
 {
- "trained": "2026-12-14",
+ "trained": "2026-12-21",
  "targets": [
   {
    "target": "datacenter",
@@ -7,51 +7,51 @@
    "best": "random forest",
    "results": {
     "xgboost": {
-     "auc": 0.862,
-     "aucNearby": 0.827,
-     "worstRegion": 0.796,
+     "auc": 0.865,
+     "aucNearby": 0.83,
+     "worstRegion": 0.803,
      "byRegion": {
-      "East North Central": 0.796,
-      "East South Central": 0.947,
-      "Mid-Atlantic": 0.81,
-      "Mountain": 0.943,
+      "East North Central": 0.803,
+      "East South Central": 0.951,
+      "Mid-Atlantic": 0.809,
+      "Mountain": 0.944,
       "New England": 0.84,
-      "Pacific": 0.902,
-      "South Atlantic": 0.832,
-      "West North Central": 0.915,
-      "West South Central": 0.85
-     }
-    },
-    "lightgbm": {
-     "auc": 0.858,
-     "aucNearby": 0.821,
-     "worstRegion": 0.797,
-     "byRegion": {
-      "East North Central": 0.797,
-      "East South Central": 0.946,
-      "Mid-Atlantic": 0.811,
-      "Mountain": 0.942,
-      "New England": 0.836,
-      "Pacific": 0.857,
+      "Pacific": 0.915,
       "South Atlantic": 0.836,
-      "West North Central": 0.915,
+      "West North Central": 0.914,
       "West South Central": 0.848
      }
     },
-    "random forest": {
+    "lightgbm": {
      "auc": 0.864,
-     "aucNearby": 0.83,
+     "aucNearby": 0.829,
+     "worstRegion": 0.801,
+     "byRegion": {
+      "East North Central": 0.801,
+      "East South Central": 0.949,
+      "Mid-Atlantic": 0.81,
+      "Mountain": 0.944,
+      "New England": 0.842,
+      "Pacific": 0.915,
+      "South Atlantic": 0.835,
+      "West North Central": 0.912,
+      "West South Central": 0.849
+     }
+    },
+    "random forest": {
+     "auc": 0.865,
+     "aucNearby": 0.831,
      "worstRegion": 0.81,
      "byRegion": {
-      "East North Central": 0.817,
+      "East North Central": 0.816,
       "East South Central": 0.946,
       "Mid-Atlantic": 0.81,
-      "Mountain": 0.937,
-      "New England": 0.853,
-      "Pacific": 0.911,
-      "South Atlantic": 0.835,
+      "Mountain": 0.936,
+      "New England": 0.858,
+      "Pacific": 0.909,
+      "South Atlantic": 0.836,
       "West North Central": 0.913,
-      "West South Central": 0.844
+      "West South Central": 0.843
      }
     }
    },
@@ -60,62 +60,62 @@
     {
      "feature": "sub_mi",
      "label": "Substation distance",
-     "share": 0.4118
+     "share": 0.4133
     },
     {
      "feature": "hwy_mi",
      "label": "Freeway distance",
-     "share": 0.174
+     "share": 0.1759
     },
     {
      "feature": "rail_mi",
      "label": "Freight rail distance",
-     "share": 0.1445
+     "share": 0.144
     },
     {
      "feature": "sub_n5",
      "label": "Substations within 5 mi",
-     "share": 0.1081
+     "share": 0.1056
     },
     {
      "feature": "price",
      "label": "Industrial power price",
-     "share": 0.0613
+     "share": 0.0577
     },
     {
      "feature": "queue_gw",
      "label": "Queue in the county",
-     "share": 0.0556
+     "share": 0.0565
     },
     {
      "feature": "urban",
      "label": "Inside a built up area",
-     "share": 0.0206
+     "share": 0.0205
     },
     {
      "feature": "sub_kv5",
      "label": "Substation voltage nearby",
-     "share": 0.0088
+     "share": 0.0102
     },
     {
      "feature": "hv220_mi",
      "label": "220 kV+ line distance",
-     "share": 0.0065
+     "share": 0.0079
     },
     {
      "feature": "city_mi",
      "label": "Distance to a big city",
-     "share": 0.0046
+     "share": 0.0049
     },
     {
      "feature": "hv345_mi",
      "label": "345 kV+ line distance",
-     "share": 0.0037
+     "share": 0.0031
     },
     {
      "feature": "gen_mw25",
      "label": "Generation within 25 mi",
-     "share": 0.0007
+     "share": 0.0006
     }
    ],
    "training": {
@@ -132,53 +132,53 @@
   {
    "target": "warehouse",
    "kind": "warehouse",
-   "best": "lightgbm",
+   "best": "xgboost",
    "results": {
     "xgboost": {
      "auc": 0.876,
-     "aucNearby": 0.854,
+     "aucNearby": 0.855,
      "worstRegion": 0.837,
      "byRegion": {
       "East North Central": 0.851,
-      "East South Central": 0.898,
+      "East South Central": 0.897,
       "Mid-Atlantic": 0.837,
-      "Mountain": 0.927,
-      "New England": 0.856,
-      "Pacific": 0.901,
+      "Mountain": 0.926,
+      "New England": 0.858,
+      "Pacific": 0.904,
       "South Atlantic": 0.864,
-      "West North Central": 0.87,
+      "West North Central": 0.871,
       "West South Central": 0.875
      }
     },
     "lightgbm": {
-     "auc": 0.877,
-     "aucNearby": 0.855,
-     "worstRegion": 0.836,
+     "auc": 0.876,
+     "aucNearby": 0.854,
+     "worstRegion": 0.84,
      "byRegion": {
       "East North Central": 0.85,
-      "East South Central": 0.899,
-      "Mid-Atlantic": 0.836,
-      "Mountain": 0.927,
-      "New England": 0.857,
-      "Pacific": 0.901,
-      "South Atlantic": 0.864,
+      "East South Central": 0.897,
+      "Mid-Atlantic": 0.84,
+      "Mountain": 0.923,
+      "New England": 0.859,
+      "Pacific": 0.908,
+      "South Atlantic": 0.863,
       "West North Central": 0.872,
-      "West South Central": 0.877
+      "West South Central": 0.872
      }
     },
     "random forest": {
      "auc": 0.874,
      "aucNearby": 0.849,
-     "worstRegion": 0.829,
+     "worstRegion": 0.831,
      "byRegion": {
-      "East North Central": 0.85,
-      "East South Central": 0.894,
-      "Mid-Atlantic": 0.829,
-      "Mountain": 0.921,
-      "New England": 0.845,
-      "Pacific": 0.902,
+      "East North Central": 0.851,
+      "East South Central": 0.893,
+      "Mid-Atlantic": 0.831,
+      "Mountain": 0.922,
+      "New England": 0.844,
+      "Pacific": 0.904,
       "South Atlantic": 0.865,
-      "West North Central": 0.867,
+      "West North Central": 0.868,
       "West South Central": 0.875
      }
     }
@@ -188,62 +188,62 @@
     {
      "feature": "rail_mi",
      "label": "Freight rail distance",
-     "share": 0.455
+     "share": 0.4326
     },
     {
      "feature": "sub_mi",
      "label": "Substation distance",
-     "share": 0.2267
+     "share": 0.2285
     },
     {
      "feature": "hwy_mi",
      "label": "Freeway distance",
-     "share": 0.1279
+     "share": 0.1505
     },
     {
      "feature": "gen_mw25",
      "label": "Generation within 25 mi",
-     "share": 0.0496
+     "share": 0.0454
     },
     {
      "feature": "sub_n5",
      "label": "Substations within 5 mi",
-     "share": 0.0409
+     "share": 0.0438
     },
     {
      "feature": "hv345_mi",
      "label": "345 kV+ line distance",
-     "share": 0.0283
-    },
-    {
-     "feature": "hv220_mi",
-     "label": "220 kV+ line distance",
-     "share": 0.0245
-    },
-    {
-     "feature": "queue_gw",
-     "label": "Queue in the county",
-     "share": 0.0205
+     "share": 0.0266
     },
     {
      "feature": "price",
      "label": "Industrial power price",
-     "share": 0.0193
+     "share": 0.0244
     },
     {
-     "feature": "city_mi",
-     "label": "Distance to a big city",
-     "share": 0.0048
+     "feature": "hv220_mi",
+     "label": "220 kV+ line distance",
+     "share": 0.0211
+    },
+    {
+     "feature": "queue_gw",
+     "label": "Queue in the county",
+     "share": 0.0197
     },
     {
      "feature": "sub_kv5",
      "label": "Substation voltage nearby",
-     "share": 0.0017
+     "share": 0.0034
+    },
+    {
+     "feature": "city_mi",
+     "label": "Distance to a big city",
+     "share": 0.0031
     },
     {
      "feature": "urban",
      "label": "Inside a built up area",
-     "share": 0.001
+     "share": 0.0008
     }
    ],
    "training": {
@@ -263,49 +263,49 @@
    "best": "xgboost",
    "results": {
     "xgboost": {
-     "auc": 0.877,
+     "auc": 0.878,
      "aucNearby": 0.859,
-     "worstRegion": 0.816,
+     "worstRegion": 0.822,
      "byRegion": {
-      "East North Central": 0.874,
-      "East South Central": 0.888,
-      "Mid-Atlantic": 0.822,
+      "East North Central": 0.873,
+      "East South Central": 0.887,
+      "Mid-Atlantic": 0.823,
       "Mountain": 0.928,
-      "New England": 0.816,
-      "Pacific": 0.917,
-      "South Atlantic": 0.85,
-      "West North Central": 0.913,
+      "New England": 0.822,
+      "Pacific": 0.915,
+      "South Atlantic": 0.852,
+      "West North Central": 0.914,
       "West South Central": 0.872
      }
     },
     "lightgbm": {
-     "auc": 0.875,
-     "aucNearby": 0.857,
-     "worstRegion": 0.812,
-     "byRegion": {
-      "East North Central": 0.872,
-      "East South Central": 0.886,
-      "Mid-Atlantic": 0.817,
-      "Mountain": 0.927,
-      "New England": 0.812,
-      "Pacific": 0.914,
-      "South Atlantic": 0.851,
-      "West North Central": 0.913,
-      "West South Central": 0.868
-     }
-    },
-    "random forest": {
      "auc": 0.877,
-     "aucNearby": 0.855,
+     "aucNearby": 0.858,
      "worstRegion": 0.815,
      "byRegion": {
       "East North Central": 0.87,
-      "East South Central": 0.883,
+      "East South Central": 0.887,
       "Mid-Atlantic": 0.815,
+      "Mountain": 0.928,
+      "New England": 0.819,
+      "Pacific": 0.913,
+      "South Atlantic": 0.852,
+      "West North Central": 0.914,
+      "West South Central": 0.869
+     }
+    },
+    "random forest": {
+     "auc": 0.876,
+     "aucNearby": 0.855,
+     "worstRegion": 0.816,
+     "byRegion": {
+      "East North Central": 0.87,
+      "East South Central": 0.882,
+      "Mid-Atlantic": 0.816,
       "Mountain": 0.923,
       "New England": 0.816,
-      "Pacific": 0.925,
-      "South Atlantic": 0.852,
+      "Pacific": 0.924,
+      "South Atlantic": 0.851,
       "West North Central": 0.915,
       "West South Central": 0.868
      }
@@ -316,62 +316,62 @@
     {
      "feature": "rail_mi",
      "label": "Freight rail distance",
-     "share": 0.4475
+     "share": 0.4402
     },
     {
      "feature": "sub_mi",
      "label": "Substation distance",
-     "share": 0.3158
-    },
-    {
-     "feature": "hwy_mi",
-     "label": "Freeway distance",
-     "share": 0.0461
-    },
-    {
-     "feature": "gen_mw25",
-     "label": "Generation within 25 mi",
-     "share": 0.0456
+     "share": 0.2847
     },
     {
      "feature": "sub_n5",
      "label": "Substations within 5 mi",
-     "share": 0.0324
+     "share": 0.0588
     },
     {
-     "feature": "hv345_mi",
-     "label": "345 kV+ line distance",
-     "share": 0.0307
+     "feature": "hwy_mi",
+     "label": "Freeway distance",
+     "share": 0.0519
+    },
+    {
+     "feature": "gen_mw25",
+     "label": "Generation within 25 mi",
+     "share": 0.0459
     },
     {
      "feature": "price",
      "label": "Industrial power price",
-     "share": 0.0294
+     "share": 0.0354
+    },
+    {
+     "feature": "hv345_mi",
+     "label": "345 kV+ line distance",
+     "share": 0.0302
     },
     {
      "feature": "queue_gw",
      "label": "Queue in the county",
-     "share": 0.0183
+     "share": 0.0151
     },
     {
      "feature": "city_mi",
      "label": "Distance to a big city",
-     "share": 0.0146
-    },
-    {
-     "feature": "sub_kv5",
-     "label": "Substation voltage nearby",
-     "share": 0.0087
+     "share": 0.0141
     },
     {
      "feature": "urban",
      "label": "Inside a built up area",
-     "share": 0.0083
+     "share": 0.0109
+    },
+    {
+     "feature": "sub_kv5",
+     "label": "Substation voltage nearby",
+     "share": 0.0106
     },
     {
      "feature": "hv220_mi",
      "label": "220 kV+ line distance",
-     "share": 0.0025
+     "share": 0.0021
     }
    ],
    "training": {
