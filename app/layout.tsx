@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Pop Rocks",
-  description: "Can the grid power your site? Type a US site and the MW it needs, and get one answer from public grid data.",
+  description: "Can the grid power it? Type any US place and see what the power lines, substations and plants around it can carry, from homes to data centers.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

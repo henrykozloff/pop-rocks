@@ -1,5 +1,5 @@
-import { QuickCheck } from "@/components/check/quick-check";
+import { PopRocks } from "@/components/app/pop-rocks";
 
 export default function Home() {
-  return <QuickCheck />;
+  return <PopRocks />;
 }
