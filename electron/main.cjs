@@ -39,6 +39,10 @@ function proxyGeocode(req, res) {
   up.on("error", fail);
 }
 
+// Saved sites live in the browser's storage, which belongs to one address and port. Using the same
+// port every time is what keeps them between launches. If something else has it, any free one will do.
+const PORT = 47615;
+
 function startServer(root) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -49,9 +53,7 @@ function startServer(root) {
         res.writeHead(403).end();
         return;
       }
-      // "/map" is map.html. Check that first, because the export also makes a map/ folder.
-      if (!path.extname(file) && fs.existsSync(file + ".html")) file += ".html";
-      else if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
       fs.readFile(file, (err, buf) => {
         if (err) {
           res.writeHead(404).end("Not found");
@@ -61,14 +63,18 @@ function startServer(root) {
         res.end(buf);
       });
     });
-    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+    server.on("listening", () => resolve(server.address().port));
+    server.once("error", () => server.listen(0, "127.0.0.1"));
+    server.listen(PORT, "127.0.0.1");
   });
 }
+
+let win = null;
 
 async function createWindow() {
   const root = path.join(__dirname, "..", "out");
   const port = await startServer(root);
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1480,
     height: 920,
     minWidth: 1100,
@@ -89,5 +95,12 @@ async function createWindow() {
   await win.loadURL(`http://127.0.0.1:${port}/${isMac ? "?mac=1" : ""}`);
 }
 
-app.whenReady().then(createWindow);
-app.on("window-all-closed", () => app.quit());
+// Opening the app twice brings the first window forward, so both never write to the same list
+if (app.requestSingleInstanceLock()) {
+  app.whenReady().then(createWindow);
+  app.on("second-instance", () => {
+    if (win?.isMinimized()) win.restore();
+    win?.focus();
+  });
+  app.on("window-all-closed", () => app.quit());
+} else app.quit();
