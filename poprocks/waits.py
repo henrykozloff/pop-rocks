@@ -11,7 +11,6 @@ from poprocks import service
 
 LBNL = "https://eta-publications.lbl.gov/sites/default/files/2026-09/der_interconnection_timelines_and_costs_2026_final_main_report.pdf"
 EPRI = "https://restservice.epri.com/publicdownload/000000003002030647/0/Product"
-PPL = "https://pplelectric.com/site/More/For-Construction/Building-or-renovating/Timeline-for-Service-Requests"
 GRID = (
     "https://www.nationalgridus.com/media/pdfs/your-account/cm10810-ma-electric-connections-project-durations-chart.pdf"
 )
@@ -20,10 +19,10 @@ NLR = "https://docs.nlr.gov/docs/fy26osti/96783.pdf"
 
 WAITS = {
     "service": {
-        "months": (12, 24),
-        "text": "PPL Electric wants 12 to 18 months of notice for a new three phase service, and EPRI says utilities usually "
-        "quote 18 to 24 months or longer for one of a megawatt or more.",
-        "from": (("PPL Electric", PPL), ("EPRI", EPRI)),
+        "months": (4, 24),
+        "text": "National Grid in Massachusetts averages 15 to 35 weeks for a service of 200 kW or more, not counting rights of "
+        "way. For a megawatt and up, EPRI says utilities typically quote 18 to 24 months or longer.",
+        "from": (("National Grid", GRID), ("EPRI", EPRI)),
     },
     "feed": {
         "months": (36, 60),
@@ -33,13 +32,11 @@ WAITS = {
     },
     "substation": {
         "months": (18, 60),
-        "text": "National Grid gives large loads that need a substation or big lines a year and a half to three and a half years, "
-        "and the national lab in Colorado says a new substation can take three to five.",
-        "from": (("National Grid", GRID), ("National Laboratory of the Rockies", NLR)),
+        "text": "National Grid averages a year and a half to three and a half years for a load that needs a substation or big "
+        "lines, and the National Laboratory of the Rockies says work like that often takes three to five.",
+        "from": (("National Grid", GRID), ("the lab", NLR)),
     },
 }
-
-
 # Months from asking the utility to switching on, for the middle project finished from 2020 to 2024: the lab's five states
 # with enough of them. Building it is part of that. (50 kW to 1 MW, more than 1 MW)
 ROOF = {

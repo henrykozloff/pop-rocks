@@ -35,7 +35,8 @@ def test_the_wait_follows_what_has_to_be_built():
 
 
 def test_waits_read_like_people_say_them():
-    assert waits.wait("service")["says"] == "1 to 2 years"
+    assert waits.wait("service")["says"] == "4 to 24 months"
+    assert waits.wait("feed")["says"] == "3 to 5 years"
     assert waits.wait("substation")["says"] == "1.5 to 5 years"
     assert waits.roof(3, "Ohio")["says"] == "10 to 45 months"
 
