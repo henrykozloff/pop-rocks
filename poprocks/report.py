@@ -22,6 +22,8 @@ def row(label, value, detail="", source="", flag=False) -> dict:
 
 
 def sub_name(s: dict) -> str:
+    if s.get("tap"):
+        return f"New substation on the {s['kv']:.0f} kV line"
     kv = f"{s['kv']:.0f} kV" if s["kv"] > 0 else "voltage not mapped"
     return f"{'Where mapped lines end' if s['est'] else s['name'] or 'Unnamed substation'}, {kv}"
 
@@ -31,7 +33,7 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
     grid, util, (kind, sqft, mw) = facts["grid"], facts["utility"], (plant["kind"], plant["sqft"], plant["mw"])
     scored = scout.score(site, mw, sqft)
     answer = scored["answer"]
-    supply = power.supply(grid, mw)
+    supply = power.source(grid, mw)
     way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
     return {
         "id": site.get("id"),
@@ -92,7 +94,8 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
 def grid_rows(facts: dict, mw: float, supply: dict | None, way: str | None) -> list[dict]:
     g, util, out = facts["grid"], facts["utility"], []
     if supply:
-        out.append(row("Would plug in at", f"{power.fmt_mi(supply['mi'])} {way}", sub_name(supply), tag("substations")))
+        named = tag("lines" if supply.get("tap") else "substations")
+        out.append(row("Would plug in at", f"{power.fmt_mi(supply['mi'])} {way}", sub_name(supply), named))
         second = power.backup(g, mw)
         out.append(
             row(
@@ -259,14 +262,12 @@ def other_rows(facts: dict) -> list[dict]:
 def call(facts: dict, supply: dict | None, mw: float) -> dict:
     """Who to ring next, and what to ask so the answer is useful."""
     util = facts["utility"]
-    named = supply and supply["name"] and not supply["est"]
-    where = (
-        f"the {re.sub(r' substation$', '', supply['name'], flags=re.I)} substation"
-        if named
-        else f"the {supply['kv']:.0f} kV substation {power.fmt_mi(supply['mi'])} away"
-        if supply and supply["kv"]
-        else "the closest substation"
-    )
+    where = "the closest substation"
+    if supply and (supply.get("tap") or (supply["kv"] and (supply["est"] or not supply["name"]))):
+        kind = "line" if supply.get("tap") else "substation"
+        where = f"the {supply['kv']:.0f} kV {kind} {power.fmt_mi(supply['mi'])} away"
+    elif supply and supply["name"]:
+        where = f"the {re.sub(r' substation$', '', supply['name'], flags=re.I)} substation"
     ask = [
         f"Does {where} have room for {power.fmt_mw(mw)} of new load, and what is the earliest date it could flow?",
         "How much new load is already promised to others ahead of us?",

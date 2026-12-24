@@ -44,6 +44,20 @@ def backup(grid: dict, mw: float) -> dict | None:
     return (grid.get("second") or {}).get(plug(grid, mw))
 
 
+def source(grid: dict, mw: float) -> dict | None:
+    """Where the power would come from. Without a substation that suits the load, it is whatever the answer leans
+    on: a stronger one, or a new one built on a big line passing by (`tap`)."""
+    suits, near, big = supply(grid, mw), grid["subs"].get("any"), grid["subs"].get("220")
+    if suits:
+        return suits
+    if mw <= LOCAL_MW and near and near["mi"] <= 2:
+        return near
+    if mw <= MID_MW and big and big["mi"] <= 3:
+        return big
+    lines = [line for line in (grid["line220"] if mw <= MID_MW else None, grid["line345"]) if line and line["mi"] <= 6]
+    return {**min(lines, key=lambda line: line["mi"]), "tap": True} if lines and mw > LOCAL_MW else None
+
+
 def fmt_mi(mi: float) -> str:
     return "under 0.1 miles" if mi < 0.1 else f"{mi:.1f} miles" if mi < 10 else f"{mi:.0f} miles"
 

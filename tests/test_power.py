@@ -57,3 +57,10 @@ def test_more_than_100_mw_at_138_kv_wants_a_second_substation(grid):
     assert power.answer(grid, 130)["level"] == "no"
     grid["second"] = {"100": {"mi": 1.5, "kv": 138}}
     assert power.answer(grid, 130)["level"] == "maybe"
+
+
+def test_a_big_line_can_be_tapped_when_no_substation_suits(grid):
+    grid["subs"].update({"220": None, "100": None, "345": None})
+    grid["line345"] = {"mi": 1.7, "kv": 345, "lon": -111.2, "lat": 39.8}
+    assert power.answer(grid, 77)["level"] == "yes" and power.supply(grid, 77) is None
+    assert power.source(grid, 77)["tap"] and power.source(grid, 77)["mi"] == 1.7

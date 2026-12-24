@@ -173,7 +173,7 @@ class Engine:
         middle of the drawing, so everything else moves over by as much as the building did."""
         lon, lat = site["lon"], site["lat"]
         here, plan, near = Local(lon, lat), layout.plan(want["kind"], want["sqft"]), around(self.atlas, lon, lat)
-        supply = power.supply(self.atlas.grid_facts(lon, lat), want["mw"])
+        supply = power.source(self.atlas.grid_facts(lon, lat), want["mw"])
         side = math.sqrt(site["acres"] * 4046.86) if site["acres"] else SPOT_M
         spot = layout.place(plan, near, side, here.xz(supply["lon"], supply["lat"]) if supply else None)
         spot["lon"], spot["lat"] = here.back(spot["x"], spot["z"])
