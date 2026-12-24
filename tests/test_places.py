@@ -186,3 +186,25 @@ def test_words_that_only_look_like_places_far_away(text):
 
 def test_a_building_called_canada_is_found(engine):
     assert abroad("Jomac Canada") and engine.search("Jomac Canada")[0]["kind"] == "building"
+
+
+@pytest.mark.parametrize(
+    "typed, label",
+    [
+        ("Vernon, CA", "Vernon, CA"),
+        ("Otay Mesa, CA", "Otay Mesa, CA"),
+        ("Logan Township, NJ", "Logan Township, NJ"),
+        ("Edison Township, NJ", "Edison, NJ"),
+    ],
+)
+def test_a_factory_town_the_post_office_files_under_a_neighbor(engine, typed, label):
+    """Vernon is nearly all factories, and every building in it has a Los Angeles or Huntington Park address."""
+    assert engine.places.search(typed)[0]["label"] == label
+
+
+@pytest.mark.parametrize("typed, state", [("Hanover Township, PA", "Pennsylvania"), ("Nowhereville, OH", "Ohio")])
+def test_a_town_the_map_does_not_know_says_so(engine, typed, state):
+    """Its state is still an answer, but never as if it were the town."""
+    hit = engine.search(typed)[0]
+    assert hit["label"] == state and hit["sub"] == "Town not mapped"
+    assert engine.search("Nowhereville Co") == []

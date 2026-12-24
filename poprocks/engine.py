@@ -345,8 +345,10 @@ class Engine:
     def _state_in(self, query: str) -> list[dict]:
         """A town that nobody knows still names its state."""
         name, state = self.places.split_state(plain(re.sub(r"[\s,]+\d{5}(?:-\d{4})?\s*$", "", query)))
-        found = [p for p in self.places.search(state) if p["kind"] == "state"] if state and " " in name else []
-        return [{**p, "sub": "Address not mapped"} if query.strip()[:1].isdigit() else p for p in found]
+        ends = state and name and (" " in name or "," in query)  # "Acme Co" is a company, not a town in Colorado
+        found = [p for p in self.places.search(state) if p["kind"] == "state"] if ends else []
+        sub = "Address not mapped" if query.strip()[:1].isdigit() else "Town not mapped"
+        return [{**p, "sub": sub} for p in found]
 
     def _meant(self, query: str) -> str:
         """The same words with the misspelled ones put right, or nothing if they were all fine."""

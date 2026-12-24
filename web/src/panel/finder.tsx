@@ -38,6 +38,11 @@ export function Finder(p: Props) {
           is. If you see the building on the map, click it.
         </p>
       )}
+      {where?.sub === "Town not mapped" && (
+        <p className="lead">
+          That town isn't on the map, but its state is. If you know a bigger town close by, try that one.
+        </p>
+      )}
       <form className="card need" onSubmit={(e) => e.preventDefault()}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>

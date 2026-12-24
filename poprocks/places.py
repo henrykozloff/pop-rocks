@@ -90,6 +90,21 @@ def coordinates(q: str) -> tuple[float, float] | None:
     return (lon, lat) if 24 <= lat <= 50 and -125.5 <= lon <= -66 else None
 
 
+# Towns with factories and docks that the post office files under a bigger one, with a ZIP code in each
+FILED_ELSEWHERE = {
+    ("Vernon", "CA"): "90058",
+    ("Otay Mesa", "CA"): "92154",
+    ("Tejon Ranch", "CA"): "93243",
+    ("Alliance", "TX"): "76177",
+    ("Tradepoint Atlantic", "MD"): "21219",
+    ("Port Newark", "NJ"): "07114",
+    ("Logan Township", "NJ"): "08085",
+    ("South Brunswick", "NJ"): "08852",
+    ("Lower Nazareth", "PA"): "18064",
+    ("Upper Macungie", "PA"): "18031",
+}
+
+
 class Places:
     def __init__(self, data_dir: Path = APP_DATA):
         read = lambda name: json.loads((Path(data_dir) / f"{name}.json").read_text())
@@ -143,8 +158,11 @@ class Places:
     def learn(self, b: Buildings) -> None:
         """The towns too small or too new for the list of towns: the ones the buildings are filed under, each in the
         middle of its own, and then the ones only the post office knows."""
+        for (city, state), code in FILED_ELSEWHERE.items():
+            label, lon, lat = self.zips[code]
+            self._add(city, state, lon, lat, 0, f"Filed under {label.rpartition(', ')[0]}")
         for city, state, lon, lat, count in b.towns():
-            if not self.named(plain(city), state):
+            if city and not city[0].isdigit() and not self.named(plain(city), state):
                 self._add(city, state, lon, lat, 0, f"{count} building{'s' * (count > 1)}")
         post = {}
         for label, *spot in self.zips.values():
@@ -205,6 +223,10 @@ class Places:
             if s["id"].lower() == q or (len(q) > 2 and plain(s["name"]).startswith(q))
         ]
         name, state = self.split_state(q)
+        if state == "NJ" and not self.named(name, state):  # what the map calls Edison is Edison Township
+            name = re.sub(r" (?:township|twp|borough|boro)$", "", name)
+        elif state:
+            name = next((plain(t) for t, s in FILED_ELSEWHERE if s == state and name == f"{plain(t)} township"), name)
         county = name.removesuffix(" county").removesuffix(" parish")
         if county == name:
             found = []
