@@ -24,3 +24,12 @@ def test_reads_coordinates_either_way_round(engine, typed):
 
 def test_nonsense_finds_nothing(engine):
     assert engine.places.search("zzzzqqq") == [] and engine.places.search("") == []
+
+
+@pytest.mark.parametrize("typed, states", [("OH, IN and Kentucky", ["IN", "KY", "OH"]), ("ohio and indiana", ["IN", "OH"]), ("texas", ["TX"])])
+def test_reads_several_states(engine, typed, states):
+    assert sorted(engine.places.search(typed)[0]["states"]) == states
+
+
+def test_finds_regions(engine):
+    assert {"OH", "IN", "MI"} <= set(engine.places.search("midwest")[0]["states"])

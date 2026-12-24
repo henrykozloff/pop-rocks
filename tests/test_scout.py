@@ -1,5 +1,6 @@
 """Ranking the national list."""
 from poprocks import scout
+from poprocks.db import site_id
 
 
 def test_the_weights_add_to_100():
@@ -20,7 +21,7 @@ def test_picks_come_best_first(engine):
 
 
 def test_a_state_search_stays_in_the_state(engine):
-    assert {p["state"] for p in engine.scout("batteries", 2_000_000, 120, state="OH")["picks"]} == {"OH"}
+    assert {p["state"] for p in engine.scout("cells", 2_000_000, 120, states=["OH"])["picks"]} == {"OH"}
 
 
 def test_a_search_near_a_town_stays_near_it(engine):
@@ -37,3 +38,14 @@ def test_a_harder_ask_leaves_fewer_sites(engine):
 def test_picks_spread_out(engine):
     spots = [(p["lon"], p["lat"]) for p in engine.scout("robotics", 1_000_000, None)["picks"]]
     assert len(set(spots)) == len(spots)
+
+
+def test_ids_come_from_the_spot(engine):
+    """A saved site has to mean the same field after the list is rebuilt."""
+    assert all(s["id"] == site_id(s["lon"], s["lat"]) for s in engine.sites)
+
+
+def test_bad_land_cannot_ride_on_good_power(engine):
+    site = next(s for s in engine.sites if not s["flood"] and not s["zoning"])
+    dry, wet = scout.score(site, 6, 500_000), scout.score({**site, "flood": "Floods"}, 6, 500_000)
+    assert wet["score"] < dry["score"]

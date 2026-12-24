@@ -42,3 +42,17 @@ def test_megawatts_read_well(mw, text):
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_bigger_plant_asks_for_more(kind):
     assert 0 < ask_mw(kind, 200_000) < ask_mw(kind, 2_000_000)
+
+
+def test_the_answer_and_the_drawing_use_the_same_wire(grid):
+    """Where 138 kV is close and 230 kV isn't, the plant is drawn plugged into the 138."""
+    grid["subs"].update({"220": {"mi": 9.0, "kv": 230}, "100": {"mi": 0.5, "kv": 138}})
+    assert power.answer(grid, 86)["level"] == "maybe" and "138 kV" in power.answer(grid, 86)["why"]
+    assert power.supply(grid, 86)["kv"] == 138
+
+
+def test_more_than_100_mw_at_138_kv_wants_a_second_substation(grid):
+    grid["subs"].update({"220": {"mi": 9.0, "kv": 230}, "100": {"mi": 0.5, "kv": 138}})
+    assert power.answer(grid, 130)["level"] == "no"
+    grid["second"] = {"100": {"mi": 1.5, "kv": 138}}
+    assert power.answer(grid, 130)["level"] == "maybe"

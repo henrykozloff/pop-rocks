@@ -14,7 +14,7 @@ def climate():
     return Climate()
 
 
-@pytest.fixture(scope="module", params=[(k, p) for k in ("robotics", "batteries") for p in PLACES], ids=str)
+@pytest.fixture(scope="module", params=[(k, p) for k in ("robotics", "cells") for p in PLACES], ids=str)
 def run(request, climate):
     kind, place = request.param
     sun, air = climate.at(*PLACES[place])
@@ -62,3 +62,14 @@ def test_phoenix_makes_more_than_seattle(climate):
 @pytest.mark.parametrize("kind", KINDS)
 def test_the_load_is_split_fully(kind):
     assert sum(KINDS[kind]["shares"].values()) == pytest.approx(1, abs=0.001)
+
+
+def test_hours_are_clock_hours(climate):
+    """El Paso and Midland share the sun, not the clock: by El Paso's clock the July sun comes up an hour earlier."""
+    first = lambda county, *spot: int(np.argmax(climate.at(*spot, county)[0][6] > 0))
+    assert first("Midland|TX", -103.0, 31.9) - first("El Paso|TX", -103.0, 31.9) == 1
+
+
+def test_cells_are_mostly_ovens_and_dry_rooms():
+    shares = KINDS["cells"]["shares"]
+    assert shares["heat"] + shares["air"] > 0.7

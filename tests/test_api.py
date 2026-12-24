@@ -17,7 +17,7 @@ def web(tmp_path_factory):
 
 def test_the_first_screen_has_what_it_needs(web):
     start = web.get("/api/start").json()
-    assert start["sites"] == 9000 and len(start["states"]) >= 48 and start["wait"]["url"].startswith("https://")
+    assert start["sites"] == 9000 and any(p["id"] == start["default"]["kind"] for p in start["plants"]) and start["wait"]["url"].startswith("https://")
 
 
 def test_a_listed_site_reports_in_full(web):
@@ -28,9 +28,9 @@ def test_a_listed_site_reports_in_full(web):
     assert site["around"]["ground"] and site["energy"]["cases"]["both"]
     text = json.dumps(site)
     assert "NaN" not in text and "null null" not in text
-    for section in ("grid", "land", "moving"):
-        for row in site.get(section, []):
-            assert row["source"], row
+    for group in site["groups"]:
+        for row in group["rows"]:
+            assert row["source"] or row["value"] == "Not published", row
 
 
 def test_any_spot_in_the_country_can_be_checked(web):
@@ -55,7 +55,32 @@ def test_the_csv_matches_the_list(web):
 
 
 def test_saving_and_forgetting(web):
-    row = {"name": "Test field", "lon": -99.0, "lat": 40.7, "site": None, "kind": "robotics", "sqft": 500_000, "mw": 3.0, "score": 80, "level": "yes"}
+    row = {"name": "Test field", "lon": -99.0, "lat": 40.7, "site": None, "kind": "robotics", "sqft": 500_000, "mw": 3.0, "own_mw": True, "score": 80, "level": "yes"}
     kept = web.post("/api/saved", json=row).json()
-    assert kept[0]["name"] == "Test field"
+    assert (kept[0]["name"], kept[0]["own_mw"]) == ("Test field", True)
     assert web.delete(f"/api/saved/{kept[0]['id']}").json() == []
+
+
+def test_the_map_and_the_list_agree(web):
+    """The dots answer with one digit a site. They have to match the ranking digit for digit."""
+    ask = {"kind": "cells", "sqft": 2_000_000, "states": "OH,IN"}
+    ids, check, found = web.get("/api/sites").json()["ids"], web.get("/api/check", params=ask).json(), web.get("/api/scout", params=ask).json()
+    assert len(check["levels"]) == len(ids) == 9000
+    assert [check[k] for k in ("checked", "room", "powered")] == [found[k] for k in ("checked", "room", "powered")]
+    level = dict(zip(ids, check["levels"]))
+    assert {level[p["id"]] for p in found["picks"]} <= {"3", "4"}
+    assert {p["state"] for p in found["picks"]} == {"OH", "IN"}
+
+
+def test_a_plant_nobody_knows(web):
+    r = web.get("/api/check", params={"kind": "rockets"})
+    assert r.status_code == 422 and "rockets" in r.json()["detail"]
+
+
+def test_a_saved_site_that_left_the_list_still_opens(web):
+    r = web.get("/api/site", params={"id": 10**9, "lon": -81.69, "lat": 41.3})
+    assert r.status_code == 200 and r.json()["id"] is None
+
+
+def test_other_sites_cannot_reach_in(web):
+    assert web.get("/api/start", headers={"host": "evil.example"}).status_code == 400
