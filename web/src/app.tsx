@@ -37,6 +37,11 @@ const BACK = {
   site: "Back",
   building: "Back",
 };
+const forget = async (ids: number[]) => {
+  let left: Saved[] = [];
+  for (const id of ids) left = await api.forget(id);
+  return left;
+};
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -463,8 +468,11 @@ export function App() {
           <SavedSites
             facts={facts}
             rows={saved}
+            kind={fit.kind}
+            onKind={(kind) => setFit((f) => ({ ...f, kind }))}
             onOpen={openSaved}
-            onForget={(id) => change(api.forget(id))}
+            onBuilding={openBuilding}
+            onForget={(ids) => change(forget(ids))}
             onLight={(id) => stage.current?.map.light(id)}
           />
         )}
@@ -509,7 +517,7 @@ export function App() {
       {!site &&
         !noMap &&
         (onLand ? (
-          <LandLegend check={check} rings={view === "list"} close={close !== "far"} />
+          <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
         ) : (
           <FloorLegend sky={sky} near={close} />
         ))}
@@ -543,7 +551,7 @@ function FloorLegend({ sky, near }: { sky: Skyline | null; near: Near }) {
         <li className="lit">Could run{near === "far" && `, ${billion(all * sky.share)}`}</li>
         <li className="plain">Could not{near === "far" && `, ${billion(all * (1 - sky.share))}`}</li>
       </ul>
-      {near !== "far" && (
+      {(near === "close" || near === "roofs") && (
         <ul>
           <li className="sub">Substation, bigger with voltage</li>
           <li className="plant">Power plant, bigger with output</li>
@@ -552,7 +560,7 @@ function FloorLegend({ sky, near }: { sky: Skyline | null; near: Near }) {
       <p>
         {near === "far"
           ? "A taller column means more industrial floor there. Click one to go down to its buildings."
-          : near === "close"
+          : near !== "roofs"
             ? "Every dot is a building of 50,000 square feet or more. Click to go closer."
             : "These are the real outlines. Click a building to open it."}
       </p>

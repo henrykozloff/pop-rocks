@@ -3,7 +3,7 @@ import * as api from "../api";
 import type { Easier, Fit, Service, Site, Start } from "../api";
 import { count, mw, percent, tight } from "../format";
 import type { Moment } from "../three/blueprint";
-import { Acts, asText, Call, Facts, From, Gaps, Power, Sources } from "./parts";
+import { Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources } from "./parts";
 
 type Props = {
   site: Site;
@@ -149,24 +149,6 @@ export function BuildingReport({
         }
       />
     </article>
-  );
-}
-
-// The floor as one bar: what runs now, what a roof and a battery would add, and what is left dark
-function Reach({ service: { share, helped } }: { service: Service }) {
-  const more = helped > share + 0.005;
-  return (
-    <div
-      className="reach"
-      role="img"
-      aria-label={`${percent(share)} now, ${percent(helped)} with roof solar and a battery`}
-    >
-      <i>
-        <b style={{ width: `${share * 100}%` }} />
-        {more && <b className="more" style={{ width: `${(helped - share) * 100}%` }} />}
-      </i>
-      {more && <small>{percent(helped)} with roof solar and a battery</small>}
-    </div>
   );
 }
 

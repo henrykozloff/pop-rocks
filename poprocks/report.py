@@ -390,6 +390,7 @@ def building(
             "reach_mw": 0,
             "source": "",
         },
+        "outside": {"level": answer["level"], "label": power.LEVELS[answer["level"]], "why": answer["why"]},
         "score": round(100 * share),
         "parts": [],
         "closest": None,

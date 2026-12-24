@@ -27,6 +27,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give.
+- **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. The whole comparison copies out as text for an email.
 - **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
 

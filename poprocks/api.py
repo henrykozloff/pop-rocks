@@ -224,6 +224,11 @@ def create(web: Path = WEB) -> FastAPI:
     def list_saved():
         return saved.all()
 
+    @app.get("/api/compare")
+    def compare(kind: str = plants.DEFAULT_INDOORS):
+        """The saved buildings side by side, all running the same thing."""
+        return engine.compare(saved.all(), kind)
+
     @app.post("/api/saved")
     def save(row: Save):
         saved.add(**row.model_dump())

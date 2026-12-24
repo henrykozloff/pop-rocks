@@ -412,3 +412,25 @@ class Engine:
         return self._building(
             row["id"], want["kind"], want["mw"] if mw else None, amps and float(amps), float(volts or service.VOLTS)
         )
+
+    def compare(self, saved: list[dict], kind: str) -> list[dict]:
+        """Every saved building under the same automation, the easiest to power first. One saved twice shows once,
+        with the service someone typed in over the guess."""
+        rows = {}
+        for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"]), s["id"])):
+            try:
+                b = self.building(s["lon"], s["lat"], kind, None, s["amps"], s["volts"])
+            except NotCovered:  # a newer map can lose a building
+                continue
+            at = (b["lon"], b["lat"])
+            rows[at] = {
+                **{k: b[k] for k in ("name", "place", "lon", "lat", "sqft", "mw", "service", "outside")},
+                "ids": [*(rows[at]["ids"] if at in rows else []), s["id"]],
+                "amps": s["amps"],
+                "volts": s["volts"],
+            }
+        return sorted(
+            rows.values(),
+            key=lambda r: (r["service"]["share"], r["service"]["helped"], power.RANK[r["outside"]["level"]]),
+            reverse=True,
+        )

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { Row, Site } from "../api";
-import { count, MONTHS, money, mw, tight } from "../format";
+import type { Row, Service, Site } from "../api";
+import { count, MONTHS, money, mw, percent, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
 // The pieces both reports are made of: the one about open land and the one about a building.
@@ -95,6 +95,17 @@ export function Sources({ sources }: { sources: Site["sources"] }) {
 
 type ActsProps = { kept: boolean; saving: boolean; what: string; onKeep: () => void; text: () => string };
 export function Acts({ kept, saving, what, onKeep, text }: ActsProps) {
+  return (
+    <div className="acts">
+      <button className="solid" onClick={onKeep} disabled={saving}>
+        {kept ? "Remove from saved" : `Save this ${what}`}
+      </button>
+      <Copy text={text} />
+    </div>
+  );
+}
+
+export function Copy({ text }: { text: () => string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(text());
@@ -102,14 +113,9 @@ export function Acts({ kept, saving, what, onKeep, text }: ActsProps) {
     setTimeout(() => setCopied(false), 1800);
   };
   return (
-    <div className="acts">
-      <button className="solid" onClick={onKeep} disabled={saving}>
-        {kept ? "Remove from saved" : `Save this ${what}`}
-      </button>
-      <button className="line" onClick={copy}>
-        {copied ? "Copied" : "Copy as text"}
-      </button>
-    </div>
+    <button className="line" onClick={copy}>
+      {copied ? "Copied" : "Copy as text"}
+    </button>
   );
 }
 
@@ -206,4 +212,22 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
     );
   lines.push("", "Not covered", ...s.gaps.map((g) => `${g.what}: ${g.text}`), "", end);
   return lines.join("\n");
+}
+
+// The floor as one bar: what runs now, what a roof and a battery would add, and what is left dark
+export function Reach({ service: { share, helped } }: { service: Service }) {
+  const more = helped > share + 0.005;
+  return (
+    <div
+      className="reach"
+      role="img"
+      aria-label={`${percent(share)} now, ${percent(helped)} with roof solar and a battery`}
+    >
+      <i>
+        <b style={{ width: `${share * 100}%` }} />
+        {more && <b className="more" style={{ width: `${(helped - share) * 100}%` }} />}
+      </i>
+      {more && <small>{percent(helped)} with roof solar and a battery</small>}
+    </div>
+  );
 }

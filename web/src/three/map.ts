@@ -33,8 +33,8 @@ type Layer = {
 };
 const PALE = new THREE.Color("#c9ded3");
 export type Ring = { id: number; name: string; lon: number; lat: number; score: number; level: Level };
-// How close the view is: the whole country, near enough for wires and single buildings, or right over the roofs
-export type Near = "far" | "close" | "roofs";
+// How close the view is: the whole country, near enough for a dot a building, then for wires, or right over the roofs
+export type Near = "far" | "dots" | "close" | "roofs";
 export type MapEvents = {
   onSite: (id: number) => void;
   onSpot: (lon: number, lat: number) => void;
@@ -789,7 +789,7 @@ export class MapView {
     this.layNames();
     this.camera.updateMatrixWorld();
     for (const p of [this.names, this.markers, this.stray, this.tip]) p?.place(this.camera, this.size.w, this.size.h);
-    const near: Near = across < ROOFS ? "roofs" : across < 420 ? "close" : "far";
+    const near: Near = across < ROOFS ? "roofs" : across < 420 ? "close" : across < 760 ? "dots" : "far";
     if (near !== this.close) this.events.onClose((this.close = near));
     return true;
   }

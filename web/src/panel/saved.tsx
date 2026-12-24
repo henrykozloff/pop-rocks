@@ -1,50 +1,155 @@
-import type { Saved, Start } from "../api";
-import { count, mw, percent } from "../format";
+import { useEffect, useId, useState } from "react";
+import * as api from "../api";
+import type { Compared, Fit, Saved, Start } from "../api";
+import { count, mw, percent, tight } from "../format";
+import { Copy, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
 type Props = {
   facts: Start;
   rows: Saved[];
+  kind: string;
+  onKind: (kind: string) => void;
   onOpen: (s: Saved) => void;
-  onForget: (id: number) => void;
+  onBuilding: (at: { lon: number; lat: number }, fit: Fit) => void;
+  onForget: (ids: number[]) => void;
   onLight: (id: number | null) => void;
 };
 
-export function SavedSites({ facts, rows, onOpen, onForget, onLight }: Props) {
+export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onForget, onLight }: Props) {
+  const land = rows.filter((s) => !s.building);
+  const [found, setFound] = useState<Compared[] | null>(null);
+  const [problem, setProblem] = useState("");
+  const buildings = rows.length - land.length;
+  useEffect(() => {
+    let live = true;
+    if (buildings)
+      api.compare(kind).then(
+        (f) => live && (setFound(f), setProblem("")),
+        (e) => live && setProblem(e.message),
+      );
+    return () => void (live = false);
+  }, [kind, buildings]);
+
+  const point = (id: number) => ({
+    onPointerEnter: () => onLight(id),
+    onPointerLeave: () => onLight(null),
+    onFocus: () => onLight(id),
+    onBlur: () => onLight(null),
+  });
   return (
-    <section className="results">
-      <h1 className="title">Saved</h1>
+    <section className="results saved">
+      <h1 className="title">{buildings > 1 ? "Saved, side by side" : "Saved"}</h1>
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
-      <ol>
-        {rows.map((s) => (
-          <li key={s.id}>
-            <button
-              className="pick"
-              onClick={() => onOpen(s)}
-              onPointerEnter={() => onLight(s.id)}
-              onPointerLeave={() => onLight(null)}
-              onFocus={() => onLight(s.id)}
-              onBlur={() => onLight(null)}
-            >
-              <span className="name">{s.name}</span>
-              <span className="score">{s.building ? percent(s.score / 100) : s.score}</span>
-              <span className="more">
-                {!s.building && (
-                  <>
+      {buildings > 0 && (
+        <Versus facts={facts} kind={kind} onKind={onKind} text={() => sheet(facts, kind, found ?? [])}>
+          {problem && <p className="problem">{problem}</p>}
+          <ol>
+            {found?.map((b) => (
+              <li key={b.ids[0]}>
+                <button
+                  className="pick"
+                  onClick={() => onBuilding(b, { kind, amps: b.amps, volts: b.volts })}
+                  {...point(b.ids[0])}
+                >
+                  <span className="name">{b.name}</span>
+                  <span className="score">{b.service.says}</span>
+                  <span className="more">
+                    {count(b.sqft)} sq ft in {b.place}
+                    <Reach service={b.service} />
+                    {has(b)}. {rest(b)}
+                  </span>
+                </button>
+                <button className="text" onClick={() => onForget(b.ids)} aria-label={`Remove ${b.name}`}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ol>
+        </Versus>
+      )}
+      {land.length > 0 && (
+        <>
+          {buildings > 0 && <h2>Open land</h2>}
+          <ol>
+            {land.map((s) => (
+              <li key={s.id}>
+                <button className="pick" onClick={() => onOpen(s)} {...point(s.id)}>
+                  <span className="name">{s.name}</span>
+                  <span className="score">{s.score}</span>
+                  <span className="more">
                     <span className={`level ${s.level}`}>{SAYS[s.level]}</span>,{" "}
-                  </>
-                )}
-                {facts.plants.find((p) => p.id === s.kind)?.name ?? s.kind}, {count(s.sqft)} sq ft,{" "}
-                {s.building ? (s.amps ? `${count(s.amps)} amps` : "usual service") : mw(s.mw)}
-              </span>
-            </button>
-            <button className="text" onClick={() => onForget(s.id)} aria-label={`Remove ${s.name}`}>
-              Remove
-            </button>
-          </li>
-        ))}
-      </ol>
+                    {facts.plants.find((p) => p.id === s.kind)?.name ?? s.kind}, {count(s.sqft)} sq ft, {mw(s.mw)}
+                  </span>
+                </button>
+                <button className="text" onClick={() => onForget([s.id])} aria-label={`Remove ${s.name}`}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </section>
   );
+}
+
+// Every saved building gets the same job, so the bars can be read against each other
+type VersusProps = Pick<Props, "facts" | "kind" | "onKind"> & { text: () => string; children: React.ReactNode };
+function Versus({ facts, kind, onKind, text, children }: VersusProps) {
+  const id = useId();
+  return (
+    <>
+      <p className="lead">How much of each floor its power could run, the easiest first.</p>
+      <div className="ask">
+        <label htmlFor={id}>Automation to run</label>
+        <select id={id} value={kind} onChange={(e) => onKind(e.target.value)}>
+          {facts.plants.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {children}
+      <Copy text={text} />
+    </>
+  );
+}
+
+const has = ({ service: s }: Compared) =>
+  tight(
+    `${s.known ? "Has" : s.plant ? "Built as a factory, so likely has more than" : "Likely has"} ${count(s.amps)} amps at ${count(s.volts)} volts`,
+  );
+
+const rest = ({ service: s, outside, mw: need }: Compared) =>
+  s.short_amps > 0
+    ? tight(`The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why}`)
+    : "The whole floor fits.";
+
+// The comparison as plain text, ready to paste into an email
+function sheet(facts: Start, kind: string, found: Compared[]) {
+  const name = facts.plants.find((p) => p.id === kind)!.name.toLowerCase();
+  return [
+    `${found.length === 1 ? "One building" : `${found.length} buildings`}, checked for ${name}`,
+    ...found.flatMap((b, i) => [
+      "",
+      `${i + 1}. ${b.name}, ${b.place}`,
+      `${count(b.sqft)} square feet`,
+      `Its power can run: ${b.service.says} of the floor`.replace("All of", "all of").replace("None of", "none of") +
+        (b.service.helped > b.service.share + 0.005
+          ? `, or ${percent(b.service.helped)} with roof solar and a battery`
+          : ""),
+      `${has(b)}. ${rest(b)}`,
+    ]),
+    "",
+    found.some((b) => !b.service.known)
+      ? "Where it says likely, the amps are a guess from the building's size. Ask the landlord for the number on the main switchgear."
+      : "",
+    "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
+  ]
+    .filter((line, i, all) => line || all[i - 1])
+    .join("\n")
+    .replaceAll("\u00a0", " ");
 }

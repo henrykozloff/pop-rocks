@@ -78,6 +78,25 @@ def test_saving_and_forgetting(web):
     assert web.delete(f"/api/saved/{kept[0]['id']}").json() == []
 
 
+def test_saved_buildings_side_by_side(web):
+    """All of them run the same thing, the easiest first, and one that was saved twice shows once with its real amps."""
+    spots = [(-117.58144, 33.87937, None), (-96.75299, 32.91133, None), (-96.75299, 32.91133, 12_000)]
+    for lon, lat, amps in spots:
+        b = web.get("/api/building", params={"lon": lon, "lat": lat}).json()
+        row = {k: b[k] for k in ("name", "lon", "lat", "kind", "sqft", "mw", "own_mw", "score")}
+        web.post(
+            "/api/saved", json={**row, "site": None, "level": "yes", "building": True, "amps": amps, "volts": None}
+        )
+    found = web.get("/api/compare", params={"kind": "electronics"}).json()
+    assert [f["name"] for f in found] == ["301 S Lincoln Ave", "12500 Ti Boulevard"]
+    corona, dallas = found
+    assert dallas["amps"] == 12_000 and dallas["service"]["known"] and len(dallas["ids"]) == 2
+    assert corona["service"]["share"] > dallas["service"]["share"] and dallas["outside"]["level"] == "yes"
+    for s in web.get("/api/saved").json():
+        web.delete(f"/api/saved/{s['id']}")
+    assert web.get("/api/compare").json() == []
+
+
 def test_the_map_and_the_list_agree(web):
     """The dots answer with one digit a site. They have to match the ranking digit for digit."""
     ask = {"kind": "cells", "sqft": 2_000_000, "states": "OH,IN"}

@@ -7,6 +7,7 @@
 - The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in and stops where it runs out. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
 - When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby would be easier to power
 - The map is drawn from scratch in three.js: a skyline of the country's industrial floor from far away, a dot for every building closer in, and real walls at street level
+- Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client
 - Nine kinds of automation, with robot warehouses and cold storage joining the seven kinds of factory
 - With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant
 - Every list and site has its own address, so a reload or a copied link opens the same one. A site the grid can't feed points to the closest one it can

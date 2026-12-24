@@ -220,6 +220,21 @@ export type Saved = {
   volts: number | null;
 };
 
+// One saved building beside the others, all running the same thing. `ids` are the saved rows it stands for.
+export type Compared = {
+  ids: number[];
+  name: string;
+  place: string;
+  lon: number;
+  lat: number;
+  sqft: number;
+  mw: number;
+  amps: number | null;
+  volts: number | null;
+  service: Service;
+  outside: { level: Level; label: string; why: string };
+};
+
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
 // The automation to try in a building, and its service when someone knows it
@@ -268,6 +283,7 @@ export const bytes = async (path: string) => {
 };
 export const search = (q: string) => get<Place[]>(`api/search?${query({ q })}`);
 export const saved = () => get<Saved[]>("api/saved");
+export const compare = (kind: string) => get<Compared[]>(`api/compare?${query({ kind })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) =>
   get<Saved[]>("api/saved", {
     method: "POST",

@@ -10,7 +10,7 @@ from poprocks.api import create
 
 
 def main():
-    p = argparse.ArgumentParser(prog="poprocks", description="Find land that can power an automated factory.")
+    p = argparse.ArgumentParser(prog="poprocks", description="See how much automation a building can power.")
     p.add_argument("--port", type=int, default=47615)
     p.add_argument("--open", action="store_true", help="open it in the browser once it is up")
     args = p.parse_args()
