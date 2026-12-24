@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from poprocks import energy
+from poprocks import energy, service
 from poprocks.climate import Climate
 from poprocks.plants import KINDS, MARGIN, ask_mw
 
@@ -74,3 +74,26 @@ def test_hours_are_clock_hours(climate):
 def test_cells_are_mostly_ovens_and_dry_rooms():
     shares = KINDS["cells"]["shares"]
     assert shares["heat"] + shares["air"] > 0.7
+
+
+def test_hot_places_need_more_for_the_same_floor():
+    hot, cold = (np.tile(t + 8 * np.sin(np.linspace(-np.pi / 2, 1.5 * np.pi, 24)), (12, 1)) for t in (28.0, 8.0))
+    assert energy.peak("warehouse", 1, hot) > 1.1 * energy.peak("warehouse", 1, cold)
+
+
+def test_a_roof_helps_a_building_too_small_for_its_own_lights():
+    sun, air = (
+        np.tile(np.clip(np.sin(np.linspace(-np.pi / 2, 1.5 * np.pi, 24)), 0, None) * 800, (12, 1)),
+        np.full((12, 24), 20.0),
+    )
+    plan = energy.plan("robotics", 500_000, sun, air, 9, ask_mw("robotics", 500_000), service.mw_of(400))
+    assert plan["starved"] and max(plan["cases"]["solar"]["load"][6]) > 1.3 * max(plan["cases"]["grid"]["load"][6])
+
+
+@pytest.mark.parametrize("space", [5_000, 7_000, 7_500, 11_000, 40_000])
+def test_a_tenants_share_does_not_jump_with_a_few_more_square_feet(space):
+    air, cap = np.full((12, 24), 25.0), service.mw_of(service.usual_amps(space, 400_000))
+    whole = energy.running("robotics", 400_000, air * 0, air, ask_mw("robotics", 400_000), service.mw_of(3000))
+    assert energy.running("robotics", space, air * 0, air, ask_mw("robotics", space), cap) == pytest.approx(
+        whole, abs=0.011
+    )

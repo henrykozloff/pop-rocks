@@ -27,6 +27,9 @@ BATTERY_HOURS = 4  # it holds this many hours of the plant's running load
 ROUND_TRIP = 0.88  # of what goes in that comes back out
 COOL_FROM, COOL_FULL = 12, 37  # outside air in C: where cooling starts, and where it runs flat out
 COOL_PULL = 0.8  # how much more the building air takes at its hardest than with no cooling at all
+# What that makes it take over a year, for the average square foot of all the buildings in the app. The surveys the loads
+# come from are national averages, so a hot place takes more than they say and a cold one less
+USUAL_PULL = 1.169
 DAYS = np.array([31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
 MONTHS = (
     "January",
@@ -45,11 +48,11 @@ MONTHS = (
 
 
 def loads(kind: str, mw: float, air: np.ndarray) -> np.ndarray:
-    """MW by month, hour and system. Over the year the building air averages its share of the load."""
+    """MW by month, hour and system. The building air takes its share of the load over a year in the average climate."""
     share = KINDS[kind]["shares"]
     out = np.stack([np.full((12, 24), mw * share[s]) for s in SYSTEMS], -1)
     pull = 1 + COOL_PULL * np.clip((air - COOL_FROM) / (COOL_FULL - COOL_FROM), 0, 1)
-    out[..., list(SYSTEMS).index("air")] = mw * share["air"] * pull / float((pull.mean(1) * DAYS).sum() / DAYS.sum())
+    out[..., list(SYSTEMS).index("air")] = mw * share["air"] * pull / USUAL_PULL
     return out
 
 
@@ -160,20 +163,24 @@ def plan(
     cases = {}
     help_ = (("grid", 0, 0), ("solar", 1, 0), ("battery", 0, 1), ("both", 1, 1))
     versions = [(name, *on, cap) for name, *on in help_]
+    if cap is not None and fits(0 * roof, 0) >= service.ALL:  # it needs no bigger one
+        big = None
     if big is not None:
         versions += [(f"big {name}", *on, big) for name, *on in help_]
-    # The smallest service sold that runs the whole floor once the roof and the battery help
-    lean = None
-    if cap is not None and big is not None:
-        lean = next((a for a in service.SIZES if (c := service.mw_of(a)) > cap and fits(low, size, c) > 0.994), None)
+    # The smallest service sold that runs the whole floor once the roof and the biggest battery worth it help
+    lean, full = None, tidy(mw * BATTERY_HOURS)
+    # Where the roof and battery can't do it all on the service it has, the smallest one they could
+    if cap is not None and big is not None and fits(low, size) < service.ALL:
+        more = [a for a in service.SIZES if service.mw_of(a) > cap]
+        lean = next((a for a in more if fits(low, full, service.mw_of(a)) >= service.ALL), None)
     for name, has_sun, has_battery, cap_ in versions:
         run = 1.0
         if cap_ is not None:
             run = fits(low * has_sun, size * has_battery, cap_)
         total = plain + floor * run
         dim = starved and cap_ == cap and run == 0
-        if dim:  # it can't draw more than the service brings, and there is nothing left to charge a battery with
-            total = np.minimum(total, cap_)
+        if dim:  # it can't draw more than the service and the roof bring, with nothing left to charge a battery
+            total = np.minimum(total, cap_ + roof * has_sun)
         net = total - roof * has_sun
         flow = battery(net, size) if has_battery and size and not dim else np.zeros((12, 24))
         grid = net - flow

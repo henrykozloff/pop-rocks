@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Site } from "../api";
-import { hour as hourText, isDark, money, MONTHS, mw, mwh, percent } from "../format";
+import { hour as hourText, isAll, isDark, money, MONTHS, mw, mwh, percent } from "../format";
 import { at, caseOf, type Moment } from "../three/blueprint";
 
 // The controls under the blueprint: one day of power, hour by hour. Drag across it to move the time.
@@ -16,7 +16,8 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
   if (site.building && name.startsWith("big")) {
     const { cases } = site.energy,
       now = cases[name];
-    const runs = `A new service${site.service!.grown === "its own feed" ? ", with its own feed," : ` of ${site.service!.grown}`} would run all of the floor, day and night.`;
+    const it = site.service!.grown!;
+    const runs = `${it === "its own feed" ? "A new service with its own feed" : it.includes("services") ? it : `A new service of ${it}`} would run all of the floor, day and night.`;
     if (name === "big grid") return runs;
     if (name === "big battery") return `${runs} It would do that without the battery too.`;
     return `${runs} The roof would make ${now.own_share}% of what it uses.`;
@@ -29,8 +30,14 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
     const lost = cases[name].wasted_mwh;
     if (name === "solar" && lost > 0.05 * site.energy.used_mwh)
       return "This roof makes more at noon than the service can send back out, so some of that sun goes to waste. A battery saves part of it.";
-    if (own === "All" && name === "grid")
-      return `Its own service carries the whole floor, day and night, with ${mw(site.energy.cap_mw! - site.energy.need_mw)} to spare on a typical summer afternoon.`;
+    if (own === "All") {
+      if (name === "battery")
+        return "The whole floor already runs on its own service. A battery would only move power around the day.";
+      if (name !== "grid")
+        return `The whole floor already runs on its own service. The roof would make ${cases[name].own_share}% of what it uses.`;
+      const spare = site.energy.cap_mw! - site.energy.need_mw;
+      return `Its own service carries the whole floor, day and night, ${spare > 0.05 * site.energy.need_mw ? `with ${mw(spare)} to spare on a typical summer afternoon` : "but only just"}.`;
+    }
     if (name === "grid")
       return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor is automated and the rest stays plain storage.${arcs(site)}`;
     if (name === "solar")
@@ -66,7 +73,7 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
 // The two dashed arcs the blueprint draws while the amps are a guess
 function arcs({ service }: Site) {
   if (!service || service.known) return "";
-  const seen = service.ifs.map((f) => f.share > 0.005 && f.share < 0.994);
+  const seen = service.ifs.map((f) => f.share > 0.005 && !isAll(f.share));
   if (seen[0] && seen[1]) return " The faint arcs on the floor are where it would stop with half or twice the amps.";
   if (seen[0]) return " The faint arc on the floor is where it would stop with half the amps.";
   return seen[1] ? " The faint arc on the floor is where it would stop with twice the amps." : "";
@@ -153,7 +160,15 @@ export function Deck({
   const y = (v: number) => H - (v / top) * H,
     bar = W / 24;
   const small = site.mw * 0.002; // too little to talk about
-  const short = hours.some((h) => h.need - h.load > small);
+  const all = at(
+      hours.map((h) => h.need),
+      moment.hour,
+    ),
+    used = at(
+      hours.map((h) => h.load),
+      moment.hour,
+    );
+  const short = hours.some((h) => h.need - h.load > small) && mw(all) !== mw(used);
   const line = hours.map((h, i) => `${i ? "L" : "M"}${i * bar} ${y(h.load)}H${(i + 1) * bar}`).join("");
   const now = {
     grid: at(day.grid[moment.month], moment.hour),
@@ -189,7 +204,7 @@ export function Deck({
         </p>
         <button onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play"}</button>
         <button className="look" onClick={() => (onLook(near ? "around" : "plant"), setNear(!near))}>
-          {near ? "Look around" : site.building ? "Back to the building" : "Back to the plant"}
+          {near ? "Look around" : "Come back"}
         </button>
         <span className="push" />
         {!dead && (
@@ -212,7 +227,7 @@ export function Deck({
                 on={moment.bigger}
                 label="New service"
                 short="Service"
-                size={site.service.grown}
+                size={site.service.grown.replace("services of ", "of ")}
                 onChange={(bigger) => onMoment((m) => ({ ...m, bigger }))}
               />
             )}
@@ -238,25 +253,9 @@ export function Deck({
         )}
         {moment.solar && <span className="key sun">Roof {mw(now.sun)}</span>}
         <span className="key load">
-          {site.building ? "Floor uses" : "Plant uses"}{" "}
-          {mw(
-            at(
-              hours.map((h) => h.load),
-              moment.hour,
-            ),
-          )}
+          {site.building ? "Floor uses" : "Plant uses"} {mw(used)}
         </span>
-        {short && (
-          <span className="key unmet">
-            All of it would take{" "}
-            {mw(
-              at(
-                hours.map((h) => h.need),
-                moment.hour,
-              ),
-            )}
-          </span>
-        )}
+        {short && <span className="key unmet">All of it would take {mw(all)}</span>}
       </div>
       <svg
         ref={chart}

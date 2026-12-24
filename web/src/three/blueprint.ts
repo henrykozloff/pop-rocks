@@ -5,10 +5,10 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { CaseName, Site, Stage } from "../api";
 import { GRID, NIGHT, STORE, SUN } from "../colors";
-import { count, isDark, mw as mwText, percent } from "../format";
+import { count, isAll, isDark, mw as mwText, percent } from "../format";
 import { arms, boxes, carts, Flow, floor, roof, shared, slab, walls, type Box, type Lane } from "./holo";
 import { painted, stretches, strips, type Road } from "./streets";
-import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
+import { calm, clamp, dispose, Flight, mix, Pins, pose, poseOf } from "./view";
 
 // One factory on its real piece of land, drawn as light: the wires and substations that are really
 // there, the plan poprocks/layout.py made, and the hour by hour power poprocks/energy.py worked out.
@@ -52,6 +52,10 @@ const COVER: Record<number, [string, number]> = {
   95: ["#1f9a63", 4],
 };
 
+// How much of a floor lies closer to the power room than this, from the distance that covers each percent of it
+const covered = (reach: number[] | undefined, far: number) =>
+  reach?.length ? reach.filter((r) => r < far).length / reach.length : 1;
+
 export const at = (day: number[], hour: number) => {
   const h = Math.floor(hour) % 24;
   return mix(day[h], day[(h + 1) % 24], hour - Math.floor(hour));
@@ -72,6 +76,8 @@ export class BlueprintView {
   private turn = 0;
   private dead = false;
   private line = LINE;
+  private aim: "plant" | "around" | null = null; // what the view was last fitted to, until someone moves it
+  private resized = false;
   private rest = 0; // the pause before the camera moves in on the plant
   private scan = 0;
   private drift = true;
@@ -79,8 +85,8 @@ export class BlueprintView {
   private ground: (x: number, z: number) => number = () => 0;
   private size = { w: 1, h: 1 };
   private lift = LIFT;
-  private far: number[] = []; // every machine's distance from the power room, nearest first
-  private lit: { el: HTMLElement; far: number[] }[] = []; // the stage names, which dim with their machines
+  private lit: { el: HTMLElement; share: number }[] = []; // the stage names, and how much of each one's floor is lit
+  private drawn: number[] = []; // the megawatts every feed carries now, in the order the plan lists them
   private spots: { x: number; z: number; far: number }[] = []; // every machine, to mark where the power stops
   private wires: { line: LineSegments2; bright: number }[] = []; // what is around it, quiet until someone looks there
   // Painted flat on the ground. A street's name steps aside while a label is over it
@@ -103,12 +109,13 @@ export class BlueprintView {
       enableDamping: true,
       dampingFactor: 0.08,
       minDistance: 60,
-      maxDistance: 14000,
+      maxDistance: 24000,
       maxPolarAngle: 1.5,
       enabled: false,
     });
     this.controls.addEventListener("start", () => {
       this.drift = false;
+      this.aim = null;
       this.rest = 0;
       this.flight.stop();
     });
@@ -126,6 +133,8 @@ export class BlueprintView {
   // ---------- drawing one site ----------
 
   open(site: Site, arriving: boolean) {
+    const place = ({ spot, layout }: Site) => [spot.lon, spot.lat, layout.length, layout.width].join(),
+      moved = !this.site || place(this.site) !== place(site);
     this.close();
     this.site = site;
     this.dead = isDark(site);
@@ -167,8 +176,10 @@ export class BlueprintView {
     shared.uLow.value = shared.uHigh.value = -1;
     if (arriving) shared.uReach.value = 0;
     this.scan = calm() || !arriving ? 1 : 0;
-    this.drift = !calm();
-    if (arriving) {
+    if (!arriving) {
+      if (moved) this.look("plant"); // new amps leave the view where someone turned it to
+    } else {
+      this.drift = !calm();
       // A building is already in view from the map, so the camera only keeps going down
       if (site.building) {
         pose(this, { x: 0, z: 0, far: 1500, tilt: 50, turn: this.turn + 10 });
@@ -188,27 +199,28 @@ export class BlueprintView {
     this.flows = [];
     this.ticks = [];
     this.fat = [];
-    this.far = [];
     this.lit = [];
+    this.drawn = [];
     this.spots = [];
     this.words = [];
     this.wires = [];
     this.site = null;
   }
 
-  look(what: "plant" | "around", seconds = 1.6, then?: () => void) {
+  look(what: "plant" | "around", seconds = 1.6, then?: () => void, turn = this.turn + 34) {
     const site = this.site;
     if (!site) return;
     this.rest = 0;
+    this.aim = what;
     const { length: L, width: W, height: H, substation: yard, battery } = site.layout,
-      s = this.supplyAt(site),
-      turn = this.turn + 34;
+      s = this.supplyAt(site);
     if (what === "plant") {
       const top = H + (this.dead ? 0 : this.lift),
         back = Math.min(-W / 2, yard.z - yard.d / 2),
         ends = [yard.x - yard.w / 2, yard.x + yard.w / 2, battery.x + battery.w / 2];
       const seen: number[][] = [];
-      for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2]) seen.push([x, 0, z], [x, top, z]);
+      // The names of the stages stand 14 meters in front
+      for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2 + 14]) seen.push([x, 0, z], [x, top, z]);
       for (const x of ends) seen.push([x, 0, back], [x, 10, back]);
       seen.push([-L / 2, 0, Math.min(back, -W / 2 - 34)], [L / 2, 0, Math.min(back, -W / 2 - 34)]);
       this.flight.go({ x: 0, z: 0, tilt: 56, turn, far: this.fit(this.swing(seen), 56, turn) }, seconds, then);
@@ -247,9 +259,10 @@ export class BlueprintView {
       lens = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360), // pixels across for one unit seen from one unit away
       wide = Math.max((w - this.left) / 2 - 56, 120),
       tall = Math.max((h - this.below) / 2 - 74, 90); // room for the tags on top
-    return Math.max(
-      ...points.map((p) => dot(p, out) + lens * Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)),
+    const far = points.map(
+      (p) => dot(p, out) + lens * Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall),
     );
+    return Math.min(Math.max(...far), this.controls.maxDistance);
   }
 
   focus(system: string | null) {
@@ -551,18 +564,19 @@ export class BlueprintView {
   }
 
   private addFront(site: Site, plant: THREE.Group) {
-    const at = new THREE.Vector3(),
+    const at = this.local(plant, 0, site.layout.height, 0),
       value = this.tag("front", "Power reaches this far", at),
       el = value.parentElement!;
-    let said = -1;
+    let stood = -1;
     this.ticks.push((m) => {
       const { share } = site.energy.cases[caseOf(m)],
         want = this.reach(share),
         there = want < ALL && want > 0 && this.scan >= 1 && Math.abs(shared.uReach.value - want) < 2;
       el.classList.toggle("gone", !there);
-      if (!there || said === want) return;
-      said = want;
-      value.textContent = `${percent(share)} of the floor`;
+      const text = `${percent(share)} of the floor`;
+      if (value.textContent !== text) value.textContent = text;
+      if (!there || stood === want) return;
+      stood = want;
       // The machine closest to the line along the back wall, so the sign floats behind the lit floor and not over it
       let best = Infinity;
       for (const s of this.spots) {
@@ -693,17 +707,15 @@ export class BlueprintView {
         ),
       );
       if (s.thing === "robots" && !this.dead) plant.add(arms(spots.slice(0, 170), sys, GRID));
-      this.far.push(...spots.map((p) => p.far));
       this.spots.push(...spots);
       const mid = (s.x0 + s.x1) / 2,
         wall = s.front ?? W / 2,
         end = (s.clear ?? wall) + 14;
       const name = this.tag("stage", s.name, this.local(plant, mid, 0, end));
       this.strokes([mid, 0, wall, mid, 0, end - 3], "#c5ebda", 1, 0.35, false, plant);
-      this.lit.push({ el: name.parentElement!, far: spots.map((p) => p.far) });
+      this.lit.push({ el: name.parentElement!, share: 1 });
       lanes.push(...this.aisles(s, away));
     }
-    this.far.sort((a, b) => a - b);
     if (!this.dead) plant.add(carts(lanes, "#d8ffe9"));
     const trucks = [...docks.in, ...docks.out]
       .filter((_, i) => i % 3 !== 1)
@@ -728,10 +740,11 @@ export class BlueprintView {
     return out.filter((_, i) => i % Math.ceil(out.length / 9) === 0);
   }
 
-  // How far from the power room the power goes: as far as it takes to cover this share of the machines
+  // How far from the power room the power goes: as far as it takes to cover this share of the floor
   private reach(share: number) {
-    if (!this.site?.building || share > 0.994 || !this.far.length) return ALL;
-    return share < 0.005 ? 0 : this.far[Math.min(this.far.length - 1, Math.floor(share * this.far.length))] + 0.5;
+    const far = this.site?.layout.reach;
+    if (!far || isAll(share)) return ALL;
+    return share < 0.005 ? 0 : mix(far[Math.floor(share * 100)], far[Math.ceil(share * 100)], (share * 100) % 1);
   }
 
   // The big buildings really standing next door, as bare outlines
@@ -779,10 +792,11 @@ export class BlueprintView {
     const { substation: s, battery: b, chillers: c, hvac, height: H } = site.layout,
       { energy } = site,
       index = (n: string) => energy.systems.indexOf(n);
-    const gear: Box[] = [];
-    if (s.pads) {
-      // Transformers on pads along the wall, and the switchgear they feed
-      for (let i = 0; i < s.pads; i++) {
+    const gear: Box[] = [],
+      today = energy.big_mw ? clamp(Math.ceil(energy.cap_mw! / 2.5), 1, s.pads) : s.pads;
+    if (s.pads && today) {
+      // The transformers it has today on pads along the wall, and the switchgear they feed
+      for (let i = 0; i < today; i++) {
         const x = s.x - s.w / 2 + 6 + i * 8;
         gear.push({ x, y: 0, z: s.z, w: 7, h: 0.4, d: 7 }, { x, y: 0.4, z: s.z, w: 4, h: 3, d: 4 });
       }
@@ -821,7 +835,7 @@ export class BlueprintView {
     );
 
     if (this.dead) return;
-    if (s.pads && energy.big_mw) this.addGrown(site, plant, energy.cap_mw!, s.pads);
+    if (s.pads && today && energy.big_mw) this.addGrown(site, plant, today, s.pads);
 
     // The battery: containers that fill and drain through the day
     const cans: Box[] = [];
@@ -870,14 +884,17 @@ export class BlueprintView {
     );
   }
 
-  // The new service: the transformers it adds to the ones that are there today light up when it is switched on
-  private addGrown(site: Site, plant: THREE.Group, cap: number, pads: number) {
+  // The new service: the transformers it adds to today's when it is switched on, or a bigger one in place of the last
+  private addGrown(site: Site, plant: THREE.Group, today: number, pads: number) {
     const { substation: s } = site.layout,
-      today = clamp(Math.ceil(cap / 2.5), 1, pads),
-      first = Math.min(today, pads - 1);
+      first = Math.min(today, pads - 1),
+      size = today < pads ? 4.2 : 6;
     const spots = Array.from({ length: pads - first }, (_, i) => s.x - s.w / 2 + 6 + (first + i) * 8);
     const gear = boxes(
-      spots.map((x) => ({ x, y: 0.4, z: s.z, w: 4.4, h: 3.4, d: 4.4 })),
+      spots.flatMap((x) => [
+        { x, y: 0, z: s.z, w: 7, h: 0.4, d: 7 },
+        { x, y: 0.4, z: s.z, w: size, h: size * 0.8, d: size },
+      ]),
       GRID,
       { fill: 0.5, edge: 1 },
     );
@@ -978,54 +995,57 @@ export class BlueprintView {
 
   private addFeeds(site: Site, plant: THREE.Group) {
     if (this.dead) return;
-    const { energy, layout, mw } = site;
-    const uses = new Map<string, ((m: Moment) => number)[]>();
-    for (const f of layout.feeds) {
-      const k = energy.systems.indexOf(f.system),
-        steady = !site.building,
-        spots = this.lit[layout.stages.findIndex((s) => s.name === f.to)]?.far;
-      // A line to a part of the floor that is dark carries nothing
-      const on = () =>
-        steady || !spots?.length ? 1 : spots.filter((d) => d < shared.uReach.value).length / spots.length;
-      const now = (m: Moment) =>
-        mix(
-          energy.load[m.month][Math.floor(m.hour) % 24][k],
-          energy.load[m.month][(Math.floor(m.hour) + 1) % 24][k],
-          m.hour % 1,
-        ) *
-        f.share *
-        on();
-      const from = site.building ? layout.substation : null;
-      this.addFlow(plant, f.path, GRID, mw * 0.45, now, 1, site.building ? 18 : 34, k, from);
-      uses.set(f.to, [...(uses.get(f.to) ?? []), now]);
-    }
-    // Every stage says what it draws this hour
-    layout.stages.forEach((s, i) => {
-      const value = this.lit[i]?.el.querySelector("b"),
-        parts = uses.get(s.name);
-      if (!value || !parts) return;
-      this.ticks.push((m) => {
-        const text = this.lit[i].el.classList.contains("off")
-          ? "Not reached"
-          : mwText(parts.reduce((n, f) => n + f(m), 0));
+    const { energy, layout, mw } = site,
+      { stages, feeds, hvac, chillers } = layout,
+      from = site.building ? layout.substation : null;
+    feeds.forEach((f, i) => {
+      const system = energy.systems.indexOf(f.system);
+      this.addFlow(plant, f.path, GRID, mw * 0.45, () => this.drawn[i], 1, site.building ? 18 : 34, system, from);
+    });
+    // Every label adds up the feeds it speaks for
+    const says = (value: Element, mine: (to: string) => boolean, off = () => false) => {
+      const its = feeds.flatMap((f, i) => (mine(f.to) ? [i] : []));
+      this.ticks.push(() => {
+        const text = off() ? "Not reached" : mwText(its.reduce((n, i) => n + this.drawn[i], 0));
         if (value.textContent !== text) value.textContent = text;
       });
+    };
+    stages.forEach((s, i) => {
+      const name = this.lit[i];
+      says(
+        name.el.querySelector("b")!,
+        (to) => to === s.name,
+        () => !name.share,
+      );
     });
-    // What the building itself takes, so the labels add up to the whole
-    // Its name hangs over one of the units on the roof, near the far left corner
+    if (chillers && feeds.some((f) => f.to === "Chillers"))
+      says(this.tag("overhead", "Chillers", this.local(plant, chillers.x, 6, chillers.z)), (to) => to === "Chillers");
+    // What the building itself takes hangs over one of the units on the roof, near the far left corner
+    const overhead = (to: string) => to !== "Chillers" && !stages.some((s) => s.name === to);
+    if (!feeds.some((f) => overhead(f.to))) return;
     const { length: L, width: W, height: H } = layout,
-      [ux, uz] = [...layout.hvac].sort(
-        (a, b) => Math.hypot(a[0] + L * 0.3, a[1] + W * 0.3) - Math.hypot(b[0] + L * 0.3, b[1] + W * 0.3),
-      )[0] ?? [-L * 0.3, -W * 0.5],
-      value = this.tag("overhead", "Air and lights", this.local(plant, ux, H + 3, uz));
-    this.ticks.push((m) => {
-      const all = at(energy.cases[caseOf(m)].load[m.month], m.hour),
-        machines = [...uses.entries()]
-          .filter(([to]) => layout.stages.some((s) => s.name === to))
-          .reduce((n, [, parts]) => n + parts.reduce((k, f) => k + f(m), 0), 0),
-        text = mwText(Math.max(0, all - machines));
-      if (value.textContent !== text) value.textContent = text;
+      off = ([x, z]: [number, number]) => Math.hypot(x + L * 0.3, z + W * 0.3),
+      [x, z] = [...hvac].sort((a, b) => off(a) - off(b))[0] ?? [-L * 0.3, -W * 0.5];
+    says(this.tag("overhead", "Air and lights", this.local(plant, x, H + 3, z)), overhead);
+  }
+
+  // What every feed carries this hour. Together they carry what the building uses, split by how much of the floor each
+  // one feeds is lit. The dark part is still a plain warehouse, and its air and lights are on
+  private draws(site: Site, m: Moment): number[] {
+    const { load, systems, cases } = site.energy,
+      { stages, feeds } = site.layout,
+      { share, load: uses } = cases[caseOf(m)],
+      all = at(uses[m.month], m.hour),
+      hour = Math.floor(m.hour) % 24,
+      full = load[m.month][hour].map((v, k) => mix(v, load[m.month][(hour + 1) % 24][k], m.hour % 1)),
+      stage = feeds.map((f) => stages.findIndex((s) => s.name === f.to)),
+      plain = Math.max(0, all - share * full.reduce((a, b) => a + b, 0)) / stage.filter((i) => i < 0).length;
+    const parts = feeds.map((f, i) => {
+      const its = full[systems.indexOf(f.system)] * f.share;
+      return stage[i] < 0 ? its * share + plain : its * this.lit[stage[i]].share;
     });
+    const sum = parts.reduce((a, b) => a + b, 0) || 1;
+    return parts.map((p) => (p * all) / sum);
   }
 
   // How a building that already stands is fed: off the street. Those lines aren't on any public map, so the last
@@ -1179,6 +1199,7 @@ export class BlueprintView {
   private dpr = 1;
 
   resize(w: number, h: number, left: number, below: number, dpr: number) {
+    this.resized ||= w !== this.size.w || h !== this.size.h || left !== this.left || below !== this.below;
     this.size = { w, h };
     Object.assign(this, { left, below, dpr });
     this.camera.aspect = w / h;
@@ -1190,19 +1211,19 @@ export class BlueprintView {
 
   // Power creeps out across the floor, or draws back, to where it reaches now
   private spread(dt: number) {
-    const most = (this.far.at(-1) ?? 0) + 30,
+    const { stages, reach } = this.site!.layout,
+      most = (reach?.at(-1) ?? 0) + 30,
       want = Math.min(this.reach(this.site!.energy.cases[caseOf(this.moment)].share), most),
       wait = this.scan < 0.55, // once the building stands
       now = Math.min(shared.uReach.value, most);
     const next = wait ? now : calm() ? want : want + (now - want) * Math.exp(-dt * 2.2);
     shared.uReach.value = !this.site!.building || next > most - 1 ? ALL : Math.abs(next - want) < 0.1 ? want : next;
-    if (this.site!.building)
-      // A stage's name fades with the share of its machines that are lit
-      for (const { el, far } of this.lit) {
-        const lit = far.length ? far.filter((d) => d < shared.uReach.value).length / far.length : 1;
-        el.classList.toggle("off", !lit);
-        el.style.opacity = (0.55 + 0.45 * lit).toFixed(2);
-      }
+    // A stage's name fades with the share of its floor that is lit
+    this.lit.forEach((name, i) => {
+      name.share = covered(stages[i].reach, shared.uReach.value);
+      name.el.classList.toggle("off", !name.share);
+      if (reach) name.el.style.opacity = (0.55 + 0.45 * name.share).toFixed(2);
+    });
     this.range();
   }
 
@@ -1239,6 +1260,10 @@ export class BlueprintView {
   step(dt: number) {
     if (!this.active || !this.site) return false;
     if (this.rest > 0 && (this.rest -= dt) <= 0) this.look("plant", 2.6);
+    if (this.resized && !this.flight.going && this.rest <= 0) {
+      this.resized = false;
+      if (this.aim) this.look(this.aim, 0.5, undefined, poseOf(this).turn);
+    }
     if (!this.flight.step(dt)) {
       this.controls.autoRotate = this.drift;
       this.controls.autoRotateSpeed = 0.35;
@@ -1249,6 +1274,7 @@ export class BlueprintView {
     shared.uScan.value = this.scan < 1 ? this.scan ** 1.6 * tall : 1e6;
     if (!calm()) shared.uTime.value += dt;
     this.spread(dt);
+    if (!this.dead) this.drawn = this.draws(this.site, this.moment);
     for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : dt);
     for (const t of this.ticks) t(this.moment, dt);
     for (const { mesh, turn, ux, uz } of this.words) {

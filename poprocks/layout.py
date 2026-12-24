@@ -9,6 +9,7 @@ web/src/three/blueprint.ts.
 from __future__ import annotations
 
 import math
+from collections import deque
 
 import numpy as np
 import shapely
@@ -91,17 +92,54 @@ def place(kind_plan: dict, around: dict, side: float, supply: tuple[float, float
     return best[1]
 
 
-def fill(kind: str, x0: float, x1: float, depth: float, budget: int) -> list[list[float]]:
-    """Rows of one machine across a stage, spread out evenly. Bigger plants get bigger gaps, not more boxes."""
+def rooms(walls: shapely.Polygon, at, wide: float = 0.1) -> list[list[tuple[float, float]]]:
+    """Where a strip this wide across the building is all indoors, at each x: pairs of z, back to front."""
+    _, z0, _, z1 = walls.bounds
+    strips = shapely.box(np.subtract(at, wide / 2), z0 - 1, np.add(at, wide / 2), z1 + 1)
+    yards, of = shapely.get_parts(shapely.difference(strips, walls), return_index=True)
+    found, reached = [[] for _ in at], [z0 - 1] * len(at)
+    # Whatever lies between two pieces of outdoors is a room
+    for i, (_, start, _, end) in sorted(
+        zip(of.tolist(), shapely.bounds(yards).tolist()), key=lambda y: (y[0], y[1][1])
+    ):
+        if start - reached[i] > 1:
+            found[i].append((reached[i], start))
+        reached[i] = max(reached[i], end)
+    return found
+
+
+def keep_off(walls: shapely.Polygon, part: float = 1) -> shapely.Polygon:
+    """The floor that is left four meters in from the walls. A narrow building can't spare as much."""
+    x0, _, x1, _ = walls.bounds
+    return shapely.buffer(walls, -part * min(4, walls.area / (x1 - x0) / 10))
+
+
+def fill(kind: str, x0: float, x1: float, walls: shapely.Polygon, room: float) -> tuple[list[list[float]], float]:
+    """Rows of one machine across a stage, wherever one can stand clear of the walls. Bigger plants get bigger gaps,
+    not more boxes: each has at least `room` square meters. Where the full size doesn't fit, it is cut down, gaps and
+    all, until one does. Gives the spots and that cut."""
     t = THINGS[kind]
-    wide, deep = max(x1 - x0 - 6, 1), max(depth - 14, 1)  # a sliver of a stage still counts, even with nothing in it
-    grow = max(1.0, math.sqrt((wide / t["sx"]) * (deep / t["sz"]) / budget))
-    nx, nz = max(1, int(wide / (t["sx"] * grow))), max(1, int(deep / (t["sz"] * grow)))
-    return [
-        [round(x0 + 3 + wide * (i + 0.5) / nx, 1), round(-depth / 2 + 7 + deep * (j + 0.5) / nz, 1)]
-        for i in range(nx)
-        for j in range(nz)
-    ]
+    aisle = min(3, (x1 - x0) / 6)
+    for cut in (1, 0.7, 0.5, 0.35, 0.25, 0.15):
+        w, d, sx, sz = (t[k] * cut for k in ("w", "d", "sx", "sz"))
+        inside = keep_off(walls, cut)
+        a, b = max(x0 + aisle, inside.bounds[0]), min(x1 - aisle, inside.bounds[2])
+        if w > b - a + aisle:
+            continue
+        grow = max(1.0, math.sqrt(room / (sx * sz)))
+        n = max(1, int((b - a) / (sx * grow)))
+        at = a + (b - a) * (np.arange(n) + 0.5) / n
+        spots = [
+            [round(float(x), 1), round(z0 + (z1 - z0) * (j + 0.5) / m, 1)]
+            for x, clear in zip(at, rooms(inside, at, w))
+            for z0, z1 in clear
+            if z1 - z0 > d
+            for m in [max(1, int((z1 - z0) / (sz * grow)))]
+            for j in range(m)
+        ]
+        if spots:
+            return spots, cut
+    return [], 1
 
 
 def plan(kind: str, sqft: float) -> dict:
@@ -109,13 +147,14 @@ def plan(kind: str, sqft: float) -> dict:
     length, width = footprint(sqft)
     height = k["height_m"]
     x, stages = -length / 2, []
-    budget = MAX_THINGS // len(k["stages"])
+    walls = shapely.box(-length / 2, -width / 2, length / 2, width / 2)
     on_floor = {}
     for _, _, share, system in k["stages"]:
         on_floor[system] = on_floor.get(system, 0) + share
     for name, thing, share, system in k["stages"]:
         x1 = x + length * share
         t = THINGS[thing]
+        spots, cut = fill(thing, x, x1, walls, share * length * width * len(k["stages"]) / MAX_THINGS)
         stages.append(
             {
                 "name": name,
@@ -124,8 +163,8 @@ def plan(kind: str, sqft: float) -> dict:
                 "x0": round(x, 1),
                 "x1": round(x1, 1),
                 "share": round(share / on_floor[system], 3),  # of that system's power, used here
-                "size": [t["w"], t["h"], t["d"]],
-                "at": fill(thing, x, x1, width, budget),
+                "size": [round(t["w"] * cut, 1), t["h"], round(t["d"] * cut, 1)],
+                "at": spots,
             }
         )
         x = x1
@@ -166,7 +205,7 @@ def plan(kind: str, sqft: float) -> dict:
         )
     if "process" not in on_floor:
         feeds.append({"system": "process", "share": 1, "to": stages[1]["name"], "path": feeds[1]["path"]})
-    for side in (-1, 1):
+    for side in (-1, 1) if "air" not in on_floor else ():
         feeds.append(
             {
                 "system": "air",
@@ -228,17 +267,32 @@ def square_up(outline: shapely.Polygon) -> tuple[shapely.Polygon, float]:
     return spin(outline, -turn), turn
 
 
-def bay(outline: shapely.Polygon, part: float) -> shapely.Polygon:
-    """One end of a building, for a tenant who takes only `part` of its floor."""
-    shape, turn = square_up(outline)
+def cut_off(shape: shapely.Polygon, area: float) -> shapely.Polygon:
+    """The low x end of a shape, cut straight across where the biggest piece of it comes closest to an area."""
     x0, z0, x1, z1 = shape.bounds
+    end = lambda x: max(shapely.get_parts(shape.intersection(shapely.box(x0, z0, x, z1))), key=shapely.area)
     low, high = x0, x1
-    for _ in range(30):
+    for _ in range(16):
         x = (low + high) / 2
-        low, high = (x, high) if shape.intersection(shapely.box(x0, z0, x, z1)).area < part * shape.area else (low, x)
-    piece = shape.intersection(shapely.box(x0, z0, high, z1))
-    biggest = max(getattr(piece, "geoms", [piece]), key=lambda g: g.area)
-    return spin(shapely.Polygon(biggest.exterior), turn)
+        low, high = (x, high) if end(x).area < area else (low, x)
+    return min(end(high), end(low), key=lambda p: abs(p.area - area))
+
+
+def bay(outline: shapely.Polygon, part: float) -> shapely.Polygon:
+    """One end of a building, for a tenant who takes only `part` of its floor. Nobody leases a sliver, so it is never
+    more than three times as deep as it is wide. A straight cut can miss the size where a building has wings, or leave
+    a crooked piece, so every side gets a try."""
+    whole, turn = square_up(outline)
+    want = part * whole.area
+
+    def end(side: int) -> shapely.Polygon:
+        shape = spin(whole, side)
+        _, z0, _, z1 = shape.bounds
+        slab = cut_off(shape, max(want, (z1 - z0) * math.sqrt(want / 3)))
+        return spin(cut_off(spin(slab, 90), want), turn - side - 90)
+
+    crooked = lambda p: 1 - p.area / shapely.minimum_rotated_rectangle(p).area
+    return min(map(end, (0, 180, 90, 270)), key=lambda p: round(5 * abs(p.area / want - 1) + crooked(p), 2))
 
 
 def spin(shape, turn: float):
@@ -247,12 +301,91 @@ def spin(shape, turn: float):
     return shapely.transform(shape, lambda p: np.column_stack([p[:, 0] * c + p[:, 1] * s, p[:, 1] * c - p[:, 0] * s]))
 
 
-def runs(shape, x: float) -> list[list[float]]:
-    """Where a line across the building at x is indoors: pairs of z, back to front."""
-    z0, z1 = shape.bounds[1] - 1, shape.bounds[3] + 1
-    cut = shape.intersection(shapely.LineString([(x, z0), (x, z1)]))
-    parts = [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "LineString" and g.length > 1]
-    return sorted([round(g.bounds[1], 1), round(g.bounds[3], 1)] for g in parts)
+def sprinkle(shape: shapely.Polygon, n: int = 12_000) -> tuple[np.ndarray, np.ndarray]:
+    """Points spread evenly over the floor, so any share of the floor is just a share of them."""
+    x0, z0, x1, z1 = shape.bounds
+    i = np.arange(n)
+    x, z = x0 + (x1 - x0) * (i + 0.5) / n, z0 + (z1 - z0) * (i * 0.6180339887 % 1)
+    on = shapely.contains_xy(shape, x, z)
+    return x[on], z[on]
+
+
+def covered(far: np.ndarray) -> list[float]:
+    """How far from the power room each percent of a floor is covered, from none of it to all of it."""
+    return np.quantile(far, np.linspace(0, 1, 101)).round(1).tolist() if len(far) else []
+
+
+def yard(shape: shapely.Polygon, others: list, supply, need_mw: float, battery_mwh: float) -> tuple[int, dict, dict]:
+    """The transformers and the battery, at the spot with the most room along either long side.
+    The first number is -1 for the back and 1 for the front."""
+    x0, z0, x1, z1 = shape.bounds
+    pads = max(1, min(6, math.ceil(need_mw / 2.5)))
+    cans = max(2, min(24, math.ceil(battery_mwh / 1.5)))
+    gear, store = {"w": 8 * pads + 4, "d": 10}, {"w": 8 * math.ceil(cans / 2) + 2, "d": 14}
+    wide = gear["w"] + 8 + store["w"]
+    middle, half = (x0 + x1) / 2, (x1 - x0) / 2
+    others = [shape, *(o for o in others if o.distance(shape) < wide + 24)]
+    best = None
+    # A tenant's bay can have the rest of the building in front and behind, so it may slide past the corners
+    at = middle + np.linspace(-1, 1, 21) * (half + wide / 2)
+    for x, near in zip(at, rooms(shape, np.clip(at, x0 + 1, x1 - 1))):
+        for side, wall in ((-1, near[0][0] if near else z0), (1, near[-1][1] if near else z1)):
+            for off in (16, 9):  # a narrow alley still holds it close to the wall
+                z = wall + side * off
+                spot = shapely.box(x - wide / 2, z - 8, x + wide / 2, z + 8)
+                hit = shapely.area(shapely.intersection(spot, others)).sum()
+                far = math.hypot(x - supply.x, z - supply.y) if supply else 0
+                cost = hit * 50 + abs(x - middle) + far * 0.02 + 16 - off
+                if best is None or cost < best[0]:
+                    best = cost, side, x - wide / 2, z
+    _, side, left, z = best
+    return (
+        side,
+        {"x": round(left + gear["w"] / 2, 1), "z": round(z, 1), **gear, "pads": pads},
+        {"x": round(left + wide - store["w"] / 2, 1), "z": round(z, 1), **store, "cans": cans},
+    )
+
+
+def wiring(walls: shapely.Polygon, begin: float):
+    """Gives a function that finds the way from the yard to any x: along the back wall, and indoors through every
+    wing, by the fewest steps from one strip of the floor to the next."""
+    for part in (1, 0.5, 0.2, 0):  # as far off the walls as still gets into every wing
+        inside = keep_off(walls, part)
+        at = np.linspace(inside.bounds[0], inside.bounds[2], 160)
+        # Every strip is cut into its rooms, and a room is known by its strip and its place in it
+        floor = {(i, j): room for i, strip in enumerate(rooms(inside, at)) for j, room in enumerate(strip)}
+        deep = range(1 + max(j for _, j in floor))
+        first = min(floor, key=lambda r: (abs(at[r[0]] - begin), r[1]))
+        came, line = {first: None}, deque([first])
+        while line:
+            here = line.popleft()
+            back, front = floor[here]
+            for there in [(here[0] + side, j) for side in (-1, 1) for j in deep]:
+                if there in floor and there not in came and floor[there][0] < front - 1 and floor[there][1] > back + 1:
+                    came[there] = here
+                    line.append(there)
+        if len(came) == len(floor):
+            break
+
+    def way(x: float, drop: bool = False) -> list[list[float]]:
+        """The corners on the way to the longest room at x, and down to its front if it should drop."""
+        last = min(came, key=lambda r: (abs(at[r[0]] - x), floor[r][0] - floor[r][1]))
+        steps = [last]
+        while came[steps[-1]]:
+            steps.append(came[steps[-1]])
+        steps.reverse()
+        path = [(at[first[0]], floor[first][0])]
+        for here, there in zip(steps, steps[1:]):
+            (px, pz), hx = path[-1], at[here[0]]
+            x, z = (hx + at[there[0]]) / 2, max(floor[here][0], floor[there][0])
+            if abs(z - pz) > 3 * abs(x - px):  # the wall steps in or out here, so it turns a corner
+                path += [(hx, pz), (hx, z)]
+            path.append((x, z))
+        end, z = at[last[0]], path[-1][1]
+        path += [(end, z), (end, max(z, floor[last][1] - 2) if drop else z)]
+        return shapely.get_coordinates(shapely.simplify(shapely.LineString(path), 0.5)).round(1).tolist()
+
+    return way
 
 
 def fit(
@@ -262,59 +395,30 @@ def fit(
     Returns the plan and how far to turn it, with the power yard on the clearer long side."""
     shape, turn = square_up(outline)
     k = KINDS[kind]
-    x0, z0, x1, z1 = shape.bounds
-    trucks = [spin(n, -turn) for n in neighbors]
-    pads = max(1, min(6, math.ceil(need_mw / 2.5)))
-    cans = max(2, min(24, math.ceil(battery_mwh / 1.5)))
-    yard = {"w": 8 * pads + 4, "d": 10}
-    store = {"w": 8 * math.ceil(cans / 2) + 2, "d": 14}
-    wide = yard["w"] + 8 + store["w"]
     toward = spin(shapely.Point(supply), -turn) if supply else None
-
-    # Try the power yard all along both long sides, and keep the spot with the most room
-    best = None
-    for side in (-1, 1):
-        for at in np.linspace(x0 + wide / 2, x1 - wide / 2, 9) if x1 - x0 > wide else [(x0 + x1) / 2]:
-            near = runs(shape, at) or [[z0, z1]]
-            wall = near[0][0] if side < 0 else near[-1][1]
-            z = wall + side * 16
-            spot = shapely.box(at - wide / 2, z - 8, at + wide / 2, z + 8)
-            hit = spot.intersection(shape).area + sum(spot.intersection(n).area for n in trucks)
-            far = math.hypot(at - toward.x, z - toward.y) if toward else 0
-            cost = hit * 50 + abs(at - (x0 + x1) / 2) + far * 0.02
-            if best is None or cost < best[0]:
-                best = (cost, side, at, z)
-    _, side, at, z = best
+    side, substation, battery = yard(shape, [spin(n, -turn) for n in neighbors], toward, need_mw, battery_mwh)
     if side > 0:  # the drawing always keeps its yard at the back, so turn the whole thing around instead
-        shape, turn, at, z = spin(shape, 180), turn + 180, -at, -z
-        x0, z0, x1, z1 = shape.bounds
-    left = at - wide / 2
-    substation = {"x": round(left + yard["w"] / 2, 1), "z": round(z, 1), **yard, "pads": pads}
-    battery = {"x": round(left + wide - store["w"] / 2, 1), "z": round(z, 1), **store, "cans": cans}
+        shape, turn = spin(shape, 180), turn + 180
+        for box in (substation, battery):
+            box.update(x=-box["x"], z=-box["z"])
+    x0, z0, x1, z1 = shape.bounds
 
     # Stages take their share of the real floor, whatever its shape
-    steps = np.linspace(x0, x1, 240)
-    depth = np.array([sum(b - a for a, b in runs(shape, x)) for x in (steps[:-1] + steps[1:]) / 2])
-    filled = np.r_[0, np.cumsum(depth)] / max(depth.sum(), 1e-9)
-    edges = np.interp(np.cumsum([0, *(s[2] for s in k["stages"])]), filled, steps)
-    inside = shapely.buffer(shape, -4)
-    shapely.prepare(inside)
+    x, z = sprinkle(shape)
+    far = np.hypot(x - substation["x"], z - substation["z"])
+    edges = [x0, *np.quantile(x, np.cumsum([s[2] for s in k["stages"][:-1]])), x1]
+    walls = [[], *rooms(shape, edges[1:-1])]
+    mids = [(a + b) / 2 for a, b in zip(edges, edges[1:])]
     on_floor = {}
     for _, _, share, system in k["stages"]:
         on_floor[system] = on_floor.get(system, 0) + share
-    budget = MAX_THINGS // len(k["stages"]) * (x1 - x0) * (z1 - z0) / shape.area
     stages = []
-    for (name, thing, share, system), a, b in zip(k["stages"], edges[:-1], edges[1:]):
+    for (name, thing, share, system), a, b, wall, middle in zip(
+        k["stages"], edges, edges[1:], walls, rooms(shape, mids)
+    ):
         t = THINGS[thing]
-        tall = min(t["h"], height - 1.5)
-        spots = fill(thing, a, b, z1 - z0, budget)
-        mid = (z0 + z1) / 2
-        half_w, half_d = t["w"] / 2, t["d"] / 2
-        ok = [
-            [x, round(z + mid, 1)]
-            for x, z in spots
-            if inside.contains(shapely.box(x - half_w, z + mid - half_d, x + half_w, z + mid + half_d))
-        ]
+        spots, cut = fill(thing, a, b, shape, share * shape.area * len(k["stages"]) / MAX_THINGS)
+        front = middle[-1][1] if middle else z1
         stages.append(
             {
                 "name": name,
@@ -323,60 +427,44 @@ def fit(
                 "x0": round(a, 1),
                 "x1": round(b, 1),
                 "share": round(share / on_floor[system], 3),
-                "size": [t["w"], round(tall, 1), t["d"]],
-                "at": ok,
-                "wall": runs(shape, a) if stages else [],
-                "front": (runs(shape, (a + b) / 2) or [[z0, z1]])[-1][1],
+                "size": [round(t["w"] * cut, 1), round(min(t["h"], height - 1.5), 1), round(t["d"] * cut, 1)],
+                "at": spots,
+                "reach": covered(far[(x >= a) & (x <= b)]),
+                "wall": np.round(wall, 1).tolist(),
+                "front": round(front, 1),
                 # The name stands clear of every wall near it
-                "clear": max((runs(shape, x) or [[z0, z0]])[-1][1] for x in np.linspace(a - 14, b + 14, 9)),
+                "clear": round(max(front, z[(x > a - 14) & (x < b + 14)].max()), 1),
             }
         )
 
     # The main run follows the back wall from the yard, then drops down the middle of each stage
-    top = round(height - 1.2, 1)
-    mids = [round((s["x0"] + s["x1"]) / 2, 1) for s in stages]
-    begin = substation["x"]
-
-    def run(x: float, y: float, drop: bool = False) -> list[list[float]]:
-        way, room = [], None
-        for v in np.linspace(begin, x, max(2, int(abs(x - begin) / 2) + 1)):
-            rooms = runs(shape, v) or [[z0, z1]]
-            # A courtyard splits the floor in two, and the run stays in the part it is in
-            room = next((r for r in rooms if room and r[0] < room[1] - 4 and r[1] > room[0] + 4), rooms[0])
-            way.append((round(float(v), 1), round(room[0] + 3, 1)))
-        line = way[:1]
-        for (ax, az), (bx, bz) in zip(way, way[1:]):
-            if abs(az - bz) > 3 * abs(ax - bx):  # the wall steps in or out here, so the run turns a corner indoors
-                line.append((ax, bz) if bz > az else (bx, az))
-            line.append((bx, bz))
-        line = shapely.get_coordinates(shapely.simplify(shapely.LineString(line), 0.5)).round(1).tolist()
-        if drop:
-            line.append([line[-1][0], round(max(room[1] - 6, line[-1][1]), 1)])
-        return [[begin, 3, substation["z"]], *([vx, y, vz] for vx, vz in line)]
-
+    way, top = wiring(shape, substation["x"]), round(height - 1.2, 1)
+    run = lambda to, y, drop=False: [
+        [substation["x"], 3, substation["z"]],
+        *([vx, y, vz] for vx, vz in way(to, drop)),
+    ]
     feeds = [
-        {
-            "system": s["system"],
-            "share": s["share"],
-            "to": s["name"],
-            "path": run(m, top, drop=True),
-        }
+        {"system": s["system"], "share": s["share"], "to": s["name"], "path": run(m, top, drop=True)}
         for s, m in zip(stages, mids)
     ]
     for system in ("cold", "process"):
         if system not in on_floor:
             feeds.append({"system": system, "share": 1, "to": stages[1]["name"], "path": feeds[1]["path"]})
-    ends = (round(x0 + 8, 1), round(x1 - 8, 1))
-    for x in ends:
-        feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": run(x, round(height + 1.5, 1))})
+    if "air" not in on_floor:
+        over = round(height + 1.5, 1)
+        for end in (x0 + 8, x1 - 8):
+            feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": run(end, over)})
     feeds.append(
-        {"system": "building", "share": 1, "to": "Lights and controls", "path": run(ends[0], round(top - 1.5, 1))}
+        {"system": "building", "share": 1, "to": "Lights and controls", "path": run(x0 + 8, round(top - 1.5, 1))}
     )
+    # The page draws each unit on the roof 9 by 5 meters, and all of it has to stand on the building
     n = max(2, int((x1 - x0) // 36))
+    along = x0 + (x1 - x0) * (np.arange(n) + 0.5) / n
     roof = [
-        [round(x, 1), round(a + (b - a) * f, 1)]
-        for x in x0 + (x1 - x0) * (np.arange(n) + 0.5) / n
-        for a, b in runs(shape, x)
+        [round(float(at), 1), round(a + (b - a) * f, 1)]
+        for at, clear in zip(along, rooms(shape, along, 9))
+        for a, b in clear
+        if b - a > 5
         for f in ((0.3, 0.7) if b - a > 50 else (0.5,))
     ]
     return {
@@ -385,8 +473,10 @@ def fit(
         "height": round(height, 1),
         "bay": BAY,
         "outline": np.round(shapely.get_coordinates(shape), 1).tolist(),
+        "reach": covered(far),
         "stages": stages,
-        "feeds": [f for f in feeds if k["shares"][f["system"]] > 0],
+        # Where the power stops, the lights of a plain warehouse stay on, whatever the kind
+        "feeds": [f for f in feeds if k["shares"][f["system"]] > 0 or f["system"] == "building"],
         "substation": substation,
         "battery": battery,
         "chillers": None,
