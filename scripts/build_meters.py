@@ -1,8 +1,8 @@
 """Builds three small files of real, metered electricity from what scripts/data/fetch.py meters downloads.
 
 data/clean/metered_buildings.csv  warehouses and factories of 50,000 square feet and up in California and four cities,
-                                  from the reports their owners file, one row a building. `building` is its id in
-                                  data/buildings.db when it can be told which roof it is.
+                                  from the reports their owners file, one row a building. `building` is the spot
+                                  its page in the app opens by, when it can be told which roof it is.
 data/clean/metered_plants.csv     factories and warehouses across the country, from the visits engineers make for the
                                   Department of Energy. No names or addresses, but most say what peak they are billed for.
 data/clean/metered_survey.csv     the warehouses in the Energy Information Administration's survey of buildings. No places
@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT))
 from poprocks.atlas import miles_between  # noqa: E402
 from poprocks.engine import Engine  # noqa: E402
 from poprocks.placing import core, halves  # noqa: E402
+from poprocks.records import spot  # noqa: E402
 
 RAW, CLEAN = ROOT / "data" / "raw" / "meters", ROOT / "data" / "clean"
 
@@ -273,8 +274,8 @@ def roof(r: dict) -> int | None:
     if there and told[0] and told == door(there["address"], r["state"]):
         return there["id"]
     town = engine.placing.where(f"{r['city']}, {r['state']} {str(r['zip'])[:5]}")
-    spot = town["spots"][0] if town and town["spots"] else None
-    named, how = engine.placing.find(r["address"], town, spot, int(r["sqft"])) or (None, "")
+    around = town["spots"][0] if town and town["spots"] else None
+    named, how = engine.placing.find(r["address"], town, around, int(r["sqft"])) or (None, "")
     if named:
         its = door(named["address"], r["state"])[0]
         away = miles_between(*point, named["lon"], named["lat"]) if point else None
@@ -300,7 +301,8 @@ def place(rows: list[dict]):
     for building, claims in wants.items():
         sizes, doors = [r["sqft"] for r in claims], {door(r["address"], r["state"]) for r in claims}
         if len(doors) == 1 and max(sizes) <= min(sizes) * (1 + SAME):
-            max(claims, key=lambda r: r["year"])["building"] = building
+            row = the_engine().buildings.get([building])[0]
+            max(claims, key=lambda r: r["year"])["building"] = spot(row["lon"], row["lat"])
 
 
 # ---------- plant visits ----------
