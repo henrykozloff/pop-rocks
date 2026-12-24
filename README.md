@@ -29,7 +29,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Checks its guess in front of you.** Beside its own guess, each building shows four real listings closest in size, with the amps they state and a link to each page.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
 - **Finds buildings for a need.** Type a town or a state instead of an address, then how many square feet your client wants to automate. It lists the 24 best fits, each with its roof height, its use and whether it likely runs all of the need, only just would, or would if the lease promises more than an even share of the power. The map rings say the same. When no single building could do it, it says how many smaller ones would. The list downloads as a spreadsheet.
-- **Ranks a broker's own list.** Paste the buildings that are available, straight out of a spreadsheet or an email, or open the Excel file. Pop Rocks finds each one on the map, uses the sizes and amps the list gives, and puts the easiest to automate first. Every row says how it was found, and one that isn't on the map still gets an answer from its size and its town. The spreadsheet comes back with your own rows and columns and the answers added on the right.
+- **Ranks a broker's own list.** Paste the buildings that are available, straight out of a spreadsheet or an email, or open the Excel file. Pop Rocks finds each one on the map, uses the sizes and amps the list gives, and puts the easiest to automate first. Suites get their share of the building's amps, or their own when the list gives them. Every row says how it was found, and one that isn't on the map still gets an answer from its size and its town. It downloads as a spreadsheet with your own columns, the answers beside them and the easiest building on top.
 - **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. The text never leaves your computer.
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Prints for a client.** The report prints as a clean document with the blueprint on top.
@@ -81,6 +81,25 @@ It is a screen, not a utility study. A likely yes means the wires nearby are the
 | Factories | 22 | 14 fall between half and twice. The guess is 118% of what the middle one has |
 
 So it is a fair starting point for a warehouse and a loose one for a factory, which is why the app shows what half and twice as many amps would mean. Only the step at a million square feet was set with these listings in view. They also lean toward buildings that have something to brag about, because a listing with weak power tends not to mention it. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
+
+## Does it find the right building?
+
+A ranked list is only as good as the buildings behind it, and a wrong match is worse than none. `python scripts/benchmark_list.py` takes 400 real buildings, writes each one down the way a broker might, and checks which roof comes back.
+
+| What the row gives | Right | Wrong | Not placed |
+| --- | --- | --- | --- |
+| Address, town and state | 400 | 0 | 0 |
+| The same, with a size up to 10% off | 400 | 0 | 0 |
+| Only a ZIP code | 370 | 0 | 0 |
+| Only a state | 396 | 0 | 4 |
+| A suite's size and nothing else | 400 | 0 | 0 |
+| A typo in Street, Road or Drive | 325 | 0 | 21 |
+| No Street, Road or Drive | 368 | 0 | 16 |
+| No North, South, East or West | 131 | 0 | 6 |
+| House number off by 2 to 10 | 385 | 6 | 9 |
+| Not on the map at all | 0 | 37 | 363 |
+
+Some rows of the table have fewer than 400, because not every address has a street type, a direction or a ZIP code to leave out. A row that can't be placed says so and is answered from its size and its town. A match by street and size is marked as something to check, because that is where the wrong ones are. The last line is the hardest case: the building isn't on the map at all, and one next door is about the same size.
 
 ## Does the land ranking hold up?
 
