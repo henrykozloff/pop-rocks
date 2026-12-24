@@ -351,7 +351,7 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
       <p>
         These are about the size you need and within 15 miles, and{" "}
         {readier
-          ? `the grid beside them looks readier to bring the ${mw(site.mw)} the whole floor would take`
+          ? `the grid beside them looks readier to bring the ${mw(site.mw)} to ask the utility for`
           : "their substation is closer, which usually makes more power quicker to bring"}
         . On its usual service, each would run at least as much floor as this one. Pop Rocks can't tell which ones are
         for lease or sale.

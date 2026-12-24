@@ -201,10 +201,17 @@ const has = ({ service: s }: Compared) =>
 const rest = ({ service: s, outside, mw: need }: Compared) => {
   if (s.short_amps > 0)
     return tight(
-      `The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
+      `For the whole floor, ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
   const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
   return tight(`The whole floor takes about ${amps(s.need_amps)} of them.${half}`);
+};
+
+// Many have no name on the map: "The substation is 1.3 miles southwest, 138 kV."
+const substation = ({ text, mi, way }: NonNullable<Compared["supply"]>) => {
+  const nameless = /^(?:Unnamed substation|Where mapped lines end), /;
+  const far = `${miles(mi)} ${way}`;
+  return `The substation is ${nameless.test(text) ? `${far}, ${text.replace(nameless, "")}` : `${text}, ${far}`}.`;
 };
 
 // What the building is, and what stands outside it
@@ -212,7 +219,7 @@ const stands = ({ building: b, supply, utility }: Compared) =>
   tight(
     [
       `${b.height ? `${Math.round(b.height * 3.281)} feet to the roof` : "Roof height not mapped"}${b.use && `, marked ${b.use.toLowerCase()}`}.`,
-      supply && `The substation is ${supply.text}, ${miles(supply.mi)} ${supply.way}.`,
+      supply && substation(supply),
       utility && `The utility is likely ${utility}.`,
     ]
       .filter(Boolean)
