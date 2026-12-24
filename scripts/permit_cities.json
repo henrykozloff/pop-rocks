@@ -1,0 +1,547 @@
+{
+  "seattle": {
+    "name": "Seattle",
+    "place": "Seattle, WA",
+    "url": "https://cos-data.seattle.gov/resource/c4tj-daue.json",
+    "words": "description",
+    "address": [
+      "originaladdress1"
+    ],
+    "zip": "originalzip",
+    "day": "issueddate",
+    "number": "permitnum",
+    "kind": "permitclass",
+    "reader": "socrata"
+  },
+  "los-angeles-2020": {
+    "name": "Los Angeles",
+    "place": "Los Angeles, CA",
+    "url": "https://data.lacity.org/resource/ysqd-apz7.json",
+    "words": "work_desc",
+    "address": [
+      "primary_address"
+    ],
+    "zip": "zip_code",
+    "at": [
+      "lon",
+      "lat"
+    ],
+    "day": "issue_date",
+    "number": "permit_nbr",
+    "kind": "permit_sub_type",
+    "reader": "socrata"
+  },
+  "los-angeles-2010": {
+    "name": "Los Angeles",
+    "place": "Los Angeles, CA",
+    "url": "https://data.lacity.org/resource/yaaf-cyfa.json",
+    "words": "work_desc",
+    "address": [
+      "primary_address"
+    ],
+    "zip": "zip_code",
+    "at": [
+      "lon",
+      "lat"
+    ],
+    "day": "issue_date",
+    "number": "permit_nbr",
+    "kind": "permit_sub_type",
+    "reader": "socrata"
+  },
+  "los-angeles-before": {
+    "name": "Los Angeles",
+    "place": "Los Angeles, CA",
+    "url": "https://data.lacity.org/resource/h8me-eag6.json",
+    "words": "work_desc",
+    "address": [
+      "primary_address"
+    ],
+    "zip": "zip_code",
+    "at": [
+      "lon",
+      "lat"
+    ],
+    "day": "issue_date",
+    "number": "permit_nbr",
+    "kind": "permit_sub_type",
+    "reader": "socrata"
+  },
+  "chicago": {
+    "name": "Chicago",
+    "place": "Chicago, IL",
+    "url": "https://data.cityofchicago.org/resource/ydr8-5enu.json",
+    "words": "work_description",
+    "address": [
+      "street_number",
+      "street_direction",
+      "street_name"
+    ],
+    "at": [
+      "longitude",
+      "latitude"
+    ],
+    "day": "issue_date",
+    "number": "permit_",
+    "kind": "permit_type",
+    "reader": "socrata"
+  },
+  "new-orleans": {
+    "name": "New Orleans",
+    "place": "New Orleans, LA",
+    "url": "https://data.nola.gov/resource/72f9-bi28.json",
+    "words": "description",
+    "address": [
+      "originaladdress1"
+    ],
+    "zip": "originalzip",
+    "day": "issuedate",
+    "number": "permitnum",
+    "kind": "permitclass",
+    "reader": "socrata"
+  },
+  "new-york": {
+    "name": "New York City",
+    "place": "New York, NY",
+    "url": "https://data.cityofnewyork.us/resource/dm9a-ab7w.json",
+    "words": "job_description",
+    "address": [
+      "house_number",
+      "street_name"
+    ],
+    "zip": "zip_code",
+    "at": [
+      "gis_longitude",
+      "gis_latitude"
+    ],
+    "day": "permit_issued_date",
+    "number": "job_filing_number",
+    "kind": "building_use_type",
+    "reader": "socrata"
+  },
+  "mesa": {
+    "name": "Mesa",
+    "place": "Mesa, AZ",
+    "url": "https://citydata.mesaaz.gov/resource/dzpk-hxfb.json",
+    "words": "description_of_work",
+    "address": [
+      "property_address"
+    ],
+    "at": [
+      "longitude",
+      "latitude"
+    ],
+    "day": "issued_date",
+    "number": "permit_number",
+    "kind": "type_of_work",
+    "reader": "socrata"
+  },
+  "austin": {
+    "name": "Austin",
+    "place": "Austin, TX",
+    "url": "https://datahub.austintexas.gov/resource/3syk-w9eu.json",
+    "words": "description",
+    "address": [
+      "original_address1"
+    ],
+    "zip": "original_zip",
+    "at": [
+      "longitude",
+      "latitude"
+    ],
+    "day": "issue_date",
+    "number": "permit_number",
+    "kind": "permit_class_mapped",
+    "reader": "socrata"
+  },
+  "dallas": {
+    "name": "Dallas",
+    "place": "Dallas, TX",
+    "url": "https://www.dallasopendata.com/resource/e7gq-4sah.json",
+    "words": "work_description",
+    "address": [
+      "street_address"
+    ],
+    "zip": "zip_code",
+    "day": "issued_date",
+    "number": "permit_number",
+    "kind": "land_use",
+    "reader": "socrata"
+  },
+  "montgomery-md": {
+    "name": "Montgomery County",
+    "place": "Rockville, MD",
+    "url": "https://data.montgomerycountymd.gov/resource/qxie-8qnp.json",
+    "words": "description",
+    "address": [
+      "stno",
+      "predir",
+      "stname",
+      "suffix"
+    ],
+    "town": "city",
+    "zip": "zip",
+    "day": "issueddate",
+    "number": "permitno",
+    "kind": "applicationtype",
+    "reader": "socrata"
+  },
+  "baton-rouge": {
+    "name": "Baton Rouge",
+    "place": "Baton Rouge, LA",
+    "url": "https://data.brla.gov/resource/7fq7-8j7r.json",
+    "words": "projectdescription",
+    "address": [
+      "streetaddress"
+    ],
+    "zip": "zip",
+    "at": [
+      "long",
+      "lat"
+    ],
+    "day": "issueddate",
+    "number": "permitnumber",
+    "kind": "permittype",
+    "reader": "socrata"
+  },
+  "cleveland": {
+    "name": "Cleveland",
+    "place": "Cleveland, OH",
+    "reader": "arcgis",
+    "url": "https://services3.arcgis.com/dty2kHktVXHrqO8i/arcgis/rest/services/Building_Permits/FeatureServer/0/query",
+    "words": "WORK_DESCRIPTION",
+    "address": [
+      "PRIMARY_ADDRESS"
+    ],
+    "day": "ISSUE_DATE",
+    "number": "PERMIT_ID",
+    "kind": "PERMIT_TYPE",
+    "at": [
+      "LON",
+      "LAT"
+    ]
+  },
+  "detroit": {
+    "name": "Detroit",
+    "place": "Detroit, MI",
+    "reader": "arcgis",
+    "url": "https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/bseed_trades_permits/FeatureServer/0/query",
+    "words": "work_description",
+    "address": [
+      "address"
+    ],
+    "day": "issued_date",
+    "number": "record_id",
+    "kind": "permit_type",
+    "zip": "zip_code",
+    "at": [
+      "longitude",
+      "latitude"
+    ]
+  },
+  "fort-worth": {
+    "name": "Fort Worth",
+    "place": "Fort Worth, TX",
+    "reader": "arcgis",
+    "url": "https://services5.arcgis.com/3ddLCBXe1bRt7mzj/arcgis/rest/services/CFW_Open_Data_Development_Permits_View/FeatureServer/0/query",
+    "words": "B1_WORK_DESC",
+    "address": [
+      "Addr_No",
+      "Direction",
+      "Street_Name",
+      "Street_Suffix"
+    ],
+    "day": "File_Date",
+    "number": "Permit_No",
+    "kind": "Permit_Type",
+    "zip": "Zip_Code"
+  },
+  "irving": {
+    "name": "Irving",
+    "place": "Irving, TX",
+    "reader": "arcgis",
+    "url": "https://services3.arcgis.com/OfsJXUlu8pSkbl7B/arcgis/rest/services/Commercial_Permits_Issued_2_15_22_Present/FeatureServer/0/query",
+    "words": "Project_Description",
+    "address": [
+      "Address"
+    ],
+    "day": "Issued_Date",
+    "number": "Permit__",
+    "kind": "Permit_Type"
+  },
+  "philadelphia": {
+    "name": "Philadelphia",
+    "place": "Philadelphia, PA",
+    "reader": "carto",
+    "url": "https://phl.carto.com/api/v2/sql",
+    "words": "approvedscopeofwork",
+    "address": [
+      "address"
+    ],
+    "day": "permitissuedate",
+    "number": "permitnumber",
+    "kind": "permittype",
+    "zip": "zip",
+    "at": [
+      "lon",
+      "lat"
+    ],
+    "table": "permits",
+    "page": "https://opendataphilly.org/datasets/licenses-and-inspections-building-and-zoning-permits/"
+  },
+  "boston": {
+    "name": "Boston",
+    "place": "Boston, MA",
+    "reader": "ckan",
+    "url": "https://data.boston.gov/api/3/action/datastore_search_sql",
+    "words": "comments",
+    "address": [
+      "address"
+    ],
+    "day": "issued_date",
+    "number": "permitnumber",
+    "kind": "worktype",
+    "zip": "zip",
+    "town": "city",
+    "at": [
+      "x_longitude",
+      "y_latitude"
+    ],
+    "table": "6ddcd912-32a0-43df-9908-63574f8c7e77",
+    "page": "https://data.boston.gov/dataset/approved-building-permits"
+  },
+  "buffalo": {
+    "name": "Buffalo",
+    "place": "Buffalo, NY",
+    "reader": "socrata",
+    "url": "https://data.buffalony.gov/resource/9p2d-f3yt.json",
+    "words": "descofwork",
+    "address": [
+      "stname"
+    ],
+    "day": "issued",
+    "number": "apno",
+    "kind": "aptype",
+    "zip": "zip",
+    "at": [
+      "longitude",
+      "latitude"
+    ]
+  },
+  "cambridge": {
+    "name": "Cambridge",
+    "place": "Cambridge, MA",
+    "reader": "socrata",
+    "url": "https://data.cambridgema.gov/resource/hvtc-3ab9.json",
+    "words": "proposed_work_description",
+    "address": [
+      "full_address"
+    ],
+    "day": "issue_date",
+    "number": "viewpoint_id",
+    "kind": "permit_type",
+    "at": [
+      "longitude",
+      "latitude"
+    ]
+  },
+  "baltimore-2015": {
+    "name": "Baltimore",
+    "place": "Baltimore, MD",
+    "reader": "arcgis",
+    "url": "https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/Housing_and_Building_Permits__2015_to_2018/FeatureServer/0/query",
+    "words": "Description",
+    "address": [
+      "Address"
+    ],
+    "day": "IssuedDate",
+    "number": "CaseNumber",
+    "kind": "CaseNumber"
+  },
+  "baltimore-2019": {
+    "name": "Baltimore",
+    "place": "Baltimore, MD",
+    "reader": "arcgis",
+    "url": "https://baltegis.baltimorecity.gov/mapping/rest/services/Housing/DHCD_Open_Baltimore_Datasets/FeatureServer/3/query",
+    "words": "Description",
+    "address": [
+      "Address"
+    ],
+    "day": "IssuedDate",
+    "number": "CaseNumber",
+    "kind": "ExistingUse"
+  },
+  "somerville": {
+    "name": "Somerville",
+    "place": "Somerville, MA",
+    "reader": "socrata",
+    "url": "https://data.somervillema.gov/resource/nneb-s3f7.json",
+    "words": "project_description_or_business_name",
+    "address": [
+      "application_address"
+    ],
+    "day": "issue_date",
+    "number": "application_number",
+    "kind": "application_type",
+    "at": [
+      "application_longitude",
+      "application_latitude"
+    ]
+  },
+  "providence": {
+    "name": "Providence",
+    "place": "Providence, RI",
+    "reader": "socrata",
+    "url": "https://data.providenceri.gov/resource/ufmm-rbej.json",
+    "words": "description",
+    "address": [
+      "originaladdress1"
+    ],
+    "day": "applieddate",
+    "number": "permitnum",
+    "kind": "permittype",
+    "zip": "originalzip"
+  },
+  "tucson-recent": {
+    "name": "Tucson",
+    "place": "Tucson, AZ",
+    "reader": "arcgis",
+    "url": "https://gis.tucsonaz.gov/public/rest/services/PublicMaps/PermitsCode/MapServer/81/query",
+    "words": "DESCRIPTION",
+    "address": [
+      "ADDRESS"
+    ],
+    "day": "ISSUEDATE",
+    "number": "NUMBER",
+    "kind": "WORKCLASS",
+    "zip": "POSTALCODE",
+    "at": [
+      "LON",
+      "LAT"
+    ]
+  },
+  "tucson": {
+    "name": "Tucson",
+    "place": "Tucson, AZ",
+    "reader": "arcgis",
+    "url": "https://gis.tucsonaz.gov/public/rest/services/MapTucsonSearches/PermitCodeSearch/MapServer/1/query",
+    "words": "DESCRIPTION",
+    "address": [
+      "ADDRESS"
+    ],
+    "day": "",
+    "number": "NUMBER",
+    "kind": "WORKCLASS",
+    "at": [
+      "lon",
+      "lat"
+    ]
+  },
+  "tempe": {
+    "name": "Tempe",
+    "place": "Tempe, AZ",
+    "reader": "arcgis",
+    "url": "https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0/query",
+    "words": "Description",
+    "address": [
+      "OriginalAddress1"
+    ],
+    "day": "IssuedDateDtm",
+    "number": "PermitNum",
+    "kind": "PermitTypeDesc",
+    "zip": "OriginalZip",
+    "at": [
+      "Longitude",
+      "Latitude"
+    ]
+  },
+  "aurora": {
+    "name": "Aurora",
+    "place": "Aurora, CO",
+    "reader": "arcgis",
+    "url": "https://ags.auroragov.org/aurora/rest/services/OpenData/MapServer/44/query",
+    "words": "FolderDescription",
+    "address": [
+      "Address"
+    ],
+    "day": "InDate",
+    "number": "Permit_",
+    "kind": "FolderDesc",
+    "at": [
+      "lon",
+      "lat"
+    ]
+  },
+  "phoenix": {
+    "name": "Phoenix",
+    "place": "Phoenix, AZ",
+    "reader": "arcgis",
+    "url": "https://mapportal.phoenix.gov/pds/rest/services/ShapePHX/ShapePHXPermitsPoints_DL/MapServer/0/query",
+    "words": "SCOPE",
+    "address": [
+      "ADDRESS"
+    ],
+    "day": "PERMIT_ISSUE_DATE",
+    "number": "PERMIT_NUMBER",
+    "kind": "PERMIT_TYPE",
+    "at": [
+      "lon",
+      "lat"
+    ]
+  },
+  "las-vegas": {
+    "name": "Las Vegas",
+    "place": "Las Vegas, NV",
+    "reader": "arcgis",
+    "url": "https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/BuildingPermits_MapData/FeatureServer/0/query",
+    "words": "DESCRIPTION",
+    "address": [
+      "PROPERTY"
+    ],
+    "day": "ISSUE_DT",
+    "number": "APNO",
+    "kind": "WORKTYPE",
+    "at": [
+      "lon",
+      "lat"
+    ]
+  },
+  "pittsburgh": {
+    "name": "Pittsburgh",
+    "place": "Pittsburgh, PA",
+    "reader": "ckan",
+    "url": "https://data.wprdc.org/api/3/action/datastore_search_sql",
+    "words": "work_description",
+    "address": [
+      "address"
+    ],
+    "day": "issue_date",
+    "number": "permit_id",
+    "kind": "permit_type",
+    "zip": "zip_code",
+    "at": [
+      "longitude",
+      "latitude"
+    ],
+    "table": "f4d1177a-f597-4c32-8cbf-7885f56253f6",
+    "page": "https://data.wprdc.org/dataset/pli-permits"
+  },
+  "cook-county": {
+    "name": "Cook County",
+    "place": "Elk Grove Village, IL",
+    "reader": "cook",
+    "url": "https://datacatalog.cookcountyil.gov/resource/6yjf-dfxs.json",
+    "words": "work_description",
+    "address": [
+      "prop_address_full"
+    ],
+    "day": "date_issued",
+    "number": "local_permit_number",
+    "kind": "job_code_primary",
+    "town": "municipality",
+    "at": [
+      "lon",
+      "lat"
+    ]
+  }
+}
