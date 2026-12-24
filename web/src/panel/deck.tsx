@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Site } from "../api";
-import { hour as hourText, money, MONTHS, mw } from "../format";
+import { hour as hourText, money, MONTHS, mw, percent } from "../format";
 import { at, caseOf, type Moment } from "../three/blueprint";
 
 // The controls under the blueprint: one day of power, hour by hour. Drag across it to move the time.
@@ -13,6 +13,20 @@ const W = 720,
 function story(site: Site, name: ReturnType<typeof caseOf>) {
   if (site.answer.level === "no")
     return "The grid here can't feed this plant, so the floor stays dark. The chart shows what it would need.";
+  if (site.building) {
+    const { cases } = site.energy,
+      [own, sun, both] = [cases.grid.share, cases.solar.share, cases.both.share].map(percent);
+    if (own === "All")
+      return `Its own service carries the whole floor, day and night, with ${mw(site.energy.cap_mw! - site.energy.need_mw)} to spare in the hottest hour.`;
+    if (name === "grid")
+      return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor runs and the rest stays dark.`;
+    if (name === "solar")
+      return sun === own
+        ? "The roof can't light any more of the floor by itself, because the robots work all night."
+        : `With the roof, ${sun} of the floor runs instead of ${own}.`;
+    if (name === "battery") return "A battery alone only moves power around the day, and this load hardly rests.";
+    return `Roof and battery together run ${both === "All" ? "all" : both} of the floor instead of ${own}.`;
+  }
   const { cases } = site.energy,
     plain = cases.grid,
     now = cases[name];
@@ -35,7 +49,9 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
 }
 
 // What the lines are when the view pulls back
-function key({ around: { lines, highways, rail, ground } }: Site) {
+function key({ building, around: { lines, highways, rail, ground } }: Site) {
+  if (building && !lines.length)
+    return "The faint outlines are the real buildings next door. The street lines that feed this one aren't on any public map.";
   if (!lines.length && !highways.length && !rail.length)
     return "No power line, freeway or railroad is mapped within 3 miles of here.";
   const others = [highways.length && "white ones are freeways", rail.length && "dashed ones are rail"]
@@ -88,7 +104,8 @@ export function Deck({
       grid: Math.max(0, g),
       store: Math.max(0, day.battery[moment.month][h]),
       sun: moment.solar ? energy.solar[moment.month][h] : 0,
-      load: energy.load[moment.month][h].reduce((a, b) => a + b, 0),
+      load: day.load[moment.month][h],
+      need: energy.load[moment.month][h].reduce((a, b) => a + b, 0),
     }));
     // One scale for the whole year, so months can be compared
     const tall = (c: Site["energy"]["cases"]["grid"], sun: boolean) =>
@@ -103,12 +120,15 @@ export function Deck({
         tall(energy.cases.solar, true),
         tall(energy.cases.battery, false),
         energy.peak_mw,
+        (energy.cap_mw ?? 0) < 2 * energy.peak_mw ? (energy.cap_mw ?? 0) : 0, // far off the top it would only squash the rest
       ) * 1.06;
     return { hours, top };
   }, [energy, day, moment.month, moment.solar]);
 
   const y = (v: number) => H - (v / top) * H,
     bar = W / 24;
+  const small = site.mw * 0.002; // too little to talk about
+  const short = hours.some((h) => h.need - h.load > small);
   const line = hours.map((h, i) => `${i ? "L" : "M"}${i * bar} ${y(h.load)}H${(i + 1) * bar}`).join("");
   const now = {
     grid: at(day.grid[moment.month], moment.hour),
@@ -144,7 +164,7 @@ export function Deck({
         </p>
         <button onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play the day"}</button>
         <button className="look" onClick={() => (onLook(near ? "around" : "plant"), setNear(!near))}>
-          {near ? "See the land around it" : "Back to the plant"}
+          {near ? "See what is around it" : site.building ? "Back to the building" : "Back to the plant"}
         </button>
         <span className="push" />
         {!dead && (
@@ -168,22 +188,22 @@ export function Deck({
         <span className="key grid">
           {dead
             ? `Would need ${mw(Math.max(0, now.grid))}`
-            : now.grid < -0.05
+            : now.grid < -small
               ? `Back to the grid ${mw(-now.grid)}`
               : `Grid ${mw(Math.max(0, now.grid))}`}
         </span>
         {moment.battery && (
           <span className="key store">
-            {now.store < -0.05
+            {now.store < -small
               ? `Battery taking ${mw(-now.store)}`
-              : now.store > 0.05
+              : now.store > small
                 ? `Battery ${mw(now.store)}`
                 : "Battery resting"}
           </span>
         )}
         {moment.solar && <span className="key sun">Roof {mw(now.sun)}</span>}
         <span className="key load">
-          Plant uses{" "}
+          {site.building ? "Floor uses" : "Plant uses"}{" "}
           {mw(
             at(
               hours.map((h) => h.load),
@@ -191,6 +211,7 @@ export function Deck({
             ),
           )}
         </span>
+        {short && <span className="key unmet">Not powered</span>}
       </div>
       <svg
         ref={chart}
@@ -221,6 +242,15 @@ export function Deck({
             lit = Math.floor(moment.hour) === i;
           return (
             <g key={i} opacity={lit ? 1 : 0.8}>
+              {h.need - h.load > small && (
+                <rect
+                  className="unmet"
+                  x={i * bar + GAP / 2 + 0.5}
+                  width={bar - GAP - 1}
+                  y={y(h.need)}
+                  height={Math.max(0, Math.min(y(h.load), c) - y(h.need) - 2)}
+                />
+              )}
               <rect className="grid" x={i * bar + GAP / 2} width={bar - GAP} y={a} height={H - a} />
               <rect className="store" x={i * bar + GAP / 2} width={bar - GAP} y={b} height={Math.max(0, a - b - 1)} />
               <rect className="sun" x={i * bar + GAP / 2} width={bar - GAP} y={c} height={Math.max(0, b - c - 1)} />
@@ -228,6 +258,9 @@ export function Deck({
           );
         })}
         <path className="use" d={line} />
+        {energy.cap_mw !== null && energy.cap_mw < top && (
+          <line className="cap" x1={0} x2={W} y1={y(energy.cap_mw)} y2={y(energy.cap_mw)} />
+        )}
         <line className="head" x1={(moment.hour / 24) * W} x2={(moment.hour / 24) * W} y1={0} y2={H} />
       </svg>
       <div className="deck-axis" aria-hidden="true">

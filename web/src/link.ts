@@ -1,12 +1,21 @@
-import type { Ask, Place, Site, Spot } from "./api";
+import type { Ask, Fit, Place, Site, Spot } from "./api";
 
 // Every screen has its own address, so a reload or a copied link opens the same one.
 // ?list&kind=cells&sqft=2000000&in=Ohio&states=OH&as=state or ?site=451234&kind=cells&sqft=2000000
+// or ?building=-117.61808,33.88447&kind=robotics&amps=3000
 
-type Target = { view: "list" | "site"; ask: Ask; spot: Spot } | { view: "saved" };
+type Target =
+  | { view: "list" | "site"; ask: Ask; spot: Spot }
+  | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
+  | { view: "saved" }
+  | { view: "land" };
 
 const pair = (lon: number, lat: number) => `${lon},${lat}`;
 const split = (s: string) => s.split(",").map(Number) as [number, number];
+
+export function toBuilding({ lon, lat }: { lon: number; lat: number }, { kind, amps, volts }: Fit) {
+  return `./?building=${pair(lon, lat)}&kind=${kind}${amps ? `&amps=${amps}` : ""}${volts ? `&volts=${volts}` : ""}`;
+}
 
 export function toLink(view: string, ask?: Ask, site?: Site) {
   const q = new URLSearchParams();
@@ -29,8 +38,18 @@ export function toLink(view: string, ask?: Ask, site?: Site) {
 export function fromLink(search: string): Target | null {
   const q = new URLSearchParams(search);
   if (q.has("saved")) return { view: "saved" };
+  if (q.has("land")) return { view: "land" };
   const kind = q.get("kind"),
+    building = q.get("building"),
     sqft = Number(q.get("sqft"));
+  if (building && kind) {
+    const [lon, lat] = split(building);
+    return {
+      view: "building",
+      at: { lon, lat },
+      fit: { kind, amps: Number(q.get("amps")) || null, volts: Number(q.get("volts")) || null },
+    };
+  }
   if (!kind || !sqft || !(q.has("list") || q.has("site"))) return null;
   const label = q.get("in"),
     near = q.get("near"),

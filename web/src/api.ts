@@ -9,6 +9,8 @@ export type Start = {
   min_sqft: number;
   max_sqft: number;
   sites: number;
+  indoors: string; // the automation a building is tried with first
+  buildings: number;
 };
 
 export type Part = { id: string; name: string; value: number };
@@ -50,6 +52,8 @@ export type Found = {
 export type Row = { label: string; value: string; detail: string; source: string; flag: boolean };
 export type CaseName = "grid" | "solar" | "battery" | "both";
 export type Case = {
+  share: number; // of the floor that can run on what the building's service carries
+  load: number[][];
   grid: number[][];
   battery: number[][];
   peak_mw: number;
@@ -63,6 +67,9 @@ export type Energy = {
   mw: number;
   ask_mw: number;
   peak_mw: number;
+  need_mw: number;
+  cap_mw: number | null; // the most its service can carry
+  always: string[]; // the systems that run whether or not the floor does
   systems: string[];
   names: Record<string, string>;
   load: number[][][];
@@ -83,6 +90,8 @@ export type Stage = {
   share: number;
   size: [number, number, number];
   at: [number, number][];
+  wall?: [number, number][];
+  front?: number;
 };
 export type Feed = { system: string; share: number; to: string; path: [number, number, number][] };
 export type Yard = { x: number; z: number; w: number; d: number };
@@ -93,8 +102,9 @@ export type Layout = {
   bay: number;
   stages: Stage[];
   feeds: Feed[];
-  substation: Yard;
-  battery: Yard;
+  substation: Yard & { pads?: number };
+  battery: Yard & { cans?: number };
+  outline?: [number, number][]; // a real building's walls
   chillers: Yard | null;
   hvac: [number, number][];
   docks: { in: [number, number][]; out: [number, number][] };
@@ -106,6 +116,7 @@ export type Around = {
   subs: { at: [number, number]; kv: number; name: string }[];
   highways: [number, number][][];
   rail: [number, number][][];
+  buildings?: { height: number; at: number[] }[]; // the big ones next door
   ground: { cells: number; size: number; cover: string; rows: number; height: number[] } | null;
 };
 export type Site = {
@@ -136,7 +147,48 @@ export type Site = {
   around: Around;
   // Where the middle of the building sits: meters east and south of the site's own spot, and its turn in degrees
   spot: { x: number; z: number; turn: number; lon: number; lat: number; crosses: string[] };
+  // Only for a building that already stands
+  place?: string;
+  building?: { sqft: number; use: string; name: string; height: number | null };
+  service?: Service;
+  fixes?: { what: string; share: number; text: string }[];
+  others?: { id: string; name: string; share: number; amps: number }[];
   sources: { short: string; as_of: string; name: string; url: string }[];
+};
+// The building's electrical service: what someone typed in, or what is usual for its size
+export type Service = {
+  amps: number;
+  volts: number;
+  known: boolean;
+  usual: number;
+  need_amps: number;
+  short_amps: number;
+  ask_for: string;
+  cap_mw: number;
+  share: number;
+  helped: number; // with a roof of solar and a battery
+  says: string;
+  source: string;
+};
+// The country's industrial floor by the square, in million square feet, and how much of it could run
+export type Skyline = {
+  kind: string;
+  cell_km: number;
+  at: number[];
+  floor: number[];
+  lit: number[];
+  count: number[];
+  share: number;
+  all: number;
+};
+export type Outline = {
+  id: number;
+  name: string;
+  sqft: number;
+  height: number | null;
+  lon: number;
+  lat: number;
+  at: number[];
 };
 export type Place = { kind: string; label: string; sub: string; lon: number; lat: number; states?: string[] };
 export type Saved = {
@@ -152,10 +204,15 @@ export type Saved = {
   own_mw: boolean;
   score: number;
   level: Level;
+  building: boolean | null;
+  amps: number | null;
+  volts: number | null;
 };
 
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
+// The automation to try in a building, and its service when someone knows it
+export type Fit = { kind: string; amps: number | null; volts: number | null };
 export type Spot = { id?: number | null; lon?: number; lat?: number };
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
@@ -186,6 +243,16 @@ export const check = (a: Ask) => get<Check>(`api/check?${scoutQuery(a)}`);
 export const place = (lon: number, lat: number) => get<{ name: string | null }>(`api/place?${query({ lon, lat })}`);
 export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
+export const building = (at: { lon: number; lat: number }, f: Fit) =>
+  get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
+export const skyline = (kind: string) => get<Skyline>(`api/skyline?${query({ kind })}`);
+export const outlines = (west: number, south: number, east: number, north: number) =>
+  get<Outline[]>(`api/buildings?${query({ west, south, east, north })}`);
+export const bytes = async (path: string) => {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error("The map files didn't load. Restart Pop Rocks.");
+  return res.arrayBuffer();
+};
 export const search = (q: string) => get<Place[]>(`api/search?${query({ q })}`);
 export const saved = () => get<Saved[]>("api/saved");
 export const save = (s: Omit<Saved, "id" | "saved_at">) =>

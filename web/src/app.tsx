@@ -1,27 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
-import type { Ask, Check, Found, Place, Saved, Site, Spot, Start } from "./api";
+import type { Ask, Check, Fit, Found, Place, Saved, Site, Skyline, Spot, Start } from "./api";
 import { count } from "./format";
-import { fromLink, toLink } from "./link";
+import { fromLink, toBuilding, toLink } from "./link";
+import { BuildingReport } from "./panel/building";
 import { Deck } from "./panel/deck";
+import { LandPanel } from "./panel/land";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
 import { StartPanel } from "./panel/start";
 import type { Moment } from "./three/blueprint";
+import type { Near } from "./three/map";
 import { Stage } from "./three/stage";
 
 // One screen of the panel. The browser's own back button walks through them, and so does Escape
-type Page = { from?: Page["view"]; scroll?: number } & (
-  | { view: "start" | "saved" }
+type Page = { from?: Page["view"]; scroll?: number; town?: Place } & (
+  | { view: "start" | "land" | "saved" }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "site"; ask: Ask; site: Site }
+  | { view: "building"; fit: Fit; site: Site }
 );
 type Clicked = { lon: number; lat: number; near: string | null };
 
-const READING = { list: "Checking every site against the grid", site: "Reading the grid around this site" };
+const READING = {
+  list: "Checking every site against the grid",
+  site: "Reading the grid around this site",
+  building: "Reading this building",
+};
 const PANEL = 448; // the panel and the gap beside it, in pixels. style.css has the same number
-const BACK = { start: "Back to the plan", list: "All sites", saved: "Saved sites", site: "Back" };
+const BACK = {
+  start: "All buildings",
+  land: "Back to the plan",
+  list: "All sites",
+  saved: "Saved",
+  site: "Back",
+  building: "Back",
+};
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -30,16 +45,18 @@ export function App() {
   const [facts, setFacts] = useState<Start | null>(null);
   const [page, setPage] = useState<Page>({ view: "start" });
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
+  const [fit, setFit] = useState<Fit>({ kind: "robotics", amps: null, volts: null });
+  const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [saving, setSaving] = useState(false);
   const [clicked, setClicked] = useState<Clicked | null>(null);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
-  const [close, setClose] = useState(false); // zoomed in far enough to see the wires
+  const [close, setClose] = useState<Near>("far");
   const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
-  const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: true, battery: true });
+  const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: false, battery: false });
   const host = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -60,16 +77,16 @@ export function App() {
     setPage(next);
     if (next.view === "list") setAsk(next.ask);
   }, []);
+  const linkTo = (p: Page) =>
+    p.view === "building"
+      ? toBuilding(p.site, p.fit)
+      : toLink(p.view, "ask" in p ? p.ask : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
       const key = `${performance.timeOrigin} ${trail.current.size}`;
       next.from = here.current.view;
       trail.current.set(key, next);
-      history.pushState(
-        key,
-        "",
-        toLink(next.view, "ask" in next ? next.ask : undefined, "site" in next ? next.site : undefined),
-      );
+      history.pushState(key, "", linkTo(next));
       land(next);
     },
     [land],
@@ -95,7 +112,13 @@ export function App() {
       land(next);
       if ("ask" in next) setAsk(next.ask);
     };
-    if (!to || to.view === "saved") return put({ view: to ? "saved" : "start" });
+    if (!to || to.view === "saved" || to.view === "land") return put({ view: to?.view ?? "start" });
+    if (to.view === "building")
+      return run(
+        READING.building,
+        () => api.building(to.at, to.fit),
+        (site) => (setFit({ ...to.fit, amps: null }), put({ view: "building", fit: to.fit, site })),
+      );
     const { ask, spot } = to;
     if (to.view === "list")
       run(
@@ -112,6 +135,7 @@ export function App() {
   }, [land, run]);
 
   const open = (spot: Spot, with_: Ask = ask) => {
+    if (page.view !== "site") setMoment((m) => ({ ...m, solar: true, battery: true }));
     setClicked(null);
     stage.current?.map.light(null);
     run(
@@ -120,24 +144,62 @@ export function App() {
       (site) => show({ view: "site", ask: with_, site }),
     );
   };
-  const openSaved = (s: Saved) =>
-    open(
-      { id: s.site, lon: s.lon, lat: s.lat },
-      { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
+  // A service that was typed in belongs to one building, so the next one starts from what is usual
+  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { ...fit, amps: null, volts: null }) => {
+    stage.current?.map.light(null);
+    run(
+      READING.building,
+      () => api.building(at, with_),
+      (site) => {
+        setMoment((m) => ({ ...m, solar: false, battery: false }));
+        show({ view: "building", fit: with_, site });
+      },
     );
+  };
+  // The same building with other automation or another service: the page stays, and only its numbers change
+  const refit = (next: Fit) => {
+    if (page.view !== "building") return;
+    setFit((f) => ({ ...f, kind: next.kind }));
+    run(
+      READING.building,
+      () => api.building(page.site, next),
+      (site) => {
+        const changed: Page = { ...page, fit: next, site };
+        trail.current.set(history.state, changed);
+        history.replaceState(history.state, "", linkTo(changed));
+        turn.current++;
+        here.current = changed;
+        setBusy("");
+        setPage(changed);
+      },
+    );
+  };
+  const openSaved = (s: Saved) =>
+    s.building
+      ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts })
+      : open(
+          { id: s.site, lon: s.lon, lat: s.lat },
+          { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
+        );
   const scout = (a: Ask) =>
     run(
       READING.list,
       () => api.scout(a),
       (found) => show({ view: "list", ask: a, found }),
     );
-  const goTo = (view: "start" | "saved") =>
+  const goTo = (view: "start" | "land" | "saved") =>
     page.view === view ? undefined : page.from === view ? history.back() : show({ view });
   const back = () => (page.from ? history.back() : show({ view: "start" }));
   // The map keeps one set of handlers for good, so it always calls the newest of these
-  const act = useRef({ site: (_: number) => {}, spot: (_: number, __: number) => {}, back: () => {} });
+  const act = useRef({
+    site: (_: number) => {},
+    spot: (_: number, __: number) => {},
+    building: (_: { lon: number; lat: number }) => {},
+    back: () => {},
+  });
   act.current = {
     back,
+    building: openBuilding,
     site: (id) => {
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
@@ -170,6 +232,7 @@ export function App() {
       s = stage.current = new Stage(host.current!, {
         onSite: (id) => act.current.site(id),
         onSpot: (lon, lat) => act.current.spot(lon, lat),
+        onBuilding: (at) => act.current.building(at),
         onClose: setClose,
       });
       s.map.load().catch(() => setProblem("The map files didn't load. Restart Pop Rocks."));
@@ -190,6 +253,7 @@ export function App() {
       (f) => {
         setFacts(f);
         setAsk((a) => ({ ...a, ...f.default }));
+        setFit((a) => ({ ...a, kind: f.indoors }));
         if (location.search) restore();
       },
       (e) => setProblem(e.message),
@@ -206,6 +270,19 @@ export function App() {
   // ---------- what the map shows ----------
 
   const { view } = page;
+
+  // The map shows buildings, unless someone is looking for open land
+  const onLand = view === "land" || view === "list" || view === "site";
+  useEffect(() => stage.current?.map.show(onLand ? "land" : "floor"), [onLand]);
+  useEffect(() => {
+    let live = true;
+    api.skyline(fit.kind).then(
+      (s) => live && setSky(s),
+      () => {},
+    );
+    stage.current?.map.floor.show(fit.kind).catch(() => {});
+    return () => void (live = false);
+  }, [fit.kind]);
 
   // The dots answer while the plant is still being sized
   useEffect(() => {
@@ -230,12 +307,13 @@ export function App() {
     const s = stage.current;
     if (!s || (!seen.current && page.view === "start")) return;
     seen.current = true;
-    if (page.view === "site") return s.enter(page.site);
+    if (page.view === "site" || page.view === "building") return s.enter(page.site);
     s.leave();
     const rings = page.view === "list" ? page.found.picks : page.view === "saved" ? saved : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
     if (page.view === "saved") s.map.frame(rings, 500);
+    else if (page.view === "start" && here.current.town) s.map.approach(here.current.town);
     else if (where) s.map.frame(rings.length ? rings : [where]);
     else s.map.home();
   }, [page, page.view === "saved" && saved]);
@@ -282,7 +360,7 @@ export function App() {
 
   // ---------- saving ----------
 
-  const site = page.view === "site" ? page.site : null;
+  const site = page.view === "site" || page.view === "building" ? page.site : null;
   const kept = useMemo(
     () =>
       site &&
@@ -291,7 +369,9 @@ export function App() {
           (site.id ? s.site === site.id : same(s, site)) &&
           s.kind === site.kind &&
           s.sqft === site.sqft &&
-          s.mw === site.mw,
+          s.mw === site.mw &&
+          !!s.building === !!site.building &&
+          (s.amps ?? null) === (site.service?.known ? site.service.amps : null),
       ),
     [saved, site],
   );
@@ -305,7 +385,13 @@ export function App() {
     change(
       kept
         ? api.forget(kept.id)
-        : api.save({ name, lon, lat, site: id, kind, sqft, mw, own_mw, score, level: answer.level }),
+        : api.save({
+            name: site.place ? `${name}, ${site.place.replace(/ \d{5}$/, "")}` : name,
+            ...{ lon, lat, site: id, kind, sqft, mw, own_mw, score, level: answer.level },
+            building: !!site.building,
+            amps: site.service?.known ? site.service.amps : null,
+            volts: site.service && site.service.volts !== 480 ? site.service.volts : null,
+          }),
     );
   };
 
@@ -324,7 +410,7 @@ export function App() {
           ) : (
             saved.length > 0 && (
               <button className="quiet" onClick={() => goTo("saved")}>
-                Saved sites, {saved.length}
+                Saved, {saved.length}
               </button>
             )
           )}
@@ -343,12 +429,25 @@ export function App() {
         {facts && view === "start" && (
           <StartPanel
             facts={facts}
+            fit={fit}
+            sky={sky}
+            busy={busy}
+            onFit={setFit}
+            onBuilding={openBuilding}
+            onPlace={(p) => ((here.current.town = p), stage.current?.map.approach(p))}
+            onLand={() => goTo("land")}
+          />
+        )}
+        {facts && view === "land" && (
+          <LandPanel
+            facts={facts}
             ask={ask}
             check={check}
             busy={busy}
             onAsk={setAsk}
             onGo={scout}
             onSpot={(p) => open({ lon: p.lon, lat: p.lat }, { ...ask, where: p })}
+            onBack={() => goTo("start")}
           />
         )}
         {facts && view === "list" && (
@@ -358,7 +457,7 @@ export function App() {
             ask={page.ask}
             onOpen={(id) => open({ id })}
             onLight={(id) => stage.current?.map.light(id)}
-            onChange={() => goTo("start")}
+            onChange={() => goTo("land")}
           />
         )}
         {facts && view === "saved" && (
@@ -368,6 +467,21 @@ export function App() {
             onOpen={openSaved}
             onForget={(id) => change(api.forget(id))}
             onLight={(id) => stage.current?.map.light(id)}
+          />
+        )}
+        {facts && page.view === "building" && (
+          <BuildingReport
+            site={page.site}
+            facts={facts}
+            moment={moment}
+            kept={!!kept}
+            saving={saving}
+            backTo={BACK[page.from ?? "start"]}
+            onBack={back}
+            onKeep={keep}
+            onFocus={(s) => stage.current?.plan.focus(s)}
+            onMoment={setMoment}
+            onFit={refit}
           />
         )}
         {facts && page.view === "site" && site && (
@@ -392,7 +506,13 @@ export function App() {
       {site && !noMap && (
         <Deck site={site} moment={shown} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />
       )}
-      {!site && !noMap && <Legend check={check} rings={view === "list"} close={close} />}
+      {!site &&
+        !noMap &&
+        (onLand ? (
+          <LandLegend check={check} rings={view === "list"} close={close !== "far"} />
+        ) : (
+          <FloorLegend sky={sky} near={close} />
+        ))}
       <div hidden>
         <div className="spot" ref={card}>
           {clicked && (
@@ -412,9 +532,37 @@ export function App() {
   );
 }
 
+// What the columns, dots and outlines mean
+function FloorLegend({ sky, near }: { sky: Skyline | null; near: Near }) {
+  if (!sky) return null;
+  const all = sky.floor.reduce((a, b) => a + b, 0) / 1000;
+  const billion = (v: number) => `${v.toFixed(1)} billion sq ft`;
+  return (
+    <div className="legend">
+      <ul className="one">
+        <li className="lit">Could run{near === "far" && `, ${billion(all * sky.share)}`}</li>
+        <li className="plain">Could not{near === "far" && `, ${billion(all * (1 - sky.share))}`}</li>
+      </ul>
+      {near !== "far" && (
+        <ul>
+          <li className="sub">Substation, bigger with voltage</li>
+          <li className="plant">Power plant, bigger with output</li>
+        </ul>
+      )}
+      <p>
+        {near === "far"
+          ? "A taller column means more industrial floor there. Click one to go down to its buildings."
+          : near === "close"
+            ? "Every dot is a building of 50,000 square feet or more. Click to go closer."
+            : "These are the real outlines. Click a building to open it."}
+      </p>
+    </div>
+  );
+}
+
 const near = (s: Site): Place => ({ kind: "spot", label: s.name, sub: "", lon: s.lon, lat: s.lat });
 
-function Legend({ check, rings, close }: { check: Check | null; rings: boolean; close: boolean }) {
+function LandLegend({ check, rings, close }: { check: Check | null; rings: boolean; close: boolean }) {
   const counts: [string, number, string][] = check
     ? [
         ["yes", check.powered, "likely yes"],

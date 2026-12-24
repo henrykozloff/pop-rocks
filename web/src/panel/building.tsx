@@ -1,0 +1,218 @@
+import { useEffect, useId, useState } from "react";
+import type { Fit, Service, Site, Start } from "../api";
+import { count, percent, tight } from "../format";
+import type { Moment } from "../three/blueprint";
+import { Acts, asText, Call, Facts, From, Gaps, Power, Sources } from "./parts";
+
+type Props = {
+  site: Site;
+  facts: Start;
+  moment: Moment;
+  kept: boolean;
+  saving: boolean;
+  backTo: string;
+  onBack: () => void;
+  onKeep: () => void;
+  onFocus: (system: string | null) => void;
+  onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
+  onFit: (f: Fit) => void;
+};
+
+// One real building: how much of its floor could run, what would power the rest, and who can say for sure.
+export function BuildingReport({
+  site,
+  facts,
+  moment,
+  kept,
+  saving,
+  backTo,
+  onBack,
+  onKeep,
+  onFocus,
+  onMoment,
+  onFit,
+}: Props) {
+  const service = site.service!,
+    building = site.building!,
+    kind = useId();
+  const fit: Fit = {
+    kind: site.kind,
+    amps: service.known ? service.amps : null,
+    volts: service.volts === 480 ? null : service.volts,
+  };
+  const helped = moment.solar && moment.battery;
+  return (
+    <article className="site">
+      <button className="text back" onClick={onBack}>
+        {backTo}
+      </button>
+      <h1 className="title">{site.name}</h1>
+      <p className="lead">
+        {building.name && `${building.name}. `}
+        {count(building.sqft)} square feet{building.use && `, marked ${building.use.toLowerCase()}`}, in {site.place}.{" "}
+        <From site={site} />
+      </p>
+
+      <section className={`card answer ${site.answer.level}`}>
+        <div className="ask">
+          <label htmlFor={kind}>Automation to run</label>
+          <select id={kind} value={site.kind} onChange={(e) => onFit({ ...fit, kind: e.target.value })}>
+            {facts.plants.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <h2>
+          How much of the floor its power can run
+          <strong>{service.says}</strong>
+        </h2>
+        <Reach service={service} />
+        <p>{tight(site.answer.why)}</p>
+        <Amps service={service} fit={fit} onFit={onFit} />
+      </section>
+
+      {site.fixes!.length > 0 && (
+        <section className="card">
+          <h2>What would power the rest</h2>
+          <dl>
+            {site.fixes!.map((f, i) => (
+              <div className="fact" key={f.what}>
+                <dt>{f.what}</dt>
+                <dd>{percent(f.share)}</dd>
+                <p>{tight(f.text)}</p>
+                {i === 0 && f.share > service.share + 0.005 && (
+                  <button
+                    className="text"
+                    onClick={() => onMoment((m) => ({ ...m, solar: !helped, battery: !helped }))}
+                  >
+                    {helped ? "Take them off the blueprint" : "Show it on the blueprint"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      <section className="card">
+        <h2>What else it could run</h2>
+        <ul className="bars pickable">
+          {site.others!.map((o) => (
+            <li key={o.id}>
+              <button aria-pressed={o.id === site.kind} onClick={() => onFit({ ...fit, kind: o.id })}>
+                <span>{o.name}</span>
+                <span>{percent(o.share)}</span>
+                <i>
+                  <b style={{ width: `${o.share * 100}%` }} />
+                </i>
+                <small>
+                  The whole floor takes about{" "}
+                  {count(Math.round(o.amps / (o.amps < 1000 ? 10 : 100)) * (o.amps < 1000 ? 10 : 100))} amps
+                </small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <Call call={site.call} />
+      <Power site={site} moment={moment} onFocus={onFocus} />
+      {site.groups.map((g) => (
+        <Facts key={g.title} title={g.title} rows={g.rows} />
+      ))}
+      <Gaps gaps={site.gaps} />
+      <Sources sources={site.sources} />
+      <Acts
+        kept={kept}
+        saving={saving}
+        what="building"
+        onKeep={onKeep}
+        text={() =>
+          asText(
+            site,
+            moment,
+            [
+              `${site.name}, ${site.place} (${site.lat.toFixed(5)}, ${site.lon.toFixed(5)})`,
+              `${count(building.sqft)} square feet, checked for ${site.kind_name.toLowerCase()}`,
+              "",
+              `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
+              ...site.fixes!.map((f) => `${f.what}: ${percent(f.share)}. ${f.text}`),
+            ],
+            "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
+          )
+        }
+      />
+    </article>
+  );
+}
+
+// The floor as one bar: what runs now, what a roof and a battery would add, and what is left dark
+function Reach({ service: { share, helped } }: { service: Service }) {
+  const more = helped > share + 0.005;
+  return (
+    <div
+      className="reach"
+      role="img"
+      aria-label={`${percent(share)} now, ${percent(helped)} with roof solar and a battery`}
+    >
+      <i>
+        <b style={{ width: `${share * 100}%` }} />
+        {more && <b className="more" style={{ width: `${(helped - share) * 100}%` }} />}
+      </i>
+      {more && <small>{percent(helped)} with roof solar and a battery</small>}
+    </div>
+  );
+}
+
+// The one number no public map has. It starts at what is usual, and anyone who knows better types it in
+function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: Fit) => void }) {
+  const [text, setText] = useState(String(service.amps));
+  const id = useId();
+  useEffect(() => setText(String(service.amps)), [service.amps]);
+  const set = () => {
+    const amps = Number(text.replaceAll(",", ""));
+    if (!(amps >= 50 && amps <= 100_000)) return setText(String(service.amps));
+    if (amps !== service.amps) onFit({ ...fit, amps });
+  };
+  return (
+    <form className="amps" onSubmit={(e) => (e.preventDefault(), set())}>
+      <label htmlFor={id}>Its electrical service</label>
+      <span>
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={set}
+          onFocus={(e) => e.target.select()}
+        />
+        amps at
+        <select
+          aria-label="Volts"
+          value={service.volts}
+          onChange={(e) => onFit({ ...fit, volts: Number(e.target.value) === 480 ? null : Number(e.target.value) })}
+        >
+          {[...new Set([208, 240, 480, 600, 4160, 12470, service.volts])].map((v) => (
+            <option key={v} value={v}>
+              {count(v)}
+            </option>
+          ))}
+        </select>
+        volts
+      </span>
+      {service.known ? (
+        <button type="button" className="text" onClick={() => onFit({ ...fit, amps: null })}>
+          Go back to what is usual, {count(service.usual)} amps
+        </button>
+      ) : (
+        <small>
+          A guess from its size, because no public record lists this. The number is on the main switchgear, so type the
+          real one when you have it.
+        </small>
+      )}
+    </form>
+  );
+}

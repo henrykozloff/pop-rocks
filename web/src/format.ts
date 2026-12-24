@@ -4,6 +4,7 @@ export const count = (n: number) => Math.round(n).toLocaleString("en-US");
 export function mw(v: number) {
   const a = Math.abs(v);
   if (a >= 1000) return `${(v / 1000).toFixed(1)}\u00a0GW`;
+  if (a < 0.995) return `${count(Math.round(v * 100) * 10)}\u00a0kW`;
   return `${a >= 20 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}\u00a0MW`;
 }
 
@@ -37,4 +38,7 @@ export const miles = (mi: number) =>
   mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;
 
 // The same for whole sentences that come from the engine
-export const tight = (text: string) => text.replace(/(\d) (MW|GW|kV|miles)\b/g, "$1\u00a0$2");
+export const tight = (text: string) => text.replace(/(\d) (kW|MW|GW|kV|amps|volts|miles)\b/g, "$1\u00a0$2");
+
+export const percent = (share: number) =>
+  share > 0.994 ? "All" : share < 0.005 ? "None" : `${Math.max(1, Math.round(share * 100))}%`;

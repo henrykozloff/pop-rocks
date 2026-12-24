@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import * as api from "../api";
 import type { Ask, Check, Place, Start } from "../api";
 import { count, mw } from "../format";
+import { Find } from "./find";
 
 type Props = {
   facts: Start;
@@ -11,10 +12,12 @@ type Props = {
   onAsk: (a: Ask) => void;
   onGo: (a: Ask) => void;
   onSpot: (p: Place) => void;
+  onBack: () => void;
 };
 
-// The first screen: the problem, then what you want to build. The map answers while the slider moves.
-export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Props) {
+// For someone without a building yet: size a plant, and see which open land could feed it. The map answers while the
+// slider moves.
+export function LandPanel({ facts, ask, check, busy, onAsk, onGo, onSpot, onBack }: Props) {
   const plant = facts.plants.find((p) => p.id === ask.kind)!;
   const planned = (plant.watts * ask.sqft) / 1e6;
   const [own, setOwn] = useState(ask.mw !== null);
@@ -38,7 +41,7 @@ export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Pro
     let where = ask.where;
     // Something typed but never picked from the list still counts
     if (!where && text.trim()) {
-      where = (await api.search(text).catch(() => []))[0] ?? null;
+      where = (await api.search(text).catch(() => [])).find((p) => p.kind !== "building") ?? null;
       if (!where) return setLost(true);
       setText(where.label);
     }
@@ -50,17 +53,17 @@ export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Pro
 
   return (
     <form className="start" onSubmit={(e) => (e.preventDefault(), go())}>
-      <h1>Find land that can power an automated factory</h1>
+      <button type="button" className="text back" onClick={onBack}>
+        Start with a building instead
+      </button>
+      <h1 className="title">Find open land that can power a new plant</h1>
       <p className="lead">
-        Robots never clock out, so the factory is only as good as its power. One Midwest grid company expects{" "}
-        {facts.wait.study} to study a big new load, then {facts.wait.line} to extend a line to it (
+        Size the plant and watch which sites can still feed it. One Midwest grid company expects {facts.wait.study} to
+        study a big new load, then {facts.wait.line} to extend a line to it (
         <a href={facts.wait.url} target="_blank" rel="noreferrer">
           {facts.wait.short}, {facts.wait.as_of}
         </a>
-        ). Buy the land first and you find out too late.
-      </p>
-      <p className="lead">
-        Pop Rocks starts with the power. Size your plant and watch which sites on the map can still feed it.
+        ).
       </p>
 
       <div className="field">
@@ -138,12 +141,19 @@ export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Pro
           </p>
         )}
       </div>
-      <Where
+      <Find
+        label="Where?"
+        hint="Anywhere in the lower 48"
+        help="A state or several, a region, a town, a ZIP code or coordinates"
         text={text}
-        value={ask.where}
-        lost={lost}
-        onText={(t) => (setText(t), setLost(false))}
-        onPick={(where) => onAsk({ ...ask, where })}
+        lost={lost ? "No place by that name in the lower 48. Try a state, a town, a ZIP code or coordinates." : ""}
+        skip="building"
+        onText={(t) => {
+          setText(t);
+          setLost(false);
+          if (ask.where) onAsk({ ...ask, where: null });
+        }}
+        onPick={(where) => (setText(where.label), onAsk({ ...ask, where }))}
       />
       <div className="go">
         <button className="solid" disabled={!!busy}>
@@ -156,105 +166,5 @@ export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Pro
         )}
       </div>
     </form>
-  );
-}
-
-function Where({
-  text,
-  value,
-  lost,
-  onText,
-  onPick,
-}: {
-  text: string;
-  value: Place | null;
-  lost: boolean;
-  onText: (t: string) => void;
-  onPick: (p: Place | null) => void;
-}) {
-  const [hits, setHits] = useState<Place[]>([]);
-  const [at, setAt] = useState(0);
-  const typing = useRef(false);
-  const id = useId(),
-    open = hits.length > 0;
-
-  useEffect(() => {
-    if (!text.trim() || !typing.current) return;
-    let live = true;
-    const wait = setTimeout(
-      () =>
-        api.search(text).then(
-          (h) => live && typing.current && (setHits(h), setAt(0)),
-          () => {},
-        ),
-      120,
-    );
-    return () => {
-      live = false;
-      clearTimeout(wait);
-    };
-  }, [text]);
-
-  const pick = (p: Place) => {
-    typing.current = false;
-    setHits([]);
-    onText(p.label);
-    onPick(p);
-  };
-  return (
-    <div className="field where">
-      <label htmlFor={id}>Where?</label>
-      <input
-        id={id}
-        type="text"
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={`${id}-list`}
-        aria-activedescendant={open ? `${id}-${at}` : undefined}
-        aria-describedby={`${id}-help`}
-        aria-invalid={lost}
-        autoComplete="off"
-        placeholder="Anywhere in the lower 48"
-        value={text}
-        onChange={(e) => {
-          typing.current = true;
-          setHits([]); // the old ones belong to what was typed before
-          onText(e.target.value);
-          if (value) onPick(null);
-        }}
-        onKeyDown={(e) => {
-          if (!open) return;
-          if (e.key === "ArrowDown") setAt((at + 1) % hits.length);
-          else if (e.key === "ArrowUp") setAt((at + hits.length - 1) % hits.length);
-          else if (e.key === "Enter") pick(hits[at]);
-          else if (e.key === "Escape") setHits([]);
-          else return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        onBlur={() => ((typing.current = false), setTimeout(() => setHits([]), 150))}
-      />
-      {open && (
-        <ul id={`${id}-list`} role="listbox">
-          {hits.map((h, i) => (
-            <li
-              key={`${h.kind}${h.label}`}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === at}
-              onPointerDown={(e) => (e.preventDefault(), pick(h))}
-            >
-              <span>{h.label}</span>
-              <span>{h.sub}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <small id={`${id}-help`} className={lost ? "lost" : ""} role={lost ? "alert" : undefined}>
-        {lost
-          ? "No place by that name in the lower 48. Try a state, a town, a ZIP code or coordinates."
-          : "A state or several, a region, a town, a ZIP code or coordinates"}
-      </small>
-    </div>
   );
 }
