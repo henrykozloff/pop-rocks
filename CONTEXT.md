@@ -35,6 +35,8 @@ What each part of the engine decides:
 - `buildings.py`: the 219,145 buildings of 50,000 square feet and up, by click, address or name.
 - `shortlist.py`: picks the buildings in a town or a state for a client's need, so many square feet of automation. A tenant always gets an even share of
   the building's amps, here and on the building's page (`main` is the whole building's service, `amps` the tenant's).
+  With a date, `dated` puts the ones that run it today first, then those likely to by then. Within 2% of the need counts as
+  running it (`ROOMY` in `engine.py`, `openMatch` in `app.tsx`), so the list and the building's page say the same.
   Named plants, low roofs and shops come after the rest, and `unfit.py` keeps mills, refineries, power stations and data centers
   from being suggested. They stay on the map.
 - `comps.py`: the real listings closest in size, shown beside the guess.
@@ -57,12 +59,13 @@ What each part of the engine decides:
   `data/truth/services.csv`.
 - `waits.py`: how long more power takes, in months, from what others publish. A quote goes in only after it was read on
   the page itself. A month a client has to be running by travels as `by`, with the months left (`waits.when`), and
-  `report.on_the_day` says what to count on then. Only the long end of a range counts as in time, and never where the
-  grid outside may have to grow.
+  `report.on_the_day` says what to count on then. Each wait has a `window`: too late before the first month, likely in time
+  only from the second, which is the long end times `SPARE` (1.5, about four jobs in five in SCE's own filing). A median is
+  never likely, and neither is anything where the grid outside may have to grow. `ask_by` turns it into the last month to ask.
 - `roster.py`: reads a broker's own list, as pasted rows, an email or an Excel file, and says what each row asks of its
   building. A column is told by its name and by what is in its cells, and no row is dropped without a word. `placing.py`
   finds the building: by its address in the town, ZIP code or state that was typed, never in another state, or by its street
-  and size when only one roof fits. Rows that can't be placed are answered from their size and town, and wrong matches are
+  and size when only one roof fits. `on_street` lists the buildings on a street when the number typed isn't on the map. Rows that can't be placed are answered from their size and town, and wrong matches are
   worse than none. `scripts/benchmark_list.py` measures it.
 - `energy.py`: `shares` answers for every building at once, for the map. `plan` is one site: 12 months by 24 hours, with and without roof solar and a battery. In a building that already stands, both are sized
   for a dull day (`dull` in climate.json), and the battery is the smallest that gets as far as the biggest. The ask to the utility never shrinks
@@ -72,6 +75,8 @@ What each part of the engine decides:
 - `report.py`: every line of the panel, each with its source or marked as an estimate. Who serves a spot comes from
   `serving.py` (87% right in a hidden test, 94% when it says it's sure). In states where industry picks its own supplier
   the price is the state average, because the utility's own number only covers the small customers who never picked.
+- One building that fails never takes the list down (`_tried` in `engine.py`). It goes in `poprocks.log`, next to the saved
+  sites.
 - Site ids are made from the coordinates, so a saved site means the same field after the list is rebuilt.
 
 ## The owner's design rules (keep to them)
@@ -103,7 +108,9 @@ What each part of the engine decides:
 
 - A building's amps are a guess until someone types them. Against 51 listings, 24 of 29 warehouses and 14 of 22
   factories fall between half and twice the guess. More listings in `data/truth/services.csv` would sharpen it.
-- 31% of the buildings have no address on the map, so a search for one opens the list of buildings in its town. Most are called by the street they stand on.
+- 31% of the buildings have no address on the map, so a search for one offers the buildings on that street, then the ones in
+  its town. Most are called by the street they stand on. Their town is a neighbor's (right 94 times in 100) or, with none
+  within 3 km, the closest ZIP code's (75 in 100).
 - The two robot warehouse loads rest on nine buildings, eight of them Amazon's. Nothing public says which buildings are for lease.
 - Spare capacity is published for five utility areas only. PG&E and SDG&E need free accounts the owner has to make.
 - Zoning and flood maps cover ten metro areas (`data/markets.json`). The zoning readings in `data/zoning_districts.csv`

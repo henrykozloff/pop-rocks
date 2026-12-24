@@ -27,7 +27,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light is power: the floor glows as far as the building's service reaches, and everything past that is drawn in gray pencil. One line comes in through a meter that says how much of the service is in use, runs along the wall and branches to each part of the floor, thicker where it carries more. Point at a part to see what it draws. While the amps are a guess, two dashed arcs show how far half or twice as many would reach.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and the floor they add lights up in amber, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Says how long that takes.** A line of years shows how long a roof with a battery, or a bigger service, has taken others, from what utilities and national labs publish. Flip on the new service and the whole blueprint lights up, new transformers included.
-- **Works back from a date.** Say which month the client has to be running, and every answer says what to count on by then, what could go either way and what would likely come too late. Searches, pasted lists and the saved comparison all rank by it.
+- **Works back from a date.** Say which month the client has to be running, and every answer says what to count on by then, and the last month it still makes sense to ask the utility for more. Searches, pasted lists and the saved comparison all rank by it.
 - **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 4,344 show what their meter counted in a year, with a link to the record.
 - **Checks its guess in front of you.** Beside its own guess, each building shows four real listings closest in size, with the amps they state and a link to each page.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
@@ -59,6 +59,8 @@ public data ──> Python build scripts ──> data/app, data/buildings.db, da
 **Whether the grid outside can bring more.** Where a utility publishes its spare capacity, that number decides for loads up to 10 MW. Everywhere else a rule of thumb looks for a substation strong enough and close enough: 60 kV and up for 10 MW, 100 kV for 50 MW, 220 kV for 300 MW. Past 300 MW, nothing is ever a likely yes.
 
 **How long more power takes.** No building's own wait is public, so the app shows the range others have published and links to each page. California makes its big utilities file how long they really take, from the application to power on: 5 to 10 months on average for a new service line, and 14 to 16 when the line in the street has to grow too. Buildings there go by their own utility's numbers. For a megawatt and up, utilities typically quote 18 to 24 months. A load past three services of 4,000 amps needs its own feed, and one the grid outside can't carry needs a substation, which both run to years. For solar and batteries it's Berkeley Lab's median from asking to switching on, by state.
+
+**Whether that makes the date.** Those numbers are averages, and an average hides the jobs that ran long. So more power only counts as likely in time when there is half as much time again as the long end of the range. At Southern California Edison, which also files how far its jobs spread, that covers about four in five. Anything closer could go either way, and a median, where half took longer, is never called likely. The dates count from asking the utility today, and installing the machines comes after.
 
 **The open land.** `scripts/build_land.py` looks around every mapped substation in the lower 48 for a square that satellites show as open and flat, that isn't a park, base or reservation, and that nobody has built on since. Each site is scored on power (35 of 100 points), land, workers and price (15 each), freight and looking like factory land (10 each).
 
@@ -114,14 +116,14 @@ A ranked list is only as good as the buildings behind it, and a wrong match is w
 | --- | --- | --- | --- |
 | Address, town and state | 400 | 0 | 0 |
 | The same, with a size up to 10% off | 400 | 0 | 0 |
-| Only a ZIP code | 370 | 0 | 0 |
-| Only a state | 396 | 0 | 4 |
+| Only a ZIP code | 377 | 0 | 0 |
+| Only a state | 398 | 0 | 2 |
 | A suite's size and nothing else | 400 | 0 | 0 |
-| A typo in Street, Road or Drive | 325 | 0 | 21 |
-| No Street, Road or Drive | 368 | 0 | 16 |
-| No North, South, East or West | 131 | 0 | 6 |
-| House number off by 2 to 10 | 385 | 6 | 9 |
-| Not on the map at all | 0 | 37 | 363 |
+| A typo in Street, Road or Drive | 331 | 0 | 25 |
+| No Street, Road or Drive | 367 | 0 | 13 |
+| No North, South, East or West | 121 | 0 | 8 |
+| House number off by 2 to 10 | 388 | 3 | 9 |
+| Not on the map at all | 0 | 28 | 372 |
 
 Some rows of the table have fewer than 400, because not every address has a street type, a direction or a ZIP code to leave out. A row that can't be placed says so and is answered from its size and its town. A match by street and size is marked as something to check, because that is where the wrong ones are. The last line is the hardest case: the building isn't on the map at all, and one next door is about the same size.
 

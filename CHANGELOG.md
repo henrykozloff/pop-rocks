@@ -16,18 +16,18 @@
 - Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
 - Every answer that rests on a guess says what half or twice as many amps would mean
 - See how long a bigger service, or a roof with a battery, has taken others, and light the whole floor on the new service in the blueprint
-- Pick the month a client has to be running, and see what to count on by then. Searches, lists and saved buildings rank by it
+- Pick the month a client has to be running, see what to count on by then and by which month to ask the utility. Searches, lists and saved buildings rank by it
 - 307 buildings start from the service on their own city permit and 20 from the one on their own listing instead of a guess, and 4,344 show what their meter counted in a year. Each links to the record
 - Four real listings closest in size sit beside every guess, with their stated amps and a link
 - Take a roof of solar and a battery for what they do on a dull day, and see the number, the bar and the lit floor move together
 - The blueprint gives the building's size, what each stage draws, where the power stops, and how far half or twice the amps would reach
 - A meter on the line from the street says how much of the service is in use, and the floor that solar and a battery add wears their color
 - Point at a part of the floor to see what it draws and how much of it has power, or click to move in
-- Save the blueprint as a picture with the answer written on it
-- Offices, hotels, apartments and jails are off the map, and New Jersey buildings carry their town instead of their county
+- Save the blueprint as a picture with the answer written on it, right away if you like: it always shows where the light ends up
+- Offices, hotels, apartments and jails are off the map, New Jersey buildings carry their town instead of their county, and 32,900 buildings without an address carry the town of their closest neighbor
 - Factories start from what American factories really use, so an old plant no longer looks as weak as a warehouse
 - The report prints as a page for a client, with the blueprint on top
-- A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, or to the buildings in its town
+- A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, to the buildings there without a number, or to the ones in its town
 - Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client
 - Ten kinds of automation, with robot warehouses on one level or several and cold storage joining the seven kinds of factory
 - With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant
