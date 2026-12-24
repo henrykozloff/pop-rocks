@@ -86,3 +86,38 @@ def test_how_big_it_is(text, sqft):
 def test_a_town_that_ends_in_up_has_its_amps():
     assert listing.power("Puyallup, WA, 210,100 SF, 800 amps")["amps"] == 800
     assert listing.power("Upgradable up to 4,000 amps")["amps"] is None
+
+
+@pytest.mark.parametrize(
+    "text, sqft",
+    [
+        ("Office: 8,500 SF", None),
+        ("830,750 SF\nOffice: 8,500 SF", 830_750),
+        ("Office SF: 6,500\nSize: 200,000 SF", 200_000),
+        ("Warehouse / Office: 200,000 SF", 200_000),
+        ("Medical Office 120,000 SF", 120_000),
+        ("Lot size: 543,000 SF\nBuilding size: 119,800 SF", 119_800),
+        ("119,800 SF\nLot size: 543,000 SF", 119_800),
+        ("12.5 acres of land\n119,800 SF", 119_800),
+        ("Secured yard\n119,800 SF", 119_800),
+        ("119,800 SF, expandable to 400,000 SF", 119_800),
+        ("Expanded to 400,000 SF in 2019", 400_000),
+        ("Part of a 3 building, 1,200,000 SF park\n119,800 SF", 119_800),
+        ("200,000 SF industrial complex", 200_000),
+        ("Building Size\n100,000 SF\nLot Size\n217,800 SF", 100_000),
+        ("100,000 SF\nBuilding Size\n217,800 SF\nLot Size", 100_000),
+        ("• Lot Size\n217,800 SF\n• Building Size\n100,000 SF", 100_000),
+        ("100,000 SF on 217,800 SF\nlot", 100_000),
+        ("100,000 SF\n50,000 SF of trailer parking", 100_000),
+        ("1200 Commerce Dr - Office - 18,000 SF - 400 amps", 18_000),
+        ("Expansion potential up to 400,000 SF\n100,000 SF", 100_000),
+        ("5,000 SF office", 5_000),
+        ("450,000 Square Feet", 450_000),
+    ],
+)
+def test_only_the_buildings_own_size_counts(text, sqft):
+    assert listing.read(text)["sqft"] == sqft
+
+
+def test_backup_power_is_not_the_service():
+    assert listing.read("2,000 amps, backup service 4,000 amps")["amps"] == 2000

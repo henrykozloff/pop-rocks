@@ -34,7 +34,7 @@ VOLTS_FIRST = re.compile(rf"\bvolt(?:s|age)\s*[:=]\s*{N}(?:\s*[/&-]\s*{N})?(?![\
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
-    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|expand\w*|upgrad\w*|increas\w*|up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$",
+    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|expand\w*|upgrad\w*|increas\w*|(?:back-?)?up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$",
     re.I,
 )
 NOT_YET_EITHER = re.compile(r"^\W*(?:service\W+)?(?:proposed|planned|future|potential)\b", re.I)
@@ -44,17 +44,17 @@ COULD_BE = re.compile(
 )
 NOT_IT = re.compile(r"solar|batter|generator|(?<!\bled )(?<!\bt[58] )lighting|charg|surplus|spare", re.I)
 # but not one the listing only names next: "2,000 amps with backup generator", "LED lighting | 2,000 amps"
-NEXT = r"\s[|/•–]\s|\.\s|\s(?:with|w/|and|plus)\s|[&+]"
+NEXT = (
+    r"\s[|/•–]\s|\.\s|\s(?:with|w/|and|plus)\s|[&+]"
+    r"|(?:\(\s*|\s[-–]\s+)(?=back-?up\s+gen|generator\s+(?:on\b|back)|(?:with|w/|plus|and)\s)"
+)
 APART, ONLY_AFTER = re.compile(NEXT, re.I), re.compile(NEXT.replace("with|w/|", ""), re.I)
 # A part of the building's gear, not its whole service
 GEAR = re.compile(r"^(?:\s*units?\b|[^.;,\n]{0,25}?(?:panel|switch ?gear|breaker|buss?\b))", re.I)
 
 JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
 
-WAY = (
-    r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq"
-    r"|turnpike|tpke|causeway|cswy|trafficway|plaza(?!\s+(?:real|de|del)\b)|plz|path|wy|bl|pw|pky)"
-)
+WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
 SIDE = r"(?:north|south|east|west|[nsew])"
 HOUSE = (
     r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?(?:\s+[13]/[24]\b)?"  # Wisconsin's "N92W14612", Austin's "16300 1/2"
@@ -86,11 +86,7 @@ STREET = re.compile(
     rf"|{HOUSE}\s+(?:avenue|ave)\s+(?:of\s+)?(?:the\s+)?[A-Za-z]{{3,}}"  # "Avenue of Industries"
     rf"|{LETTERED}"
     # and a name can end in a way of its own: "16725 West Park Circle Drive"
-    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL}"
-    rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?:broadway|(?:interstate|i\s?h|i)[\s-]?\d{{1,3}}(?:\s+{SIDE}bound)?)\b{TAIL}"
-    # "5247 Camino Ruiz", as far as the name goes
-    rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?-i:Via|VIA|(?:EL )?CAMINO|(?:El )?Camino|Avenida|AVENIDA|Calle|CALLE|Paseo|PASEO)"
-    r"(?:\s+[^\W\d]+){1,4}?(?=\s*(?:[,;|\t\n(–-]|\Z)))",
+    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL})",
     re.I,
 )
 LETTERED = re.compile(LETTERED, re.I)
@@ -110,37 +106,100 @@ SIZE_FIRST = re.compile(
     rf"\s*(?P<k>k\b)?(?![\d,.]*\d|[ \t]*(?:[-–]|to\b)[ \t]*\d{{1,3}},\d|[ \t]*(?:{FEET}|{METERS}|acres?|ac|k|m|million)\b)",
     re.I,
 )
+# ---------- which sizes are the building's ----------
+
 LAND = r"(?:land|lots?|site|yard|parcel)\b"
-LAND_BEFORE = re.compile(rf"\b{LAND}(?:\s+(?:size|area|of))*\W{{0,3}}(?<!,)(?<!,\s)$", re.I)
-LAND_AFTER = re.compile(rf"\s*(?:\(|of\s+)?(?:(?:\w+ed|gravel|excess|truck|trailer)\s+)?{LAND}", re.I)
-# The office inside a warehouse, and not "200,000 SF office/warehouse"
-OFFICE = r"(?:offices?|mezz(?:anine)?)\b"
-OFFICE_BEFORE = re.compile(rf"(?<![/&+-])(?<!and )\b{OFFICE}(?:\s+(?:size|area|space))?\W{{0,3}}(?<!,)(?<!,\s)$", re.I)
-OFFICE_AFTER = re.compile(
-    rf"\s*(?:\(|of\s+)?{OFFICE}(?!\s*(?:[/&+-]|and\s+(?!an?\b|\d)|building|bldg|warehouse|industrial|park|flex))", re.I
+LOTS = rf"{LAND}(?:[ \t]+(?:size|area))*"
+# "Lot size: 543,000 SF", "543,000 SF of land" and "a 543,000 SF" with its "lot" on the next line
+LAND_BEFORE = re.compile(
+    rf"\b{LAND}(?:[ \t]+(?:size|area|of|is))*[^\w\n]{{0,3}}(?<!,)(?<!,\s)\Z|\b{LAND}\s+(?:(?:size|area)\s+)?of\s+\Z",
+    re.I,
 )
-A_BUILDING = re.compile(r"\s*(?:building|bldg|warehouse|facility)\b", re.I)
+LAND_AFTER = re.compile(
+    rf"(?:[ \t]*\(?|\s*of\s+)(?:(?:\w+ed|gravel|excess|truck|trailer)\s+){{0,2}}(?:{LAND}|parking\b)"
+    rf"|[ \t]*\n[ \t]*(?-i:land|lots?|site|yard|parcel)\b(?![ \t]*(?:size|area)?[ \t]*[:=\d])",
+    re.I,
+)
+# In a flyer the words for a size are often on a line of their own, over it or under it: "Lot Size", then "543,000 SF"
+JUST_BEFORE = re.compile(r"(?:^|\n)[^\w\n]*(?:(?:approx\w*|about|total)\W+)?\Z", re.I)
+JUST_AFTER = re.compile(r"[^\w\n]*(?=\n|\Z)")
+LABEL = (
+    r"(?:[a-z./]+[ \t]+){0,3}?(?:size|area|building|warehouse|space|available|feet|footage|sq\.?[ \t]*ft|s\.?f|rba|gla)"
+    rf"|(?:[a-z.]+[ \t]+){{0,2}}{LAND}"
+)
+LABEL_OVER = re.compile(rf"(?:^|\n)[^\w\n]*({LABEL})[^\w\n]*\n\W*(?:(?:approx\w*|about|total)\W+)?\Z", re.I)
+LABEL_UNDER = re.compile(rf"[^\w\n]*\n\W*({LABEL})[^\w\n]*(?=\n|\Z)", re.I)
+LAST_WORD = re.compile(rf"[ \t]*\n\W*{LAND}[^\w\n]*(?=\n|\Z)", re.I)
+SIZED = re.compile(r"(?:size|area|building|warehouse|s\.?f|feet|footage)\Z", re.I)
+A_LOT = re.compile(rf"(?:(?:total|approx\w*|gross|net|overall)\.?[ \t]+){{0,2}}{LOTS}", re.I)
+# "Can expand to 400,000 SF" is a building that isn't there yet. "Expanded to 400,000 SF in 2019" is
+NOT_BUILT = re.compile(
+    r"\b(?:expandable|(?:can|could|may|will|to)[ \t]+(?:be[ \t]+)?expand(?:ed)?|for[ \t]+expansion"
+    r"|expansion[ \t]+(?:potential|possible|option|up))[ \t]+(?:[a-z]+[ \t]+){0,2}?(?:to|by|of|additional|another)[ \t]+[±+/~-]*\Z",
+    re.I,
+)
+# "Part of a three building, 1,200,000 SF park"
+PART_OF = re.compile(r"\b(?:part[ \t]+of|(?:with)?in)[ \t]+(?:an?|the)[ \t]+(?:[\w-]+,?[ \t]+){0,3}[±+/~-]*\Z", re.I)
+A_PARK = re.compile(r"\+?[ \t]*(?:[a-z-]+[ \t]+){0,2}(?:park|campus|portfolio|development)\b", re.I)
+# "Office: 8,500 SF" and "5,000 SF of office" are a part of a warehouse. "200,000 SF office/warehouse" isn't
+OFFICE, SMALL = r"(?:offices?|mezz(?:anine)?)\b", 20_000
+OFFICE_BEFORE = re.compile(
+    rf"(?:^|[\n,;|(.•–—-])[ \t]*{OFFICE}(?:[ \t]+(?:size|area|space))?[ \t]*[:=–-]?[ \t]*\Z", re.I
+)
+OFFICE_AFTER = re.compile(
+    rf"[ \t]*(?:\(|of[ \t]+)?{OFFICE}(?:[ \t]+space)?[ \t]*(?=$|[\n,.;|)]|and[ \t]+(?:an?\b|\d)|[+&][ \t]*\d)", re.I
+)
+A_BUILDING = re.compile(r"[ \t]*(?:building|bldg|warehouse|facility)\b", re.I)
 
 
 def number(s: str) -> float:
     return min(float(s.replace(",", "")), 1e12)  # someone's row of nines is still a number
 
 
+def labeled(text: str, m: re.Match, told: int, under: bool) -> tuple[str, int]:
+    """The words for a size alone on its line, and where they end. "100,000 SF" can stand over "Building Size" or under
+    it, and `under` is whether an earlier one stood over its words. `told` is how far the text was used up."""
+    if not JUST_BEFORE.search(text[told : m.start()]) or not JUST_AFTER.match(text, m.end()):
+        cut = LAST_WORD.match(text, m.end())  # "119,800 SF ON 359,400 SF" with its "LOT" on the next line
+        return cut[0] if cut else "", m.end()
+    over, below = LABEL_OVER.search(text[told : m.start()]), LABEL_UNDER.match(text, m.end())
+    if over and not (below and re.fullmatch(LAND, over[1], re.I) and SIZED.search(below[1])):
+        return over[1] if A_LOT.fullmatch(over[1]) else "", m.end()
+    if below:
+        # A lot is bigger than its building, so in "100,000 SF", "Lot Size", "217,800 SF" the words are about the last one
+        more = SIZE.match(text, below.end() + len(re.match(r"\W*", text[below.end() :])[0]))
+        next_one = more and JUST_AFTER.match(text, more.end()) and not LABEL_UNDER.match(text, more.end())
+        if not next_one or number(more["n"]) < number(m["n"]):
+            lot = A_LOT.fullmatch(below[1]) or under and re.search(rf"{LAND}\Z", below[1], re.I)
+            named = lot or SIZED.search(below[1])
+            return (below[1] if lot else ""), (below.end() if named else m.end())
+    return "", m.end()
+
+
 def sizes(text: str) -> list[tuple[int, re.Match]]:
     """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "Size: 200,000". Land isn't a
-    building's size and neither is its office, and square meters count when no feet are given."""
+    building's size, a small office only is when no other size is told, and square meters count when no feet are given."""
     many = {"k": 1e3, "m": 1e6, "million": 1e6}
-    feet, meters, told = [], [], 0
-    for m in sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start):
-        before = LAND_BEFORE.search(text, max(told, m.start() - 30), m.start()) and not A_BUILDING.match(text, m.end())
-        before = before or OFFICE_BEFORE.search(text, max(told, m.start() - 30), m.start())
-        after = LAND_AFTER.match(text, m.end()) or OFFICE_AFTER.match(text, m.end())
-        told = after.end() if after else m.end()  # "of land" is about one size, not the next one too
-        if before or after:
+    feet, meters, offices, told, under = [], [], [], 0, False
+    found = sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start)
+    for m in found:
+        start = max(0, m.start() - 30)
+        land = LAND_BEFORE.search(text, max(told, start), m.start()) and not A_BUILDING.match(text, m.end())
+        after = LAND_AFTER.match(text, m.end())
+        lot, end = labeled(text, m, told, under)
+        under = under or end > m.end()
+        told = after.end() if after else end  # "of land" is about one size, not the next one too
+        n = number(m["n"]) * many.get((m["k"] or "").lower(), 1) * (SQFT_IN_SQM if m["m"] else 1)
+        park = PART_OF.search(text, max(0, m.start() - 60), m.start()) and A_PARK.match(text, m.end())
+        if land or after or lot or park or NOT_BUILT.search(text, max(0, m.start() - 60), m.start()):
             continue
-        n = number(m["n"]) * many.get((m["k"] or "").lower(), 1)
-        meters.append((round(n * SQFT_IN_SQM), m)) if m["m"] else feet.append((round(n), m))
-    return feet or meters
+        # In "1200 Commerce Dr - Office - 18,000 SF" it is what kind of building this is
+        kind = re.search(rf"\S +[–—-] +{OFFICE} +[–—-] +\Z", text[start : m.start()], re.I)
+        if n < SMALL and not kind and OFFICE_BEFORE.search(text, start, m.start()):
+            continue
+        office = n < SMALL and OFFICE_AFTER.match(text, m.end())
+        (offices if office else meters if m["m"] else feet).append((round(n), m))
+    return feet or meters or (offices if len(found) == 1 else [])
 
 
 def times(m: re.Match) -> int:
