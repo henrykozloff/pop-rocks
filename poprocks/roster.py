@@ -191,7 +191,7 @@ AREA = re.compile(
     r"\bs\.?f\b|\br\.?s\.?f\b|sq\.? ?f|square f|size|\barea\b|footage|\brba\b|\bgla\b" rf"|\b{listing.METERS}\b", re.I
 )
 NOT_AREA = re.compile(
-    r"acre|\blot\b|\bland\b|office|clear|parking|\bsite\b|parcel|yard|mezz|\bbays?\b|market|truck|ratio|\bfar\b|typical|\bmin",
+    r"acre|\blot\b|\bland\b|office|clear|parking|\bsite\b|parcel|yard|mezz|\bbays?\b|market|truck|ratio|\bfar\b|typical|\bmin|divi[sd]|demis",
     re.I,
 )
 # How well the name of a column fits what we look for, the best fit first
@@ -215,7 +215,7 @@ PLAIN_NAME = re.compile(
     r"|asking|price|rent|rate|id|no|number|main|max|min|clear|height|status|notes?|and|approx\w*|est\w*)\b\W*)+",
     re.I,
 )
-SPACE = re.compile(r"avail|for lease|vacan|\bsuite|\bunit|\bspace|divisible", re.I)
+SPACE = re.compile(r"avail|for lease|vacan|\bsuite|\bunit|\bspace|contiguous", re.I)
 WHOLE_AREA = re.compile(r"building|bldg|total|gross|\brba\b|\bgla\b|rentable", re.I)
 NOT_POWER = re.compile(r"utility|provider|supplier|\brail|water|sewer|\bfire\b|\bgas\b|type|solar|lighting", re.I)
 # A number of something else, and power that isn't there now
@@ -641,7 +641,8 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
                 "space": space,
                 **told,
                 "unread": "" if told["amps"] else unread,
-                "own": bool(re.search(r"suite|unit|space", named, re.I)),
+                "amps": told.get("own") or told["amps"],
+                "own": bool(told.get("own") or re.search(r"suite|unit|space", named, re.I)),
                 "like": like,
                 "cells": cells,
             }
@@ -982,8 +983,9 @@ def from_lines(text: str) -> tuple[list[dict], str]:
                     "sqft": max((s for s, _ in sizes), default=None),
                     "space": listing.space(whole, sizes),
                     **told,
+                    "amps": told["own"] or told["amps"],
                     "unread": "" if told["amps"] else (unused(about) or nameless(about))[:40],
-                    "own": False,
+                    "own": bool(told["own"]),
                     "cells": [" ".join(whole.split())],
                 }
             )

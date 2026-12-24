@@ -39,9 +39,11 @@ VOLTS_FIRST = re.compile(rf"\bvolt(?:s|age)\s*[:=]\s*{N}(?:\s*[/&-]\s*{N})?(?![\
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
-    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|(?:to|will|being|is)\W+(?:be\W+)?upgraded|expand\w*|upgrad(?!ed)\w*|increas\w*"
+    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|(?:to|will|being|is)\W+(?:be\W+)?(?:upgraded|increased)|exp(?:and\w*)?|upgrad(?!ed)\w*"
+    r"|increas(?!ed)\w*|scal(?:able|es?)|room\W+to\W+grow|ability|on\W+order"
     r"|(?<!-)up|back-?up(?![^:\d]*,\s)|potential|planned|future|proposed|additional"
-    r"|(?:can|could|will|would|to|may|might|able\W+to)\W+(?:deliver|bring|provide|supply|add|install|get)"
+    r"|(?:can|could|will|would|to|may|might|able\W+to)\W+(?:(?:we|you|they|(?:the\W+)?landlord)\W+)?"
+    r"(?:deliver|bring|provide|supply|add|install|get)"
     r"|(?:room|space|capacity)\W+for)\W+(?:\w+\W+){0,4}$",
     re.I,
 )
@@ -49,7 +51,8 @@ NOT_YET_EITHER = re.compile(r"^\W*(?:service\W+)?(?:proposed|planned|future|pote
 LATER = re.compile(
     r"[ \t]*(?:(?:electric\w*|service|power|upgrade|feed|of|more)[ \t]+){0,3}(?:(?:is|are|now)[ \t]+)?(?:possible\b|coming\b|pending\b"
     r"|on (?:the|its) way\b|underway\b|in progress\b|to come\b|under construction\b|being installed\b|available (?:from|through|via)\b"
-    r"|(?:to|can|could|will|would)(?: be)? (?:deliver|bring|brought|provide|add|install|supplied)"
+    r"|(?:to|can|could|will|would)(?: be)? (?:deliver|bring|brought|provide|add|install|supplied|made available)"
+    r"|(?:now )?on order\b|(?:available )?(?:up)?on request\b|(?:after|with|upon)[ \t]+(?!(?:[a-z]+[ \t]+)?(?:19|20)\d\d)(?:[a-z]+[ \t]+){0,3}?upgrades?\b"
     r"|(?:[a-z]+[ \t]+){0,4}?(?:in|within)[ \t]+\d+(?:[ \t]*(?:-|–|to)[ \t]*\d+)?[ \t]+(?:month|year|week|day)s?\b)",
     re.I,
 )
@@ -64,6 +67,21 @@ TODAY = re.compile(
 )
 TODAY_TOO = re.compile(r"\b(?:existing|current(?:ly)?|today)\W+(?:\w+\W+){0,2}$", re.I)
 ON_OFFER = re.compile(r"[ \t]*(?:service[ \t]+)?(?:(?:is|are)[ \t]+)?available\b", re.I)
+# "1,200A, exp. to 4,000A" and "1,200 amps, room to go to 4,000": it has the first, whatever the words between them are.
+# "Upgraded from 1,200 amps to 4,000" has the second
+ON_THE_WAY_TO = re.compile(r"(?:\bto|->|→)\s*(?:(?:an?|about|approx\w*\.?|some|nearly|over)\s+)?[~±]?\s*$", re.I)
+GREW = re.compile(r"\b(?:from|was|were|upgraded|increased|expanded|raised|grew|went)\b", re.I)
+# "My client needs at least 3,000 amps" and "Requirement: 100,000 SF and 3,000 amps" are about the client. A building
+# that is "ideal for users who need 3,000 amps" has them
+FEW = r"(?:(?:at least|an?|min(?:imum)?(?: of)?|about|around|roughly|approx\w*|some|up to|for|of|is|are|to have|closer to)\.?\s+)"
+A_SIZE = r"(?:[\d,.]+\s*k?\s*(?:sq\.?\s*f(?:ee)?t\.?|s\.?f\.?|square\s+feet)(?:\s+(?:of|building|warehouse|space))*\s*(?:and|with|w/|[,&+/|-])\s*)"
+NEEDED = re.compile(
+    r"\b(?:needs?|needing|needed|requires?|requiring|requirements?|wants?|wanting|must have|look(?:s|ing)? for|seeks?|seeking"
+    rf"|searching for|in the market for|targets?|targeting)\b\s*(?:is|are|of)?\s*[:=–-]?\s*{FEW}{{0,3}}{A_SIZE}?{FEW}{{0,2}}[±~]?$",
+    re.I,
+)
+NEEDED_AFTER = re.compile(r"\s*(?:(?:is|are|of power|of service|service|power)\s+)*(?:needed|required)\b", re.I)
+SUITED = re.compile(r"\b(?:ideal|perfect|great|good|suit\w*|designed|built|excellent|well)\b[^.?!\n]*$", re.I)
 TWICE = re.compile(r"\s*(?:x|×)\s*(\d)\b(?![\d,.]*\s*(?:amp|a\b|v|phase))", re.I)  # "2,000A x 2"
 COULD_BE = re.compile(
     r"^(?:(?!with|and|, \d[\d,]* ?a)[^.;]){0,30}?(?<!,)\s(?:upgrade|expansion)\s(?:potential|possible|available)", re.I
@@ -126,7 +144,7 @@ IN_FEET, IN_METERS = (re.compile(rf"(?<![A-Za-z]){unit}\b", re.I) for unit in (F
 SQFT_IN_SQM = 10.7639
 SIZE = re.compile(
     rf"(?<![\d.,])(?P<n>{N})\s*(?:(?P<k>k|m|million)\s*)?(?:\+(?!/)\s*)?(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
-    rf"(?:{FEET}|(?P<m>{METERS}))\b",
+    rf"(?:{FEET}|(?P<m>{METERS}))\b(?:\.(?=\s+(?:of|on)\b))?",
     re.I,
 )
 # "SF: 200,000" and "Size: 50,000 - 200,000", with no unit after it
@@ -174,6 +192,12 @@ OUTSIDE_AFTER = re.compile(rf"[ \t]*(?:of[ \t]+)?{OUTSIDE}\b", re.I)
 PLANNED = re.compile(
     r"\b(?:(?:proposed|planned|future)[ \t]+(?:building|warehouse|addition|expansion|phase|size)|expansion[ \t]+area)"
     r"(?:[ \t]+(?:of|size))?[ \t]*[:=–-]?[ \t]*(?:up[ \t]+to[ \t]+)?\Z",
+    re.I,
+)
+# "Divisible to 40,000 SF" and "min. 40,000 SF" are the smallest piece somebody could take
+DIVISIBLE = re.compile(
+    r"\b(?:(?:sub)?divi[sd]\w*|demis\w*|min(?:imum)?(?:[ \t]+(?:divi[sd]\w*|size|sf|space|lease))?)\b\.?"
+    r"(?:[ \t]+(?:down|in|into|to|from|by|as|low|small|units?|suites?|spaces?|of|size|sf))*[ \t]*[:=–-]?[ \t]*[±+/~-]*\Z",
     re.I,
 )
 A_LOT = re.compile(rf"(?:(?:total|approx\w*|gross|net|overall)\.?[ \t]+){{0,2}}{LOTS}", re.I)
@@ -241,7 +265,10 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
         park = PART_OF.search(text, max(0, m.start() - 60), m.start()) and A_PARK.match(text, m.end())
         if land or after or lot or acres or park or NOT_BUILT.search(text, max(0, m.start() - 60), m.start()):
             continue
-        if PLANNED.search(text, max(0, m.start() - 50), m.start()):
+        if NEEDED.search(text[max(0, m.start() - 60) : m.start()]) and not SUITED.search(text[: m.start()][-120:]):
+            continue
+        near = text[max(0, m.start() - 50) : m.start()]
+        if PLANNED.search(near) or DIVISIBLE.search(near):
             planned.append((round(n), m))
             continue
         # In "1200 Commerce Dr - Office - 18,000 SF" it is what kind of building this is
@@ -273,11 +300,52 @@ def amps_in(text: str) -> list[re.Match]:
     return sorted(first + last, key=re.Match.start)
 
 
+# "A: 600 V: 277/480 O: 3 W: 4" and "2500/277-480/3/4" are amps, volts, phases and wires
+TIGHT = re.compile(
+    r"\ba(?:mps?)?\s*:\s*([\d,]+)\s*a?\s+v(?:olts?)?\s*:\s*(?:\d{3}\s*[/-]\s*)?(\d{3})\b"
+    r"|(?<![\d/.,-])([1-9]\d{2,3}|\d{1,2},\d{3})\s*/\s*(?:(?:120|277)\s*[-/]\s*)?(208|240|480|600)\s*/\s*[13]\b(?:\s*/\s*[34]\b)?(?![/.\d])",
+    re.I,
+)
+
+
+def spelled(text: str) -> str:
+    return TIGHT.sub(lambda m: f"{m[1] or m[3]} amps {m[2] or m[4]} volts", text)
+
+
 def volts(text: str) -> list[float]:
     out = [number(v) for pair in VOLTS_FIRST.findall(text) for v in pair if v]
     for a, b, unit in VOLTS.findall(text):
         out += [number(v) * (1000 if unit.lower() == "kv" else 1) for v in (a, b) if v]
     return [v for v in out if 120 <= v <= 35_000]
+
+
+# "Suite 200: 60,000 SF, 800 amps", "Power to suite: 800 amps" and "800 amps dedicated to the space"
+A_SUITE = r"(?:suite|unit|space|premises)"
+ELECTRIC = r"(?:power|service|electric\w*|amps|amperage)"
+OWN_BEFORE = re.compile(
+    rf"(?<!each )(?<!every )(?<!per )(?:\b(?:suite|unit)[ \t]+#?(?:\d\w*|[a-z])\b[^.;\n]*|\b{A_SUITE}[ \t]+(?:(?:is|has|comes|its|own|separately|metered|served"
+    rf"|with|by|includes|an?|the|dedicated|{ELECTRIC})\b[ \t]*)+|\b{ELECTRIC}[ \t]+(?:to|for|in|at)[ \t]+(?:the[ \t]+|this[ \t]+)?{A_SUITE})"
+    r"[ \t]*[:=–-]?[ \t]*\Z",
+    re.I,
+)
+OWN_AFTER = re.compile(
+    r"[^.;\n\d]{0,12}(?:\d{3}(?:[/-]\d{3})?[ \t]*v(?:olts?)?\b)?[^.;\n\d]{0,25}?\b(?:for|to|in|at|serving|serves)[ \t]+(?:the[ \t]+|this[ \t]+)?"
+    rf"{A_SUITE}\b",
+    re.I,
+)
+
+
+STOP = re.compile(r"\n|[.;](?=\s)|•")
+
+
+def around(text: str, m) -> str:
+    """The sentence an amount stands in, or the words nearest to it in a long one."""
+    first = max((stop.end() for stop in STOP.finditer(text, 0, m.start())), default=0)
+    last = next((stop.start() for stop in STOP.finditer(text, m.end())), len(text))
+    if last - first > 110:
+        first = max(first, text.find(" ", m.start() - 50)) if m.start() - first > 50 else first
+        last = text.rfind(" ", m.end(), m.end() + 50) if last - m.end() > 50 else last
+    return " ".join(text[first : max(last, m.end())].split()).strip(" -*,")
 
 
 def power(text: str) -> dict:
@@ -292,8 +360,13 @@ def power(text: str) -> dict:
         unbuilt = NOT_YET.search(before) or NOT_YET_EITHER.search(after) or COULD_BE.search(after) or LATER.match(after)
         year = BY_YEAR.match(after)
         offered = now and ON_OFFER.match(after)
-        return not (unbuilt or year and int(year[1]) > date.today().year or offered or NOT_IT.search(close))
+        line = re.split(r"[.;\n](?!\d)", text[max(0, m.start() - 90) : m.start()])[-1]
+        target = ON_THE_WAY_TO.search(before) and amps_in(line) and not GREW.search(line)
+        need = (NEEDED.search(before) or NEEDED_AFTER.match(after)) and not SUITED.search(line)
+        future = unbuilt or year and int(year[1]) > date.today().year or offered or target
+        return not (future or need or NOT_IT.search(close))
 
+    text = spelled(text)
     now = any(TODAY.match(text, m.end()) or TODAY_TOO.search(text, 0, m.start()) for m in amps_in(text))
     told = volts(text)
     low = [v for v in told if v <= 600]
@@ -333,7 +406,7 @@ def power(text: str) -> dict:
         if found:
             break
     if not found:
-        return {"amps": None, "volts": None, "quote": ""}
+        return {"amps": None, "volts": None, "quote": "", "own": None}
     # "1x 1,800 amp ... 1x 4,000 amp" are two services that add up
     counted = [f[0] for f in found if f[2].re is not MW and times(f[2])]
     # and so are "2,000A + 2,600A"
@@ -343,17 +416,38 @@ def power(text: str) -> dict:
         runs[-1].append(b) if joined else runs.append([b])
     together = max(sum(f[0] for f in run) for run in runs)
     most, at, m = max(found, key=lambda f: f[0])
-    line = text[text.rfind("\n", 0, m.start()) + 1 :].split("\n")[0]
-    start = text.find(" ", m.start() - 40, m.start()) + 1 if m.start() > 40 else 0
+    own = [
+        f[0]
+        for f in found
+        if OWN_BEFORE.search(text[max(0, f[2].start() - 90) : f[2].start()]) or OWN_AFTER.match(text, f[2].end())
+    ]
     return {
+        "own": float(round(max(own), -1)) if own else None,  # the suite's, when the words say so
         "amps": float(round(max(most, sum(counted), together), -1)),
         "volts": at,
-        "quote": " ".join((line if len(line) <= 90 else text[start : m.end() + 40]).split()),
+        "quote": around(text, m),
     }
 
 
-OPEN = re.compile(r"(?:avail\w*|vacan\w*|suite|unit)\W+(?:\w+\W+){0,2}$", re.I)
-OPEN_AFTER = re.compile(r"\W*(?:is |are )?(?:avail|vacan|suite|unit|for lease|space)", re.I)
+# "Available space: 60,000 SF", "Sublease: 60,000 SF", "Suite 200 - 60,000 SF" and LoopNet's "1st Floor - 200" over it
+OPEN = re.compile(
+    r"(?:\bspace[ \t]+(?:size|sf|area)\b[ \t]*[:=–-]?|\b(?:avail\w*|vacan\w*|(?:for[ \t]+)?(?:sub-?)?lease|sublet|premises)\b(?:[ \t]+(?:is|of|for|(?:sub)?lease|space|size|area|sf"
+    r"|premises|total|approx\w*\.?|about|industrial|warehouse))*[ \t]*[:=–-]?"
+    r"|\b(?:suite|unit)\b(?:(?:[ \t]+#?[\w-]+){0,2}[ \t]*[:=–(-]?|[ \t]+#?\d+[a-z]?,)|\b\d(?:st|nd|rd|th)[ \t]+fl(?:oor)?\b[ \t]*[,–-][ \t]*[\w-]+)"
+    r"[ \t]*\n?[ \t]*[±+/~-]*[ \t]*$",
+    re.I,
+)
+OPEN_AFTER = re.compile(
+    r"[ \t]*(?:of[ \t]+)?(?:(?!expan|office|mezz)[a-z/-]+[ \t]+){0,3}?(?:is[ \t]+|are[ \t]+)?"
+    r"(?:avail|vacan|suite\b|unit\b|for[ \t]+(?:sub-?)?lease|(?:sub-?)?lease|space\b)|\W*\n\W*avail\w*[ \t]*(?:space|sf|size|area)?[ \t]*(?:\n|$)",
+    re.I,
+)
+# "Available now, 60,000 SF of cooler" is a part of the floor and not of the lease
+ROOM = re.compile(
+    r"[ \t]*(?:of[ \t]+)?(?:[a-z-]+[ \t]+){0,2}?(?:offices?|cooler|freezer|refrigerat\w*|cold|air[ -]?condition\w*|climate|hvac"
+    r"|temperature|mezz\w*|showroom|canopy|production|manufacturing|expansion|addition|clean ?room|yard|storage)\b",
+    re.I,
+)
 # "100,000 SF of 581,500 SF", "150,000 / 632,234 SF" and "150,000 SF sublease in 632,234 SF warehouse"
 OUT_OF = re.compile(
     rf"(?<![\d.,])(\d{{1,3}},\d{{3}}(?:,\d{{3}})*)[ \t]*(?:{FEET}[ \t]*)?(?:/|(?:out[ \t]+)?of\b|(?:for[ \t]+)?(?:sub)?lease[ \t]+(?:with)?in\b)"
@@ -365,7 +459,8 @@ OUT_OF = re.compile(
 def space(text: str, found: list[tuple[int, re.Match]]) -> int | None:
     """The part of a building that is for lease, when a text says how big both are."""
     most = max((s for s, _ in found), default=0)
-    part = [s for s, m in found if s < most and (OPEN.search(text[: m.start()]) or OPEN_AFTER.match(text, m.end()))]
+    is_open = lambda m: OPEN.search(text[max(0, m.start() - 80) : m.start()]) or OPEN_AFTER.match(text, m.end())
+    part = [s for s, m in found if s < most and is_open(m) and not ROOM.match(text, m.end())]
     part += [round(number(m[1])) for m in OUT_OF.finditer(text) if 5000 <= number(m[1]) < number(m[2]) == most]
     return max(part, default=None)
 
