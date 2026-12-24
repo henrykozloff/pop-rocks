@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A P folded from a solid block, with one lit side. -->
+  <rect width="512" height="512" rx="115" fill="#0c2140"/>
+  <path fill="#4b9cd3" d="M252 200L372 142.5V262.5L262 326L252 320Z"/>
+  <path fill="#fff" d="M152 142.5L262 79L372 142.5L262 206V326L207 294.25V416L152 384.25Z"/>
+</svg>

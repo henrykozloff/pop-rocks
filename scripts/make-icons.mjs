@@ -1,21 +1,19 @@
-// Builds the logo files and the Mac app icon from brand/mascot.png.
+// Builds the app icons from brand/logo.svg. Usage: npm run icons
 import fs from "node:fs";
 import sharp from "sharp";
 import png2icons from "png2icons";
 
-const rounded = (size, r) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`);
-async function tile(size, radius) {
-  return sharp("brand/mascot.png").resize(size, size).composite([{ input: rounded(size, radius), blend: "dest-in" }]).png().toBuffer();
-}
+const tile = (size) => sharp("brand/logo.svg", { density: (72 * size) / 512 }).resize(size, size).png().toBuffer();
 
-fs.writeFileSync("brand/logo.png", await tile(512, 112));
-fs.writeFileSync("public/logo.png", await tile(128, 28));
-fs.writeFileSync("app/icon.png", await tile(256, 56));
+fs.writeFileSync("brand/logo.png", await tile(512));
+fs.writeFileSync("app/icon.png", await tile(256));
+
+// The app header shows the mark on its own, without the tile.
+fs.copyFileSync("brand/mark-on-dark.svg", "public/logo.svg");
 
 // Mac icon: the macOS grid puts an 824 px rounded tile inside a 1024 px canvas.
-const inner = await tile(824, 185);
 const icon = await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-  .composite([{ input: inner, left: 100, top: 100 }])
+  .composite([{ input: await tile(824), left: 100, top: 100 }])
   .png()
   .toBuffer();
 fs.writeFileSync("brand/icon.png", icon);
