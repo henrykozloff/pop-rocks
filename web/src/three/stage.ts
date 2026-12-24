@@ -20,6 +20,7 @@ export class Stage {
   private watch: ResizeObserver;
   private frame = 0;
   private left = 0;
+  private below = 0;
   private trip = 0;
 
   constructor(private host: HTMLElement, events: MapEvents) {
@@ -43,9 +44,10 @@ export class Stage {
     this.frame = requestAnimationFrame(this.tick);
   }
 
-  // How much of the left side the panel covers
-  inset(left: number) {
+  // How much of the left side the panel covers, and how much of the bottom the day chart does
+  inset(left: number, below = this.below) {
     this.left = left;
+    this.below = below;
     this.resize();
   }
 
@@ -56,7 +58,7 @@ export class Stage {
     this.composer.setPixelRatio(Math.min(dpr, 1.6));
     this.composer.setSize(w, h);
     this.map.resize(w, h, this.left, dpr);
-    this.plan.resize(w, h, this.left, Math.min(dpr, 1.6));
+    this.plan.resize(w, h, this.left, this.below, Math.min(dpr, 1.6));
   }
 
   // Falls out of the map and into the site

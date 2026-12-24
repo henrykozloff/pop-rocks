@@ -92,16 +92,18 @@ export class MapView {
   private stateLines = new Map<string, THREE.LineSegments>();
   private size = { w: 1, h: 1, left: 0 };
   private moved = false; // someone has already gone somewhere
+  private aim: ((seconds: number) => void) | null = null; // what the view was last fitted to, to fit again after a resize
   private close = false; // near enough to see single substations
   private down: { x: number; y: number } | null = null;
   private rings = new Map<number, HTMLButtonElement>();
 
   constructor(private canvas: HTMLCanvasElement, overlay: HTMLElement, private events: MapEvents) {
     this.controls = new MapControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true, minDistance: 25, maxDistance: 8200, maxPolarAngle: 1.12, zoomSpeed: 1.4, screenSpacePanning: false });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true, minDistance: 25, maxDistance: 13000, maxPolarAngle: 1.12, zoomSpeed: 1.4, screenSpacePanning: false });
     this.controls.addEventListener("change", () => (this.dirty = true));
     this.controls.addEventListener("start", () => {
       this.moved = true;
+      this.aim = null;
       this.flight.stop();
     });
     this.flight = new Flight(this);
@@ -130,7 +132,10 @@ export class MapView {
     this.addPoints(info, points);
     this.addNames(info);
     this.uniforms.uGrow.value = calm() ? 1 : 0;
-    if (!this.moved) pose(this, { ...HOME, far: this.fit(4900, 3000) });
+    if (!this.moved) {
+      pose(this, { ...HOME, far: this.fit(4900, 3000) });
+      this.aim = (s) => this.home(s);
+    }
     this.dirty = true;
   }
 
@@ -385,7 +390,7 @@ export class MapView {
   private stray: Pins | null = null;
 
   home(seconds = 1.6) {
-    this.showStates([]);
+    this.aim = (s) => this.home(s);
     this.flight.go({ ...HOME, far: this.fit(4900, 3000) }, seconds);
   }
 
@@ -393,6 +398,7 @@ export class MapView {
   frame(points: { lon: number; lat: number }[], least = 260, seconds = 1.6) {
     if (!points.length) return this.home(seconds);
     this.moved = true;
+    this.aim = (s) => this.frame(points, least, s);
     const xy = points.map((p) => project(p.lon, p.lat)), xs = xy.map((p) => p.x), ys = xy.map((p) => p.y);
     const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
     this.flight.go({ x: (Math.max(...xs) + Math.min(...xs)) / 2, z: -(Math.max(...ys) + Math.min(...ys)) / 2, far: this.fit(Math.max(w * 1.3, least), Math.max(h * 1.5, least)), tilt: 38, turn: 0 }, seconds);
@@ -400,13 +406,14 @@ export class MapView {
 
   dive(lon: number, lat: number, done: () => void) {
     this.moved = true;
+    this.aim = null;
     const { x, y } = project(lon, lat);
     this.flight.go({ x, z: -y, far: 45, tilt: 52, turn: 18 }, 1.7, done);
   }
 
   private fit(w: number, h: number) {
     const free = (this.size.w - this.size.left) / this.size.h, half = Math.tan((FOV * Math.PI) / 360);
-    return clamp(Math.max(w / free, h * 0.92) / 2 / half, 60, 8000);
+    return clamp(Math.max(w / free, h * 0.92) / 2 / half, 60, 12500);
   }
 
   // How many km the view spans, side to side
@@ -464,12 +471,14 @@ export class MapView {
   }
 
   resize(w: number, h: number, left: number, dpr: number) {
+    const same = this.size.w === w && this.size.h === h && this.size.left === left;
     this.size = { w, h, left };
     this.camera.aspect = w / h;
     // The panel covers the left side, so the middle of the view moves right by half of it
     this.camera.setViewOffset(w, h, -left / 2, 0, w, h);
     this.uniforms.uDpr.value = dpr;
     for (const l of this.layers) if (l.material instanceof LineMaterial) l.material.resolution.set(w, h);
+    if (!same) this.aim?.(0.5);
     this.dirty = true;
   }
 

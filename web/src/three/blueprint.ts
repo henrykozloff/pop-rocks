@@ -98,7 +98,7 @@ export class BlueprintView {
     if (supply) this.addSupply(site, plant, supply);
     else this.tag("dark", "No supply here for", this.local(plant, site.layout.substation.x, 40, site.layout.substation.z), mwText(site.mw));
     this.addSun(site);
-    this.resize(this.size.w, this.size.h, this.left);
+    for (const m of this.fat) m.resolution.set(this.size.w, this.size.h);
 
     shared.uFocus.value = -1;
     this.scan = calm() || !arriving ? 1 : 0;
@@ -125,11 +125,11 @@ export class BlueprintView {
     if (!this.site) return;
     this.rest = 0;
     const { length, width } = this.site.layout, s = this.supplyAt(this.site);
-    const free = (this.size.w - this.left) / this.size.h;
-    if (what === "plant") this.flight.go({ x: 0, z: 0, far: (length * 1.5 + width * 0.9 + 120) * Math.max(1, 1.25 / free), tilt: 58, turn: this.turn + 34 }, seconds);
+    const free = (this.size.w - this.left) / this.size.h, room = this.size.h / (this.size.h - this.below);
+    if (what === "plant") this.flight.go({ x: 0, z: 0, far: (length * 1.5 + width * 0.9 + 120) * Math.max(room * 0.74, 1.25 / free), tilt: 58, turn: this.turn + 34 }, seconds);
     else {
       const out = Math.max(1100, s ? Math.hypot(s.x, s.z) : 0);
-      this.flight.go({ x: (s?.x ?? 0) / 2, z: (s?.z ?? 0) / 2, far: out * 2.5 * Math.max(1, 1.2 / free), tilt: 50, turn: this.turn + 34 }, seconds, then);
+      this.flight.go({ x: (s?.x ?? 0) / 2, z: (s?.z ?? 0) / 2, far: out * 2.5 * Math.max(room * 0.74, 1.2 / free), tilt: 50, turn: this.turn + 34 }, seconds, then);
     }
   }
 
@@ -433,16 +433,16 @@ export class BlueprintView {
   // ---------- every frame ----------
 
   private left = 0;
+  private below = 0;
   private dpr = 1;
 
-  resize(w: number, h: number, left: number, dpr = this.dpr) {
+  resize(w: number, h: number, left: number, below: number, dpr: number) {
     this.size = { w, h };
-    this.left = left;
-    this.dpr = dpr;
+    Object.assign(this, { left, below, dpr });
     this.camera.aspect = w / h;
     // The panel covers the left and the day chart the bottom, so the middle of the view moves up and right.
-    // On a phone the panel is below, and only the chart is in the way
-    this.camera.setViewOffset(w, h, -left / 2, left ? 105 : h * 0.17, w, h);
+    // The 34 leaves room for the tags over the plant
+    this.camera.setViewOffset(w, h, -left / 2, below ? below / 2 - 34 : 0, w, h);
     for (const m of this.fat) m.resolution.set(w, h);
   }
 

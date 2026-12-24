@@ -126,16 +126,17 @@ export class Pins {
       }
       const w = el.offsetWidth + 6, h = el.offsetHeight + 6;
       // Stay readable at the edge while the spot itself is still in view
-      const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y, w, h };
+      const top = y > 0 ? h + 24 : -1e6; // tags float over their point, so one near the top comes down to stay in view
+      const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(y, top), w, h };
       for (let tries = 0; tries < taken.length; tries++) {
         const hit = taken.find((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h);
         if (!hit) break;
-        box.y = hit.y - box.h;
+        box.y = hit.y - box.h >= top ? hit.y - box.h : hit.y + hit.h;
       }
       taken.push(box);
       const now = mix(was, box.y - y, 0.25);
       this.lift.set(el, now);
-      el.style.setProperty("--drop", `${(-now).toFixed(1)}px`); // the dashed line back down to the point
+      el.style.setProperty("--drop", `${Math.max(-30, -now).toFixed(1)}px`); // the dashed line back down to the point
       el.style.transform = `translate(${box.x.toFixed(1)}px, ${(y + now).toFixed(1)}px)`;
     }
   }

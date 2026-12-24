@@ -162,6 +162,15 @@ export function App() {
     s.map.showStates(where?.states ?? []);
   }, [page, page.view === "saved" && saved]);
 
+  // The day chart covers the bottom of the blueprint, by more on some screens than others
+  useEffect(() => {
+    const deck = document.querySelector<HTMLElement>(".deck"), host_ = host.current;
+    if (!deck || !host_) return;
+    const watch = new ResizeObserver(() => stage.current?.inset(wide() ? PANEL : 0, Math.max(0, host_.getBoundingClientRect().bottom - deck.getBoundingClientRect().top)));
+    watch.observe(deck);
+    return () => watch.disconnect();
+  }, [page]);
+
   useEffect(() => void stage.current?.map.follow(clicked ? card.current : null, clicked ?? undefined), [clicked]);
   useEffect(() => void stage.current?.plan.set(moment), [moment]);
 

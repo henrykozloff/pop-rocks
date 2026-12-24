@@ -140,7 +140,8 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 20px; heigh
 .results ol { margin: 10px 0 18px; }
 .results li { border-top: 1px dashed var(--hair); padding: 4px 0; }
 .results li > .text { margin: 0 0 9px; }
-.heads { display: flex; justify-content: space-between; margin-top: 18px; font-size: 13px; color: var(--ink-2); }
+.heads span + span { white-space: nowrap; }
+.heads { display: flex; gap: 14px; align-items: end; justify-content: space-between; margin-top: 18px; font-size: 13px; color: var(--ink-2); }
 .pick { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 13px; }
 .pick:hover { background: var(--page); }
 .pick .name { font-weight: 500; }
@@ -252,17 +253,21 @@ blockquote { margin: 12px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid v
   .app[data-view="start"] .panel { height: 62vh; }
   .app[data-view="start"] .stage { bottom: 58vh; }
   h1 { font-size: 31px; }
-  .legend { right: 8px; bottom: calc(62vh + 8px); width: 300px; padding: 10px 13px; }
-  .app:not([data-view="start"]) .legend { bottom: calc(50vh + 8px); }
+  .legend { right: 8px; top: 8px; bottom: auto; width: auto; padding: 8px 13px; }
+  .legend ul { display: flex; flex-wrap: wrap; gap: 2px 18px; }
   .legend p { display: none; }
-  .working { left: 16px; top: 16px; }
+  .working { left: 16px; top: 52px; }
   .deck { left: 8px; right: 8px; bottom: calc(50vh + 8px); padding: 10px 12px; }
   .deck svg { height: 52px; }
+  .deck small { display: none; }
 }
 @media (max-width: 600px) {
-  .legend { left: 8px; right: 8px; width: auto; padding: 7px 12px; font-size: 12px; }
+  .field select { width: 184px; }
+  .legend { padding: 7px 12px; font-size: 12px; }
+  .legend ul { gap: 2px 12px; }
+  .legend li::before { width: 9px; height: 9px; margin-right: 5px; }
   .legend ul + ul { display: none; }
-  .deck-now, .deck-axis, .deck .look, .deck small, .deck .push, .story, .tag.place, .tag.stage { display: none; }
+  .deck-now, .deck-axis, .deck .look, .deck .push, .story, .tag.place, .tag.stage { display: none; }
   .deck-top { flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; }
   .deck-top button { padding: 6px 8px; font-size: 12.5px; white-space: nowrap; }
   .deck .toggle { gap: 6px; }
