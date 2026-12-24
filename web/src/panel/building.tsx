@@ -3,7 +3,7 @@ import * as api from "../api";
 import type { Easier, Fit, Service, Site, Start } from "../api";
 import { count, mw, percent, tight } from "../format";
 import type { Moment } from "../three/blueprint";
-import { Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources } from "./parts";
+import { Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources, typed } from "./parts";
 
 type Props = {
   site: Site;
@@ -216,9 +216,6 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
     </section>
   );
 }
-
-// "4,000 amps", "4000A" and "120,000 sq ft" are all just numbers
-const typed = (text: string) => Number(text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq\.? ?ft\.?)$/i, "") || NaN);
 
 // A tenant may only want one end of it. Empty means the whole building
 type SpaceProps = { whole: number; space: number | null; onFit: (change: Partial<Fit>) => void };

@@ -72,6 +72,7 @@ buildings = Table(
     Column("shape", LargeBinary),  # its corners, in tenths of a meter east and south of lon and lat
     Column("number", String, index=True),  # the house number, which is how an address gets found
     Column("name_key", String, index=True),
+    Column("street", String),  # the closest one, for a building with no address or name of its own
 )
 
 
@@ -93,8 +94,9 @@ class Buildings:
     def __init__(self, path: Path = BUILDINGS_DB):
         self.engine = open_db(path, tables) if path.exists() else None
         c = buildings.c
-        rows = self._rows(select(c.lon, c.lat, c.sqft, c.use, c.name).order_by(c.id))
+        rows = self._rows(select(c.lon, c.lat, c.sqft, c.state, c.use, c.name).order_by(c.id))
         self.lon, self.lat, self.sqft = (np.array([r[k] for r in rows], float) for k in ("lon", "lat", "sqft"))
+        self.state = np.array([r["state"] or "" for r in rows], "U2")
         self.factory = np.array([is_factory(r) for r in rows], bool)
 
     def __len__(self):
@@ -235,5 +237,7 @@ def matches(typed: list[str], real: list[str]) -> float:
 
 
 def title(row: dict) -> str:
-    """What to call it: its address, or the name on the map, or neither."""
-    return row["address"] or row["name"] or "Building with no address on the map"
+    """What to call it: its address, or the name on the map, or the street it stands on."""
+    if row["address"] or row["name"]:
+        return row["address"] or row["name"]
+    return f"Building on {row['street']}" if row["street"] else "Building with no address on the map"

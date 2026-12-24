@@ -235,10 +235,41 @@ def test_a_misspelled_address_still_leads_somewhere(web):
         assert first(typed) == found, typed
 
 
-def test_a_town_gives_a_place_to_start(web):
-    found = web.get("/api/biggest", params={"lon": -117.65, "lat": 34.06}).json()
-    sizes = [b["sqft"] for b in found]
-    assert len(found) == 4 and sizes == sorted(sizes, reverse=True) and sizes[0] > 1_000_000
+ONTARIO = {"lon": -117.65, "lat": 34.06}
+
+
+def test_a_need_finds_buildings_that_likely_run_it(web):
+    found = web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": 200_000}).json()
+    assert found["checked"] > found["fit"] >= found["does"] > 100 and len(found["picks"]) == 24
+    best = found["picks"][0]
+    assert best["all"] and best["level"] == "yes" and 190_000 <= best["sqft"] <= 500_000
+    # Opened on its own, it says the same thing
+    at = {"lon": best["lon"], "lat": best["lat"], "kind": "robotics"}
+    alone = web.get("/api/building", params=at).json()
+    assert alone["building"]["sqft"] == best["sqft"]
+    assert alone["service"]["share"] * best["sqft"] == pytest.approx(best["runs"], rel=0.06)
+
+
+def test_a_hard_need_says_how_it_would_split(web):
+    found = web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": 1_000_000}).json()
+    assert found["does"] == 0 and found["split"]["count"] >= 2
+    each = found["split"]["sqft"]
+    assert web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": each}).json()["does"] > 0
+
+
+def test_a_state_list_spreads_out_and_stays_inside(web):
+    ask = {"states": "OH", "kind": "coldstore", "need": 150_000}
+    picks = web.get("/api/find", params=ask).json()["picks"]
+    towns = [p["place"] for p in picks]
+    assert all(t.endswith("OH") for t in towns) and len(set(towns)) > 12
+    sheet = list(csv.DictReader(io.StringIO(web.get("/api/find.csv", params=ask).text)))
+    assert [r["Building"] for r in sheet] == [p["name"] for p in picks]
+
+
+def test_an_empty_place_says_so(web):
+    found = web.get("/api/find", params={"lon": -110, "lat": 44, "kind": "robotics", "need": 200_000}).json()
+    assert found["does"] == 0 and found["picks"] == []
+    assert web.get("/api/find", params={"kind": "candy", "need": 200_000}).status_code == 422
 
 
 def test_nearby_buildings_run_at_least_as_much(web):

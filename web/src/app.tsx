@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
-import type { Ask, Check, Fit, Found, Place, Saved, Site, Skyline, Spot, Start } from "./api";
+import type { Ask, Check, Fit, Found, Matches, Need, Place, Saved, Site, Skyline, Spot, Start } from "./api";
 import { count, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { BuildingReport } from "./panel/building";
 import { Deck } from "./panel/deck";
+import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
@@ -15,9 +16,10 @@ import type { Near } from "./three/map";
 import { Stage } from "./three/stage";
 
 // One screen of the panel. The browser's own back button walks through them, and so does Escape
-type Page = { from?: Page["view"]; scroll?: number; town?: Place } & (
+type Page = { from?: Page["view"]; scroll?: number } & (
   | { view: "start" | "land" | "saved" }
   | { view: "list"; ask: Ask; found: Found }
+  | { view: "find"; need: Need; matches: Matches }
   | { view: "site"; ask: Ask; site: Site }
   | { view: "building"; fit: Fit; site: Site }
 );
@@ -25,6 +27,7 @@ type Clicked = { lon: number; lat: number; near: string | null };
 
 const READING = {
   list: "Checking every site against the grid",
+  find: "Looking through the buildings",
   site: "Reading the grid around this site",
   building: "Reading this building",
 };
@@ -33,6 +36,7 @@ const BACK = {
   start: "All buildings",
   land: "Back to the plan",
   list: "All sites",
+  find: "Back to the list",
   saved: "Saved",
   site: "Back",
   building: "Back",
@@ -43,8 +47,6 @@ const forget = async (ids: number[]) => {
   return left;
 };
 const USUAL = { amps: null, volts: null, space: null }; // nothing typed in yet
-// How many kilometers to show around a place. A town shows its buildings' outlines, ready to click
-const ACROSS: Record<string, number> = { town: 9, zip: 9, county: 70, state: 800, states: 1800, region: 1800 };
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -54,6 +56,7 @@ export function App() {
   const [page, setPage] = useState<Page>({ view: "start" });
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
   const [fit, setFit] = useState<Fit>({ kind: "robotics", ...USUAL });
+  const [floor, setFloor] = useState(200_000); // square feet a client wants to automate
   const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -90,7 +93,7 @@ export function App() {
   const linkTo = (p: Page) =>
     p.view === "building"
       ? toBuilding(p.site, p.fit)
-      : toLink(p.view, "ask" in p ? p.ask : undefined, "site" in p ? p.site : undefined);
+      : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
       const key = `${performance.timeOrigin} ${trail.current.size}`;
@@ -128,6 +131,16 @@ export function App() {
         READING.building,
         () => api.building(to.at, to.fit),
         (site) => (setFit({ kind: to.fit.kind, ...USUAL }), put({ view: "building", fit: to.fit, site })),
+      );
+    if (to.view === "find")
+      return run(
+        READING.find,
+        () => api.find(to.need),
+        (matches) => (
+          setFit({ kind: to.need.kind, ...USUAL }),
+          setFloor(to.need.sqft),
+          put({ view: "find", need: to.need, matches })
+        ),
       );
     const { ask, spot } = to;
     if (to.view === "list")
@@ -191,6 +204,26 @@ export function App() {
       },
     );
   };
+  // Buildings for a need. Changing it on the list keeps the page, and only its rows change
+  const find = (need: Need) => {
+    const here_ = page.view === "find";
+    setFit((f) => ({ ...f, kind: need.kind }));
+    setFloor(need.sqft);
+    run(
+      READING.find,
+      () => api.find(need),
+      (matches) => {
+        if (!here_) return show({ view: "find", need, matches });
+        const changed: Page = { ...page, need, matches };
+        trail.current.set(history.state, changed);
+        history.replaceState(history.state, "", linkTo(changed));
+        turn.current++;
+        here.current = changed;
+        setBusy("");
+        setPage(changed);
+      },
+    );
+  };
   const openSaved = (s: Saved) =>
     s.building
       ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space })
@@ -218,6 +251,8 @@ export function App() {
     back,
     building: openBuilding,
     site: (id) => {
+      const match = page.view === "find" && page.matches.picks.find((b) => b.id === id);
+      if (match) return openBuilding(match);
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
       else open({ id });
@@ -327,12 +362,19 @@ export function App() {
     seen.current = true;
     if (page.view === "site" || page.view === "building") return s.enter(page.site);
     s.leave();
-    const rings = page.view === "list" ? page.found.picks : page.view === "saved" ? saved : [];
+    const rings =
+      page.view === "list"
+        ? page.found.picks
+        : page.view === "find"
+          ? page.matches.picks.map((b) => ({ ...b, level: b.all ? ("yes" as const) : ("maybe" as const) }))
+          : page.view === "saved"
+            ? saved
+            : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
     if (page.view === "saved") s.map.frame(rings, 500);
-    else if (page.view === "start" && here.current.town)
-      s.map.approach(here.current.town, ACROSS[here.current.town.kind]);
+    else if (page.view === "find")
+      s.map.frame(rings.length ? rings : [page.need.where!], page.need.where?.states ? 260 : 14);
     else if (where) s.map.frame(rings.length ? rings : [where]);
     else s.map.home();
   }, [page, page.view === "saved" && saved]);
@@ -469,7 +511,7 @@ export function App() {
             busy={busy}
             onFit={setFit}
             onBuilding={openBuilding}
-            onPlace={(p) => ((here.current.town = p), stage.current?.map.approach(p, ACROSS[p.kind]))}
+            onPlace={(where) => find({ kind: fit.kind, sqft: floor, where })}
             onLand={() => goTo("land")}
           />
         )}
@@ -493,6 +535,18 @@ export function App() {
             onOpen={(id) => open({ id })}
             onLight={(id) => stage.current?.map.light(id)}
             onChange={() => goTo("land")}
+          />
+        )}
+        {facts && page.view === "find" && (
+          <Finder
+            facts={facts}
+            need={page.need}
+            found={page.matches}
+            onNeed={(change) => find({ ...page.need, ...change })}
+            onOpen={(at) => openBuilding(at)}
+            onLight={(id) => stage.current?.map.light(id)}
+            onBack={() => goTo("start")}
+            onLand={() => goTo("land")}
           />
         )}
         {facts && view === "saved" && (
@@ -551,7 +605,7 @@ export function App() {
         (onLand ? (
           <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
         ) : (
-          <FloorLegend sky={sky} near={close} />
+          <FloorLegend sky={sky} near={close} rings={view === "find"} />
         ))}
       <div hidden>
         <div className="spot" ref={card}>
@@ -573,7 +627,7 @@ export function App() {
 }
 
 // What the columns, dots and outlines mean
-function FloorLegend({ sky, near }: { sky: Skyline | null; near: Near }) {
+function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; rings: boolean }) {
   if (!sky) return null;
   const all = sky.floor.reduce((a, b) => a + b, 0) / 1000;
   const billion = (v: number) => `${v.toFixed(1)} billion sq ft`;
@@ -590,6 +644,7 @@ function FloorLegend({ sky, near }: { sky: Skyline | null; near: Near }) {
         </ul>
       )}
       <p>
+        {rings && "Rings are the buildings on the list. "}
         {near === "far"
           ? "A taller column means more industrial floor there. Click one to go down to its buildings."
           : near !== "roofs"

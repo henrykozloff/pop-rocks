@@ -71,6 +71,9 @@ SKIP_NAME = re.compile(
     r"coliseum|gym\w*|elementary|academy|jail|prison|correctional|airport|terminal|parking|garage|convention|museum|"
     r"theat\w+|cinema\w*|mall|library|courthouse|city hall|dorm\w*|residence|temple|mosque|synagogue|ymca|fitness|"
     r"shopping|plaza|marketplace|supercenter|walmart|target|costco|home depot|lowe'?s|sam'?s club|kroger|safeway|"
+    r"schools|high ?school|hotels|resorts|arenas|conventions|\w*dome|field ?house|expo|exposition|fairgrounds?|rink|"
+    r"racetrack|raceway|sportsplex|sports (?:\w+ ){0,2}(?:center|complex|park|club|forum|dome|academy)|natatorium|"
+    r"aquatic center|retirement (?:community|home|village)|senior (?:living|care|community|high)|greenhouses?|shoppes|outlets|"
     r"kohl'?s|macy'?s|jcpenney|sears|publix|meijer|menards|ikea|best buy)\b",
     re.I,
 )

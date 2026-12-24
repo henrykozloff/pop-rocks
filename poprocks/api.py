@@ -97,6 +97,21 @@ CSV = {
     "Zoning": "zoning",
 }
 
+FOUND_CSV = {
+    "Rank": "rank",
+    "Building": "name",
+    "Town": "place",
+    "Latitude": "lat",
+    "Longitude": "lon",
+    "Square feet": "sqft",
+    "Square feet it likely runs on its own power (guessed from its size)": "runs",
+    "Can the grid bring more (estimated)": "label",
+    "Why": "why",
+    "Spare room the utility publishes (MW)": "spare",
+    "Supply voltage (kV)": "supply_kv",
+    "Miles to supply": "supply_mi",
+}
+
 
 def on_map(told: dict) -> str:
     return told["verdict"] if told["known"] else "Not checked"  # a blank would read as all clear
@@ -200,10 +215,32 @@ def create(web: Path = WEB) -> FastAPI:
         """The building at a spot, and how much automation its power can run."""
         return engine.building(lon, lat, plan.kind, plan.mw, amps, volts, space)
 
-    @app.get("/api/biggest")
-    def biggest(lon: Lon, lat: Lat):
-        """The biggest buildings around a town."""
-        return engine.biggest(lon, lat)
+    @app.get("/api/find")
+    def find(where: WhereQ, need: Sqft, kind: str = plants.DEFAULT_INDOORS):
+        """Buildings for a client who wants to automate `need` square feet in some states or around a town."""
+        return engine.find(kind, need, **where.ask)
+
+    @app.get("/api/find.csv")
+    def find_csv(where: WhereQ, need: Sqft, kind: str = plants.DEFAULT_INDOORS):
+        found = find(where, need, kind)
+        out = io.StringIO()
+        w = csv.writer(out)
+        w.writerow([*FOUND_CSV, "Automation", "Square feet to automate", "MW that takes"])
+        for i, p in enumerate(found["picks"], 1):
+            shown = {
+                **p,
+                "rank": i,
+                "runs": round(p["runs"], -3),
+                "spare": "Not published" if p["spare"] is None else p["spare"],
+                "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
+            }
+            told = [plants.KINDS[kind]["name"], need, found["mw"]]
+            w.writerow([*(shown[k] for k in FOUND_CSV.values()), *told])
+        return Response(
+            out.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="pop-rocks-buildings-{kind}-{need}.csv"'},
+        )
 
     @app.get("/api/easier")
     def easier(lon: Lon, lat: Lat, plan: PlanQ):

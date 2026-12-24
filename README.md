@@ -22,11 +22,12 @@ It is a personal project, built to show how far public data, Python and three.js
 
 <p align="center"><img src="docs/map.jpg" alt="A map of the United States with a column for every square of industrial floor, green for the share that could run robots as it stands"></p>
 
-- **Starts from a real building.** The map holds 228,455 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
+- **Starts from a real building.** The map holds 227,975 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
 - **Answers in share of the floor.** Nine kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
+- **Finds buildings for a need.** Type a town or a state instead of an address, then how many square feet your client wants to automate. It lists the 24 best fits: the ones that likely have the power already, then the ones where the grid outside is strongest. When no single building could do it, it says how many smaller ones would. The list downloads as a spreadsheet.
 - **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. The text never leaves your computer.
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Prints for a client.** The report prints as a clean document with the blueprint on top.

@@ -403,6 +403,7 @@ export class FloorLayer {
     const want = clamp((across - 780) / 420),
       was = u.uRise.value;
     u.uRise.value = calm() ? want : mix(want, was, Math.exp(-dt * 3.2));
+    u.uRise.value = Math.min(u.uRise.value, clamp((across - 250) / 700)); // or a fast dive would fly into one
     if (Math.abs(u.uRise.value - want) < 0.002) u.uRise.value = want;
     if (this.columns) this.columns.visible = u.uRise.value > 0.004;
     if (this.town) this.town.mesh.visible = across < 24;

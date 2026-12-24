@@ -258,6 +258,35 @@ export type Compared = {
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
 // The automation to try in a building, and its service when someone knows it
 export type Fit = { kind: string; amps: number | null; volts: number | null; space: number | null };
+// So many square feet of automation, somewhere: what a client has before there is a building
+export type Need = { kind: string; sqft: number; where: Place | null };
+export type Match = {
+  id: number;
+  name: string;
+  place: string;
+  sqft: number;
+  lon: number;
+  lat: number;
+  runs: number; // square feet of the need it likely powers
+  all: boolean;
+  level: Level;
+  label: string;
+  why: string;
+  spare: number | null; // MW the utility publishes
+  supply_mi: number | null;
+  supply_kv: number | null;
+  supply_tap: boolean;
+};
+export type Matches = {
+  kind: string;
+  need: number;
+  mw: number;
+  checked: number;
+  fit: number;
+  does: number;
+  split: { count: number; sqft: number } | null;
+  picks: Match[];
+};
 export type Spot = { id?: number | null; lon?: number; lat?: number };
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
@@ -293,8 +322,8 @@ export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
-export const biggest = (at: { lon: number; lat: number }) =>
-  get<Place[]>(`api/biggest?${query({ lon: at.lon, lat: at.lat })}`);
+export const needQuery = (n: Need) => query({ kind: n.kind, need: n.sqft, ...whereQuery(n.where) });
+export const find = (n: Need) => get<Matches>(`api/find?${needQuery(n)}`);
 export const easier = (at: { lon: number; lat: number }, kind: string) =>
   get<Easier[]>(`api/easier?${query({ lon: at.lon, lat: at.lat, kind })}`);
 export const skyline = (kind: string) => get<Skyline>(`api/skyline?${query({ kind })}`);

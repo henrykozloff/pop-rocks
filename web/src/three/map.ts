@@ -33,7 +33,7 @@ type Layer = {
   color?: string;
 };
 const PALE = new THREE.Color("#c9ded3");
-export type Ring = { id: number; name: string; lon: number; lat: number; score: number; level: Level };
+export type Ring = { id: number; name: string; lon: number; lat: number; score?: number; level: Level };
 // How close the view is: the whole country, near enough for a dot a building, then for wires, or right over the roofs
 export type Near = "far" | "dots" | "close" | "roofs";
 export type MapEvents = {
@@ -554,7 +554,7 @@ export class MapView {
       const el = document.createElement("button");
       el.className = `marker ${s.level}`;
       el.tabIndex = -1; // the list beside it has the same sites, in a better order for the keyboard
-      el.setAttribute("aria-label", `Open ${s.name}, score ${s.score}`);
+      el.setAttribute("aria-label", s.score ? `Open ${s.name}, score ${s.score}` : `Open ${s.name}`);
       el.append(document.createElement("i"), Object.assign(document.createElement("b"), { textContent: s.name }));
       el.addEventListener("click", () => this.events.onSite(s.id));
       this.rings.set(s.id, el);

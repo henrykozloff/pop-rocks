@@ -688,6 +688,15 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--warn);
   font-size: 13.5px;
 }
+.card.need {
+  margin-top: 18px;
+  background: #e8f3ed;
+}
+.results .fine {
+  margin-bottom: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
 .level {
   color: var(--deep);
   font-weight: 500;

@@ -3,17 +3,19 @@
 ## Unreleased
 
 ### A new app
-- Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 228,455 big American buildings, pick what to run in it, and see the share of the floor its power can carry
+- Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 227,975 big American buildings, pick what to run in it, and see the share of the floor its power can carry
 - The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in and stops where it runs out. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
 - When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby have more room on the grid
 - The map is drawn from scratch in three.js: a skyline of the country's industrial floor from far away, a dot for every building closer in, and real walls at street level
 - Real streets with their names run between the buildings on the map and across the ground under the blueprint, so you can tell where you are
+- No building yet? Type a town or a state and how many square feet your client wants to automate, and get the buildings whose power likely covers it, on the map and as a spreadsheet
+- A building with no address is called by the street it stands on, and arenas, outlets and sports centers are off the list
 - Paste a broker's listing into the address box and it finds the building and uses the amps the listing gives
 - Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
 - Every answer that rests on a guess says what half or twice as many amps would mean
 - Factories start from what American factories really use, so an old plant no longer looks as weak as a warehouse
 - The report prints as a page for a client, with the blueprint on top
-- A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, or to its town with the biggest buildings listed
+- A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, or to the buildings in its town
 - Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client
 - Nine kinds of automation, with robot warehouses and cold storage joining the seven kinds of factory
 - With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant

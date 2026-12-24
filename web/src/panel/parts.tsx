@@ -231,3 +231,7 @@ export function Reach({ service: { share, helped } }: { service: Service }) {
     </div>
   );
 }
+
+// "4,000 amps", "4000A" and "120,000 sq ft" are all just numbers
+export const typed = (text: string) =>
+  Number(text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq\.? ?ft\.?)$/i, "") || NaN);

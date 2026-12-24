@@ -9,7 +9,7 @@ from functools import cached_property, lru_cache
 import numpy as np
 import shapely
 
-from poprocks import db, energy, ground, layout, listing, power, report, rules, scout, service
+from poprocks import db, energy, ground, layout, listing, power, report, rules, scout, service, shortlist
 from poprocks.albers import project
 from poprocks.around import Local, around
 from poprocks.atlas import Atlas, miles_between
@@ -27,6 +27,8 @@ NEIGHBORS_M = 1100  # how far out the blueprint draws the big buildings next doo
 USUAL_HEIGHT = 9.8  # meters, 32 feet clear: what Pop Rocks draws when the map has no height
 CELL_KM = 24  # the map's squares of industrial floor
 AWAY_MI, LOOK_AT, M_PER_MI = 15, 60, 1609.34  # how far to look for an easier building, and at how many
+FIND_MI = 15  # how far "in Ontario, CA" reaches when looking for buildings
+FEW = 5  # with fewer buildings than this for a need, it helps to know how it would split
 NEAR_TOWN_M = 16_000  # how far from the middle of town a listed building may stand
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
@@ -302,11 +304,58 @@ class Engine:
     def _words(self) -> set[str]:
         return self.buildings.words | {w for t in self.places.towns for w in t[0].split()}
 
-    def biggest(self, lon: float, lat: float) -> list[dict]:
-        """The biggest buildings around a town, for someone who wants a place to start."""
-        b = self.buildings
-        ids = b.near(lon, lat, NEAR_TOWN_M)
-        return [as_place(r) for r in b.get(ids[b.sqft[ids].argsort()[::-1][:4]])]
+    @lru_cache(maxsize=16)
+    def _shares(self, kind: str) -> np.ndarray:
+        """What share of every building's floor could run one kind of automation on its usual service."""
+        if kind not in KINDS:
+            raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
+        c = self._cells
+        return energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"])
+
+    @lru_cache(maxsize=64)
+    def find(
+        self,
+        kind: str,
+        need: int,
+        states: tuple[str, ...] | None = None,
+        near: tuple[float, float] | None = None,
+    ) -> dict:
+        """Buildings for a client who wants to automate `need` square feet somewhere."""
+        b, share = self.buildings, self._shares(kind)
+        mw, ids = ask_mw(kind, need), shortlist.inside(b, states, near, FIND_MI)
+        runs = share[ids] * b.sqft[ids]
+        found = shortlist.pick(b, ids, runs, need, mw, self.atlas.grid_facts, wide=not near)
+        rows = b.get(p["id"] for p in found["picks"])
+        return {
+            "kind": kind,
+            "need": need,
+            "mw": mw,
+            "checked": len(ids),
+            **{k: found[k] for k in ("fit", "does")},
+            "split": None if found["does"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
+            "picks": [
+                {
+                    **p,
+                    **{k: r[k] for k in ("lon", "lat", "sqft")},
+                    "name": title(r),
+                    "place": ", ".join(v for v in (r["city"], r["state"]) if v),
+                    "label": power.LEVELS[p["level"]],
+                }
+                for p, r in zip(found["picks"], rows)
+            ],
+        }
+
+    def _split(self, kind: str, need: int, by: int) -> dict | None:
+        """When no single building is likely to run it all: how many smaller ones would, each on its own service."""
+        c = self._cells
+        for n in range(2, 9):
+            each = need / n
+            if each < 50_000:
+                return None
+            size, cap = np.array([each]), service.mw_of(1) * service.usual_all(np.array([each]))
+            if energy.shares(kind, size, c["cell"][[by]], c["air"], cap)[0] >= shortlist.ENOUGH:
+                return {"count": n, "sqft": round(each / 1000) * 1000}
+        return None
 
     @cached_property
     def _cells(self) -> dict:
@@ -335,10 +384,7 @@ class Engine:
     def skyline(self, kind: str) -> dict:
         """How much of the country's industrial floor could run one kind of automation on the power buildings that size
         usually have. By the square for the far view, and by the building, as a percent, for the near one."""
-        if kind not in KINDS:
-            raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
-        c, sqft = self._cells, self.buildings.sqft
-        share = energy.shares(kind, sqft, c["cell"], c["air"], c["cap"])
+        share, c, sqft = self._shares(kind), self._cells, self.buildings.sqft
         total, lit = (np.bincount(c["where"], v) / 1e6 for v in (sqft, sqft * share))
         return {
             "kind": kind,
@@ -358,12 +404,7 @@ class Engine:
 
     def lit(self, kind: str) -> bytes:
         """What share of each building's floor could run, 0 to 255, in the order `dots` answers in."""
-        c = self._cells
-        return (
-            np.round(255 * energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"]))
-            .astype("u1")
-            .tobytes()
-        )
+        return np.round(255 * self._shares(kind)).astype("u1").tobytes()
 
     @lru_cache(maxsize=64)
     def _building(

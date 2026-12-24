@@ -1,5 +1,5 @@
 """Builds data/app/streets.npz: the named streets around every building in data/buildings.db, for the map up close and
-the ground under the blueprint. Reads data/raw/land/ov/streets.parquet, which `python scripts/data/fetch_land.py
+the ground under the blueprint. A building with no address or name also gets the closest street to be called by. Reads data/raw/land/ov/streets.parquet, which `python scripts/data/fetch_land.py
 streets` downloads from Overture Maps.
 
 Pieces of one street that touch are joined, cut to within about 5 m of the real line, and stored as whole steps of a
@@ -16,11 +16,12 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
+from sqlalchemy import bindparam, select, update
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from poprocks.around import M_PER_DEG  # noqa: E402
-from poprocks.buildings import Buildings  # noqa: E402
+from poprocks.buildings import Buildings, buildings, unpack  # noqa: E402
 from poprocks.streets import FILE, KINDS, STEP  # noqa: E402
 
 CELL = 0.05  # degrees: only pieces in the same square are joined, so none of them grows across a county
@@ -45,6 +46,27 @@ def beside(geo: np.ndarray) -> np.ndarray:
     return found
 
 
+def call(geo: np.ndarray, names: np.ndarray) -> int:
+    """Notes the closest street for every building that has no address and no name."""
+    b = Buildings()
+    with b.engine.begin() as conn:
+        c = buildings.c
+        rows = conn.execute(select(buildings).where(c.address == "", c.name == "")).mappings().all()
+        walls = []
+        for r in rows:
+            xy = unpack(r["shape"]) / M_PER_DEG
+            squash = np.cos(np.radians(r["lat"]))
+            walls.append(shapely.Polygon(xy * (1 / squash, -1) + (r["lon"], r["lat"])))
+        which, street = shapely.STRtree(geo).query_nearest(walls, max_distance=250 / M_PER_DEG, all_matches=False)
+        told = {int(w): str(names[s]) for w, s in zip(which, street)}
+        conn.execute(update(buildings).values(street=None))
+        conn.execute(
+            update(buildings).where(c.id == bindparam("one")).values(street=bindparam("called")),
+            [{"one": rows[w]["id"], "called": s} for w, s in told.items()],
+        )
+    return len(told)
+
+
 def main():
     t = pq.read_table(ROOT / "data" / "raw" / "land" / "ov" / "streets.parquet")
     geo = shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False))
@@ -52,6 +74,8 @@ def main():
     keep = (kind < KINDS.index("small")) | beside(geo)
     geo, kind, t = geo[keep], kind[keep], t.filter(keep)
     names, name = np.unique(np.array(t["name"].to_pylist(), object).astype(str), return_inverse=True)
+    local = kind > 0  # nobody's address is on a freeway
+    print(f"{call(geo[local], names[name][local]):,} buildings called by their street")
     print(f"{len(geo):,} pieces of {len(names):,} street names")
 
     mid = shapely.get_coordinates(shapely.line_interpolate_point(geo, 0.5, normalized=True))

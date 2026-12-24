@@ -32,7 +32,8 @@ so the purpose is ours to keep sharpening. Don't ask him to settle it.
 What each part of the engine decides:
 
 - `streets.py`: the named streets around those buildings, for the map and the ground under the blueprint.
-- `buildings.py`: the 228,455 buildings of 50,000 square feet and up, by click, address or name.
+- `buildings.py`: the 227,975 buildings of 50,000 square feet and up, by click, address or name.
+- `shortlist.py`: picks the buildings in a town or a state for a client's need, so many square feet of automation.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
   and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
@@ -79,7 +80,7 @@ What each part of the engine decides:
 
 - A building's amps are a guess until someone types them. Against 11 listings the middle one is close for warehouses and for
   factories, but single factories are off by up to two and a half times. More listings in `data/truth/services.csv` would sharpen it.
-- 31% of the buildings have no address on the map, so a search for one lands on its town instead.
+- 31% of the buildings have no address on the map, so a search for one opens the list of buildings in its town. Most are called by the street they stand on.
 - No public source gives the load of a robot warehouse apart from an ordinary one, or says which buildings are for lease.
 - Spare capacity is published for five utility areas only. PG&E and SDG&E need free accounts the owner has to make.
 - Zoning and flood maps cover ten metro areas (`data/markets.json`). The zoning readings in `data/zoning_districts.csv`

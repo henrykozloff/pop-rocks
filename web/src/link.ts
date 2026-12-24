@@ -1,11 +1,13 @@
-import type { Ask, Fit, Place, Site, Spot } from "./api";
+import type { Ask, Fit, Need, Place, Site, Spot } from "./api";
 
 // Every screen has its own address, so a reload or a copied link opens the same one.
 // ?list&kind=cells&sqft=2000000&in=Ohio&states=OH&as=state or ?site=451234&kind=cells&sqft=2000000
+// or ?find&kind=robotics&sqft=200000&in=Ontario, CA&near=-117.65,34.06&as=town
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
 
 type Target =
   | { view: "list" | "site"; ask: Ask; spot: Spot }
+  | { view: "find"; need: Need }
   | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
   | { view: "saved" }
   | { view: "land" };
@@ -18,12 +20,12 @@ export function toBuilding({ lon, lat }: { lon: number; lat: number }, { kind, .
   return `./?building=${pair(lon, lat)}&kind=${kind}${set.map(([k, v]) => `&${k}=${v}`).join("")}`;
 }
 
-export function toLink(view: string, ask?: Ask, site?: Site) {
+export function toLink(view: string, ask?: Ask | Need, site?: Site) {
   const q = new URLSearchParams();
   if (ask) {
     q.set("kind", ask.kind);
     q.set("sqft", String(ask.sqft));
-    if (ask.mw) q.set("mw", String(ask.mw));
+    if ("mw" in ask && ask.mw) q.set("mw", String(ask.mw));
     if (ask.where) {
       q.set("in", ask.where.label);
       if (ask.where.states) q.set("states", ask.where.states.join(","));
@@ -56,7 +58,7 @@ export function fromLink(search: string): Target | null {
       },
     };
   }
-  if (!kind || !sqft || !(q.has("list") || q.has("site"))) return null;
+  if (!kind || !sqft || !(q.has("list") || q.has("site") || q.has("find"))) return null;
   const label = q.get("in"),
     near = q.get("near"),
     [lon, lat] = near ? split(near) : [0, 0];
@@ -70,6 +72,7 @@ export function fromLink(search: string): Target | null {
         states: q.get("states")?.split(","),
       }
     : null;
+  if (q.has("find")) return { view: "find", need: { kind, sqft, where } };
   const at = q.get("at"),
     spot: Spot = { id: Number(q.get("site")) || null };
   if (at) [spot.lon, spot.lat] = split(at);
