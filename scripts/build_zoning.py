@@ -1,4 +1,4 @@
-"""Builds the zoning files the site report reads: public/data/zoning/<market>.json and index.json.
+"""Builds the zoning files the site report reads: data/app/zoning/<market>.json and index.json.
 
 Inputs: the official zoning files `python3 scripts/data/fetch.py zoning` saves in data/raw/zoning/,
 and data/zoning_districts.csv, which says what each industrial district allows.
@@ -25,7 +25,7 @@ from shapely.geometry import shape
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "zoning"
-OUT = ROOT / "public" / "data" / "zoning"
+OUT = ROOT / "data" / "app" / "zoning"
 TOL = 0.00003
 USES = ["warehouse", "fleet", "factory", "heavy"]
 LETTER = {"allowed": "a", "conditional": "c", "not allowed": "n"}

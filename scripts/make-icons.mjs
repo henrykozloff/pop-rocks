@@ -6,10 +6,10 @@ import png2icons from "png2icons";
 const tile = (size) => sharp("brand/logo.svg", { density: (72 * size) / 512 }).resize(size, size).png().toBuffer();
 
 fs.writeFileSync("brand/logo.png", await tile(512));
-fs.writeFileSync("app/icon.png", await tile(256));
+fs.writeFileSync("web/public/icon.png", await tile(256));
 
 // The app header shows the mark on its own, without the tile.
-fs.copyFileSync("brand/mark-on-dark.svg", "public/logo.svg");
+fs.copyFileSync("brand/mark-on-light.svg", "web/public/logo.svg");
 
 // Mac icon: the macOS grid puts an 824 px rounded tile inside a 1024 px canvas.
 const icon = await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })

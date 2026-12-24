@@ -1,22 +1,18 @@
-# dependencies
+# packages and builds
 /node_modules
-# next.js
-/.next/
-/out/
-next-env.d.ts
-*.tsbuildinfo
-# desktop builds
 /dist/
-/release/
-# generated at build time
-/public/vendor/
+/web/dist/
+/build/
+*.tsbuildinfo
 # python
 __pycache__/
 *.pyc
-/python/raw/
-/python/.venv/
+.venv/
+.pytest_cache/
 .DS_Store
 .env*
+# sites a person saves on their own machine
+/data/saved.db
 # downloaded source files (see data/MANIFEST.md)
 /data/raw/
 # EIA-860M CSVs are rebuilt by scripts/data/fetch.py eia860m (only plants.json ships)

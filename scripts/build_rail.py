@@ -1,4 +1,4 @@
-"""Builds public/data/rail.json: freight rail lines and rail to truck terminals.
+"""Builds data/app/rail.json: freight rail lines and rail to truck terminals.
 
 Sources (made by `python3 scripts/data/fetch.py rail intermodal`):
 - data/raw/rail/rail_lines.geojson: BTS/FRA North American Rail Network, every rail segment
@@ -17,7 +17,7 @@ first point of each piece is relative to the last point of the piece before it, 
 file small. `runs` says how many pieces each group has. The terminals also go to
 data/clean/intermodal_terminals.csv.
 
-Usage (from the repo root):  python/.venv/bin/python scripts/build_rail.py
+Usage (from the repo root):  python scripts/build_rail.py
 """
 import csv, json
 from collections import defaultdict
@@ -28,7 +28,7 @@ from shapely.ops import linemerge
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "rail"
-OUT = ROOT / "public" / "data" / "rail.json"
+OUT = ROOT / "data" / "app" / "rail.json"
 CLEAN = ROOT / "data" / "clean" / "intermodal_terminals.csv"
 
 KINDS = {"M": "main line", "I": "industrial lead", "O": "industrial spur", "S": "siding", "Y": "yard"}

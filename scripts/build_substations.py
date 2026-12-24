@@ -1,4 +1,4 @@
-"""Builds public/data/substations.json from OpenStreetMap, with names, operators and voltages.
+"""Builds data/app/substations.json from OpenStreetMap, with names, operators and voltages.
 
 Input: data/raw/osm/substations/<state>.json, from `python3 scripts/data/fetch.py osm_substations`.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "osm" / "substations"
 CLEAN = ROOT / "data" / "clean"
-OUT = ROOT / "public" / "data"
+OUT = ROOT / "data" / "app"
 KEEP = {"transmission", "distribution", "subtransmission", "switching", ""}
 CELL = 0.01  # lookup grid, about 1 km
 

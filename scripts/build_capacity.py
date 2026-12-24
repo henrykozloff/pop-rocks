@@ -1,4 +1,4 @@
-"""Builds public/data/capacity.json: MW of new load each stretch of line can take, for every
+"""Builds data/app/capacity.json: MW of new load each stretch of line can take, for every
 utility that publishes it.
 
 Every utility's numbers go into one schema first, data/clean/load_capacity_<utility>.csv:
@@ -7,7 +7,7 @@ where mw is megawatts of new load the line can take without upgrades (the "load"
 capacity, not the solar hosting capacity). Then all of them are merged into one compact file.
 
 Inputs, one per utility (any that are missing are skipped):
-  SCE          python/raw/sce_ica/ica_small_*.csv, made from SCE's "ICA - Circuit Segments" shapefile
+  SCE          data/raw/sce_ica/ica_small_*.csv, made from SCE's "ICA - Circuit Segments" shapefile
                with tools/shrink_ica.py. The load column is ica_over_2 ("ICA Overall Load (MW)": SCE's
                export cuts names to 10 letters). If the raw export is not on this machine, the SCE
                CSV already in data/clean is used as is.
@@ -35,7 +35,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
 RAW = ROOT / "data" / "raw" / "utilities"
-OUT = ROOT / "public" / "data" / "capacity.json"
+OUT = ROOT / "data" / "app" / "capacity.json"
 STEP = 0.003
 COLS = ["utility", "lon", "lat", "mw", "circuit", "kv", "substation", "substation_kv"]
 
@@ -62,7 +62,7 @@ def num(s):
 
 
 def sce():
-    files = sorted(glob.glob(str(ROOT / "python/raw/sce_ica/ica_small_*.csv")))
+    files = sorted(glob.glob(str(ROOT / "data/raw/sce_ica/ica_small_*.csv")))
     if not files:
         return None
     d = pd.concat([pd.read_csv(f, low_memory=False) for f in files], ignore_index=True)

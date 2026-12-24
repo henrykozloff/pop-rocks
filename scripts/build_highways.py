@@ -1,4 +1,4 @@
-"""Builds public/data/highways.json: every interstate, freeway and expressway in the lower 48.
+"""Builds data/app/highways.json: every interstate, freeway and expressway in the lower 48.
 
 Source (made by `python3 scripts/data/fetch.py ports`, which also fetches roads):
 data/raw/highways/nhs_freeways.geojson, the FHWA National Highway System as published by BTS,
@@ -6,13 +6,13 @@ functional classes 1 (interstates) and 2 (other freeways and expressways).
 
 This replaces the Natural Earth roads Pop Rocks used before: those were a world map at small
 scale that mixed freeways with two lane highways. The site models measure "miles to the
-nearest freeway" from this file, so retrain them after rebuilding it (python/train.py --all).
+nearest freeway" from this file, so retrain them after rebuilding it (training/train.py --all).
 
 Segments with the same route name and class are merged, simplified to about 50 m and stored the
 way scripts/build_rail.py stores rail: pieces of at most 64 points as 1e-4 degree integers in
 one delta chain, with `runs` saying how many pieces each route has.
 
-Usage (from the repo root):  python/.venv/bin/python scripts/build_highways.py
+Usage (from the repo root):  python scripts/build_highways.py
 """
 import json, re
 from collections import defaultdict
@@ -25,7 +25,7 @@ from build_rail import pieces, zorder
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "data" / "raw" / "highways" / "nhs_freeways.geojson"
-OUT = ROOT / "public" / "data" / "highways.json"
+OUT = ROOT / "data" / "app" / "highways.json"
 SIMPLIFY = 0.0005  # degrees, about 50 m
 LOWER48 = (-125.0, 24.0, -66.5, 49.5)
 FIPS = {1: "AL", 4: "AZ", 5: "AR", 6: "CA", 8: "CO", 9: "CT", 10: "DE", 11: "DC", 12: "FL", 13: "GA", 16: "ID", 17: "IL",

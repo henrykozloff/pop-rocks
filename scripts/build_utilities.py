@@ -1,4 +1,4 @@
-"""Builds public/data/utilities.json: which utility serves each place, and what industry pays it.
+"""Builds data/app/utilities.json: which utility serves each place, and what industry pays it.
 
 Inputs (from `python3 scripts/data/fetch.py territories eia861`):
   data/raw/territories/retail_service_territories.geojson   HIFLD retail service territories (via PNNL)
@@ -22,7 +22,7 @@ from shapely.geometry import mapping, shape
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
-OUT = ROOT / "public" / "data" / "utilities.json"
+OUT = ROOT / "data" / "app" / "utilities.json"
 CLEAN = ROOT / "data" / "clean" / "eia861_industrial_price.csv"
 LOWER48 = set(
     "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "

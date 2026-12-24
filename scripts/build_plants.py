@@ -1,4 +1,4 @@
-"""Builds public/data/plants.json from EIA-860M, the monthly US generator list.
+"""Builds data/app/plants.json from EIA-860M, the monthly US generator list.
 
 Usage (from the repo root):
   python3 scripts/data/fetch.py eia860m     # downloads the newest month from eia.gov
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
-OUT = ROOT / "public" / "data"
+OUT = ROOT / "data" / "app"
 
 # Lower 48 plus DC, the area the map covers.
 COVERED = set(

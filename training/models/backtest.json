@@ -1,0 +1,238 @@
+{
+ "tested": "2026-12-21",
+ "split": "leave one Census division out",
+ "top": 10,
+ "targets": [
+  {
+   "target": "datacenter",
+   "kind": "data center",
+   "algo": "random forest",
+   "pairs": 83,
+   "picks": 90,
+   "picksReal": 69,
+   "picksChance": 22,
+   "topFifth": 69,
+   "realSites": 1492,
+   "regions": 9,
+   "byRegion": [
+    {
+     "region": "East North Central",
+     "realSites": 199,
+     "topPicksReal": 9,
+     "chance": 2.5,
+     "topFifth": 0.553
+    },
+    {
+     "region": "East South Central",
+     "realSites": 48,
+     "topPicksReal": 7,
+     "chance": 2.4,
+     "topFifth": 0.938
+    },
+    {
+     "region": "Mid-Atlantic",
+     "realSites": 130,
+     "topPicksReal": 9,
+     "chance": 2.5,
+     "topFifth": 0.615
+    },
+    {
+     "region": "Mountain",
+     "realSites": 130,
+     "topPicksReal": 7,
+     "chance": 2.5,
+     "topFifth": 0.738
+    },
+    {
+     "region": "New England",
+     "realSites": 54,
+     "topPicksReal": 7,
+     "chance": 2.5,
+     "topFifth": 0.63
+    },
+    {
+     "region": "Pacific",
+     "realSites": 150,
+     "topPicksReal": 9,
+     "chance": 2.5,
+     "topFifth": 0.767
+    },
+    {
+     "region": "South Atlantic",
+     "realSites": 471,
+     "topPicksReal": 8,
+     "chance": 2.5,
+     "topFifth": 0.722
+    },
+    {
+     "region": "West North Central",
+     "realSites": 110,
+     "topPicksReal": 8,
+     "chance": 2.6,
+     "topFifth": 0.755
+    },
+    {
+     "region": "West South Central",
+     "realSites": 200,
+     "topPicksReal": 5,
+     "chance": 2.5,
+     "topFifth": 0.66
+    }
+   ]
+  },
+  {
+   "target": "warehouse",
+   "kind": "warehouse",
+   "algo": "xgboost",
+   "pairs": 85,
+   "picks": 90,
+   "picksReal": 79,
+   "picksChance": 22,
+   "topFifth": 77,
+   "realSites": 2253,
+   "regions": 9,
+   "byRegion": [
+    {
+     "region": "East North Central",
+     "realSites": 250,
+     "topPicksReal": 7,
+     "chance": 2.4,
+     "topFifth": 0.716
+    },
+    {
+     "region": "East South Central",
+     "realSites": 200,
+     "topPicksReal": 10,
+     "chance": 2.6,
+     "topFifth": 0.805
+    },
+    {
+     "region": "Mid-Atlantic",
+     "realSites": 150,
+     "topPicksReal": 7,
+     "chance": 2.3,
+     "topFifth": 0.673
+    },
+    {
+     "region": "Mountain",
+     "realSites": 381,
+     "topPicksReal": 9,
+     "chance": 2.5,
+     "topFifth": 0.835
+    },
+    {
+     "region": "New England",
+     "realSites": 217,
+     "topPicksReal": 8,
+     "chance": 2.5,
+     "topFifth": 0.788
+    },
+    {
+     "region": "Pacific",
+     "realSites": 150,
+     "topPicksReal": 9,
+     "chance": 2.4,
+     "topFifth": 0.793
+    },
+    {
+     "region": "South Atlantic",
+     "realSites": 382,
+     "topPicksReal": 10,
+     "chance": 2.6,
+     "topFifth": 0.764
+    },
+    {
+     "region": "West North Central",
+     "realSites": 323,
+     "topPicksReal": 10,
+     "chance": 2.5,
+     "topFifth": 0.771
+    },
+    {
+     "region": "West South Central",
+     "realSites": 200,
+     "topPicksReal": 9,
+     "chance": 2.5,
+     "topFifth": 0.745
+    }
+   ]
+  },
+  {
+   "target": "factory",
+   "kind": "factory",
+   "algo": "xgboost",
+   "pairs": 86,
+   "picks": 90,
+   "picksReal": 85,
+   "picksChance": 22,
+   "topFifth": 77,
+   "realSites": 2400,
+   "regions": 9,
+   "byRegion": [
+    {
+     "region": "East North Central",
+     "realSites": 250,
+     "topPicksReal": 9,
+     "chance": 2.4,
+     "topFifth": 0.744
+    },
+    {
+     "region": "East South Central",
+     "realSites": 200,
+     "topPicksReal": 10,
+     "chance": 2.6,
+     "topFifth": 0.825
+    },
+    {
+     "region": "Mid-Atlantic",
+     "realSites": 150,
+     "topPicksReal": 8,
+     "chance": 2.1,
+     "topFifth": 0.613
+    },
+    {
+     "region": "Mountain",
+     "realSites": 400,
+     "topPicksReal": 10,
+     "chance": 2.5,
+     "topFifth": 0.828
+    },
+    {
+     "region": "New England",
+     "realSites": 300,
+     "topPicksReal": 10,
+     "chance": 2.6,
+     "topFifth": 0.68
+    },
+    {
+     "region": "Pacific",
+     "realSites": 150,
+     "topPicksReal": 9,
+     "chance": 2.4,
+     "topFifth": 0.86
+    },
+    {
+     "region": "South Atlantic",
+     "realSites": 400,
+     "topPicksReal": 9,
+     "chance": 2.6,
+     "topFifth": 0.703
+    },
+    {
+     "region": "West North Central",
+     "realSites": 350,
+     "topPicksReal": 10,
+     "chance": 2.5,
+     "topFifth": 0.846
+    },
+    {
+     "region": "West South Central",
+     "realSites": 200,
+     "topPicksReal": 10,
+     "chance": 2.5,
+     "topFifth": 0.775
+    }
+   ]
+  }
+ ]
+}

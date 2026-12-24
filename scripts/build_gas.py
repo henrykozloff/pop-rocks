@@ -1,4 +1,4 @@
-"""Builds public/data/gas.json: natural gas transmission pipelines and who runs them.
+"""Builds data/app/gas.json: natural gas transmission pipelines and who runs them.
 
 Source (made by `python3 scripts/data/fetch.py gas`): data/raw/gas/pipelines.geojson, EIA's map
 of interstate and intrastate natural gas pipelines as hosted by USDOT (2020 vintage). These are
@@ -10,7 +10,7 @@ Lines with the same type and operator are merged, simplified to about 50 m and s
 scripts/build_rail.py stores rail: pieces of at most 64 points as 1e-4 degree integers, one
 long delta chain, with `runs` saying how many pieces each group has.
 
-Usage (from the repo root):  python/.venv/bin/python scripts/build_gas.py
+Usage (from the repo root):  python scripts/build_gas.py
 """
 import json, re
 from collections import defaultdict
@@ -23,7 +23,7 @@ from build_rail import pieces, zorder
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "data" / "raw" / "gas" / "pipelines.geojson"
-OUT = ROOT / "public" / "data" / "gas.json"
+OUT = ROOT / "data" / "app" / "gas.json"
 
 KINDS = {"Interstate": "interstate pipeline", "Intrastate": "intrastate pipeline", "Gathering": "gathering line"}
 SIMPLIFY = 0.0005  # degrees, about 50 m

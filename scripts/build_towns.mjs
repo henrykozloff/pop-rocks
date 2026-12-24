@@ -1,5 +1,5 @@
-// Builds the place search: every US town of 1,000 people or more (public/data/towns.json) and every
-// ZIP code (public/data/zips.json), so a search for "Ashburn, VA" or "20147" works offline.
+// Builds the place search: every US town of 1,000 people or more (data/app/towns.json) and every
+// ZIP code (data/app/zips.json), so a search for "Ashburn, VA" or "20147" works offline.
 //
 // Source: GeoNames, https://www.geonames.org (CC BY 4.0), by way of two npm packages that repackage
 // its downloads. Get them and unpack each one, then point this script at the folder:
@@ -13,7 +13,7 @@ import path from "node:path";
 import { PbfReader } from "pbf"; // comes with maplibre-gl
 
 const raw = process.argv[2] ?? "data/raw/towns";
-const out = "public/data";
+const out = "data/app";
 const lower48 = JSON.parse(fs.readFileSync(`${out}/states.json`, "utf8"))
   .features.filter((f) => f.properties.covered)
   .map((f) => f.properties.abbr)

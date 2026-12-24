@@ -1,4 +1,4 @@
-"""Builds public/data/queue.json: how much new generation is waiting to connect in each county.
+"""Builds data/app/queue.json: how much new generation is waiting to connect in each county.
 
 Source: Berkeley Lab "Queued Up", every project in every US interconnection queue through 2025
 (data/clean/lbnl_queue_thru2025.csv, made by `python3 scripts/data/fetch.py lbnl`).
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "data" / "clean" / "lbnl_queue_thru2025.csv"
-OUT = ROOT / "public" / "data" / "queue.json"
+OUT = ROOT / "data" / "app" / "queue.json"
 CLEAN = ROOT / "data" / "clean" / "queue_by_county.csv"
 
 # type_clean values grouped the way the site report shows them
@@ -41,8 +41,8 @@ def norm(name):
 
 
 def county_names():
-    """The county names the app uses (public/data/counties.json), keyed by their normalized form."""
-    feats = json.loads((ROOT / "public" / "data" / "counties.json").read_text())["features"]
+    """The county names the app uses (data/app/counties.json), keyed by their normalized form."""
+    feats = json.loads((ROOT / "data" / "app" / "counties.json").read_text())["features"]
     return {f"{norm(f['properties']['name'])}|{f['properties']['state']}": f"{f['properties']['name']}|{f['properties']['state']}"
             for f in feats}
 

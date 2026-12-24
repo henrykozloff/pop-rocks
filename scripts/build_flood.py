@@ -1,4 +1,4 @@
-"""Builds public/data/flood/<market>.json and index.json: FEMA 100 year flood zones.
+"""Builds data/app/flood/<market>.json and index.json: FEMA 100 year flood zones.
 
 Source: FEMA National Flood Hazard Layer, Flood Hazard Zones (layer 28 of FEMA's NFHL map
 service), only the Special Flood Hazard Areas (SFHA_TF = 'T': zones A, AE, AH, AO, AR, A99, V
@@ -8,7 +8,7 @@ For each polygon the app keeps the zone and whether it is a floodway (ZONE_SUBTY
 "FLOODWAY"), the strictest part of the zone. Polygons are already simplified to about 20 m by
 the download; they are stored as 1e-5 degree integers, delta encoded, like the zoning files.
 
-Usage (from the repo root):  python/.venv/bin/python scripts/build_flood.py
+Usage (from the repo root):  python scripts/build_flood.py
 """
 import json, re
 from pathlib import Path
@@ -17,15 +17,13 @@ from shapely.geometry import shape
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "flood"
-OUT = ROOT / "public" / "data" / "flood"
+OUT = ROOT / "data" / "app" / "flood"
 SCALE = 1e5
 
 
 def markets():
-    """The map regions from lib/constants.ts, as (id, name, [west, south, east, north])."""
-    text = (ROOT / "lib" / "constants.ts").read_text()
-    return [(m.group(1), m.group(2), [float(x) for x in m.group(3).split(",")])
-            for m in re.finditer(r'id: "(\w+)",\s*name: "([^"]+)".*?bounds: \[([^\]]+)\]', text, re.S)]
+    """The ten markets with zoning and flood detail, as (id, name, [west, south, east, north])."""
+    return [(m["id"], m["name"], m["bounds"]) for m in json.loads((ROOT / "data" / "markets.json").read_text())]
 
 
 def encode_ring(coords):

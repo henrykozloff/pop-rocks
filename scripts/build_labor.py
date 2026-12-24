@@ -1,4 +1,4 @@
-"""Builds public/data/labor.json: jobs and pay by county for the work an Atoms site needs.
+"""Builds data/app/labor.json: jobs and pay by county for factory work.
 
 Source: BLS Quarterly Census of Employment and Wages (QCEW), private employers, made by
 `python3 scripts/data/fetch.py qcew`: data/clean/qcew_county_<year>q<q>.csv, plus BLS's county
@@ -10,13 +10,13 @@ compared with the whole US, 1.0 is average) for manufacturing (NAICS 31 to 33), 
 industry in a county when it has only a few employers; those values stay null and the app says
 so. The US numbers come from the same files.
 
-Counties are keyed the way the app names them ("Name|ST" from public/data/counties.json),
+Counties are keyed the way the app names them ("Name|ST" from data/app/counties.json),
 matched on the name without its suffix, as scripts/build_queue.py does. Where a Virginia city
 and county (or Baltimore, St. Louis) share a name, the app's county map can't tell them apart,
 so the one with more jobs is kept. Connecticut now reports by planning region, which doesn't
 match the county map, so its counties have no row.
 
-Usage (from the repo root):  python/.venv/bin/python scripts/build_labor.py
+Usage (from the repo root):  python scripts/build_labor.py
 """
 import csv, glob, json, re
 from pathlib import Path
@@ -25,7 +25,7 @@ from build_queue import county_names, norm
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "qcew"
-OUT = ROOT / "public" / "data" / "labor.json"
+OUT = ROOT / "data" / "app" / "labor.json"
 
 INDUSTRIES = {"manufacturing": "31_33", "warehousing": "493", "trucking": "484", "all": "10"}
 FIELDS = ["mfg_jobs", "mfg_wage", "mfg_lq", "wh_jobs", "wh_wage", "wh_lq", "tr_jobs", "tr_wage", "tr_lq", "all_jobs", "all_wage"]

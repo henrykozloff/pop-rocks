@@ -1,4 +1,4 @@
-"""Builds public/data/serving.json: which utility most likely serves each spot, and what it charges.
+"""Builds data/app/serving.json: which utility most likely serves each spot, and what it charges.
 
 The service territory map (utilities.json) overlaps badly. Many small city utilities are drawn as
 their whole county, so picking the smallest territory names Garland for Irving, Texas, and the
@@ -7,9 +7,9 @@ substation whose owner matches a territory it sits in, plus the utilities' own c
 app and the Python features then pick the territory with the most proof close by.
 
 Inputs, all in the repo:
-  public/data/utilities.json                 service territories (scripts/build_utilities.py)
+  data/app/utilities.json                 service territories (scripts/build_utilities.py)
   data/clean/substations_osm.csv             OpenStreetMap substations with their operator
-  public/data/capacity.json                  spare capacity points, one utility each
+  data/app/capacity.json                  spare capacity points, one utility each
   data/clean/eia861_industrial_price.csv     industrial price per utility and state, EIA-861
 
 Prices are kept per utility and state, because the territory file lists each utility under its
@@ -28,9 +28,9 @@ from shapely.geometry import Point, shape
 from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "public" / "data"
+APP = ROOT / "data" / "app"
 CLEAN = ROOT / "data" / "clean"
-sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT))
 from poprocks.serving import WHOLESALE, Serving  # noqa: E402
 
 # Words that say nothing about which utility it is

@@ -372,11 +372,8 @@ EPA_AGOL = "https://services.arcgis.com/cJ9YHowT8TU7DUyn/ArcGIS/rest/services"
 
 
 def market_boxes():
-    """The map regions from lib/constants.ts, as (id, [west, south, east, north])."""
-    import re
-    text = (ROOT / "lib" / "constants.ts").read_text()
-    return [(m.group(1), [float(x) for x in m.group(2).split(",")])
-            for m in re.finditer(r'id: "(\w+)".*?bounds: \[([^\]]+)\]', text)]
+    """The ten markets with zoning and flood detail, as (id, [west, south, east, north])."""
+    return [(m["id"], m["bounds"]) for m in json.loads((ROOT / "data" / "markets.json").read_text())]
 
 
 def rail():
