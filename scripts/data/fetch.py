@@ -685,6 +685,46 @@ def parcels():
         raise SystemExit("; ".join(failed))
 
 
+def meters():
+    """Metered electricity of real warehouses and factories: California, four cities and DOE's visits to plants."""
+    d = RAW / "meters"
+    # California, buildings of 50,000 square feet and up. The state posts a new file each year.
+    get(
+        "https://www.energy.ca.gov/sites/default/files/2026-09/2025_Download_ADA.xlsx",
+        d / "california_2025.xlsx",
+    )
+    # Industrial Training and Assessment Centers: what engineers found on visits to small and middle sized plants
+    get("https://itac.university/storage/ITAC_Database.zip", d / "itac.zip")
+    kinds = "','".join(
+        (
+            "Distribution Center",
+            "Non-Refrigerated Warehouse",
+            "Refrigerated Warehouse",
+            "Manufacturing/Industrial Plant",
+        )
+    )
+    for name, url, column in (
+        ("seattle", "https://cos-data.seattle.gov/resource/teqw-tu6e.csv", "largestpropertyusetype"),
+        ("new_york_city", "https://data.cityofnewyork.us/resource/5zyy-y8am.csv", "primary_property_type"),
+    ):
+        # A fixed order, or two pages could share a row. Fifty thousand is the most either site gives at once
+        q = {"$where": f"{column} in('{kinds}')", "$order": ":id", "$limit": 50_000}
+        get(f"{url}?{urllib.parse.urlencode(q)}", d / f"{name}.csv")
+    # Denver's file for a year lists what was used in it. Most factories stopped reporting after 2023
+    denver = {
+        2023: "2da57c7e046b4daa97daf0052d7e7825",
+        2024: "f323917ade9149b3a346b8acf110f8e6",
+        2025: "169272beebc54212ac08f3f607bef272",
+    }
+    for year, item in denver.items():
+        get(f"https://www.arcgis.com/sharing/rest/content/items/{item}/data", d / f"denver_{year}.xlsx")
+    get(
+        "https://hub.arcgis.com/api/v3/datasets/236455b7f9e94603a1e2466d4e5b82e3_0/downloads/data"
+        "?format=csv&spatialRefId=3857&where=1%3D1",
+        d / "philadelphia_2024.csv",
+    )
+
+
 # ---------- zoning ----------
 # There is no free national zoning map. These are the official files for the markets
 # Pop Rocks has zoning and flood maps for, plus the regional atlases that exist.
@@ -821,6 +861,7 @@ SOURCES = {
     "rates": rates,
     "qcew": qcew,
     "parcels": parcels,
+    "meters": meters,
 }
 # 'all' skips the slow OpenStreetMap industrial pull; ask for it by name. OSM substations are in
 # 'all' because they replaced the NOAA file that went offline.
