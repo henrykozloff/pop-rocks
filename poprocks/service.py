@@ -32,6 +32,10 @@ USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000), (1_0
 FACTORY_WATTS = 932_709 / 12_387 * 1000 / 8760 * RUN_FACTOR * MARGIN
 
 
+ALL = 0.995  # of a floor: from here on people would call it all of it, on every page and list
+STEPS = np.array([*range(100), 100 * ALL, 100]) / 100  # and every whole percent below
+
+
 def mw_of(amps: float, volts: float = VOLTS) -> float:
     """What a three phase service can carry around the clock, in MW."""
     return amps * volts * math.sqrt(3) * STEADY * FACTOR / 1e6
@@ -48,14 +52,21 @@ def usual_all(sqft: np.ndarray, factory: np.ndarray | bool = False) -> np.ndarra
     return np.round(np.where(factory, np.maximum(amps, machines), amps) / 100) * 100
 
 
-def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS, factory: bool = False) -> int:
+def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS, factory: bool = False) -> float:
     """The same for one building, or for a tenant who takes only part of the `whole`: their share of its amps.
     What is usual was said for 480 volts, so another voltage gets the amps that bring the same power."""
     whole = whole or sqft
     amps = float(usual_all(np.array([whole]), factory)[0]) * min(1, sqft / whole) * VOLTS / volts
-    # Rounded the way people say it, but never by enough to change the answer. A tenant's share isn't a size anyone sells
-    step = 1 if volts > 600 else 100 if amps >= 500 and sqft >= whole else 10
-    return max(10, round(amps / step) * step)
+    if sqft < whole:  # a tenant's share isn't a size anyone sells, so it stays as it is until it is shown
+        return amps
+    step = 1 if volts > 600 else 100 if amps >= 500 else 10
+    return max(step, round(amps / step) * step)
+
+
+def said(amps: float, volts: float = VOLTS) -> int:
+    """A share of a service the way people say it."""
+    step = 10 if amps >= 100 else 1
+    return round(amps / step) * step
 
 
 def order(amps: float) -> tuple[int, int]:
@@ -65,19 +76,28 @@ def order(amps: float) -> tuple[int, int]:
     return math.ceil(amps / SIZES[-1]), SIZES[-1]
 
 
+def raised(need: float, volts: float) -> int:
+    """The amps to ask for on a high voltage, where the feed is built to fit: the next round number up."""
+    amps = amps_for(need, volts)
+    step = 5 if amps < 100 else 10 if amps < 1000 else 50
+    return math.ceil(amps / step) * step
+
+
 def grown(need: float, volts: float = VOLTS) -> float:
     """What the service to ask for would carry, in MW, for a floor whose hardest hour takes `need`."""
+    if volts > 600:
+        return mw_of(raised(need, volts), volts)
     n, size = order(amps_for(need))
-    # Past a few big services, or on a high voltage already, the utility builds a feed to fit the load
-    return need / STEADY if n > MANY or volts > 600 else mw_of(n * size)
+    # Past a few big services the utility builds a feed of its own, with room to spare
+    return need / STEADY if n > MANY else mw_of(n * size)
 
 
 def share(plain: np.ndarray, floor: np.ndarray, sun: np.ndarray, cap: float, store: float, rate: float, keep: float):
     """The biggest share of the floor, from 0 to 1, that never asks the service for more than `cap`.
 
     All of it is MW by month and hour. `store` is the battery in MWh, `rate` how fast it can work, and
-    `keep` what comes back out of what goes in. Tries every whole percent at once."""
-    s = np.linspace(0, 1, 101)[:, None, None]
+    `keep` what comes back out of what goes in. Tries every step at once."""
+    s = STEPS[:, None, None]
     net = plain + floor * s - sun
     over, under = np.maximum(net - cap, 0), np.minimum(np.maximum(cap - net, 0), rate)
     out, room = over.sum(-1), under.sum(-1) * keep

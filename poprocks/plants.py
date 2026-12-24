@@ -74,7 +74,7 @@ KINDS = {
         kwh_sqft=7.8,
         note="No public survey separates robot warehouses from ordinary ones. The busiest quarter of US distribution centers starts at "
         "{kwh:.1f} kWh a square foot a year, so Pop Rocks plans at twice that, for running day and night, plus a fifth for the "
-        "hottest day: {ask:.1f} watts a square foot.",
+        "hottest day: {ask:.1f} watts a square foot. The survey is EIA CBECS, 2018.",
         names={"motion": "Robots and conveyors"},
     ),
     # A refrigerated warehouse averages 29.6 kWh. What it uses beyond an ordinary one is counted as refrigeration.
@@ -92,7 +92,7 @@ KINDS = {
         {"motion": 1.8, "cold": 24.3, "air": 1.7, "building": 1.8},
         kwh_sqft=29.6,
         note="US refrigerated warehouses use {kwh:.1f} kWh a square foot a year. Pop Rocks plans at twice that, for the busiest hours, "
-        "plus a fifth for the hottest day: {ask:.1f} watts a square foot. Freezers hardly rest, so this one leans high.",
+        "plus a fifth for the hottest day: {ask:.1f} watts a square foot. Freezers hardly rest, so this one leans high. The survey is EIA CBECS, 2018.",
         names={"motion": "Robots and conveyors", "cold": "Refrigeration"},
     ),
     # Panasonic Energy in De Soto, Kansas: 250 MW for 4.7 million square feet. BlueOval SK in Glendale, Kentucky:
@@ -253,7 +253,7 @@ def ask_watts(kind: str) -> float:
 
 def ask_mw(kind: str, sqft: float) -> float:
     """The power to ask the utility for, in MW."""
-    return tidy(ask_watts(kind) * sqft / 1e6)
+    return ask_watts(kind) * sqft / 1e6
 
 
 def tidy(mw: float) -> float:
@@ -276,7 +276,7 @@ def why(kind: str) -> str:
     return (
         f"US plants of this kind use {k['kwh_sqft']:.0f} kWh a square foot each year, or {k['kwh_sqft'] / 8.76:.1f} watts on average. "
         f"That average counts idle nights and weekends, so Pop Rocks plans an automated plant at twice that, "
-        f"plus a fifth for the hottest day and motors starting up: {ask:.1f} watts a square foot."
+        f"plus a fifth for the hottest day and motors starting up: {ask:.1f} watts a square foot. The survey is EIA MECS, 2022."
     )
 
 

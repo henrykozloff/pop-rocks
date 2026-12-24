@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from poprocks import power
+from poprocks import power, service
 from poprocks.atlas import miles_between
 
 PICKS = 24
 LOOK_AT = 72  # buildings whose grid is worth reading
 TIGHT, LOOSE = 0.95, 2.5  # how much smaller or bigger than the need a building can be
 PER_TOWN = 2  # over a whole state, so the list isn't one industrial park
-ALL = 0.994  # what rounds to all of it
 SNUG = 0.8  # a floor that takes more than this much of a guessed service only just fits
 MILE = 0.2  # a mile to the substation weighs as much as a fifth more floor than the client needs
 LOW = 6.1  # meters: a roof under 20 feet leaves no room for tall racks, or for ducts and lifts over machines
@@ -25,13 +24,13 @@ RUNS, JUST, LEASE, SOME = "runs", "just", "lease", "some"  # the four answers, b
 
 
 def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, reach_mi: float) -> np.ndarray:
-    """The ids of the buildings in some states, around a spot, or everywhere."""
+    """The ids of the buildings worth suggesting in some states, around a spot, or everywhere."""
     if near:
         ids = b.near(*near, reach_mi * 1609.34)
         ids = ids[miles_between(*near, b.lon[ids], b.lat[ids]) <= reach_mi]
     else:
         ids = np.nonzero(np.isin(b.state, states))[0] if states else np.arange(len(b))
-    return ids[~b.heavy[ids]]
+    return ids[b.offered[ids]]
 
 
 def pick(b, ids: np.ndarray, share: np.ndarray, strain: np.ndarray, need: float, mw: float, grid_at, wide: bool):
@@ -42,7 +41,8 @@ def pick(b, ids: np.ndarray, share: np.ndarray, strain: np.ndarray, need: float,
     ids, size, share, strain = ids[fits], size[fits], share[fits], strain[fits]
     want = np.minimum(size, need)
     runs, most = share * want, np.minimum(share * size, want)
-    says = np.select([(share > ALL) & (strain <= SNUG), share > ALL, most > ALL * want], [0, 1, 2], 3)
+    all_ = share >= service.ALL
+    says = np.select([all_ & (strain <= SNUG), all_, most >= service.ALL * want], [0, 1, 2], 3)
     # A plant with a company's name on it is likely in use, and a low roof or a shop floor is a poor fit for machines
     working, low, shop = b.factory[ids] & b.named[ids], b.height[ids] < LOW, b.shop[ids]
     # They come after the rest, though still ahead of any that fall short

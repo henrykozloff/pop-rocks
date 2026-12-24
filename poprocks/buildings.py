@@ -5,18 +5,20 @@ from __future__ import annotations
 
 import math
 import re
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import numpy as np
 import shapely
-from sqlalchemy import Column, Float, Integer, LargeBinary, MetaData, String, Table, select
+from sqlalchemy import Column, Float, Integer, LargeBinary, MetaData, String, Table, func, select
 
+from poprocks import unfit
 from poprocks.around import M_PER_DEG
 from poprocks.db import ROOT, open_db
 
 BUILDINGS_DB = ROOT / "data" / "buildings.db"
 CLOSE = 60  # meters: how near a click has to land
+NEXT_TOWN = "In a nearby town, "  # over a building whose address is right and whose town isn't the one typed
 SHORT = {
     "street": "st",
     "avenue": "ave",
@@ -51,20 +53,15 @@ SHORT = {
 }
 
 SHOPS = {"Commercial"}  # marked for shops or offices more than for industry
+SIDES = {"n", "s", "e", "w", "ne", "nw", "se", "sw"}
 STREETS = {"st", "ave", "rd", "blvd", "dr", "pkwy", "hwy", "ln", "ct", "pl", "cir", "way", "loop", "trl", "fwy", "expy"}
+SUITE = re.compile(r"(?:\b(?:suite|ste|unit)\b|#)\W*(?:\w*\d\w*|\w\b)", re.I)
 MARKED = {"Warehouse", "Industrial", "Factory"}
 # "Mill" alone is as often lofts, or one bay of a steelworks
 FACTORY = re.compile(
     r"\b(plant|factory|(?:paper|textile|flour|feed|cotton|lumber|spinning|steel) ?mills?|manufactur\w*|assembly|foundry|works)\b",
     re.I,
 )
-# A steelworks, a refinery or a power station. Nobody leases a bay of one, so no search suggests them
-HEAVY = re.compile(
-    r"strip mill|rolling mill|slabbing mill|mill aisle|blast furnace|melt shop|coke (?:plant|works|ovens?)|steelworks|"
-    r"refinery|power (?:plant|station|house)|generating (?:station|plant)|cogen",
-    re.I,
-)
-YARD = 300  # meters around one that likely belong to it
 NOT_ONE = re.compile(r"public works|water|waste|sewage|outlet|store|closed|former|abandoned|direct", re.I)
 
 tables = MetaData()
@@ -95,6 +92,17 @@ def key(text: str) -> str:
     return " ".join(SHORT.get(w, w) for w in words)
 
 
+def sides(words: list[str]) -> tuple[set, set]:
+    """The side of town before a street's name and the one after it: "N Sam Houston Pkwy W" has both."""
+    at = [i for i, w in enumerate(words) if w not in SIDES] or [0]
+    return {w for w in words[: at[0]] if w in SIDES}, {w for w in words[at[-1] :] if w in SIDES}
+
+
+def clash(a: list[str], b: list[str]) -> bool:
+    """100 East Main isn't 100 West Main, unless one of them doesn't say."""
+    return any(x and y and not x & y for x, y in zip(sides(a), sides(b)))
+
+
 def pack(corners: np.ndarray) -> bytes:
     return np.round(corners * 10).astype("<i2").tobytes()
 
@@ -107,7 +115,7 @@ class Buildings:
     def __init__(self, path: Path = BUILDINGS_DB):
         self.engine = open_db(path, tables) if path.exists() else None
         c = buildings.c
-        rows = self._rows(select(c.lon, c.lat, c.sqft, c.state, c.use, c.name, c.height).order_by(c.id))
+        rows = self._rows(select(c.lon, c.lat, c.sqft, c.state, c.use, c.name, c.address, c.height).order_by(c.id))
         self.lon, self.lat, self.sqft = (np.array([r[k] for r in rows], float) for k in ("lon", "lat", "sqft"))
         self.state = np.array([r["state"] or "" for r in rows], "U2")
         self.factory = np.array([is_factory(r) for r in rows], bool)
@@ -115,11 +123,8 @@ class Buildings:
         self.named = np.array([bool(r["name"]) for r in rows], bool)
         self.shop = np.array([r["use"] in SHOPS for r in rows], bool)
         self.marked = np.array([r["use"] in MARKED for r in rows], bool)
-        self.heavy = np.array([bool(HEAVY.search(r["name"] or "")) for r in rows], bool)
-        works = np.array([r["use"] in ("Industrial", "Factory") for r in rows], bool)
-        for i in np.nonzero(self.heavy)[0]:
-            beside = self.near(self.lon[i], self.lat[i], YARD)
-            self.heavy[beside[works[beside]]] = True
+        self.data_center = np.array([unfit.is_data_center(r) for r in rows], bool)
+        self.offered = ~(unfit.heavy(self, rows) | self.data_center)  # the ones a search may suggest
 
     def __len__(self):
         return len(self.lon)
@@ -148,8 +153,17 @@ class Buildings:
         z = (lat - row["lat"]) * M_PER_DEG
         return shapely.Polygon(unpack(row["shape"]) + (x, z))
 
+    @cached_property
+    def middles(self) -> dict[tuple[float, float], int]:
+        """Every building by its middle, about a meter exact. A few are on the map twice, and the first one counts."""
+        spots = list(zip(self.lon.round(5).tolist(), self.lat.round(5).tolist()))
+        return {spot: len(spots) - 1 - i for i, spot in enumerate(reversed(spots))}
+
     def at(self, lon: float, lat: float) -> dict | None:
-        """The building someone pointed at: the one they are inside, or the closest within a short walk."""
+        """The building someone pointed at: the one with this very middle, which on an L can be outside its walls, or
+        the one they are inside, or the closest within a short walk."""
+        if (own := self.middles.get((round(lon, 5), round(lat, 5)))) is not None:
+            return self.get([own])[0]
         here, best = shapely.Point(0, 0), None
         for row in self.get(self.near(lon, lat, 900)[:60]):
             away = self.outline(row, lon, lat).distance(here)
@@ -177,37 +191,49 @@ class Buildings:
             )
         return out
 
-    def search(self, query: str, limit: int = 6) -> list[dict]:
-        """Buildings by street address, or by the name on them."""
-        words = key(query).split()
-        words = [w for w in words if w not in ("usa", "us")]
+    def towns(self) -> list[tuple[str, str, float, float, int]]:
+        """Every town the map files buildings under, its state, the middle of them and how many there are."""
+        c = buildings.c
+        middle = func.avg(c.lon), func.avg(c.lat), func.count()
+        rows = self._rows(select(c.city, c.state, *middle).group_by(c.city, c.state))
+        return [tuple(r.values()) for r in rows]
+
+    def search(self, query: str, stands=None, state: str = "", limit: int = 6) -> list[dict]:
+        """Buildings by street address, or by the name on them. When the town that was typed is known it isn't in the
+        `query`, and `stands` tells how well a building fits it: 0 when it's somewhere else, 1 in the next town."""
+        words = [w for w in key(SUITE.sub(" ", query)).split() if w not in ("usa", "us")]
         if not words or len(" ".join(words)) < 4:
             return []
-        c = buildings.c
+        c, there = buildings.c, stands or (lambda r: 2)
+        town = lambda r: None if stands else key(f"{r['city']} {r['state']} {r['zip']}").split()
+        fits = lambda typed, r: there(r) and matches(typed, key(r["address"]).split()[1:], town(r))
+        named = own_name(words[words[0][0].isdigit() :])
         if words[0][0].isdigit() and len(words) > 1:
-            found = self._rows(select(buildings).where(c.number == words[0]))
-            # The last word may still be half typed, and a ZIP or town can be missing from the map
-            score = lambda r: matches(words[1:], key(f"{r['address']} {r['city']} {r['state']} {r['zip']}").split()[1:])
-            found = [(s, r) for r in found if (s := score(r))]
-            if not found:
-                return self._next_door(int(re.match(r"\d+", words[0])[0]), words[1:])
+            found = [(s, r) for r in self._inside(state, c.number == words[0]) if (s := fits(words[1:], r))]
+            if not found and len(words) > 2:
+                street = [r for r in self._with(named, state) if there(r) > 1 and fits(words[1:], r) == 1]
+                return self._next_door(int(re.match(r"\d+", words[0])[0]), street)
         elif len(words) > 1 and any(w in STREETS for w in words[1:]):
-            found = [(1, r) for r in self._on_street(words)]
+            found = [(1, r) for r in self._with(named, state) if fits(words, r) == 1]
         else:
             start = " ".join(words)
             found = [
                 (1, r)
-                for r in self._rows(select(buildings).where(c.name_key >= start, c.name_key < start + "~").limit(200))
+                for r in self._inside(state, c.name_key >= start, c.name_key < start + "~", limit=200)
+                if there(r) > 1
             ]
-        found.sort(key=lambda f: (-f[0], -f[1]["sqft"]))
-        return [as_place(r) for _, r in found[:limit]]
+        found.sort(key=lambda f: (-there(f[1]), -f[0], -f[1]["sqft"]))
+        return [as_place(r, NEXT_TOWN if there(r) == 1 else "") for _, r in found[:limit]]
 
-    def _on_street(self, street: list[str]) -> list[dict]:
-        """Every building on a street, for when no number was typed."""
-        word = next((w for w in street if len(w) > 2 and w not in SHORT.values()), "")
-        rows = self._rows(select(buildings).where(buildings.c.address.ilike(f"%{word}%"))) if word else []
-        full = lambda r: key(f"{r['address']} {r['city']} {r['state']} {r['zip']}").split()[1:]
-        return [r for r in rows if matches(street, full(r)) == 1]
+    def _inside(self, state: str, *where, limit: int | None = None) -> list[dict]:
+        """The buildings that fit, in one state when it is known."""
+        where = (*where, buildings.c.state == state) if state else where
+        return self._rows(select(buildings).where(*where).limit(limit))
+
+    @lru_cache(maxsize=32)
+    def _with(self, word: str, state: str) -> list[dict]:
+        """Every building with a word in its address. This reads them all, and the next letter typed asks again."""
+        return self._inside(state, buildings.c.address.ilike(f"%{word}%")) if word else []
 
     @cached_property
     def words(self) -> set[str]:
@@ -218,14 +244,11 @@ class Buildings:
             *SHORT.values()
         }
 
-    def _next_door(self, number: int, street: list[str]) -> list[dict]:
-        """No building with that number, so the closest ones on the same street. A suite or a side door often has a
+    @staticmethod
+    def _next_door(number: int, street: list[dict]) -> list[dict]:
+        """No building has that number, so the closest ones on the same street. A suite or a side door often has a
         number of its own."""
-        if len(street) < 2:
-            return []
-        found = [
-            (abs(int(m[0]) - number), r) for r in self._on_street(street) if (m := re.match(r"\d+", r["number"] or ""))
-        ]
+        found = [(abs(int(m[0]) - number), r) for r in street if (m := re.match(r"\d+", r["number"] or ""))]
         found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
         return [as_place(r, "Closest number, ") for _, r in found[:3]]
 
@@ -249,13 +272,22 @@ def as_place(r: dict, sub: str = "") -> dict:
     }
 
 
-def matches(typed: list[str], real: list[str]) -> float:
-    """0 when it isn't the one, more the better it fits. The street itself has to be right."""
-    if not typed:
+def own_name(street: list[str]) -> str:
+    """The first word that tells a street from others: "main" in "n main st" and "72" in "hwy 72"."""
+    return next((w for w in street if (len(w) > 2 or w.isdigit()) and w not in SHORT.values()), "")
+
+
+def matches(typed: list[str], real: list[str], town: list[str] | None = None) -> float:
+    """0 when it isn't the one, more the better it fits. The street's own name has to be right, and most of the rest.
+    With a `town` its words were typed too, and every word but the kind of street and its side has to be there."""
+    last, words = len(typed) - 1, [*real, *(town or ())]
+    there = lambda i, among: any(typed[i] == r or i == last and r.startswith(typed[i]) for r in among)
+    name = own_name(typed)
+    if not typed or not there(typed.index(name) if name else 0, real) or clash(typed, real):
         return 0
-    hits = [any(w == r or (i == len(typed) - 1 and r.startswith(w)) for r in real) for i, w in enumerate(typed)]
-    street = next((i for i, w in enumerate(typed) if len(w) > 2 and w not in SHORT.values()), 0)
-    return sum(hits) / len(typed) if hits[street] and sum(hits) >= 0.6 * len(typed) else 0
+    hits = [there(i, words) for i in range(len(typed))]
+    enough = all(h or w in SHORT.values() for h, w in zip(hits, typed)) if town else sum(hits) >= 0.6 * len(typed)
+    return enough and sum(hits) / len(typed)
 
 
 def title(row: dict) -> str:

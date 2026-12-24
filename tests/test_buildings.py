@@ -1,12 +1,14 @@
 """Real buildings: finding one, and how much of its floor its own power can run."""
 
 import csv
+import re
 
 import numpy as np
 import pytest
+from sqlalchemy import select
 
 from poprocks import energy, report, service
-from poprocks.buildings import Buildings, is_factory, key, matches
+from poprocks.buildings import Buildings, buildings, clash, is_factory, key, matches
 from poprocks.db import ROOT
 from poprocks.plants import KINDS, STORAGE_WATTS, ask_mw
 from poprocks.service import FACTOR, STEADY
@@ -34,9 +36,34 @@ def test_a_search_and_a_click_find_the_same_building(known):
     assert known.at(-117.0, 36.5) is None  # Death Valley
 
 
+def test_every_building_opens_from_its_own_middle(known):
+    """On an L the middle is outside the walls, and a neighbor can be closer to it. A few are on the map twice."""
+    spots = list(zip(known.lon.tolist(), known.lat.tolist()))
+    ids = [known.middles[spot] for spot in spots]
+    assert [spots[i] for i in ids] == spots and sum(i != k for i, k in enumerate(ids)) < 100
+    assert known.at(-87.26027, 33.18323)["address"] == "1 Mercedes Drive"
+    assert known.at(-91.50575, 44.24769)["address"] == "225 West Harrison Street"
+
+
+def test_what_has_to_be_right_in_an_address():
+    town = ["columbus", "oh", "43215"]
+    assert matches(["500", "w", "main"][1:], ["main", "st"], town)  # the map leaves out a side
+    assert matches(["main", "st", "colu"], ["w", "main", "st"], town)  # half typed
+    assert not matches(["main", "st", "dallas"], ["w", "main", "st"], town)
+    assert not matches(["dallas", "st"], ["main", "st"], ["dallas", "tx"])  # the street isn't the town
+    assert not matches(["n", "campus", "ave"], ["s", "campus", "ave"])
+    assert clash(["n", "main", "st"], ["s", "main", "st"]) and not clash(["main", "st"], ["s", "main", "st"])
+
+
 def test_every_building_is_one_someone_could_automate(known):
+    names = [r["name"] for r in known._rows(select(buildings.c.name))]
     assert len(known) > 200_000
     assert 50_000 <= known.sqft.min() and known.sqft.max() < 6_500_000
+    # Rented rooms, prisons, malls and ball courts are big too, and nobody would put a robot line in one
+    no = r"(?i)\b(self[- ]?storage|mini storage|public storage|cubesmart|storquest|prison|corrections|outlet mall|trampoline)\b"
+    assert not [n for n in names if re.search(no, n)]
+    # One roof is one building
+    assert len({*zip(known.lon.round(5), known.lat.round(5))}) == len(known)
 
 
 def test_the_outline_is_as_big_as_it_says(known):
