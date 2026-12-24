@@ -5,3 +5,7 @@ gridstatus>=0.29
 shapely>=2.0
 timezonefinder>=6.5
 pyogrio>=0.7
+rasterio>=1.4
+pyarrow>=17
+scipy>=1.14
+numcodecs>=0.13

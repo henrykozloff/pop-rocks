@@ -7,7 +7,8 @@ Raw inputs (see README for where each comes from):
   ne_urban.geojson      Natural Earth 10m urban areas
   ne_places.geojson     Natural Earth 10m populated places
   states.raw.geojson    US Census state boundaries (us-atlas)
-  counties.raw.geojson  US Census county boundaries (us-atlas)
+  counties.raw.geojson  US Census county boundaries (us-atlas), for the middle of each county. The outlines the app
+                        uses are built by scripts/build_counties.py
 
 Power plants are built separately from EIA-860M by scripts/build_plants.py, and highways
 (interstates and freeways from the FHWA National Highway System) by scripts/build_highways.py.
@@ -121,7 +122,6 @@ write("states.json", states)
 covered_union = unary_union(list(covered_geoms.values()))
 bounds_box = box(*covered_union.bounds).buffer(1.5)
 
-counties = []
 county_centroids = []
 for f in json.load(open(RAW / "counties.raw.geojson"))["features"]:
     sid = str(f["id"]).zfill(5)[:2]
@@ -129,9 +129,6 @@ for f in json.load(open(RAW / "counties.raw.geojson"))["features"]:
         continue
     g = shape(f["geometry"])
     nm = f["properties"]["name"]
-    counties.append(
-        {"type": "Feature", "properties": {"name": nm, "state": COVERED[sid]}, "geometry": geom_out(g, 0.006, 3)}
-    )
     c = g.representative_point()
     county_centroids.append(
         {
@@ -143,7 +140,6 @@ for f in json.load(open(RAW / "counties.raw.geojson"))["features"]:
             "pop": 0,
         }
     )
-write("counties.json", counties)
 
 state_tree = STRtree(list(covered_geoms.values()))
 state_keys = list(covered_geoms.keys())

@@ -19,6 +19,9 @@ LOCAL_MW = 10
 # Up to here a plant plugs into the 60 to 161 kV grid. Straight off 230 kV or more it would need its own transformer.
 MID_MW = 50
 BIG_MW = 300
+# What the grid outside may have to build first
+LINES, SUBSTATION = "lines", "substation"
+TAP = "but it would need a new substation to tap it."
 
 
 def step_for(mw: float) -> str:
@@ -62,7 +65,7 @@ def hookup(grid: dict, mw: float) -> str | None:
     ehv = grid["line345"]
     if suits and mw > BIG_MW and ehv and ehv["mi"] < suits["mi"]:
         return None  # the line passing by is closer
-    if LOCAL_MW / 2 < mw <= MID_MW and strong(grid, mw) and not (suits and suits["mi"] <= 3):
+    if mw <= MID_MW and strong(grid, mw) and not (suits and suits["mi"] <= (4 if mw <= 5 else 3)):
         return "220"
     if suits and suits["mi"] <= 8:
         return step
@@ -155,7 +158,7 @@ def rule_at(grid: dict, mw: float) -> tuple[str, str]:
         if big and big["mi"] <= 3:
             return "maybe", step_down
         if mw > LOCAL_MW and hv and hv["mi"] <= 5:
-            return "maybe", f"{line_text(hv)}, but it would need a new substation to tap it."
+            return "maybe", f"{line_text(hv)}, {TAP}"
         return "no", f"No {60 if mw <= LOCAL_MW else 100} kV or stronger substation is within 5 miles."
     if mw <= BIG_MW:
         if strong(grid, mw):
@@ -168,7 +171,7 @@ def rule_at(grid: dict, mw: float) -> tuple[str, str]:
                 f"{kv_text(sub)}, but a load this big wants a second one to lean on, and none is mapped close by.",
             )
         if ehv and ehv["mi"] <= 2:
-            return "maybe", f"{line_text(ehv)}, but it would need a new substation to tap it."
+            return "maybe", f"{line_text(ehv)}, {TAP}"
         if mi <= 5:
             return "maybe", f"{kv_text(sub)}, but a load this big wants it closer."
         if mid_fits(grid, mw):
@@ -186,23 +189,26 @@ def rule_at(grid: dict, mw: float) -> tuple[str, str]:
     return "no", "No 345 kV substation or line is within 5 miles, and a load this big needs one."
 
 
-def answer(grid: dict, mw: float) -> dict:
-    """level, the reason, and what decided it: "utility" for its own published number, "rule" for the estimate."""
+def answer(grid: dict, mw: float, short: float | None = None) -> dict:
+    """level, the reason, what decided it ("utility" for its own published number, "rule" for the estimate), and what
+    would have to be built first. `short` is how much of the load a building's own service can't bring. Only that much
+    is new to the lines, so that is what spare room has to cover."""
     level, why = by_rule(grid, mw)
-    spare = grid.get("spare")
-    if spare and spare["mw"] >= mw:
-        return {
-            "level": "yes",
-            "basis": "utility",
-            "why": f"{spare['utility']} publishes {fmt_mw(spare['mw'])} of spare room on a line within half a mile, enough for {fmt_mw(mw)}.",
-        }
+    spare, new = grid.get("spare"), min(short or mw, mw)
+    what = fmt_mw(mw) if new == mw else f"the {fmt_mw(new)} it is short"
+    enough = lambda mw: spare["mw"] >= mw or fmt_mw(spare["mw"]) == fmt_mw(mw)
+    if spare and mw <= LOCAL_MW and enough(new):
+        why = f"{spare['utility']} publishes {fmt_mw(spare['mw'])} of spare room on a line within half a mile, enough for {what}."
+        return {"level": "yes", "basis": "utility", "why": why, "builds": ""}
     if spare and mw <= LOCAL_MW:
-        return {
-            "level": "maybe" if level == "yes" else level,
-            "basis": "utility",
-            "why": f"{spare['utility']} publishes {'only ' + fmt_mw(spare['mw']) + ' of' if spare['mw'] >= 0.005 else 'no'} spare room on lines within half a mile, short of {fmt_mw(mw)}, so it would take upgrades.",
-        }
-    return {"level": level, "basis": "rule", "why": why}
+        room = f"only {fmt_mw(spare['mw'])} of" if spare["mw"] >= 0.005 else "no"
+        lacks = f"short of {what}" if new == mw else f"and the building is {fmt_mw(new)} short"
+        why = f"{spare['utility']} publishes {room} spare room on lines within half a mile, {lacks}, so it would take upgrades."
+        if by_rule(grid, LOCAL_MW + 0.1)[0] == "yes":
+            why = f"{why[:-1]}, or a line of its own from a substation."
+        level = "maybe" if level == "yes" else level
+        return {"level": level, "basis": "utility", "why": why, "builds": SUBSTATION if level == "no" else LINES}
+    return {"level": level, "basis": "rule", "why": why, "builds": SUBSTATION if level == "no" or TAP in why else ""}
 
 
 def reach(grid: dict, mw: float = 0) -> float:

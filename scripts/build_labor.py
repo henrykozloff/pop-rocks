@@ -13,7 +13,7 @@ so. The US numbers come from the same files.
 Counties are keyed the way the app names them ("Name|ST" from data/app/counties.json),
 matched on the name without its suffix, as scripts/build_queue.py does. Six cities share a name
 with the county beside them and get their own key ("Baltimore city|MD"). Connecticut now reports by planning region, which doesn't
-match the county map, so its counties have no row.
+match the county map, so its counties have no row. Its nine regions are kept by where their middles are instead.
 
 Usage (from the repo root):  python scripts/build_labor.py
 """
@@ -103,6 +103,25 @@ CITIES = {
     "51600": "Fairfax city|VA",
 }
 
+# The middles of Connecticut's planning regions, from the Census Bureau's 2024 gazetteer of counties
+REGIONS = {
+    "09110": ("Capitol", -72.575886, 41.81697),
+    "09120": ("Greater Bridgeport", -73.209401, 41.184558),
+    "09130": ("Lower Connecticut River Valley", -72.493525, 41.420307),
+    "09140": ("Naugatuck Valley", -73.087906, 41.518931),
+    "09150": ("Northeastern Connecticut", -71.972655, 41.842375),
+    "09160": ("Northwest Hills", -73.221494, 41.854809),
+    "09170": ("South Central Connecticut", -72.837024, 41.290167),
+    "09180": ("Southeastern Connecticut", -72.101666, 41.484769),
+    "09190": ("Western Connecticut", -73.44655, 41.279055),
+}
+
+
+def regions(by_fips: dict) -> list[list]:
+    """[name, lon, lat, factory jobs, their weekly pay] for each, with nothing where BLS hides it."""
+    factory = lambda fips, f: num(by_fips.get(fips, {}).get("manufacturing", {}).get(f), int)
+    return [[*spot, factory(fips, "jobs"), factory(fips, "avg_weekly_wage")] for fips, spot in REGIONS.items()]
+
 
 def num(v, kind=float):
     return kind(float(v)) if v not in ("", None) else None
@@ -161,6 +180,7 @@ def main():
         "fields": FIELDS,
         "us": us,
         "counties": dict(sorted(counties.items())),
+        "regions": regions(by_fips),
     }
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     hidden = sum(1 for r in counties.values() if r[0] is None)

@@ -1,7 +1,10 @@
 """Builds the zoning files the site report reads: data/app/zoning/<market>.json and index.json.
 
 Inputs: the official zoning files `python3 scripts/data/fetch.py zoning` saves in data/raw/zoning/,
-and data/zoning_districts.csv, which says what each industrial district allows.
+and data/zoning_districts.csv, which says what each industrial district allows. Houston has no zoning,
+so its file is only the city limits: save the Census Bureau's Texas places as data/raw/zoning/houston.zip,
+from https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_48_place_500k.zip
+A market whose raw file isn't here keeps the app file it has.
 
 For every district under a site the app shows the district code and, for each building type
 (warehouse, fleet depot, factory, heavy plant), one of:
@@ -10,6 +13,7 @@ For every district under a site the app shows the district code and, for each bu
   n  not allowed      from data/zoning_districts.csv
   u  unlikely         not an industrial district, so industrial use usually needs a rezoning
   ?  check the code   planned developments and districts Pop Rocks can't classify
+  z  no zoning        the city has none
 The csv rows are Pop Rocks' reading of each district, not yet checked line by line against each
 city's code (column `verified`); the app says so.
 
@@ -59,6 +63,12 @@ MARKETS = {
         "dfw",
         "National Zoning Atlas, DFW 2024 (Mercatus Center)",
         "https://www.zoningatlas.org",
+    ),
+    "houston": (
+        "Houston",
+        "houston",
+        "City of Houston, inside the city limits the Census Bureau maps",
+        "https://www.houstontx.gov/planning/DevelopRegs/",
     ),
     "pittsburgh": (
         "Pittsburgh",
@@ -208,6 +218,30 @@ def from_category(text):
     return "other"
 
 
+def atlas_class(name, typ, use):
+    """The Dallas Fort Worth atlas says what each district mostly allows beside homes. A planned district goes by an
+    ordinance of its own, so neither the atlas nor its name can say."""
+    if "Unzoned" in typ:
+        return "unzoned"
+    if typ == "Primarily Residential":
+        return "residential"
+    if use == "Industrial":
+        return "industrial"
+    if "Industrial-Commercial" in use:
+        return "industrial-commercial"
+    if "Agricultural" in use:
+        return "agricultural"
+    if "planned" in name.lower():
+        return "planned"
+    if "Any/All" in use:
+        return "any nonresidential use"
+    if typ.startswith("Mixed"):
+        return "mixed"
+    if use in ("Open Space/Light Recreation", "Institutional/Government"):
+        return "public"
+    return "commercial" if typ == "Nonresidential" else "other"
+
+
 def districts(key):
     """Yields (code, meaning, category or None, geometry) for one market."""
     if key == "dfw_atlas":
@@ -231,25 +265,12 @@ def districts(key):
                 code = str(r.get("Abbreviated District Name") or "")
                 juris = str(r.get("Jurisdiction") or "")
                 use = uses.get((juris, code), "")
-                if "Unzoned" in typ:
-                    cat = "unzoned"
-                elif typ == "Nonresidential" and ("Industrial" in use and "Commercial" not in use):
-                    cat = "industrial"
-                elif "Industrial-Commercial" in use:
-                    cat = "industrial-commercial"
-                elif typ == "Primarily Residential":
-                    cat = "residential"
-                elif typ.startswith("Mixed"):
-                    cat = "mixed"
-                elif typ == "Nonresidential":
-                    cat = (
-                        "commercial"
-                        if use not in ("Open Space/Light Recreation", "Institutional/Government")
-                        else "public"
-                    )
-                else:
-                    cat = "other"
-                yield f"{code} ({juris})", str(r.get("Full District Name") or code), cat, r.geometry
+                name = str(r.get("Full District Name") or code)
+                yield f"{code} ({juris})", name, atlas_class(name, typ, use), r.geometry
+        return
+    if key == "houston":
+        places = pyogrio.read_dataframe(RAW / "houston.zip")
+        yield "Houston", None, "no zoning", places.geometry[places["NAME"] == "Houston"].iloc[0]
         return
     path = RAW / f"{key}.geojson"
     d = pyogrio.read_dataframe(path)
@@ -299,8 +320,10 @@ GENERIC = {
     "public": "uuuu",
     "agricultural": "uuuu",
     "planned": "????",
+    "any nonresidential use": "????",
     "other": "????",
     "unzoned": "????",
+    "no zoning": "zzzz",
 }
 # DFW atlas industrial districts: the atlas only says industrial is the main use.
 DFW_INDUSTRIAL = "aaac"
@@ -363,14 +386,16 @@ def build(key, rows):
 
 
 def main():
-    rows = table()
+    rows, path = table(), OUT / "index.json"
+    had = {m["key"]: m for m in json.loads(path.read_text())["markets"]} if path.exists() else {}
     index = []
     for key in MARKETS:
-        if not (RAW / f"{key}.geojson").exists() and not (RAW / f"{key}.zip").exists():
-            print(f"{key}: no file, skipped (run fetch.py zoning)")
-            continue
-        index.append(build(key, rows))
-    (OUT / "index.json").write_text(json.dumps({"markets": index}, indent=1))
+        if (RAW / f"{key}.geojson").exists() or (RAW / f"{key}.zip").exists():
+            index.append(build(key, rows))
+        else:
+            print(f"{key}: no raw file, {'keeping the one the app has' if key in had else 'skipped'}")
+            index += [had[key]] if key in had else []
+    path.write_text(json.dumps({"markets": index}, indent=1))
     print(f"index.json: {len(index)} markets")
 
 

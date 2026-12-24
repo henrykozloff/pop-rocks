@@ -7120,7 +7120,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -104.78096,39.12912,69.0,69.0,unknown,,,CO,w325819279,0
 -104.98323,39.75265,115.0,115.0,distribution,California Substation,Public Service Company of Colorado,CO,w326285980,0
 -104.6827,39.23469,69.0,69.0,unknown,,,CO,w326322964,0
--104.6838,40.40674,-1,-1,unknown,Former UNC Tap Point Station,,CO,w327349664,0
 -104.68592,40.44059,115.0,44.0,distribution,Monfort Substation,Public Service Company of Colorado,CO,w327349673,0
 -104.71712,40.42195,115.0,12.5,distribution,Greeley Substation,Public Service Company of Colorado,CO,w327699417,0
 -104.80716,40.07345,115.0,115.0,distribution,Fulton Substation,United Power,CO,w329918100,0
@@ -22213,7 +22212,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -76.91089,38.9174,115.0,115.0,distribution,Tuxedo Substation,Potomac Electric Power Company,MD,w65672608,0
 -76.8295,39.47873,-1,-1,unknown,,,MD,w66058985,0
 -77.07211,39.0281,-1,-1,distribution,Kensington Substation,Potomac Electric Power Company,MD,w66209038,0
--77.05067,38.6369,-1,-1,unknown,Retired Accokeek Substation formely 69KV,Southern Maryland Electric Cooperative,MD,w66297450,0
 -77.09841,38.53289,69.0,69.0,unknown,,Southern Maryland Electric Cooperative,MD,w66297474,0
 -76.89449,38.72358,69.0,69.0,distribution,Burches Hill Switching Station,Southern Maryland Electric Cooperative,MD,w66297485,0
 -76.69371,38.55636,69.0,69.0,unknown,Chalk Point Switching Station,Southern Maryland Electric Cooperative,MD,w66498443,0
@@ -22227,8 +22225,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -76.75785,38.49081,69.0,69.0,unknown,,Southern Maryland Electric Cooperative,MD,w67336723,0
 -76.45683,38.27307,69.0,69.0,transmission,,Southern Maryland Electric Cooperative,MD,w67336832,0
 -76.83492,38.57437,69.0,69.0,unknown,Bryantown Switching Station,Southern Maryland Electric Cooperative,MD,w67444485,0
--76.97625,38.43611,-1,-1,unknown,Retired Substation formely 69KV,Southern Maryland Electric Cooperative,MD,w67648683,0
--76.95833,38.39406,-1,-1,unknown,Retired Newburg Substation formely 69KV,Southern Maryland Electric Cooperative,MD,w67648767,0
 -75.84329,39.60862,230.0,138.0,transmission,Cecil Substation,,MD,w67967182,0
 -76.09647,39.68146,230.0,230.0,distribution,Colora Substation,PECO,MD,w67967194,0
 -75.81644,38.89242,230.0,12.5,transmission,Steele Substation,Delmarva Power,MD,w68073269,0
@@ -22241,7 +22237,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -75.68729,38.16284,138.0,12.5,transmission,Kings Creek Substation,Delmarva Power,MD,w68962536,0
 -75.60815,38.0975,138.0,138.0,unknown,Costen Substation,Choptank Electric Cooperative,MD,w68996425,0
 -75.5017,38.29491,230.0,69.0,transmission,Piney Grove Substation,Delmarva Power,MD,w68999642,0
--75.56314,38.37709,-1,-1,unknown,Former Chesapeake Substation Retired,Delmarva Power,MD,w69011535,0
 -75.06203,38.40332,138.0,138.0,unknown,Ocean Bay Substation,Delmarva Power,MD,w69576148,0
 -76.56716,39.26188,-1,-1,unknown,,,MD,w69697770,0
 -76.58848,39.23112,-1,-1,distribution,,,MD,w70601666,0
@@ -22407,7 +22402,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -76.82779,38.70027,500.0,500.0,transmission,Cheltenham Substation,PEPCO,MD,w639816983,0
 -76.51124,38.28423,69.0,69.0,unknown,,Southern Maryland Electric Cooperative,MD,w643111820,0
 -76.40195,39.49851,230.0,230.0,unknown,Bagley Substation,Baltimore Gas and Electric,MD,w660800772,0
--76.43459,39.37453,-1,-1,transmission,Former GM Allison Switch Station,Baltimore Gas and Electric,MD,w673512532,0
 -76.50359,39.30646,115.0,115.0,unknown,,,MD,w673688123,0
 -76.50314,39.30622,-1,-1,unknown,Chesaco,,MD,w673688134,0
 -76.87099,39.13995,-1,-1,unknown,,,MD,w674316943,0
@@ -30461,7 +30455,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -82.68293,35.25857,230.0,44.0,transmission,Pisgah Tie Substation,Duke Energy,NC,w185582605,0
 -82.68262,35.25366,100.0,100.0,distribution,,,NC,w185582625,0
 -77.10595,35.83845,230.0,230.0,transmission,Everetts Substation,Dominion Energy,NC,w185669225,0
--77.15467,35.69879,-1,-1,unknown,Voice of America Substation (Abandoned),,NC,w185669233,0
 -77.15856,35.68145,115.0,115.0,distribution,Lee-Leggettts Substation #5,Edgecombe-Martin County Electric Membership Corporation,NC,w185669235,0
 -77.29241,35.81161,115.0,115.0,distribution,Martin County Substation,Edgecombe-Martin County EMC,NC,w185685767,0
 -77.31795,35.80681,115.0,115.0,distribution,Parmele Substation,Dominion Energy,NC,w185685769,0
@@ -30997,7 +30990,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -78.95842,35.92491,100.0,100.0,distribution,,,NC,w669040386,0
 -77.54009,35.89844,115.0,115.0,distribution,,,NC,w669603981,0
 -77.55143,35.89055,115.0,115.0,switching,,,NC,w669603983,0
--77.52892,35.8828,-1,-1,unknown,Eason-Tarboro Substation (Abandoned),Edgecome-Martin County EMC,NC,w669603984,0
 -81.28436,35.75216,100.0,100.0,distribution,,,NC,w669884019,0
 -81.31054,35.73718,44.0,44.0,distribution,,,NC,w669884020,0
 -81.32075,35.73469,44.0,44.0,distribution,,Duke Energy,NC,w669884021,0
@@ -31779,7 +31771,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -77.11275,36.44152,115.0,115.0,distribution,Murphy Substation,,NC,w1112802909,0
 -78.11431,36.5371,115.0,115.0,switching,,,NC,w1113011073,0
 -77.942,36.54068,115.0,115.0,distribution,,,NC,w1113011088,0
--77.67135,36.34789,-1,-1,unknown,Halifax Yard (Abandoned),,NC,w1113011100,0
 -77.67151,36.34863,115.0,115.0,distribution,Halifax Substation,Halifax EMC,NC,w1113011101,0
 -77.6336,36.22071,115.0,115.0,switching,South Justice Branch Substation,Virginia Electric & Power Company,NC,w1113011103,0
 -77.63301,36.22025,115.0,115.0,distribution,,,NC,w1113011104,0
@@ -34526,7 +34517,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -73.99163,40.86801,230.0,13.8,distribution,Leonia Substation,Public Service Enterprise Group,NJ,w864883519,0
 -74.97101,39.94007,69.0,69.0,unknown,Maple Shade Substation,Public Service Enterprise Group,NJ,w869648892,0
 -74.28529,40.65624,230.0,26.0,distribution,Aldene Substation,Public Service Enterprise Group,NJ,w896271688,0
--74.46403,39.54416,-1,-1,unknown,Former Chestnut Neck Substation,Atlantic City Electric,NJ,w953504352,0
 -74.38264,40.25509,230.0,34.5,distribution,Manalpan Substation,Jersey Central Power and Light,NJ,w961079170,0
 -74.87697,39.02721,138.0,69.0,distribution,Middle Substation,Atlantic City Electric,NJ,w968901933,0
 -74.19362,40.74637,230.0,69.0,distribution,McCarter Switching Station,PSE&G,NJ,w974465277,0
@@ -34550,10 +34540,7 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -74.30057,40.69591,230.0,69.0,distribution,Springfield Road Substation,Public Service Enterprise Group,NJ,w1163135558,0
 -74.2665,40.71274,230.0,69.0,distribution,Stanley Terrace Substation,Public Service Enterprise Group,NJ,w1163135560,0
 -74.34622,40.54891,138.0,138.0,transmission,Metuchen High Tension Switching Station,Amtrak,NJ,w1164744365,0
--74.75917,39.05439,-1,-1,unknown,Retired Stone Harbor Substation 23kv now Switching Station,Atlantic City Electric,NJ,w1166296632,0
--75.46313,39.72926,-1,-1,unknown,Retired Pennsgrove Substation former 69kv,Atlantic City Electric,NJ,w1166296640,0
 -74.94418,39.50277,138.0,138.0,unknown,Minotola Substation,Atlantic City Electric,NJ,w1167302598,0
--75.16151,39.7847,-1,-1,unknown,Retired Wenonah Substation formely 69KV,Atlantic City Electric,NJ,w1167302600,0
 -75.03689,39.44079,69.0,69.0,distribution,Butler Substation,Vineland Municipal Electric Utility,NJ,w1168186421,0
 -74.2018,40.87529,69.0,69.0,distribution,Great Notch Substation,PSE&G,NJ,w1168862710,0
 -73.99627,40.9421,69.0,69.0,unknown,Dumont Substation,Public Service Enterprise Group,NJ,w1169738252,0
@@ -34575,7 +34562,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -74.1611,40.72216,69.0,69.0,unknown,Ironbound Substation,Public Service Enterprise Group,NJ,w1169786236,0
 -74.17735,40.73332,-1,-1,unknown,New Newark Switching Station,PSE&G,NJ,w1169786241,0
 -74.28128,40.49006,230.0,34.5,distribution,Werner Substation,Jersey Central Power and Light,NJ,w1169786244,0
--74.34794,40.57182,-1,-1,unknown,Future Oak Tree Substation,Public Service Enterprise Group,NJ,w1171068482,0
 -74.51936,40.27396,115.0,12.5,distribution,Wyckoff Substation,Jersey Central Power and Light,NJ,w1171722013,0
 -74.28953,40.56769,26.0,26.0,unknown,Avenel Substation,Public Service Enterprise Group,NJ,w1171924546,0
 -74.3873,40.70771,34.5,34.5,unknown,,Jersey Central Power and Light,NJ,w1173846219,0
@@ -34610,7 +34596,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -74.01604,40.83328,230.0,230.0,unknown,230 kV Switchgear,,NJ,w1220642780,0
 -74.01435,40.83307,345.0,345.0,unknown,345 kV Switchgear,,NJ,w1220647299,0
 -74.19158,40.68186,345.0,345.0,distribution,Newark Airport Substation,,NJ,w1221198865,0
--74.55436,40.90358,34.5,34.5,unknown,Map/SLI=Substation Abandoned? Rockaway Townsquare Substation,,NJ,w1228769451,0
 -74.92869,39.87378,230.0,230.0,unknown,Echelon Substation,Public Service Enterprise Group,NJ,w1234175010,0
 -74.93011,40.00736,230.0,230.0,unknown,Rancocas Substation,Public Service Enterprise Group,NJ,w1234177337,0
 -74.1482,40.805,230.0,230.0,unknown,New Washington Substation,Public Service Enterprise Group,NJ,w1263945436,0
@@ -37776,7 +37761,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -82.99281,38.95001,138.0,138.0,distribution,,,OH,w151017662,0
 -82.12086,38.94131,765.0,69.0,transmission,Gavin Substation,American Electric Power,OH,w152163036,0
 -84.37381,40.10692,69.0,69.0,unknown,Covington Substation,AES Ohio,OH,w152445864,0
--83.47815,38.69381,-1,-1,transmission,Former Killen Substation,,OH,w152586739,0
 -84.22528,38.86562,345.0,345.0,unknown,Zimmer Substation,,OH,w152586740,0
 -83.67993,38.64107,138.0,138.0,unknown,,,OH,w152586743,0
 -84.59598,39.32913,-1,-1,unknown,,,OH,w154431943,0
@@ -42440,7 +42424,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -75.13448,40.30257,-1,-1,unknown,,,PA,w723538837,0
 -75.13332,40.30428,-1,-1,unknown,,,PA,w723538838,0
 -75.28462,40.23741,-1,-1,unknown,,,PA,w723538848,0
--76.32186,40.05827,-1,-1,unknown,Abandoned substation,,PA,w723848437,0
 -76.34156,40.07387,69.0,69.0,unknown,,,PA,w723848441,0
 -75.82946,41.85342,115.0,34.5,distribution,Tiffany Substation,Pennsylvania Electric Company,PA,w725984568,0
 -75.71589,41.66532,115.0,34.5,distribution,Lenox Substation,Penelec,PA,w725984591,0
@@ -42856,7 +42839,6 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -78.86025,40.56164,46.0,46.0,unknown,,,PA,w1221454287,0
 -78.71436,40.45125,55.0,55.0,unknown,,,PA,w1221454292,0
 -78.81738,40.42938,115.0,46.0,distribution,Jackson Road Substation,Pennsylvania Electric Company,PA,w1221454294,0
--78.18393,40.61321,-1,-1,unknown,Former Arch Springs Substation,,PA,w1221454296,0
 -78.20035,40.47582,46.0,46.0,unknown,,,PA,w1221454302,0
 -78.01754,40.48404,46.0,46.0,unknown,,,PA,w1221454303,0
 -77.92782,40.4083,46.0,46.0,unknown,,,PA,w1221454304,0

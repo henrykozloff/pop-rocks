@@ -85,6 +85,18 @@
    ]
   },
   {
+   "key": "houston",
+   "name": "Houston",
+   "source": "City of Houston, inside the city limits the Census Bureau maps",
+   "url": "https://www.houstontx.gov/planning/DevelopRegs/",
+   "bbox": [
+    -95.9094,
+    29.5163,
+    -95.0126,
+    30.1559
+   ]
+  },
+  {
    "key": "pittsburgh",
    "name": "Pittsburgh",
    "source": "City of Pittsburgh zoning (WPRDC)",

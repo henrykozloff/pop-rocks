@@ -16,7 +16,6 @@ from poprocks import names
 
 REACH_MI = 25.0  # how far proof counts
 SURE = 0.8  # share of the vote that makes the pick a safe one
-WHOLESALE = {"Federal", "Marketer"}  # sell to other utilities, not to a building
 # Where industry picks its own supplier. The price a utility reports there covers only the small customers
 # who never picked one, so the state average is closer to what a factory would pay.
 CHOICE = {"CT", "DE", "IL", "MA", "MD", "ME", "NH", "NJ", "NY", "OH", "PA", "RI", "TX"}
@@ -46,25 +45,26 @@ class Serving:
         self, lon: float, lat: float, here: list[int], skip_mi: float = 0.0
     ) -> tuple[int | None, bool, dict[int, float]]:
         """The territory with the most proof nearby, whether that is a safe call, and everyone's share of the proof."""
-        retail = [i for i in here if self.props[i]["type"] not in WHOLESALE]
-        if not retail:
+        if not here:
             return None, False, {}
         dx = (self.x - lon) * math.cos(math.radians(lat)) * 69
         dy = (self.y - lat) * 69
-        close = np.nonzero((np.abs(dy) <= REACH_MI) & (np.abs(dx) <= REACH_MI))[0]
-        mi = np.hypot(dx[close], dy[close])
-        votes = dict.fromkeys(retail, 0.0)
-        for j, m in zip(close, mi):
-            i = int(self.u[j])
-            if m <= REACH_MI and m >= skip_mi and i in votes:
-                votes[i] += 1 / (m + 0.5) ** 2
+        mi = np.hypot(dx, dy)
+        close = np.nonzero((mi <= REACH_MI) & (mi >= skip_mi))[0]
+        weight, owner = 1 / (mi[close] + 0.5) ** 2, self.u[close]
+        votes = {i: float(weight[owner == i].sum()) for i in here}
         total = sum(votes.values())
         # No proof nearby: the big investor owned utility first, then the smallest territory
         order = sorted(
-            retail, key=lambda i: (-votes[i], self.props[i]["type"] != "Investor owned", self.props[i]["area"])
+            here, key=lambda i: (-votes[i], self.props[i]["type"] != "Investor owned", self.props[i]["area"])
         )
         best = order[0]
-        return best, bool(len(retail) == 1 or (total > 0 and votes[best] / total >= SURE)), votes
+        return best, bool(len(here) == 1 or (total > 0 and votes[best] / total >= SURE)), votes
+
+    def who(self, lon: float, lat: float) -> int | None:
+        """The EIA number of the utility that most likely serves a spot."""
+        best = self.pick(lon, lat, self.territories(lon, lat))[0]
+        return None if best is None else self.props[best]["id"]
 
     def price(self, lon: float, lat: float, state: str | None) -> float | None:
         """Industrial price in cents per kWh."""

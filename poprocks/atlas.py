@@ -244,11 +244,13 @@ class Atlas:
         """Spare room on local lines, from the few utilities that publish it (scripts/build_capacity.py)."""
         c = json.loads((self.dir / "capacity.json").read_text())
         circuit = np.asarray(c["c"])
+        u = np.asarray([row[4] for row in c["circuits"]])[circuit]
         return {
             "x": np.asarray(c["x"]) * c["step"],
             "y": np.asarray(c["y"]) * c["step"],
             "mw": np.asarray(c["mw"]) / 10,
-            "u": np.asarray([row[4] if len(row) > 4 else 0 for row in c["circuits"]])[circuit],
+            "u": u,
+            "eia": np.asarray([u["eia"] for u in c["utilities"]])[u],
             "utilities": c["utilities"],
         }
 
@@ -357,7 +359,8 @@ class Atlas:
         counties, so it can run low."""
         w = self._work
         near = miles_between(lon, lat, w["lon"], w["lat"]) <= WORK_MI
-        near |= np.array(self.county_keys) == self.county(lon, lat)  # the middle of a desert county can be far off
+        own = np.array(self.county_keys) == self.county(lon, lat)  # the middle of a desert county can be far off
+        near[: len(own)] |= own
         return int(w["jobs"][near].sum())
 
     @cached_property
@@ -365,13 +368,29 @@ class Atlas:
         middle = [g.representative_point() for g in self.county_tree.geometries]
         k = self.labor["fields"].index("mfg_jobs")
         jobs = [(self.labor["counties"].get(key) or [0] * 20)[k] or 0 for key in self.county_keys]
-        return {"lon": np.array([p.x for p in middle]), "lat": np.array([p.y for p in middle]), "jobs": np.array(jobs)}
+        spots = [(p.x, p.y, n) for p, n in zip(middle, jobs)]
+        # Connecticut's counties have no numbers, but its planning regions do
+        spots += [(lon, lat, n or 0) for _, lon, lat, n, _ in self.labor["regions"]]
+        return dict(zip(("lon", "lat", "jobs"), np.array(spots, float).T))
+
+    def pay(self, lon: float, lat: float, county: str) -> dict:
+        """What factory work pays in this county, or in the planning region closest by in Connecticut."""
+        if row := self.labor["counties"].get(county):
+            return {"wage": dict(zip(self.labor["fields"], row))["mfg_wage"], "where": "the county"}
+        if not county.endswith("|CT"):
+            return {"wage": None, "where": "the county"}
+        name, *_, wage = min(self.labor["regions"], key=lambda r: miles_between(lon, lat, r[1], r[2]))
+        return {"wage": wage, "where": f"the {name} planning region"}
 
     def spare(self, lon: float, lat: float) -> dict | None:
-        """The most spare capacity a utility publishes within half a mile. None where nobody publishes it."""
-        c = self.capacity
-        mi = np.hypot((c["x"] - lon) * math.cos(math.radians(lat)), c["y"] - lat) * MI_PER_DEG
-        near = np.nonzero(mi <= 0.5)[0]
+        """The most spare capacity within half a mile on the lines of the utility that serves the spot. None where it
+        doesn't publish any. A neighbor's line can run right past a building it will never feed."""
+        c, half = self.capacity, 0.5 / MI_PER_DEG
+        band = slice(*np.searchsorted(c["y"], (lat - half, lat + half)))  # the points run south to north
+        away = np.hypot((c["x"][band] - lon) * math.cos(math.radians(lat)), c["y"][band] - lat)
+        near = band.start + np.nonzero(away <= half)[0]
+        if len(near):
+            near = near[c["eia"][near] == self.serving.who(lon, lat)]
         if not len(near):
             return None
         k = near[c["mw"][near].argmax()]
@@ -406,8 +425,6 @@ class Atlas:
         city = int(cd.argmin())
         kind, owner, _ = self._rail_group[rl.i]
         plans = miles_between(lon, lat, self.plan_xy[:, 0], self.plan_xy[:, 1]) <= GEN_MI
-        row = self.labor["counties"].get(county or "")
-        jobs = dict(zip(self.labor["fields"], row)) if row else {}
         name = self._hw_name[hw.i]
         return {
             "lon": round(lon, 5),
@@ -429,8 +446,7 @@ class Atlas:
             "utility": self.serving.describe(lon, lat, state),
             "queue_mw": self.queue_mw.get(county or "", 0),
             "labor": {
-                "jobs": jobs.get("mfg_jobs"),
-                "wage": jobs.get("mfg_wage"),
+                **self.pay(lon, lat, county or ""),
                 "us_wage": self.labor["us"]["manufacturing"]["wage"],
                 "near": self.workers(lon, lat),
             },

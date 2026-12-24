@@ -795,6 +795,13 @@ def zoning():
         raise SystemExit(f"zoning sources failed: {', '.join(failed)}")
 
 
+def census():
+    """The Census Bureau's county outlines (the last ones with Connecticut's counties) and Texas city limits."""
+    d = RAW / "census"
+    for year, name in ((2021, "cb_2021_us_county_500k"), (2024, "cb_2024_48_place_500k")):
+        get(f"https://www2.census.gov/geo/tiger/GENZ{year}/shp/{name}.zip", d / f"{name}.zip")
+
+
 SOURCES = {
     "eia860m": eia860m,
     "eia860": eia860,
@@ -821,6 +828,7 @@ SOURCES = {
     "rates": rates,
     "qcew": qcew,
     "parcels": parcels,
+    "census": census,
 }
 # 'all' skips the slow OpenStreetMap industrial pull; ask for it by name. OSM substations are in
 # 'all' because they replaced the NOAA file that went offline.

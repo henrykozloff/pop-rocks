@@ -23,7 +23,8 @@ Inputs, one per utility (any that are missing are skipped):
 MA and RI publish MVA, not MW. They are converted at a 0.9 power factor (MW = MVA x 0.9), a
 common planning value for commercial and industrial load, so every number in the app is MW.
 
-Output is compact: points on a ~300 m grid, one per circuit, keeping the highest value.
+Output is compact: points on a ~300 m grid, one per circuit, keeping the highest value. A few points claim more
+than any line of their voltage carries (105 MW at 12 kV), so those are left out.
 
 Usage (from the repo root):  python3 scripts/build_capacity.py
 """
@@ -40,35 +41,41 @@ OUT = ROOT / "data" / "app" / "capacity.json"
 STEP = 0.003
 COLS = ["utility", "lon", "lat", "mw", "circuit", "kv", "substation", "substation_kv"]
 
-# Shown in the app next to each number.
+# Shown in the app next to each number. `eia` is the utility's EIA number, which says whose customers the line is for.
 SOURCES = {
     "SCE": {
+        "eia": 17609,
         "name": "Southern California Edison",
         "source": "SCE Integration Capacity Analysis (DRPEP), June 2026 refresh",
         "url": "https://drpep.sce.com/drpep/",
     },
     "Con Edison": {
+        "eia": 4226,
         "name": "Con Edison",
         "source": "Con Edison EV and storage load capacity map, 3 phase feeder sections",
         "url": "https://www.coned.com/en/business-partners/hosting-capacity",
     },
     "National Grid": {
+        "eia": 13573,
         "name": "National Grid (upstate New York)",
         "source": "National Grid NY System Data Portal, EV load serving capacity",
         "url": "https://systemdataportal.nationalgrid.com/NY/",
     },
     "National Grid MA": {
+        "eia": 11804,
         "name": "National Grid (Massachusetts)",
         "source": "National Grid MA System Data Portal, feeder rating minus peak and queued load, MVA shown as MW at 0.9 power factor",
         "url": "https://systemdataportal.nationalgrid.com/MA/",
     },
     "Rhode Island Energy": {
+        "eia": 13214,
         "name": "Rhode Island Energy",
         "source": "Rhode Island System Data Portal, potential load per feeder, MVA shown as MW at 0.9 power factor",
         "url": "https://systemdataportal.nationalgrid.com/",
     },
 }
 POWER_FACTOR = 0.9  # MW = MVA x 0.9
+AMPS = 1200  # the most a street line is built to carry
 
 
 def num(s):
@@ -227,6 +234,9 @@ def main():
         for f in sorted(CLEAN.glob("load_capacity_*.csv"))
     ]
     d = pd.concat(frames, ignore_index=True)
+    too_much = d["mw"] > 3**0.5 * d["kv"] * AMPS / 1000
+    print(f"left out {too_much.sum()} line points with more room than their voltage can carry")
+    d = d[~too_much].copy()
     d["circuit"] = d["circuit"].fillna("unnamed").astype(str)
     d["substation"] = d["substation"].fillna("").astype(str)
     d["substation_kv"] = d["substation_kv"].fillna("").astype(str)

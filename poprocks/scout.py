@@ -18,6 +18,7 @@ PART_NAMES = {
     "freight": "Freight",
     "record": "Looks like factory land",
 }
+BIGGEST_SQUARE = 350  # acres. The land search stops measuring there, so a site that big may be bigger
 ENOUGH = 0.95  # of the acres a plant wants is close enough to count as room for it
 BROKEN = 0.15  # below this the land or the power fails, and nothing else makes up for it
 PICKS = 24
@@ -80,7 +81,8 @@ def land_value(site: dict, sqft: float) -> float:
 
 
 def fits(site: dict, sqft: float) -> bool:
-    return site["acres"] >= ENOUGH * acres_needed(sqft)
+    """Has the room, or is as big as anything was measured, which is all anyone knows about it."""
+    return site["acres"] >= min(ENOUGH * acres_needed(sqft), BIGGEST_SQUARE)
 
 
 def rank(

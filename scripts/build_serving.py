@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "data" / "app"
 CLEAN = ROOT / "data" / "clean"
 sys.path.insert(0, str(ROOT))
-from poprocks.serving import WHOLESALE, Serving  # noqa: E402
+from poprocks.serving import Serving  # noqa: E402
 
 # Words that say nothing about which utility it is
 GENERIC = set(
@@ -85,14 +85,6 @@ BRANDS = {
     "teco": "tampa",
     "xcel energy": "xcel",
 }
-# Capacity map utilities by their EIA number
-CAPACITY_IDS = {
-    "SCE": 17609,
-    "Con Edison": 4226,
-    "National Grid": 13573,
-    "National Grid MA": 11804,
-    "Rhode Island Energy": 13214,
-}
 
 
 def words(name):
@@ -125,8 +117,7 @@ def main():
         found = [
             int(i)
             for i in tree.query(Point(lon, lat), predicate="within")
-            if props[i]["type"] not in WHOLESALE
-            and any(matches(o, names[i], holdings[i]) for o in re.split("[;/]", row["operator"]))
+            if any(matches(o, names[i], holdings[i]) for o in re.split("[;/]", row["operator"]))
         ]
         if not found:
             unmatched[row["operator"]] += 1
@@ -141,12 +132,12 @@ def main():
     circuit_utility = [c[4] if len(c) > 4 else 0 for c in cap["circuits"]]
     cells = {}
     for x, y, c in zip(cap["x"], cap["y"], cap["c"]):
-        u = cap["utilities"][circuit_utility[c]]["id"]
+        u = cap["utilities"][circuit_utility[c]]["eia"]
         lon, lat = x * cap["step"], y * cap["step"]
         cells.setdefault((round(lon / 0.05), round(lat / 0.05), u), (lon, lat))
     skipped = Counter()
     for (_, _, u), (lon, lat) in cells.items():
-        i = by_id.get(CAPACITY_IDS.get(u))
+        i = by_id.get(u)
         if i is None:
             skipped[u] += 1
         else:

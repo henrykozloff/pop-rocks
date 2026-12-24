@@ -9,6 +9,9 @@ utility in that state. In states with retail choice (Texas, New York, Pennsylvan
 the wires utility only bills delivery, so its own price leaves out energy. There the price shown
 is the state's average industrial price across all sellers, and the file says so.
 
+Only utilities a building can call are kept. `sells` leaves out the ones that sell to other utilities, and
+`elsewhere` the city outlines that carry another city's number.
+
 Writes data/clean/eia861_industrial_price.csv too (small, kept in git).
 
 Usage (from the repo root):  python3 scripts/build_utilities.py
@@ -24,6 +27,7 @@ from shapely.geometry import mapping, shape
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "app" / "utilities.json"
+STATES = ROOT / "data" / "app" / "states.json"
 CLEAN = ROOT / "data" / "clean" / "eia861_industrial_price.csv"
 LOWER48 = set(
     "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
@@ -42,6 +46,25 @@ TYPES = {
     "RETAIL ENERGY MARKETER": "Marketer",
     "TRANSMISSION": "Transmission",
 }
+NEVER = {"FEDERAL", "WHOLESALE POWER MARKETER", "RETAIL ENERGY MARKETER", "COMMUNITY CHOICE AGGREGATOR"}
+MBTA = 49848  # Boston's transit agency, which powers its own trains
+
+
+def sells(p):
+    """Whether a building can be its customer. Some co-ops and agencies sell only to other utilities, and some to one
+    big plant."""
+    n = lambda k: float(p.get(k) or 0)  # below zero is how the file says "not known"
+    if p["type"] in NEVER or str(p["id"]) == str(MBTA) or 0 < n("customers") <= 3:
+        return False
+    if p["type"] == "INVESTOR OWNED" and n("retail_mwh") < 0:
+        return True  # a Texas wires company feeds the building, and somebody else bills it
+    return n("customers") >= 50 or n("wsale_mwh") <= max(n("retail_mwh"), 0)
+
+
+def elsewhere(p, outline, states):
+    """A city's utility drawn wholly in another state has the wrong number on it. Truth or Consequences, New Mexico,
+    was drawn in Springfield, Oregon."""
+    return p["type"] == "MUNICIPAL" and outline.intersection(states[p["state"]]).area < 0.01 * outline.area
 
 
 def eia861():
@@ -98,6 +121,8 @@ def main():
     if not src.exists():
         raise SystemExit("Missing territories. Run: python3 scripts/data/fetch.py territories")
     feats = json.loads(src.read_text())["features"]
+    shapes = [(s["properties"]["abbr"], s["geometry"]) for s in json.loads(STATES.read_text())["features"]]
+    states = {abbr: shape(g).buffer(0) for abbr, g in shapes}
     out, basis_count = [], defaultdict(int)
     for f in feats:
         p = {k.lower(): v for k, v in f["properties"].items()}
@@ -105,7 +130,10 @@ def main():
         if st not in LOWER48 or not f.get("geometry"):
             continue
         g = shape(f["geometry"])
-        if g.is_empty:
+        if g.is_empty or not sells(p):
+            continue
+        if elsewhere(p, g.buffer(0), states):
+            print(f"left out {p['name']}, drawn outside {st}")
             continue
         g = g.simplify(0.003, preserve_topology=True)
         uid = int(p["id"]) if str(p.get("id") or "").isdigit() else None

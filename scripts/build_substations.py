@@ -5,7 +5,8 @@ Input: data/raw/osm/substations/<state>.json, from `python3 scripts/data/fetch.p
 Kept: utility substations (OSM substation=transmission, distribution, subtransmission, switching,
 or untagged). Left out: substations inside factories (industrial), plant switchyards (generation),
 railway (traction), street cabinets and minor distribution boxes, since a new site can't connect
-to those.
+to those. The ones whose own name says they are gone or not there yet are left out too, at the very end,
+so no line-end estimate takes their place.
 
 Where OpenStreetMap has no substation within a mile of a place where several transmission lines
 end at 69 kV or more, the old estimate from line ends is kept and marked est = 1, so rural gaps
@@ -26,6 +27,8 @@ CLEAN = ROOT / "data" / "clean"
 OUT = ROOT / "data" / "app"
 KEEP = {"transmission", "distribution", "subtransmission", "switching", ""}
 CELL = 0.01  # lookup grid, about 1 km
+# "Retired Newburg Substation", "Halifax Yard (Abandoned)", "Future Oak Tree Substation"
+GONE = re.compile(r"\b(retired|abandoned|former|future)\b", re.I)
 
 
 def kvs(tag):
@@ -157,6 +160,7 @@ def main():
         )
         added += 1
 
+    subs = [s for s in subs if not GONE.search(s["name"])]
     with open(CLEAN / "substations_osm.csv", "w", newline="") as f:
         w = csv.DictWriter(
             f, fieldnames=["lon", "lat", "kv", "min_kv", "type", "name", "operator", "state", "osm", "est"]
