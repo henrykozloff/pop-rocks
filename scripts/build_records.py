@@ -2,8 +2,9 @@
 
   permits   the city permits that name a building's main service, from data/clean/service_permits.csv
   meters    the electricity its owner reported for a year, from data/clean/metered_buildings.csv
+  listings  the service a broker's page says it has, from the rows of data/truth/services.csv that name a building
 
-Both are kept by the spot of the building's middle, the way a link to its page says it.
+All are kept by the spot of the building's middle, the way a link to its page says it.
 
 Usage (from the repo root):  python scripts/build_records.py
 """
@@ -19,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from poprocks import comps  # noqa: E402
 from poprocks.buildings import Buildings  # noqa: E402
 
 CLEAN, OUT = ROOT / "data" / "clean", ROOT / "data" / "app" / "records.json"
@@ -94,10 +96,17 @@ def main():
         r["building"]: {"kwh": int(r["kwh"]), "sqft": int(r["sqft"]), "year": int(r["year"]), "source": r["source"]}
         for r in filter(here, read("metered_buildings"))
     }
+    listings = {
+        r["building"]: {"amps": round(r["amps"]), "words": r["quote"], "url": r["url"]}
+        for r in comps.listings()
+        if r["building"] and here(r)
+    }
     reports = {k: {"name": name, "url": url} for k, (name, url) in REPORTS.items()}
-    OUT.write_text(json.dumps({"permits": permits, "meters": meters, "reports": reports}, separators=(",", ":")))
+    told = {"permits": permits, "meters": meters, "listings": listings, "reports": reports}
+    OUT.write_text(json.dumps(told, separators=(",", ":")))
     whole = sum(any(p["covers"] == "building" for p in its) for its in permits.values())
     print(f"{len(permits):,} buildings with a permit, {whole:,} of them for the whole building's service")
+    print(f"{len(listings):,} buildings whose listing says what they have")
     print(f"{len(meters):,} buildings with a metered year. {OUT.stat().st_size / 1e6:.1f} MB")
 
 

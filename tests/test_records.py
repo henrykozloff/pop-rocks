@@ -55,12 +55,15 @@ def test_a_permit_beats_the_guess_and_a_meter_beats_a_small_one(filed, tmp_path)
             s: {"kwh": kwh, "sqft": 100_000, "year": 2025, "source": "Denver"}
             for s in ("-97.00000,33.00000", "-99.00000,33.00000")
         },
+        "listings": {"-97.00000,33.00000": {"amps": 9000}, "-98.00000,33.00000": {"amps": 4000}},
         "reports": {"Denver": {"name": "the City of Denver", "url": "https://denvergov.org"}},
     }
     (tmp_path / "records.json").write_text(json.dumps(told))
     r = records.Records(tmp_path / "records.json")
     row = lambda lon, sqft=100_000: {"lon": lon, "lat": 33.0, "sqft": sqft}
-    assert r.service(row(-98.0), 1500) == (1500, None)  # a permit for one wing says nothing about the rest
+    # A permit for one wing says nothing about the rest, so the listing does
+    assert r.service(row(-98.0), 1500) == (4000, {"by": "listing", "amps": 4000})
+    assert r.service(row(-96.0), 1500) == (1500, None)
     amps, said = r.service(row(-99.0), 1500)
     assert said["by"] == "meter" and amps >= service.amps_for(SWING) and amps % 100 == 0
     assert r.service(row(-99.0), 9000) == (9000, None)
@@ -90,6 +93,20 @@ def test_a_building_starts_from_its_permit(web, filed):  # noqa: F811
     half = said["building"]["sqft"] // 2
     part = web.get("/api/building", params={**at(spot), "kind": "food", "space": half}).json()["service"]
     assert part["main"]["amps"] == s["amps"] and part["amps"] == pytest.approx(s["amps"] / 2, rel=0.02)
+
+
+def test_a_building_starts_from_its_own_listing(web):  # noqa: F811
+    spot, told = next((s, x) for s, x in SHOWN["listings"].items() if s not in SHOWN["permits"])
+    said = web.get("/api/building", params={**at(spot), "kind": "food"}).json()
+    s = said["service"]
+    assert s["by"] == "listing" and s["amps"] == pytest.approx(told["amps"], rel=0.01) and not s["ifs"] and not s["like"]
+    assert "Its listing says" in said["answer"]["why"]
+    assert (
+        told["words"].strip() in said["record"]["rows"][0]["detail"] and said["record"]["rows"][0]["url"] == told["url"]
+    )
+    # A number someone types is held up against other buildings, and never against this one
+    typed = web.get("/api/building", params={**at(spot), "kind": "food", "amps": 700}).json()["service"]
+    assert typed["like"] and told["url"] not in [x["url"] for x in typed["like"]]
 
 
 def test_a_meter_shows_up_on_the_page(web):  # noqa: F811

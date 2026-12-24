@@ -149,6 +149,7 @@ const amps = (n: number) => count(Math.round(n / 10) * 10);
 const IT = {
   typed: "It has",
   permit: "A city permit gives it",
+  listing: "Its listing gives it",
   meter: "Its meter proves at least",
   size: "It likely has",
 };

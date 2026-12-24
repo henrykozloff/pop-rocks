@@ -1,5 +1,5 @@
-"""What is on record about a real building's own electricity: the service a city's permit names, and the electricity
-its owner had to report. Built by scripts/build_records.py from the files in data/clean.
+"""What is on record about a real building's own electricity: the service a city's permit or its own listing names, and
+the electricity its owner had to report. Built by scripts/build_records.py from the files in data/clean.
 
 A record belongs to a spot on the map and not to a building's number, so it survives a rebuild of the buildings."""
 
@@ -37,6 +37,7 @@ class Records:
     def __init__(self, path: Path = FILE):
         told = json.loads(path.read_text())
         self._permits, self._meters, self._reports = told["permits"], told["meters"], told["reports"]
+        self._listings = told["listings"]
 
     def permits(self, row: dict) -> list[dict]:
         """Every permit that names this building's main service, the newest first."""
@@ -47,15 +48,20 @@ class Records:
         m = self._meters.get(spot(row["lon"], row["lat"]))
         return m and {**m, "to": self._reports[m["source"]]}
 
+    def listing(self, row: dict) -> dict | None:
+        """The service a broker's page says the whole building has, in amps at 480 volts."""
+        return self._listings.get(spot(row["lon"], row["lat"]))
+
     def service(self, row: dict, guess: float) -> tuple[float, dict | None]:
         """The amps at 480 volts to start from, and the record behind them. The newest permit for the whole building beats
-        the `guess` from its size. A meter only counts when it proves either of them too small: a service has to carry the
-        busy hours, which stand at least half again over the yearly average."""
+        what its listing says, and either beats the `guess` from its size. A meter only counts when it proves them too
+        small: a service has to carry the busy hours, which stand at least half again over the yearly average."""
         permit = next((p for p in self.permits(row) if p["covers"] == "building"), None)
-        amps = at_480(permit) if permit else guess
+        said = None if permit else self.listing(row)
+        amps = at_480(permit) if permit else said["amps"] if said else guess
         if (meter := self.meter(row)) and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:
             return math.ceil(least / 100) * 100.0, {"by": "meter", **meter}
-        return amps, permit and {"by": "permit", **permit}
+        return amps, (permit and {"by": "permit", **permit}) or (said and {"by": "listing", **said})
 
     def spots(self) -> set[tuple[float, float]]:
-        return {tuple(map(float, s.split(","))) for s in {*self._permits, *self._meters}}
+        return {tuple(map(float, s.split(","))) for s in {*self._permits, *self._meters, *self._listings}}

@@ -425,6 +425,7 @@ def building(
     others: list,
     permits: list,
     meter: dict | None,
+    listing: dict | None,
     zoning: dict,
     flood: dict,
     drawing: dict,
@@ -440,8 +441,8 @@ def building(
     answer = asks(facts, plan, has, mw)
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
-    sure = has["known"] or has["by"] == "permit"
-    one, told_by = KINDS[kind]["one"], recorded(permits, meter, row, kind)
+    sure = has["known"] or has["by"] in ("permit", "listing")
+    one, told_by = KINDS[kind]["one"], recorded(permits, meter, listing, row, kind)
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
     why = f"{known} {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need, has['amps'])}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
     tight = share >= service.ALL and need > (0.9 if sure else 0.8) * has["amps"]
@@ -466,7 +467,9 @@ def building(
         "service": {
             **told["service"],
             "note": to_type(has, factory, filed=bool(permits)),
-            "like": comps.like(row["sqft"], factory) if has["by"] in ("size", "typed") else [],
+            "like": comps.like(row["sqft"], factory, but=records.spot(row["lon"], row["lat"]))
+            if has["by"] in ("size", "typed")
+            else [],
             "tested": comps.tested(factory),
             "grown": plan["big_mw"] and grown(plan["need_mw"], volts),
         },
@@ -502,9 +505,7 @@ def building(
         "gaps": [
             {
                 "what": "The service it has",
-                "text": "A permit says what the city approved, and service can change after it. The main breaker or the switchgear nameplate says what is there today."
-                if has["by"] == "permit"
-                else "No public map lists a building's amps. The main breaker or the switchgear nameplate says it, and so does the landlord's electrician.",
+                "text": NAMEPLATE.get(has["by"], NAMEPLATE[""]),
             },
             {
                 "what": "The local wires",
@@ -538,8 +539,16 @@ def building(
                 "labor",
             )
         ]
-        + filed(permits, meter),
+        + filed(permits, meter, listing),
     }
+
+
+# What is still missing about its service, by where the amps come from
+NAMEPLATE = {
+    "permit": "A permit says what the city approved, and service can change after it. The main breaker or the switchgear nameplate says what is there today.",
+    "listing": "A listing says what the broker was told. The main breaker or the switchgear nameplate says what is there today.",
+    "": "No public map lists a building's amps. The main breaker or the switchgear nameplate says it, and so does the landlord's electrician.",
+}
 
 
 def rests_on(has: dict, row: dict) -> str:
@@ -548,6 +557,8 @@ def rests_on(has: dict, row: dict) -> str:
         return ""
     if has["by"] == "permit":
         return f"{has['record']['city']} permit {has['record']['number']}"
+    if has["by"] == "listing":
+        return "Its own listing"
     if has["by"] == "meter":
         return f"What its meter showed in {has['record']['year']}, reported to {has['record']['to']['name']}"
     return MAKERS if buildings.is_factory(row) else HOSTS if row["sqft"] >= 200_000 else SCALED
@@ -558,6 +569,8 @@ def to_type(has: dict, factory: bool, filed: bool) -> str:
     if has["by"] == "typed":
         return ""
     nameplate = "is on the main switchgear, so type it when you have it"
+    if has["by"] == "listing":
+        return f"From its own listing. What is there today {nameplate}."
     if has["by"] == "permit":
         return f"From {rests_on(has, {})}. What is there today {nameplate}."
     if has["by"] == "meter":
@@ -582,6 +595,8 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = f"The building has {amps_(whole)}"
     elif has["by"] == "permit":
         told = on_permit(has["record"], whole, volts)
+    elif has["by"] == "listing":
+        told = f"Its listing says this building has {amps_(whole)}{f' at {volts:,.0f} volts' if volts != service.VOLTS else ''}"
     elif has["by"] == "meter":
         m = has["record"]
         told = (
@@ -631,8 +646,8 @@ COVERS = {
 }
 
 
-def recorded(permits: list, meter: dict | None, r: dict, kind: str) -> list[dict]:
-    """What public records say about this one building's electricity: the city's permits, and its own meter."""
+def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, kind: str) -> list[dict]:
+    """What is on record about this one building's electricity: city permits, its own listing and its own meter."""
     rows = [
         row(
             f"Permit {p['number']}",
@@ -643,6 +658,17 @@ def recorded(permits: list, meter: dict | None, r: dict, kind: str) -> list[dict
         )
         for p in permits[:3]
     ]
+    if listing:
+        at_480 = f"{count_amps(listing['amps'])} at {service.VOLTS} volts"
+        rows.append(
+            row(
+                "What its listing says",
+                at_480,
+                f"“{listing['words'].strip()}”",
+                "The broker's page",
+                url=listing["url"],
+            )
+        )
     if meter:
         mean = meter["kwh"] / records.HOURS
         plant = ask_mw(kind, meter["sqft"]) / MARGIN / KINDS[kind]["swing"] * 1000
@@ -661,7 +687,7 @@ def recorded(permits: list, meter: dict | None, r: dict, kind: str) -> list[dict
     return rows
 
 
-def filed(permits: list, meter: dict | None) -> list[dict]:
+def filed(permits: list, meter: dict | None, listing: dict | None) -> list[dict]:
     """The same records as sources, each city once."""
     cities = {
         p["city"]: {
@@ -672,11 +698,13 @@ def filed(permits: list, meter: dict | None) -> list[dict]:
         }
         for p in permits
     }
+    page = {"short": "Its listing", "as_of": "2026", "name": "The broker's page for this building"}
+    said = [*cities.values(), *([{**page, "url": listing["url"]}] if listing else [])]
     if not meter:
-        return [*cities.values()]
+        return said
     to, name = meter["to"], meter["to"]["name"].removeprefix("the ")
     return [
-        *cities.values(),
+        *said,
         {
             "short": name,
             "as_of": str(meter["year"]),

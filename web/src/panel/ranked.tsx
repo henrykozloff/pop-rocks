@@ -318,7 +318,7 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
   const all = answered.filter(runsAll).length,
     helped = answered.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
     guessed = answered.filter((r) => r.service.by === "size").length,
-    filed = answered.filter((r) => ["permit", "meter"].includes(r.service.by)).length,
+    filed = answered.filter((r) => ["permit", "listing", "meter"].includes(r.service.by)).length,
     off = answered.filter((r) => r.how === "town").length;
   const n = rows.length,
     each = (k: number, one: string, more: string) => (k === 1 ? one : more);
@@ -334,7 +334,7 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
         ? `Your list has no amps, so ${each(guessed, "this is", "these are")} a guess from size.`
         : `${said(guessed)} ${each(guessed, "has", "have")} no amps in your list, so ${each(guessed, "that one is", "those are")} a guess from size.`,
     );
-  if (filed) out.push(`${said(filed)} ${each(filed, "goes", "go")} by a city permit or a yearly meter report.`);
+  if (filed) out.push(`${said(filed)} ${each(filed, "goes", "go")} by a number on record, such as a city permit.`);
   if (n > 1 && off) out.push(`${said(off)} ${each(off, "isn't", "aren't")} on the map.`);
   if (names)
     out.push(

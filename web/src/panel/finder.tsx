@@ -85,8 +85,7 @@ export function Finder(p: Props) {
                 {[b.known_as, b.place].filter(Boolean).join(", ")}
                 {(b.known_as || b.place) && ". "}
                 <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>
-                {b.by === "permit" ? ", going by its city permit" : b.by === "meter" && ", going by its meter"}.{" "}
-                {stands(b)} {more(b)}
+                {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {stands(b)} {more(b)}
               </span>
             </button>
           </li>
@@ -117,6 +116,7 @@ export function Finder(p: Props) {
 const place = ({ where }: Need) => (where!.kind === "region" ? `the ${where!.label}` : where!.label);
 const about = (sqft: number) => (sqft < 500 ? "none of it" : `about ${count(Math.round(sqft / 1000) * 1000)}`);
 
+const GOING: Partial<Record<Match["by"], string>> = { permit: "city permit", listing: "listing", meter: "meter" };
 const LEVEL = { runs: "yes", just: "maybe", lease: "maybe", some: "no" };
 const SAYS: Record<Match["says"], (b: Match) => string> = {
   runs: () => "Likely runs all of it",
@@ -147,7 +147,7 @@ function told(f: Matches, need: Need) {
     ? `None likely has the ${mw(f.mw)} it takes on ${usual}.`
     : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
   const filed = f.filed
-    ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a city permit or a yearly meter report.`
+    ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a number on record, such as a city permit.`
     : "";
   const named = f.does - f.free,
     taken = named

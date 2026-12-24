@@ -162,6 +162,7 @@ FOUND_CSV = {
 FROM = {
     "typed": "Your list",
     "permit": "A city permit",
+    "listing": "Its own listing",
     "meter": "The least its meter proves",
     "size": "Guessed from its size",
 }

@@ -32,15 +32,19 @@ def listings(path: Path = LISTINGS) -> list[dict]:
             if r["amps"]
             else float(r["mw"]) * 1e6 / VOLTS / math.sqrt(3),
             "url": r["url"],
+            "quote": r["quote"],
+            "building": r["building"],  # the one on the map it is, where that is sure
         }
         for r in rows
     ]
 
 
-def like(sqft: float, factory: bool) -> list[dict]:
-    """The ones closest in size to a building, smallest first. Factories go with factories."""
+def like(sqft: float, factory: bool, but: str = "") -> list[dict]:
+    """The ones closest in size to a building, smallest first. Factories go with factories, and a building is never
+    held up against itself: `but` is its own spot."""
     off = lambda r: abs(math.log(r["sqft"] / sqft))
     close = [r for r in listings() if r["factory"] == factory and off(r) <= math.log(CLOSE)]
+    close = [r for r in close if not but or r["building"] != but]
     picked = sorted(sorted(close, key=off)[:FEW], key=lambda r: r["sqft"])
     return [{**r, "amps": round(r["amps"], -2)} for r in picked]
 

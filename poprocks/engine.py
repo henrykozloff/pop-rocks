@@ -410,7 +410,7 @@ class Engine:
         col = np.clip(np.round(b.lon - g["lon0"]), 0, g["cols"] - 1).astype(int)
         climate, cell = np.unique(row * g["cols"] + col, return_inverse=True)
         amps, filed = service.usual_all(b.sqft, b.factory).astype(float), np.zeros(len(b.sqft), bool)
-        for i in map(b.middles.get, self.records.spots() & b.middles.keys()):  # the few with a permit or a meter
+        for i in map(b.middles.get, self.records.spots() & b.middles.keys()):  # the few with a record
             here = {"lon": b.lon[i], "lat": b.lat[i], "sqft": b.sqft[i]}
             amps[i], record = self.records.service(here, amps[i])
             filed[i] = bool(record)
@@ -551,6 +551,7 @@ class Engine:
             others,
             self.records.permits(row),
             self.records.meter(row),
+            self.records.listing(row),
             rules.zoning(lon, lat, facts["state"]),
             rules.flood(lon, lat, self.buildings.outline(row, lon, lat)),
             {

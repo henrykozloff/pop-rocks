@@ -72,7 +72,7 @@ export function BuildingReport({
   const caption = () => [
     title,
     `${percent(now)} of its ${count(building.space ?? building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
-    `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", size: ", our guess from its size", permit: ", from a city permit", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
+    `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", size: ", our guess from its size", permit: ", from a city permit", listing: ", from its listing", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
     MADE,
   ];
   return (
@@ -371,13 +371,14 @@ const rounded = (amps: number) => {
 // How far off the answer could be, since real services run from about half the guess to twice it
 const unsure = ({ by, ifs: [half, twice] }: Service) => {
   if (by === "permit") return "This rests on a real number, the amps on a city permit.";
+  if (by === "listing") return "This rests on the amps its own listing gives.";
   if (by === "meter") return "This rests on what its meter proves it can carry, and it may have more.";
   return isAll(half.share)
     ? "This rests on a guess of its amps, and even half as many would run all of it."
     : `This rests on a guess of its amps. Half as many would run ${part(half.share)}, and twice as many ${part(twice.share)}.`;
 };
 
-const CAME = { permit: "the city permit", meter: "what its meter shows", size: "our guess" };
+const CAME = { permit: "the city permit", listing: "its listing", meter: "what its meter shows", size: "our guess" };
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
