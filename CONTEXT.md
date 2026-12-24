@@ -111,7 +111,11 @@ only on NASA's IPv6 server. Industrial parcels cover New Jersey and Allegheny Co
 - No "1 2 3" steps, no bubbles, nothing that looks "super AI obvious".
 - Keep it simple: pick what you want to power, map the nearby grid.
 - The underwriting feature was removed on purpose. Don't bring it back or suggest it.
-- Colors: Carolina blue (#4B9CD3) accent, the red candy mascot in `brand/`.
+- Colors: navy and Carolina blue (#4B9CD3) accents (Henry, December 23, 2026).
+- The logo is clear and executive (Henry, same day). It replaced the cartoon candy mascot: a P folded from a solid
+  block, like a building seen from the corner, with one side lit in Carolina blue. `brand/logo.svg` is the source for the icons:
+  change it, then run `npm run icons`. `brand/` also has the mark alone and the mark with the name, each for dark and
+  light backgrounds. Keep it flat: no gradients, glow or outline.
 - Writing in the app: plain words, no em dashes.
 
 How the app looks now (December 2026), so it stays custom rather than template-like:
@@ -119,11 +123,11 @@ How the app looks now (December 2026), so it stays custom rather than template-l
 - Type: Inter (Henry prefers it to Overpass, which was tried and dropped), with tabular figures
   for numbers (`num` in `app/globals.css`).
 - Colors (December 2026, after Henry called the gray navy look "washed" and "dry"): taken from the
-  mascot. Deep blue-black shell (`--background` #060b16, panels #0a1324, map ink #050912), Carolina
+  old candy mascot. Deep blue-black shell (`--background` #060b16, panels #0a1324, map ink #050912), Carolina
   blue for what matters and for yes, amber (#ffbb33) for possibly, coral (#ff5a47) for unlikely.
   Backbone lines hot pink (#ff3d7f), regional lines electric yellow (#ffc21a), both with a soft glow
-  (`lines-glow` in `components/map/style.ts`), local lines steel blue. Candy red (#ee2a3c) is the brand:
-  the logo and a thin edge across the top of the panel. The answer fills a solid band in its own
+  (`lines-glow` in `components/map/style.ts`), local lines steel blue. Candy red (#ee2a3c) is
+  a thin edge across the top of the panel. The answer fills a solid band in its own
   color with dark text, so it reads from across the room, and the pin on the map wears the same color.
   Warm colors at low opacity turn gray on navy, so tinted boxes stay blue or navy.
 - Rounded corners everywhere (Henry asked for them back). The map fills the window. One see-through navy

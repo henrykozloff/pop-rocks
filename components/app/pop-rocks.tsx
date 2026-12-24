@@ -275,7 +275,7 @@ export function PopRocks() {
         <div ref={panel} className="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-6 print:overflow-visible">
           <header className="app-drag flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="logo.png" alt="" className="size-10 rounded-[11px]" />
+            <img src="logo.svg" alt="" className="h-9 w-auto" />
             <span className="text-[19px] font-extrabold tracking-[-0.02em]">Pop Rocks</span>
           </header>
 

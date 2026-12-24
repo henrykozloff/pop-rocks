@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="brand/logo.png" width="112" alt="Pop Rocks mascot, a grinning red popping candy crackling with electricity">
+<img src="brand/logo.svg" width="96" alt="Pop Rocks logo, a white letter P folded from a solid block with one blue side">
 
 # Pop Rocks
 
