@@ -63,11 +63,13 @@ export function StartPanel(p: Props) {
       () => api.read(listing),
       (got) => {
         if (got.by === "list") return onList(listing);
-        const told = got.amps ? { amps: got.amps, volts: got.volts === 480 ? null : got.volts } : null;
+        const { amps, main, space } = got,
+          volts = got.volts === 480 ? null : got.volts,
+          told = amps ? { amps, volts } : null;
         setText("");
         setLost("");
         if (got.by === "address" && got.buildings.length === 1)
-          return onBuilding(got.buildings[0], { ...PLAIN(kind), ...told, space: got.space });
+          return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space });
         onHeard(told);
         setCould(got.buildings);
         if (got.buildings.length) return setSaid(WHICH[got.by]);

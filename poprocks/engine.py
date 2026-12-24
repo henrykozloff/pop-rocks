@@ -259,8 +259,9 @@ class Engine:
         """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
         own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
         if not roster.is_one(text):
-            return {"amps": None, "volts": None, "quote": "", "space": None, "by": "list", "buildings": []}
-        told = listing.read(text)
+            nothing = dict.fromkeys(("amps", "main", "volts", "space"))
+            return {**nothing, "quote": "", "by": "list", "buildings": []}
+        told = listing.read(roster.tidy(text))
         size, places = told["sqft"], [self.placing.where(" ".join(after)) for after in told["after"]]
         sure, maybe = {}, {}
         for first, street, place in zip([True, *[False] * 9], told["streets"], places):
@@ -274,11 +275,16 @@ class Engine:
         apart = lambda r: abs(math.log(r["sqft"] / size)) if size else 0
         found = sorted((sure or maybe).values(), key=apart)
         near = [] if sure else [r for r in self._by_size(size, places) if r["id"] not in maybe]
-        # Smaller than the roof is a suite, and its amps are the suite's own, the way a list reads them too
-        part = len(sure) == 1 and size and 5000 <= size < roster.WHOLE * found[0]["sqft"]
+        # Smaller than the roof is a suite, and its amps are the suite's own, the way a list reads them too. When the
+        # listing says how big the whole building is as well, they are the building's
+        space = told["space"] or size
+        part = len(sure) == 1 and space and 5000 <= space < roster.WHOLE * found[0]["sqft"]
+        whole = part and told["space"]
         return {
-            **{k: told[k] for k in ("amps", "volts", "quote")},
-            "space": size if part else None,
+            **{k: told[k] for k in ("volts", "quote")},
+            "amps": None if whole else told["amps"],
+            "main": told["amps"] if whole else None,
+            "space": space if part else None,
             "by": "address" if sure else "maybe" if maybe else "size",
             "buildings": [as_place(r) for r in [*found, *near][:5]],
         }

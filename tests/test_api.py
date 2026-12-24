@@ -138,6 +138,14 @@ def test_a_pasted_listing_finds_its_building(web):
     assert read("Nothing to see.")["buildings"] == []
 
 
+def test_a_space_opens_with_its_own_amps_unless_the_listing_is_about_the_building(web):
+    read = lambda text: web.post("/api/read", json={"text": f"14600 Innovation Dr, Riverside, CA 92518\n{text}"}).json()
+    whole = read("Available space: 100,000 SF\nBuilding size: 581,500 SF\n4,000 amps")
+    assert (whole["space"], whole["amps"], whole["main"]) == (100_000, None, 4000)
+    suite = read("100,000 SF for lease\n1,200 amps")
+    assert (suite["space"], suite["amps"], suite["main"]) == (100_000, 1200, None)
+
+
 def test_the_map_and_the_list_agree(web):
     """The dots answer with one digit a site. They have to match the ranking digit for digit."""
     ask = {"kind": "cells", "sqft": 2_000_000, "states": "OH,IN"}
