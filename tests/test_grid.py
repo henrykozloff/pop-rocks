@@ -82,7 +82,7 @@ def test_a_neighbors_spare_room_never_decides(engine, spot):
     """Edison's lines run past both, but Vernon and Los Angeles have utilities of their own."""
     page = engine.building(*spot)
     assert "Edison" not in page["call"]["utility"] and "SCE" not in page["outside"]["why"]
-    assert row(page, "Spare room on local lines")["value"] == "Not published"
+    assert row(page, "Spare room on local lines")["value"] == "Not in our data"
 
 
 def test_edisons_own_customers_still_see_its_number(engine):
