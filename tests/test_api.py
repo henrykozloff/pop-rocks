@@ -217,3 +217,32 @@ def test_the_bigger_service_is_one_you_could_order(web):
 def test_a_service_too_small_for_the_lights_says_so(web):
     got = web.get("/api/building", params={"lon": -95.53247, "lat": 29.91748, "kind": "robotics", "amps": 800}).json()
     assert got["energy"]["starved"] and "too small even for the lights" in got["answer"]["why"]
+
+
+def test_a_misspelled_address_still_leads_somewhere(web):
+    """To the building when a letter is off, or the closest number, or at least the town."""
+    first = lambda q: (web.get("/api/search", params={"q": q}).json() or [{"label": ""}])[0]["label"]
+    for typed, found in {
+        "2621 Reserch Dr Corona": "2621 Research Dr, Corona, CA",
+        "2623 Research Dr Corona": "2621 Research Dr, Corona, CA",
+        "Research Dr Corona": "2621 Research Dr, Corona, CA",
+        "Ontaro CA": "Ontario, CA",
+        "Los Angelas": "Los Angeles, CA",
+        "350 5th Ave New York": "New York City, NY",
+        "NYC": "New York City, NY",
+        "qzxv": "",
+    }.items():
+        assert first(typed) == found, typed
+
+
+def test_a_town_gives_a_place_to_start(web):
+    found = web.get("/api/biggest", params={"lon": -117.65, "lat": 34.06}).json()
+    sizes = [b["sqft"] for b in found]
+    assert len(found) == 4 and sizes == sorted(sizes, reverse=True) and sizes[0] > 1_000_000
+
+
+def test_nearby_buildings_run_at_least_as_much(web):
+    at = {"lon": -117.61808, "lat": 33.88447, "kind": "food"}
+    mine = web.get("/api/building", params=at).json()["service"]["share"]
+    near = web.get("/api/easier", params=at).json()
+    assert near and all(b["share"] >= mine - 0.01 for b in near)

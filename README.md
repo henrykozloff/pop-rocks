@@ -8,7 +8,7 @@
 
 </div>
 
-<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a real warehouse in Corona, California, lit as far as its power reaches, with solar on the roof and a battery beside it"></p>
+<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a real warehouse in Riverside County, California, lit as far as its power reaches, with solar on the roof and a battery beside it"></p>
 
 ## The problem
 
@@ -22,11 +22,11 @@ It is a personal project, built to show how far public data, Python and three.js
 
 <p align="center"><img src="docs/map.jpg" alt="A map of the United States with a column for every square of industrial floor, green for the share that could run robots as it stands"></p>
 
-- **Starts from a real building.** The map holds 228,627 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
+- **Starts from a real building.** The map holds 228,455 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
 - **Answers in share of the floor.** Nine kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
-- **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give.
+- **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
 - **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. The text never leaves your computer.
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Prints for a client.** The report prints as a clean document with the blueprint on top.
@@ -44,7 +44,7 @@ public data ──> Python build scripts ──> data/app, data/buildings.db, da
                             three.js and React (web/) in the browser or the Mac app
 ```
 
-**What the building has.** No public record lists a building's electrical service, so the app starts from what is usual for its size (about 2,000 amps at 200,000 square feet, 3,000 at 400,000 and 4,000 from 600,000 up, from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with). It says so on the screen, with what half or twice as many amps would mean, and anyone who knows the real number types it in. A tenant who takes only part of a building starts from their share of its amps. A service carries 80% of its rating around the clock.
+**What the building has.** No public record lists a building's electrical service, so the app starts from what is usual for its size (about 2,000 amps at 200,000 square feet, 3,000 at 400,000 and 4,000 from 600,000 up, from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with; past a million square feet nobody publishes a rule, so it adds 4,000 amps for each further million). At another voltage it keeps the same power and changes the amps. It says so on the screen, with what half or twice as many amps would mean, and anyone who knows the real number types it in. A tenant who takes only part of a building starts from their share of its amps. A service carries 80% of its rating around the clock, in or out, so roof power it can't send back counts as wasted.
 
 **What the automation takes.** For factories, EIA's manufacturing survey has the electricity and the floor space of each industry, and dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average. Battery cells come from what two real plants asked for. Warehouses come from EIA's survey of commercial buildings. Nobody publishes robot warehouses apart from ordinary ones, so those are planned from the busiest quarter of distribution centers.
 

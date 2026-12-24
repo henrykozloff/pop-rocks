@@ -489,8 +489,14 @@ def bigger(has: dict, mw: float) -> str:
     now = f"{has['amps']:,.0f} amps at {has['volts']:,.0f} volts it {'has' if has['known'] else 'likely has'}"
     if n > 3 or has["volts"] > 600:
         return f"A load this big usually gets its own feed at a higher voltage, with its own transformers. That is instead of the {now}."
+    gap = service.amps_for(mw, has["volts"]) - has["amps"]
+    close = (
+        f"The whole floor is only about {max(gap, 1):,.0f} amps short, so ask what trimming the plan would save first. "
+        if gap < 0.1 * has["amps"]
+        else ""
+    )
     asked = f"{size:,} amps at 480 volts" if n == 1 else f"{n} services of {size:,} amps at 480 volts"
-    return f"Ask for {asked}, in place of the {now}."
+    return f"{close}Ask for {asked}, in place of the {now}."
 
 
 def fixes(plan: dict, has: dict, answer: dict, mw: float) -> list[dict]:

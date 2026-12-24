@@ -3,6 +3,7 @@ from files in data/app, so it works offline."""
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from pathlib import Path
@@ -12,7 +13,8 @@ import numpy as np
 from poprocks import names
 from poprocks.atlas import APP_DATA
 
-SAME = ((r"\bsaint\b", "st"), (r"\bfort\b", "ft"), (r"\bmount\b", "mt"))
+SAME = ((r"\bsaint\b", "st"), (r"\bfort\b", "ft"), (r"\bmount\b", "mt"), (r"\bnyc\b", "new york city"))
+KNOWN_TOWN = 5000  # people: a town typed without its state has to be at least this big to be the one they meant
 
 REGIONS = {
     "Southeast": ["AL", "FL", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"],
@@ -33,6 +35,12 @@ def plain(text: str) -> str:
     for a, b in SAME:
         t = re.sub(a, b, t)
     return t
+
+
+def closest(word: str, words) -> list[str]:
+    """How a misspelled word was probably meant. Typos rarely touch the first letter, which keeps this quick."""
+    like = {w for w in words if w[:1] == word[:1] and abs(len(w) - len(word)) <= 2}
+    return difflib.get_close_matches(word, like, n=6, cutoff=0.84)
 
 
 def coordinates(q: str) -> tuple[float, float] | None:
@@ -155,9 +163,27 @@ class Places:
             name, state = self._split_state(tail)
             if words[i:] == words[-1:] and tail in self.zips:
                 return self.search(tail)[:1]
-            if state and any(key == name and st == state for key, _, st, *_ in self.towns):
-                return [{**self.search(tail)[0], "sub": "Address not mapped"}]
+            same = [
+                t
+                for t in self.towns
+                if t[0] in (name, f"{name} city") and (t[2] == state if state else t[5] >= KNOWN_TOWN)
+            ]
+            if same:
+                return [self._town(max(same, key=lambda t: t[5]), "Address not mapped")]
         return []
+
+    def spelled(self, query: str) -> list[dict]:
+        """The towns a misspelled one could be, the likeliest first."""
+        name, state = self._split_state(plain(query))
+        towns = [t for t in self.towns if not state or t[2] == state]
+        near = closest(name, {t[0] for t in towns}) if len(name) > 3 else []
+        found = sorted((t for t in towns if t[0] in near), key=lambda t: (near.index(t[0]) > 1, -t[5]))
+        return [self._town(t, "Closest spelling") for t in found[:4]]
+
+    @staticmethod
+    def _town(town: tuple, sub: str) -> dict:
+        _, label, state, lon, lat, _ = town
+        return {"kind": "town", "label": f"{label}, {state}", "sub": sub, "lon": lon, "lat": lat}
 
     @staticmethod
     def _area(kind: str, label: str, sub: str, states: list[dict]) -> dict:

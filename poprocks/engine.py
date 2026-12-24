@@ -17,7 +17,7 @@ from poprocks.buildings import Buildings, as_place, key, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
-from poprocks.places import Places
+from poprocks.places import Places, closest
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, ask_mw
 
 MAX_MW = 2000
@@ -80,6 +80,7 @@ class Engine:
             self.climate.grid,
             self.climate.zones,
             self.land.file,
+            self._words,
         )
 
     # ---------- the whole list ----------
@@ -277,9 +278,32 @@ class Engine:
     def search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
         buildings, places = self.buildings.search(query), self.places.search(query)
-        if query.strip()[:1].isdigit() and not buildings and not places:
-            return self.places.town_in(query)
-        return (buildings + places if query.strip()[:1].isdigit() and buildings else places + buildings)[:7]
+        numbered = query.strip()[:1].isdigit()
+        if buildings or places:
+            return (buildings + places if numbered and buildings else places + buildings)[:7]
+        meant = self._meant(query)
+        return (
+            (self.buildings.search(meant) if meant else [])
+            or ([] if numbered else self.places.spelled(query))
+            or self.places.town_in(query)
+            or (self.places.town_in(meant) if meant else [])
+        )
+
+    def _meant(self, query: str) -> str:
+        """The same words with the misspelled ones put right, or nothing if they were all fine."""
+        known, typed = self._words, key(query).split()
+        right = [(closest(w, known) or [w])[0] if w.isalpha() and len(w) > 3 and w not in known else w for w in typed]
+        return " ".join(right) if right != typed else ""
+
+    @cached_property
+    def _words(self) -> set[str]:
+        return self.buildings.words | {w for t in self.places.towns for w in t[0].split()}
+
+    def biggest(self, lon: float, lat: float) -> list[dict]:
+        """The biggest buildings around a town, for someone who wants a place to start."""
+        b = self.buildings
+        ids = b.near(lon, lat, NEAR_TOWN_M)
+        return [as_place(r) for r in b.get(ids[b.sqft[ids].argsort()[::-1][:4]])]
 
     @cached_property
     def _cells(self) -> dict:
@@ -447,9 +471,23 @@ class Engine:
             if r[0] > mine[0] or (r[:2] == mine[:2] and r[0] and more):
                 found.append((r, int(i)))
         found.sort(key=lambda f: f[0][:3], reverse=True)
+
+        def runs(r: dict) -> float:
+            """The share of its floor that would run on what is usual for its size."""
+            sun, air, *_ = self.climate.at(r["lon"], r["lat"], self.atlas.county(r["lon"], r["lat"]))
+            cap = service.mw_of(service.usual_amps(r["sqft"]))
+            return energy.running(kind, r["sqft"], sun, air, ask_mw(kind, r["sqft"]), cap)
+
+        # A line with more room is no help in a building that would run less of its floor to begin with
+        least, picks = runs(row) - 0.005, []
+        for r, i in found:
+            other = b.get([i])[0]
+            if len(picks) < 4 and (share := runs(other)) >= least:
+                picks.append((r, other, share))
         return [
             {
                 "name": title(other),
+                "share": share,
                 "place": ", ".join(p for p in (other["city"], other["state"]) if p),
                 "sqft": other["sqft"],
                 "lon": other["lon"],
@@ -458,7 +496,7 @@ class Engine:
                 "way": scout.compass(row["lon"], row["lat"], other["lon"], other["lat"]),
                 "why": r[3],
             }
-            for (r, _), other in zip(found[:4], b.get(i for _, i in found[:4]))
+            for r, other, share in picks
         ]
 
     def building(self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None) -> dict:

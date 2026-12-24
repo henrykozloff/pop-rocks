@@ -200,6 +200,11 @@ def create(web: Path = WEB) -> FastAPI:
         """The building at a spot, and how much automation its power can run."""
         return engine.building(lon, lat, plan.kind, plan.mw, amps, volts, space)
 
+    @app.get("/api/biggest")
+    def biggest(lon: Lon, lat: Lat):
+        """The biggest buildings around a town."""
+        return engine.biggest(lon, lat)
+
     @app.get("/api/easier")
     def easier(lon: Lon, lat: Lat, plan: PlanQ):
         """Buildings nearby of about that size where the grid has more to give."""

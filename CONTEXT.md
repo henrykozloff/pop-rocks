@@ -31,9 +31,10 @@ so the purpose is ours to keep sharpening. Don't ask him to settle it.
 
 What each part of the engine decides:
 
-- `buildings.py`: the 228,627 buildings of 50,000 square feet and up, by click, address or name.
+- `buildings.py`: the 228,455 buildings of 50,000 square feet and up, by click, address or name.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
-  The rest of the floor counts as a plain warehouse. `scripts/benchmark.py` checks the guess against real listings.
+  The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
+  and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
 - `plants.py`: MW for each kind of plant. Battery cells use the loads two real plants asked for, warehouses EIA's commercial survey. The rest use EIA's manufacturing survey kWh a square foot, times 2 for running nonstop, times 1.2 to ask the utility for.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.

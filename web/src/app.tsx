@@ -43,6 +43,8 @@ const forget = async (ids: number[]) => {
   return left;
 };
 const USUAL = { amps: null, volts: null, space: null }; // nothing typed in yet
+// How many kilometers to show around a place. A town shows its buildings' outlines, ready to click
+const ACROSS: Record<string, number> = { town: 9, zip: 9, county: 70, state: 800, states: 1800, region: 1800 };
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -70,6 +72,7 @@ export function App() {
   const trail = useRef(new Map<string, Page>()), // every screen so far, by the key its history entry carries
     here = useRef(page);
   const turn = useRef(0); // the newest request wins
+  const want = useRef<Fit>(fit); // what the open building was last asked, even while the answer is still loading
 
   // ---------- moving between screens ----------
 
@@ -77,6 +80,7 @@ export function App() {
     turn.current++; // whatever was still loading is no longer wanted
     here.current.scroll = panel.current?.scrollTop;
     here.current = next;
+    if (next.view === "building") want.current = next.fit;
     setBusy("");
     setProblem("");
     setClicked(null);
@@ -165,12 +169,17 @@ export function App() {
     );
   };
   // The same building with other automation or another service: the page stays, and only its numbers change
-  const refit = (next: Fit) => {
+  const refit = (change: Partial<Fit>) => {
     if (page.view !== "building") return;
+    const next = (want.current = { ...want.current, ...change });
     setFit((f) => ({ ...f, kind: next.kind }));
     run(
       READING.building,
-      () => api.building(page.site, next),
+      () =>
+        api.building(page.site, next).catch((e) => {
+          if (want.current === next) want.current = page.fit;
+          throw e;
+        }),
       (site) => {
         const changed: Page = { ...page, fit: next, site };
         trail.current.set(history.state, changed);
@@ -322,7 +331,8 @@ export function App() {
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
     if (page.view === "saved") s.map.frame(rings, 500);
-    else if (page.view === "start" && here.current.town) s.map.approach(here.current.town);
+    else if (page.view === "start" && here.current.town)
+      s.map.approach(here.current.town, ACROSS[here.current.town.kind]);
     else if (where) s.map.frame(rings.length ? rings : [where]);
     else s.map.home();
   }, [page, page.view === "saved" && saved]);
@@ -379,7 +389,8 @@ export function App() {
           s.sqft === site.sqft &&
           s.mw === site.mw &&
           !!s.building === !!site.building &&
-          (s.amps ?? null) === (site.service?.known ? site.service.amps : null),
+          (s.amps ?? null) === (site.service?.known ? site.service.amps : null) &&
+          (s.volts ?? 480) === (site.service?.volts ?? 480),
       ),
     [saved, site],
   );
@@ -398,20 +409,21 @@ export function App() {
   };
   const keep = () => {
     if (!site) return;
-    const { name, lon, lat, id, kind, sqft, mw, own_mw, score, answer } = site;
-    change(
-      kept
-        ? api.forget(kept.id)
-        : api.save({
-            name: site.place ? `${name}, ${site.place.replace(/ \d{5}$/, "")}` : name,
-            ...{ lon, lat, site: id, kind, sqft, mw, own_mw, score, level: answer.level },
-            building: !!site.building,
-            amps: site.service?.known ? site.service.amps : null,
-            volts: site.service && site.service.volts !== 480 ? site.service.volts : null,
-            space: site.building?.space ?? null,
-          }),
-    );
+    if (kept) return change(api.forget(kept.id));
+    // Someone can press Save while the number they just typed is still loading, and that number is the one they mean
+    const late = page.view === "building" && page.fit !== want.current;
+    change((late ? api.building(site, want.current) : Promise.resolve(site)).then(put));
   };
+  const put = ({ service, building, place, answer, ...s }: Site) =>
+    api.save({
+      name: place ? `${s.name}, ${place.replace(/ \d{5}$/, "")}` : s.name,
+      ...{ lon: s.lon, lat: s.lat, site: s.id, kind: s.kind, sqft: s.sqft, mw: s.mw, own_mw: s.own_mw, score: s.score },
+      level: answer.level,
+      building: !!building,
+      amps: service?.known ? service.amps : null,
+      volts: service && service.volts !== 480 ? service.volts : null,
+      space: building?.space ?? null,
+    });
 
   return (
     <div className="app" data-view={view}>
@@ -457,7 +469,7 @@ export function App() {
             busy={busy}
             onFit={setFit}
             onBuilding={openBuilding}
-            onPlace={(p) => ((here.current.town = p), stage.current?.map.approach(p))}
+            onPlace={(p) => ((here.current.town = p), stage.current?.map.approach(p, ACROSS[p.kind]))}
             onLand={() => goTo("land")}
           />
         )}

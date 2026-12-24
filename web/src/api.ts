@@ -195,6 +195,7 @@ export type Outline = {
 };
 // A building nearby where the wires outside have more to give
 export type Easier = {
+  share: number; // of its floor, on what is usual for its size
   name: string;
   place: string;
   sqft: number;
@@ -289,6 +290,8 @@ export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
+export const biggest = (at: { lon: number; lat: number }) =>
+  get<Place[]>(`api/biggest?${query({ lon: at.lon, lat: at.lat })}`);
 export const easier = (at: { lon: number; lat: number }, kind: string) =>
   get<Easier[]>(`api/easier?${query({ lon: at.lon, lat: at.lat, kind })}`);
 export const skyline = (kind: string) => get<Skyline>(`api/skyline?${query({ kind })}`);

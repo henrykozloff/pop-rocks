@@ -15,8 +15,8 @@ type Props = {
   onLand: () => void;
 };
 
-// An ordinary warehouse to look at first, for someone who only wants to see what this does
-const EXAMPLE = { lon: -117.61808, lat: 33.88447 };
+// A warehouse whose power falls short, for someone who only wants to see what this does
+const EXAMPLE = { lon: -117.28062, lat: 33.90403 };
 
 // The first screen: the question, a building, and what you want to run in it. The map answers for the whole country.
 export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, onLand }: Props) {
@@ -27,12 +27,21 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
   const [could, setCould] = useState<Place[]>([]); // the buildings a listing might mean
   const kind = useId();
 
-  const pick = (p: Place) => {
+  const pick = async (p: Place) => {
     setText(p.label);
     setLost("");
     if (p.kind === "building") return onBuilding(p);
+    // Land on the town's biggest building, because the middle of a town rarely has any
+    const near = p.kind === "town" || p.kind === "zip" ? await api.biggest(p).catch(() => []) : [];
     setThere(p.label);
-    onPlace(p);
+    setSaid(
+      (p.sub === "Address not mapped" ? "That address isn't on the map, but its town is. " : "") +
+        (near.length
+          ? `Here is ${p.label}. Click a building on the map, or start with one of the biggest.`
+          : `Here is ${p.label}. Click your way down to a building on the map.`),
+    );
+    setCould(near);
+    onPlace(near.length ? { ...p, lon: near[0].lon, lat: near[0].lat } : p);
   };
   // A whole listing carries the one number the map can't have: the amps the building really has
   const read = async (listing: string) => {
@@ -56,13 +65,11 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
     setLost("No address or amps found in that. Paste the part with the address, or type it.");
   };
   const go = async () => {
+    if (there && could.length) return onBuilding(could[0]);
     if (!text.trim()) return setLost("Type an address or a town first.");
     const hit = (await api.search(text).catch(() => []))[0];
     if (hit) pick(hit);
-    else
-      setLost(
-        "No building of 50,000 square feet or more is mapped at that address. Type the town, then click the building.",
-      );
+    else setLost("Nothing on the map matches that. Try the town and its state, like Ontario, CA.");
   };
 
   return (
@@ -75,14 +82,10 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
       <Find
         label="Which building?"
         hint="Street address or town"
-        help={
-          there
-            ? `Here is ${there}. Click a building on the map.`
-            : said || "Or paste its listing here, or click your way down to it on the map"
-        }
+        help={said || "Or paste its listing here, or click your way down to it on the map"}
         text={text}
         lost={lost}
-        onText={(t) => (setText(t), setLost(""), setThere(""))}
+        onText={(t) => (setText(t), setLost(""), setThere(""), setSaid(""), setCould([]))}
         onPick={pick}
         onPaste={read}
       />
@@ -116,7 +119,7 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
       </div>
       <div className="go">
         <button className="solid" disabled={!!busy}>
-          {busy ? "Reading the building" : "Open the building"}
+          {busy ? "Reading the building" : there && could.length ? "Open the biggest one" : "Open the building"}
         </button>
         <p>
           <button type="button" className="text" onClick={() => onBuilding(EXAMPLE)}>

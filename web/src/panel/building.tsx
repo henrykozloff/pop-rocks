@@ -16,7 +16,7 @@ type Props = {
   onKeep: () => void;
   onFocus: (system: string | null) => void;
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
-  onFit: (f: Fit) => void;
+  onFit: (change: Partial<Fit>) => void;
   onOpen: (at: { lon: number; lat: number }) => void;
   onPrint: () => void;
 };
@@ -40,12 +40,6 @@ export function BuildingReport({
   const service = site.service!,
     building = site.building!,
     kind = useId();
-  const fit: Fit = {
-    kind: site.kind,
-    amps: service.known ? service.amps : null,
-    volts: service.volts === 480 ? null : service.volts,
-    space: building.space,
-  };
   const helped = moment.solar && moment.battery;
   return (
     <article className="site">
@@ -71,7 +65,7 @@ export function BuildingReport({
       <section className={`card answer ${site.answer.level}`}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>
-          <select id={kind} value={site.kind} onChange={(e) => onFit({ ...fit, kind: e.target.value })}>
+          <select id={kind} value={site.kind} onChange={(e) => onFit({ kind: e.target.value })}>
             {facts.plants.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -79,7 +73,7 @@ export function BuildingReport({
             ))}
           </select>
         </div>
-        <Space whole={building.sqft} fit={fit} onFit={onFit} />
+        <Space whole={building.sqft} space={building.space} onFit={onFit} />
         <h2>
           How much of {building.space ? "that space" : "the floor"} its power can run
           <strong>{service.says}</strong>
@@ -92,7 +86,7 @@ export function BuildingReport({
           </p>
         )}
         <p>{tight(site.answer.why)}</p>
-        <Amps service={service} fit={fit} onFit={onFit} />
+        <Amps service={service} onFit={onFit} />
       </section>
 
       {site.fixes!.length > 0 && (
@@ -124,7 +118,7 @@ export function BuildingReport({
         <ul className="bars pickable">
           {site.others!.map((o) => (
             <li key={o.id}>
-              <button aria-pressed={o.id === site.kind} onClick={() => onFit({ ...fit, kind: o.id })}>
+              <button aria-pressed={o.id === site.kind} onClick={() => onFit({ kind: o.id })}>
                 <span>
                   {o.name}{" "}
                   <small>
@@ -198,10 +192,11 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
   if (!found.length) return null;
   return (
     <section className="card">
-      <h2>Easier to power nearby</h2>
+      <h2>More room on the grid nearby</h2>
       <p>
         These are about this size and within 15 miles, and the grid beside them looks readier to bring the {mw(site.mw)}{" "}
-        the whole floor would need. Pop Rocks can't tell which ones are for lease or sale.
+        the whole floor would need. On its usual service, each would run at least as much of its floor. Pop Rocks can't
+        tell which ones are for lease or sale.
       </p>
       <ul className="nearby">
         {found.map((b) => (
@@ -212,7 +207,7 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
                 {b.mi.toFixed(1)} mi {b.way}
               </span>
               <small>
-                {count(b.sqft)} sq ft in {b.place}. {tight(b.why)}
+                {count(b.sqft)} sq ft in {b.place}, about {part(b.share)} on its own power. {tight(b.why)}
               </small>
             </button>
           </li>
@@ -222,18 +217,22 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
   );
 }
 
+// "4,000 amps", "4000A" and "120,000 sq ft" are all just numbers
+const typed = (text: string) => Number(text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq\.? ?ft\.?)$/i, "") || NaN);
+
 // A tenant may only want one end of it. Empty means the whole building
-function Space({ whole, fit, onFit }: { whole: number; fit: Fit; onFit: (f: Fit) => void }) {
-  const now = count(fit.space ?? whole);
+type SpaceProps = { whole: number; space: number | null; onFit: (change: Partial<Fit>) => void };
+function Space({ whole, space: taken, onFit }: SpaceProps) {
+  const now = count(taken ?? whole);
   const [text, setText] = useState(now);
   const id = useId();
   useEffect(() => setText(now), [now]);
   const set = () => {
-    const sqft = Math.round(Number(text.replaceAll(",", "")));
+    const sqft = Math.round(typed(text));
     if (!(sqft >= 5000)) return setText(now);
     const space = sqft >= whole ? null : sqft;
-    if (space === fit.space) return setText(now);
-    onFit({ ...fit, space, amps: null }); // amps typed for one space say nothing about another
+    if (space === taken) return setText(now);
+    onFit({ space, amps: null }); // amps typed for one space say nothing about another
   };
   return (
     <form className="ask" onSubmit={(e) => (e.preventDefault(), set())}>
@@ -254,16 +253,16 @@ function Space({ whole, fit, onFit }: { whole: number; fit: Fit; onFit: (f: Fit)
 const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in
-function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: Fit) => void }) {
+function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fit>) => void }) {
   const [text, setText] = useState(String(service.amps));
   const [wrong, setWrong] = useState(false);
   const id = useId();
   useEffect(() => (setText(String(service.amps)), setWrong(false)), [service.amps]);
   const set = () => {
-    const amps = Number(text.replaceAll(",", ""));
+    const amps = Math.round(typed(text));
     if (!(amps >= 50 && amps <= 100_000)) return setWrong(true);
     setWrong(false);
-    if (amps !== service.amps) onFit({ ...fit, amps });
+    if (amps !== service.amps) onFit({ amps });
   };
   return (
     <form className="amps" onSubmit={(e) => (e.preventDefault(), set())}>
@@ -282,7 +281,7 @@ function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: 
         <select
           aria-label="Volts"
           value={service.volts}
-          onChange={(e) => onFit({ ...fit, volts: Number(e.target.value) === 480 ? null : Number(e.target.value) })}
+          onChange={(e) => onFit({ volts: Number(e.target.value) === 480 ? null : Number(e.target.value) })}
         >
           {[...new Set([208, 240, 480, 600, 4160, 12470, service.volts])].map((v) => (
             <option key={v} value={v}>
@@ -299,7 +298,7 @@ function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: 
       )}
       {service.known ? (
         service.amps !== service.usual && (
-          <button type="button" className="text" onClick={() => onFit({ ...fit, amps: null })}>
+          <button type="button" className="text" onClick={() => onFit({ amps: null })}>
             Go back to what is usual, {count(service.usual)} amps
           </button>
         )

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +49,8 @@ SHORT = {
     "fort": "ft",
     "mount": "mt",
 }
+
+STREETS = {"st", "ave", "rd", "blvd", "dr", "pkwy", "hwy", "ln", "ct", "pl", "cir", "way", "loop", "trl", "fwy", "expy"}
 
 tables = MetaData()
 buildings = Table(
@@ -159,7 +162,9 @@ class Buildings:
             score = lambda r: matches(words[1:], key(f"{r['address']} {r['city']} {r['state']} {r['zip']}").split()[1:])
             found = [(s, r) for r in found if (s := score(r))]
             if not found:
-                return self._next_door(int(re.match(r"\d+", words[0])[0]), words[1:], score)
+                return self._next_door(int(re.match(r"\d+", words[0])[0]), words[1:])
+        elif len(words) > 1 and any(w in STREETS for w in words[1:]):
+            found = [(1, r) for r in self._on_street(words)]
         else:
             start = " ".join(words)
             found = [
@@ -169,16 +174,29 @@ class Buildings:
         found.sort(key=lambda f: (-f[0], -f[1]["sqft"]))
         return [as_place(r) for _, r in found[:limit]]
 
-    def _next_door(self, number: int, street: list[str], score) -> list[dict]:
+    def _on_street(self, street: list[str]) -> list[dict]:
+        """Every building on a street, for when no number was typed."""
+        word = next((w for w in street if len(w) > 2 and w not in SHORT.values()), "")
+        rows = self._rows(select(buildings).where(buildings.c.address.ilike(f"%{word}%"))) if word else []
+        full = lambda r: key(f"{r['address']} {r['city']} {r['state']} {r['zip']}").split()[1:]
+        return [r for r in rows if matches(street, full(r)) == 1]
+
+    @cached_property
+    def words(self) -> set[str]:
+        """Every word in every address, to tell a typo from a street name."""
+        c = buildings.c
+        rows = self._rows(select(c.address, c.city).distinct())
+        return set(re.findall(r"[a-z]+", " ".join(f"{r['address']} {r['city']}" for r in rows).lower())) | {
+            *SHORT.values()
+        }
+
+    def _next_door(self, number: int, street: list[str]) -> list[dict]:
         """No building with that number, so the closest ones on the same street. A suite or a side door often has a
         number of its own."""
-        words = [w for w in street if len(w) > 2 and w not in SHORT.values()]
-        if len(street) < 2 or not words:
+        if len(street) < 2:
             return []
         found = [
-            (abs(int(m[0]) - number), r)
-            for r in self._rows(select(buildings).where(buildings.c.address.ilike(f"%{words[0]}%")))
-            if score(r) == 1 and (m := re.match(r"\d+", r["number"] or ""))
+            (abs(int(m[0]) - number), r) for r in self._on_street(street) if (m := re.match(r"\d+", r["number"] or ""))
         ]
         found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
         return [as_place(r, "Closest number, ") for _, r in found[:3]]
