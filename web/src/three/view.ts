@@ -137,6 +137,7 @@ export class Pins {
       const off = this.v.z > 1 || x < -200 || y < -100 || x > width + 200 || y > height + 100;
       el.style.visibility = off ? "hidden" : "";
       if (off) continue;
+      el.classList.toggle("flip", x > width - 280);
       const was = this.lift.get(el);
       if (was === undefined || el.hidden) {
         let shift = 0;

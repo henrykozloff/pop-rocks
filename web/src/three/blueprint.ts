@@ -541,11 +541,11 @@ export class BlueprintView {
       if (!there || said === want) return;
       said = want;
       value.textContent = `${percent(share)} of the floor`;
-      // The machine closest to the line on the side that faces the camera at first
+      // The machine closest to the line along the back wall, so the sign floats behind the lit floor and not over it
       let best = Infinity;
       for (const s of this.spots) {
-        const off = Math.abs(s.far - want) * 4 - s.z * 0.6 - s.x * 0.2;
-        if (off < best) ((best = off), at.copy(this.local(plant, s.x, site.layout.height * 0.6, s.z)));
+        const off = Math.abs(s.far - want) * 4 + s.z * 1.5 - s.x * 0.2;
+        if (off < best) ((best = off), at.copy(this.local(plant, s.x, site.layout.height, s.z)));
       }
     });
   }
@@ -967,8 +967,8 @@ export class BlueprintView {
       });
     });
     // What the building itself takes, so the labels add up to the whole
-    const right = Math.max(...(layout.outline?.map((p) => p[0]) ?? [layout.length / 2])),
-      roof = this.local(plant, right * 0.6, layout.height, -layout.width / 2),
+    const left = Math.min(...(layout.outline?.map((p) => p[0]) ?? [-layout.length / 2])),
+      roof = this.local(plant, left * 0.6, layout.height, -layout.width / 2),
       value = this.tag("stage overhead", "Air and lights", roof);
     this.ticks.push((m) => {
       const all = at(energy.cases[caseOf(m)].load[m.month], m.hour),
