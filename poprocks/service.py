@@ -20,9 +20,10 @@ FACTOR = 0.9  # power factor: motors and drives pull a little more current than 
 SIZES = (200, 400, 600, 800, 1000, 1200, 1600, 2000, 2500, 3000, 4000)  # what switchgear is sold in
 # Hines on what warehouses were built with: under 300,000 square feet 2,000 amps, under 500,000 typically 3,000,
 # and only bigger ones 4,000. Each of those is put in the middle of its band, so a building a little past a line
-# doesn't look a lot better than one just short of it. Past a million square feet nobody publishes a rule, so Pop Rocks
-# gives each further million one more service of 4,000 amps. (square feet, amps)
-USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000), (1_000_000, 4000), (9_000_000, 36_000))
+# doesn't look a lot better than one just short of it. Past 600,000 square feet nobody publishes a rule. Listings of
+# buildings from there to 1.2 million give anything from 1,600 to 10,000 amps, and about 5,000 in the middle, so the
+# guess gets there at a million. Each further million then gets about one more service of 4,000. (square feet, amps)
+USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000), (1_000_000, 5000), (9_000_000, 36_000))
 
 # Factories were wired for their machines. EIA's 2022 manufacturing survey has all of them together at 932,709 million kWh
 # (table 11.1) over 12,387 million square feet (table 9.1). By the rule Pop Rocks sizes every plant with, that is about
@@ -51,7 +52,8 @@ def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS, fa
     What is usual was said for 480 volts, so another voltage gets the amps that bring the same power."""
     whole = whole or sqft
     amps = float(usual_all(np.array([whole]), factory)[0]) * min(1, sqft / whole) * VOLTS / volts
-    step = 100 if amps >= 500 else 10
+    # Rounded the way people say it, but never by enough to change the answer. A tenant's share isn't a size anyone sells
+    step = 1 if volts > 600 else 100 if amps >= 500 and sqft >= whole else 10
     return max(10, round(amps / step) * step)
 
 

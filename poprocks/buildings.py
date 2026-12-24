@@ -50,8 +50,21 @@ SHORT = {
     "mount": "mt",
 }
 
+SHOPS = {"Commercial"}  # marked for shops or offices more than for industry
 STREETS = {"st", "ave", "rd", "blvd", "dr", "pkwy", "hwy", "ln", "ct", "pl", "cir", "way", "loop", "trl", "fwy", "expy"}
-FACTORY = re.compile(r"\b(plant|factory|mill|manufactur\w*|assembly|foundry|works)\b", re.I)
+MARKED = {"Warehouse", "Industrial", "Factory"}
+# "Mill" alone is as often lofts, or one bay of a steelworks
+FACTORY = re.compile(
+    r"\b(plant|factory|(?:paper|textile|flour|feed|cotton|lumber|spinning|steel) ?mills?|manufactur\w*|assembly|foundry|works)\b",
+    re.I,
+)
+# A steelworks, a refinery or a power station. Nobody leases a bay of one, so no search suggests them
+HEAVY = re.compile(
+    r"strip mill|rolling mill|slabbing mill|mill aisle|blast furnace|melt shop|coke (?:plant|works|ovens?)|steelworks|"
+    r"refinery|power (?:plant|station|house)|generating (?:station|plant)|cogen",
+    re.I,
+)
+YARD = 300  # meters around one that likely belong to it
 NOT_ONE = re.compile(r"public works|water|waste|sewage|outlet|store|closed|former|abandoned|direct", re.I)
 
 tables = MetaData()
@@ -94,10 +107,19 @@ class Buildings:
     def __init__(self, path: Path = BUILDINGS_DB):
         self.engine = open_db(path, tables) if path.exists() else None
         c = buildings.c
-        rows = self._rows(select(c.lon, c.lat, c.sqft, c.state, c.use, c.name).order_by(c.id))
+        rows = self._rows(select(c.lon, c.lat, c.sqft, c.state, c.use, c.name, c.height).order_by(c.id))
         self.lon, self.lat, self.sqft = (np.array([r[k] for r in rows], float) for k in ("lon", "lat", "sqft"))
         self.state = np.array([r["state"] or "" for r in rows], "U2")
         self.factory = np.array([is_factory(r) for r in rows], bool)
+        self.height = np.array([r["height"] or np.nan for r in rows], float)
+        self.named = np.array([bool(r["name"]) for r in rows], bool)
+        self.shop = np.array([r["use"] in SHOPS for r in rows], bool)
+        self.marked = np.array([r["use"] in MARKED for r in rows], bool)
+        self.heavy = np.array([bool(HEAVY.search(r["name"] or "")) for r in rows], bool)
+        works = np.array([r["use"] in ("Industrial", "Factory") for r in rows], bool)
+        for i in np.nonzero(self.heavy)[0]:
+            beside = self.near(self.lon[i], self.lat[i], YARD)
+            self.heavy[beside[works[beside]]] = True
 
     def __len__(self):
         return len(self.lon)
@@ -240,4 +262,6 @@ def title(row: dict) -> str:
     """What to call it: its address, or the name on the map, or the street it stands on."""
     if row["address"] or row["name"]:
         return row["address"] or row["name"]
-    return f"Building on {row['street']}" if row["street"] else "Building with no address on the map"
+    if not row["street"]:
+        return "Building with no address on the map"
+    return f"Building {'' if ' miles ' in row['street'] else 'on '}{row['street']}"

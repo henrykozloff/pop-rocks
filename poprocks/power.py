@@ -107,6 +107,12 @@ def fmt_mw(mw: float) -> str:
     return f"{mw:.1f} MW".replace(".0 ", " ") if mw < 20 else f"{mw:.0f} MW"
 
 
+def fmt_mwh(mwh: float) -> str:
+    if mwh < 0.995:
+        return f"{round(mwh * 1000, -1):.0f} kWh"
+    return f"{mwh:.1f} MWh".replace(".0 ", " ") if mwh < 10 else f"{mwh:.0f} MWh"
+
+
 def by_rule(grid: dict, mw: float) -> tuple[str, str]:
     """The estimate for a load this size. Ground that can feed a bigger one can feed this one too."""
     tries = [rule_at(grid, size) for size in (mw, *(s + 0.1 for s in (5, LOCAL_MW, MID_MW) if s >= mw))]
@@ -194,7 +200,7 @@ def answer(grid: dict, mw: float) -> dict:
         return {
             "level": "maybe" if level == "yes" else level,
             "basis": "utility",
-            "why": f"{spare['utility']} publishes only {fmt_mw(spare['mw'])} of spare room on lines within half a mile, short of {fmt_mw(mw)}, so it would take upgrades.",
+            "why": f"{spare['utility']} publishes {'only ' + fmt_mw(spare['mw']) + ' of' if spare['mw'] >= 0.005 else 'no'} spare room on lines within half a mile, short of {fmt_mw(mw)}, so it would take upgrades.",
         }
     return {"level": level, "basis": "rule", "why": why}
 

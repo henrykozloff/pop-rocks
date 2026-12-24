@@ -85,7 +85,7 @@ def test_a_tenant_can_take_part_of_a_building(web):
     whole = web.get("/api/building", params=at).json()
     part = web.get("/api/building", params={**at, "space": 100_000}).json()
     assert part["sqft"] == 100_000 and part["building"]["sqft"] == whole["building"]["sqft"] == 581_500
-    assert part["service"]["amps"] == round(whole["service"]["amps"] * 100_000 / 581_500 / 100) * 100
+    assert part["service"]["amps"] == round(whole["service"]["amps"] * 100_000 / 581_500 / 10) * 10
     floor = lambda b: shapely.Polygon(b["layout"]["outline"]).area * 10.7639
     assert floor(part) == pytest.approx(100_000, rel=0.03)
     assert len(part["around"]["buildings"]) >= 1 and "that power" in " ".join(part["call"]["ask"])
@@ -243,12 +243,37 @@ def test_a_need_finds_buildings_that_likely_run_it(web):
     found = web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": 200_000}).json()
     assert found["checked"] > found["fit"] >= found["does"] > 100 and len(found["picks"]) == 24
     best = found["picks"][0]
-    assert best["all"] and best["level"] == "yes" and 190_000 <= best["sqft"] <= 500_000
-    # Opened on its own, it says the same thing
-    at = {"lon": best["lon"], "lat": best["lat"], "kind": "robotics"}
-    alone = web.get("/api/building", params=at).json()
-    assert alone["building"]["sqft"] == best["sqft"]
-    assert alone["service"]["share"] * best["sqft"] == pytest.approx(best["runs"], rel=0.06)
+    assert best["says"] == "runs" and best["level"] == "yes" and 190_000 <= best["sqft"] <= 500_000
+    assert not {p["use"] for p in found["picks"][:8]} - {"Warehouse", "Industrial", "Factory"}
+
+
+@pytest.mark.parametrize("need", [100_000, 300_000])
+def test_the_list_and_the_page_agree(web, need):
+    """Opened from the list for the client's own square feet, a building says what its row said."""
+    for row in web.get("/api/find", params={**ONTARIO, "kind": "electronics", "need": need}).json()["picks"][::4]:
+        space = need if row["sqft"] > need else None
+        at = {k: v for k, v in dict(lon=row["lon"], lat=row["lat"], kind="electronics", space=space).items() if v}
+        s = web.get("/api/building", params=at).json()["service"]
+        assert s["share"] * min(need, row["sqft"]) == pytest.approx(row["runs"], rel=0.03)
+        assert (row["says"] in ("runs", "just")) == (s["share"] > 0.994)
+
+
+def test_the_buildings_real_amps_reach_a_tenant(web):
+    """A tenant's share follows from the whole building's real service, and typing their own amps still wins."""
+    at = {"lon": -117.28062, "lat": 33.90403, "kind": "robotics", "space": 100_000}
+    part = web.get("/api/building", params={**at, "main": 8000}).json()["service"]
+    assert part["main"]["amps"] == 8000 and part["main"]["known"]
+    assert (
+        part["amps"] == pytest.approx(8000 * 100_000 / 581_500, abs=10)
+        and "8,000 amps" in web.get("/api/building", params={**at, "main": 8000}).json()["answer"]["why"]
+    )
+    own = web.get("/api/building", params={**at, "main": 8000, "amps": 2500}).json()["service"]
+    assert own["amps"] == 2500 and own["known"] and own["share"] >= part["share"]
+
+
+def test_new_jersey_gives_the_town(web):
+    found = web.get("/api/search", params={"q": "191 Doremus Avenue"}).json()
+    assert found[0]["label"].endswith("Newark, NJ")
 
 
 def test_a_hard_need_says_how_it_would_split(web):

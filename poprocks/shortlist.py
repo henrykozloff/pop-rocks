@@ -1,8 +1,10 @@
 """Finds buildings for a client's need: so many square feet of automation, in one part of the country.
 
 Every building's own power is a guess from its size, so two buildings of one size start out even. What tells them
-apart is the grid outside, which decides whether more could be brought in. The list puts buildings that likely run
-the whole need first, then the stronger grid, then the least extra floor and the shortest way to a substation."""
+apart is how much room that guess leaves, and the grid outside, which decides whether more could be brought in.
+
+A client who takes part of a bigger building gets an even share of its service, the same as on the building's own
+page. Some of those would still work if the landlord gave them more than that, so the list says which."""
 
 from __future__ import annotations
 
@@ -15,26 +17,40 @@ PICKS = 24
 LOOK_AT = 72  # buildings whose grid is worth reading
 TIGHT, LOOSE = 0.95, 2.5  # how much smaller or bigger than the need a building can be
 PER_TOWN = 2  # over a whole state, so the list isn't one industrial park
-ENOUGH = 0.95  # a building that runs this much of the need runs it, on a guess this rough
+ALL = 0.994  # what rounds to all of it
+SNUG = 0.8  # a floor that takes more than this much of a guessed service only just fits
 MILE = 0.2  # a mile to the substation weighs as much as a fifth more floor than the client needs
+LOW = 6.1  # meters: a roof under 20 feet leaves no room for tall racks, or for ducts and lifts over machines
+RUNS, JUST, LEASE, SOME = "runs", "just", "lease", "some"  # the four answers, best first
 
 
 def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, reach_mi: float) -> np.ndarray:
     """The ids of the buildings in some states, around a spot, or everywhere."""
     if near:
         ids = b.near(*near, reach_mi * 1609.34)
-        return ids[miles_between(*near, b.lon[ids], b.lat[ids]) <= reach_mi]
-    return np.nonzero(np.isin(b.state, states))[0] if states else np.arange(len(b))
+        ids = ids[miles_between(*near, b.lon[ids], b.lat[ids]) <= reach_mi]
+    else:
+        ids = np.nonzero(np.isin(b.state, states))[0] if states else np.arange(len(b))
+    return ids[~b.heavy[ids]]
 
 
-def pick(b, ids: np.ndarray, runs: np.ndarray, need: float, mw: float, grid_at, wide: bool) -> dict:
-    """The best of `ids` for `need` square feet. `runs` is the floor each one likely powers, in the same order."""
+def pick(b, ids: np.ndarray, share: np.ndarray, strain: np.ndarray, need: float, mw: float, grid_at, wide: bool):
+    """The best of `ids` for `need` square feet. `share` is how much of its own floor each one likely runs, and
+    `strain` how much of its service the whole floor would take, both in the same order."""
     size = b.sqft[ids]
     fits = (size >= TIGHT * need) & (size <= LOOSE * need)
-    ids, size, runs = ids[fits], size[fits], np.minimum(runs[fits], need)
-    does = runs >= ENOUGH * np.minimum(size, need)
+    ids, size, share, strain = ids[fits], size[fits], share[fits], strain[fits]
+    want = np.minimum(size, need)
+    runs, most = share * want, np.minimum(share * size, want)
+    says = np.select([(share > ALL) & (strain <= SNUG), share > ALL, most > ALL * want], [0, 1, 2], 3)
+    # A plant with a company's name on it is likely in use, and a low roof or a shop floor is a poor fit for machines
+    working, low, shop = b.factory[ids] & b.named[ids], b.height[ids] < LOW, b.shop[ids]
+    # They come after the rest, though still ahead of any that fall short
+    poor = working | low | shop
+    group = np.where(says < 3, np.where(poor, 2.5 + 0.1 * says, says), 3 + 0.5 * poor)
+    unsure = ~b.marked[ids]  # nothing on the map says it was built for industry
     look, towns = [], {}
-    for i in np.lexsort((np.abs(size - need), np.where(does, -np.inf, -runs))):
+    for i in np.lexsort((np.abs(size - need), unsure, np.where(says < 3, 0, -runs), group)):
         if wide:
             town = (round(b.lon[ids[i]] * 6), round(b.lat[ids[i]] * 6))  # about ten miles across
             if towns.get(town, 0) >= PER_TOWN:
@@ -55,15 +71,22 @@ def pick(b, ids: np.ndarray, runs: np.ndarray, need: float, mw: float, grid_at, 
             {
                 "id": int(ids[i]),
                 "runs": float(runs[i]),
-                "all": bool(does[i]),
+                "says": (RUNS, JUST, LEASE, SOME)[says[i]],
                 "level": told["level"],
                 "why": told["why"],
                 "spare": spare,
                 "supply_mi": sub["mi"] if sub else None,
                 "supply_kv": sub["kv"] if sub else None,
                 "supply_tap": bool(sub and sub.get("tap")),
-                "order": (not does[i], -power.RANK[told["level"]], off),
+                "order": (group[i], unsure[i], -power.RANK[told["level"]], off),
             }
         )
     rated.sort(key=lambda r: r.pop("order"))
-    return {"fit": int(fits.sum()), "does": int(does.sum()), "picks": rated[:PICKS]}
+    return {
+        "fit": len(ids),
+        "does": int((says < 2).sum()),
+        "just": int((says == 1).sum()),
+        "lease": int((says == 2).sum()),
+        "free": int(((says < 2) & ~working).sum()),  # the ones that aren't clearly someone's working plant
+        "picks": rated[:PICKS],
+    }

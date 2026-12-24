@@ -351,9 +351,12 @@ class Atlas:
         }
 
     def workers(self, lon: float, lat: float) -> int:
-        """Factory jobs in every county whose middle is an ordinary drive away. BLS hides a few small counties, so it can run low."""
+        """Factory jobs in this county, and in every other whose middle is an ordinary drive away. BLS hides a few small
+        counties, so it can run low."""
         w = self._work
-        return int(w["jobs"][miles_between(lon, lat, w["lon"], w["lat"]) <= WORK_MI].sum())
+        near = miles_between(lon, lat, w["lon"], w["lat"]) <= WORK_MI
+        near |= np.array(self.county_keys) == self.county(lon, lat)  # the middle of a desert county can be far off
+        return int(w["jobs"][near].sum())
 
     @cached_property
     def _work(self):

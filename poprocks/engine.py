@@ -19,7 +19,7 @@ from poprocks.land import Land
 from poprocks.model import SiteModel
 from poprocks.places import Places, closest
 from poprocks.streets import Streets
-from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, ask_mw
+from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, STORAGE_WATTS, ask_mw
 
 MAX_MW = 2000
 NEAR_MI = 60  # how far "near Dallas" reaches
@@ -330,23 +330,24 @@ class Engine:
         near: tuple[float, float] | None = None,
     ) -> dict:
         """Buildings for a client who wants to automate `need` square feet somewhere."""
-        b, share = self.buildings, self._shares(kind)
+        b, share, c = self.buildings, self._shares(kind), self._cells
         mw, ids = ask_mw(kind, need), shortlist.inside(b, states, near, FIND_MI)
-        runs = share[ids] * b.sqft[ids]
-        found = shortlist.pick(b, ids, runs, need, mw, self.atlas.grid_facts, wide=not near)
+        strain = energy.strain(kind, b.sqft[ids], c["cell"][ids], c["air"], c["cap"][ids])
+        found = shortlist.pick(b, ids, share[ids], strain, need, mw, self.atlas.grid_facts, wide=not near)
         rows = b.get(p["id"] for p in found["picks"])
         return {
             "kind": kind,
             "need": need,
             "mw": mw,
             "checked": len(ids),
-            **{k: found[k] for k in ("fit", "does")},
-            "split": None if found["does"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
+            **{k: found[k] for k in ("fit", "does", "just", "lease", "free")},
+            "split": None if found["free"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
             "picks": [
                 {
                     **p,
-                    **{k: r[k] for k in ("lon", "lat", "sqft")},
+                    **{k: r[k] for k in ("lon", "lat", "sqft", "use", "height")},
                     "name": title(r),
+                    "known_as": r["name"] if r["address"] else "",
                     "place": ", ".join(v for v in (r["city"], r["state"]) if v),
                     "label": power.LEVELS[p["level"]],
                     "factory": is_factory(r),
@@ -363,7 +364,7 @@ class Engine:
             if each < 50_000:
                 return None
             size, cap = np.array([each]), service.mw_of(1) * service.usual_all(np.array([each]))
-            if energy.shares(kind, size, c["cell"][[by]], c["air"], cap)[0] >= shortlist.ENOUGH:
+            if energy.shares(kind, size, c["cell"][[by]], c["air"], cap)[0] > shortlist.ALL:
                 return {"count": n, "sqft": round(each / 1000) * 1000}
         return None
 
@@ -418,9 +419,17 @@ class Engine:
 
     @lru_cache(maxsize=64)
     def _building(
-        self, building_id: int, kind: str, mw: float | None, amps: float | None, volts: float, space: int | None
+        self,
+        building_id: int,
+        kind: str,
+        mw: float | None,
+        amps: float | None,
+        volts: float,
+        space: int | None,
+        main: float | None,
     ) -> dict:
-        """`space` is the part of the floor a tenant takes, when it isn't the whole building."""
+        """`space` is the part of the floor a tenant takes, when it isn't the whole building, and `main` the amps of
+        the whole building when they know them."""
         row = self.buildings.get([building_id])[0]
         lon, lat, sqft = row["lon"], row["lat"], space or row["sqft"]
         want = {"kind": kind, "sqft": sqft, "mw": mw or ask_mw(kind, sqft), "own_mw": bool(mw)}
@@ -429,12 +438,22 @@ class Engine:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
         usual = service.usual_amps(sqft, row["sqft"], volts, is_factory(row))
+        if main:  # an even share of what is really there beats an even share of a guess
+            usual = max(10, round(main * sqft / row["sqft"], -1))
         has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))
+        if space:
+            # The others in the building keep enough for a plain warehouse, and the rest could go to this tenant
+            whole = main or service.usual_amps(row["sqft"], None, volts, is_factory(row))
+            left = whole - service.amps_for(STORAGE_WATTS * (row["sqft"] - space) / 1e6, volts)
+            most = max(running(kind, max(left, 1)), running(kind, has["amps"]))
+            has["main"] = {"amps": whole, "known": bool(main), "share": most}
         # Real services run from about half the guess to twice it, so say what either would mean
-        ifs = [] if amps else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
-        plan = energy.plan(kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap)
+        ifs = [] if amps or main else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
+        plan = energy.plan(
+            kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat)
+        )
         others = [
             {
                 "id": k,
@@ -554,19 +573,23 @@ class Engine:
             for r, other, share in picks
         ]
 
-    def building(self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None) -> dict:
+    def building(
+        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None
+    ) -> dict:
         """The building at a spot, and how much automation its power can run."""
         row = self.buildings.at(lon, lat)
         if row is None:
             raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
         want = plant(kind or DEFAULT_INDOORS, None, mw)
+        part = space if space and space < row["sqft"] else None
         return self._building(
             row["id"],
             want["kind"],
             want["mw"] if mw else None,
             amps and float(amps),
             float(volts or service.VOLTS),
-            space if space and space < row["sqft"] else None,
+            part,
+            main and part and float(main),
         )
 
     def compare(self, saved: list[dict], kind: str) -> list[dict]:
@@ -575,16 +598,19 @@ class Engine:
         rows = {}
         for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"]), s["id"])):
             try:
-                b = self.building(s["lon"], s["lat"], kind, None, s["amps"], s["volts"], s["space"])
+                b = self.building(s["lon"], s["lat"], kind, None, s["amps"], s["volts"], s["space"], s["main"])
             except NotCovered:  # a newer map can lose a building
                 continue
             at = (b["lon"], b["lat"])
             rows[at] = {
                 **{k: b[k] for k in ("name", "place", "lon", "lat", "sqft", "mw", "service", "outside", "building")},
+                "utility": b["call"]["utility"],
+                "supply": b["supply"] and {k: b["supply"][k] for k in ("mi", "way", "text")},
                 "ids": [*(rows[at]["ids"] if at in rows else []), s["id"]],
                 "amps": s["amps"],
                 "volts": s["volts"],
                 "space": s["space"],
+                "main": s["main"],
             }
         return sorted(
             rows.values(),

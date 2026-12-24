@@ -26,7 +26,7 @@ Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]
 Sqft = Annotated[int, Field(gt=0, le=10**9)]
-Amps = Annotated[float, Field(ge=50, le=100_000, allow_inf_nan=False)]
+Amps = Annotated[float, Field(ge=50, le=400_000, allow_inf_nan=False)]
 Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Space = Annotated[int, Field(ge=5000, le=plants.MAX_SQFT)]  # what a tenant would take of a building
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
@@ -51,6 +51,7 @@ class Save(BaseModel):
     amps: Amps | None = None  # its service, when someone typed it in
     volts: Volts | None = None
     space: Space | None = None
+    main: Amps | None = None  # what the whole building has, when a tenant takes part of it
 
 
 class Plan(BaseModel):
@@ -100,16 +101,28 @@ CSV = {
 FOUND_CSV = {
     "Rank": "rank",
     "Building": "name",
+    "Name on the map": "known_as",
     "Town": "place",
+    "Map": "map",
     "Latitude": "lat",
     "Longitude": "lon",
     "Square feet": "sqft",
-    "Square feet it likely runs on its own power (guessed from its size)": "runs",
+    "Feet to the roof": "feet",
+    "Marked as": "marked",
+    "Does its power cover it (guessed from its size)": "told",
+    "Square feet it likely runs on an even share of its power": "runs",
     "Can the grid bring more (estimated)": "label",
     "Why": "why",
     "Spare room the utility publishes (MW)": "spare",
     "Supply voltage (kV)": "supply_kv",
     "Miles to supply": "supply_mi",
+}
+
+SAYS = {
+    "runs": "Likely",
+    "just": "Only just",
+    "lease": "If the lease promises more than an even share",
+    "some": "Not all of it",
 }
 
 
@@ -211,9 +224,10 @@ def create(web: Path = WEB) -> FastAPI:
         amps: Amps | None = None,
         volts: Volts | None = None,
         space: Space | None = None,
+        main: Amps | None = None,
     ):
         """The building at a spot, and how much automation its power can run."""
-        return engine.building(lon, lat, plan.kind, plan.mw, amps, volts, space)
+        return engine.building(lon, lat, plan.kind, plan.mw, amps, volts, space, main)
 
     @app.get("/api/find")
     def find(where: WhereQ, need: Sqft, kind: str = plants.DEFAULT_INDOORS):
@@ -231,6 +245,10 @@ def create(web: Path = WEB) -> FastAPI:
                 **p,
                 "rank": i,
                 "runs": round(p["runs"], -3),
+                "map": f"https://www.google.com/maps/@{p['lat']},{p['lon']},900m/data=!3m1!1e3",
+                "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
+                "marked": p["use"] or "Not marked",
+                "told": SAYS[p["says"]],
                 "spare": "Not published" if p["spare"] is None else p["spare"],
                 "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
             }

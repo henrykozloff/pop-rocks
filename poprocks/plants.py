@@ -111,8 +111,9 @@ KINDS = {
         {"motion": 23.26, "heat": 46.84, "process": 0.53, "air": 29.37},
         ask_watts=(250 + 260) / (4.7 + 8.5),
         names={"heat": "Drying ovens", "air": "Dry rooms", "process": "First charge"},
-        note="Two US battery plants have said what they need: Panasonic in De Soto, Kansas (250 MW for 4.7 million square feet) and "
-        "BlueOval SK in Glendale, Kentucky (260 MW for 8.5 million). Together that is {ask:.0f} watts a square foot. "
+        note="Two US battery plants have said what they would need: Panasonic in De Soto, Kansas (250 MW for 4.7 million square feet) "
+        "and, in 2023, two BlueOval SK buildings in Glendale, Kentucky (260 MW for 8.5 million), which are now Ford's. "
+        "Together that is {ask:.0f} watts a square foot. "
         "The split between systems comes from a cell line measured in 2017.",
     ),
     "chips": _survey(

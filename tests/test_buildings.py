@@ -5,7 +5,7 @@ import csv
 import numpy as np
 import pytest
 
-from poprocks import energy, service
+from poprocks import energy, report, service
 from poprocks.buildings import Buildings, is_factory, key, matches
 from poprocks.db import ROOT
 from poprocks.plants import KINDS, STORAGE_WATTS, ask_mw
@@ -125,3 +125,18 @@ def test_factories_start_from_what_factories_use(known):
 )
 def test_what_counts_as_a_factory(name, use, yes):
     assert is_factory({"name": name, "use": use}) is yes
+
+
+def test_solar_is_sized_for_a_dull_day():
+    """A roof and a battery reach further on an average day than on the dull one the answer is given for."""
+    from poprocks.climate import Climate
+
+    dull = Climate().dull(-117.65, 34.06)
+    assert dull.shape == (12,) and (dull > 0).all() and (dull <= 1).all()
+    assert dull[6] > dull[0]  # a July day in Ontario, California is steadier than a January one
+
+
+def test_big_services_are_counted_at_a_higher_voltage():
+    has = {"amps": 700, "volts": 12_470, "known": True}
+    said = report.bigger(has, 20)
+    assert "12,470 volts" in said and "raise" in said
