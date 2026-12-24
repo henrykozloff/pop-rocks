@@ -1,11 +1,28 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Site } from "../api";
 import { BlueprintView } from "./blueprint";
 import { MapView, type MapEvents } from "./map";
+
+// The last step. Where light piles up it turns paler but keeps its color, so a busy green never burns to battery blue,
+// and a grain finer than the eye can see keeps the dark from showing bands
+export const FINISH = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: /* glsl */ `
+  uniform sampler2D tDiffuse; varying vec2 vUv;
+  void main() {
+    vec3 c = texture2D(tDiffuse, vUv).rgb;
+    float top = max(max(c.r, c.g), max(c.b, 1.0));
+    c = mix(c / top, vec3(1.0), 0.75 * (1.0 - exp((1.0 - top) * 0.9)));
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+    gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  }`,
+};
 
 // Owns the one canvas and moves between the two views: the country by day, one site by night.
 
@@ -40,7 +57,7 @@ export class Stage {
     this.composer.addPass(new RenderPass(this.plan.scene, this.plan.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.45, 0.5);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new ShaderPass(FINISH));
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(host);
     this.resize();

@@ -6,7 +6,21 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import type { CaseName, Site, Stage } from "../api";
 import { GRID, NIGHT, STORE, SUN } from "../colors";
 import { count, isAll, isDark, mw as mwText, percent } from "../format";
-import { arms, boxes, carts, Flow, floor, roof, shared, slab, walls, type Box, type Lane } from "./holo";
+import {
+  arms,
+  boxes,
+  carts,
+  curtain,
+  Flow,
+  floor,
+  reaching,
+  roof,
+  shared,
+  slab,
+  walls,
+  type Box,
+  type Lane,
+} from "./holo";
 import { painted, stretches, strips, type Road } from "./streets";
 import { calm, clamp, dispose, Flight, mix, Pins, pose, poseOf } from "./view";
 
@@ -86,6 +100,7 @@ export class BlueprintView {
   private size = { w: 1, h: 1 };
   private lift = LIFT;
   private lit: { el: HTMLElement; share: number }[] = []; // the stage names, and how much of each one's floor is lit
+  private under: ReturnType<typeof slab> | null = null; // the lit floor, and the cables that light it
   private drawn: number[] = []; // the megawatts every feed carries now, in the order the plan lists them
   private spots: { x: number; z: number; far: number }[] = []; // every machine, to mark where the power stops
   private wires: { line: LineSegments2; bright: number }[] = []; // what is around it, quiet until someone looks there
@@ -200,6 +215,7 @@ export class BlueprintView {
     this.ticks = [];
     this.fat = [];
     this.lit = [];
+    this.under = null;
     this.drawn = [];
     this.spots = [];
     this.words = [];
@@ -670,8 +686,12 @@ export class BlueprintView {
           frame.push(px, 0, pz, px, H, pz);
         }
       });
-      plant.add(slab(outline, from, bay, GRID), walls(outline, H, this.line));
+      const edgeOfLight = curtain(outline, from, H, GRID);
+      this.under = slab(outline, from, bay, H - 1.2, GRID);
+      plant.add(this.under.mesh, walls(outline, H, this.line, from), edgeOfLight.mesh);
+      this.ticks.push(edgeOfLight.cut);
       const shell = this.strokes(edge, this.line, 1.5, 0.8, false, plant)!;
+      reaching(shell.material, from);
       this.ticks.push(() => (shell.visible = this.scan > 0.35));
       for (const s of stages)
         for (const [a, b] of s.wall ?? []) frame.push(s.x0, 0.2, a, s.x0, 0.2, b, s.x0, H, a, s.x0, H, b);
@@ -1001,6 +1021,17 @@ export class BlueprintView {
     feeds.forEach((f, i) => {
       const system = energy.systems.indexOf(f.system);
       this.addFlow(plant, f.path, GRID, mw * 0.45, () => this.drawn[i], 1, site.building ? 18 : 34, system, from);
+    });
+    // The floor is lit by the cables over it, each run by what it carries now
+    const { under } = this;
+    stages.slice(0, under?.runs.length).forEach((s, i) => {
+      const its = feeds.flatMap((f, k) => (f.to === s.name ? [k] : []));
+      if (!its.length) return;
+      const [a, b] = feeds[its[0]].path.slice(-2);
+      under!.runs[i].set(a[0], a[2], b[0], b[2]);
+      this.ticks.push(() => {
+        under!.load[i] = Math.sqrt(clamp(its.reduce((n, k) => n + this.drawn[k], 0) / (mw * 0.45)));
+      });
     });
     // Every label adds up the feeds it speaks for
     const says = (value: Element, mine: (to: string) => boolean, off = () => false) => {
