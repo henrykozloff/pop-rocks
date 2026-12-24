@@ -395,28 +395,6 @@ UTILITY_LAYERS = {
         "https://services.arcgis.com/ciPnsNFi1JLWVjva/ArcGIS/rest/services/CECONY_EV_Storage_Prod/FeatureServer/0",
         "Con Edison (NYC, Westchester). Charging Capacity for 3 phase feeders. SC_SECTION is MW of new load.",
     ),
-    "nationalgrid_ny_load": (
-        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/EV_Load_Serving_Capacity/MapServer/0",
-        "National Grid upstate NY (Buffalo, Albany, Syracuse). load_capacity_headroom is MW of new load.",
-    ),
-    "nationalgrid_ny_substations": (
-        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/Hosting_Capacity_Data/MapServer/1",
-        "National Grid NY substation banks. Rating minus peak gives load room per bank.",
-    ),
-    "nationalgrid_ma_feeders": (
-        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/MASDP/MASDP_Feeders/MapServer/0",
-        "National Grid Massachusetts (Boston suburbs, Worcester). SN__MVA_ is the feeder rating, "
-        "Peak_MVA_* the peak by year, Peak_Pct_Current_Year the loading. Rating minus peak is the room.",
-    ),
-    "nationalgrid_ri_feeders": (
-        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/RISDP_feeders/MapServer/0",
-        "Rhode Island Energy (all of RI). Potential_Load is available load capacity in MVA, "
-        "with a ten year peak forecast (Peak_MVA_Year_Plus1 to 9).",
-    ),
-    "nationalgrid_ri_banks": (
-        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/Hosting_Capacity_All/MapServer/1",
-        "Rhode Island substation banks. Substation_Bank_SN_Rating minus Substation_Bank_Peak_Load_Last_Year.",
-    ),
 }
 
 
@@ -424,13 +402,11 @@ def utilities():
     """Utility load capacity maps that are open to download (see MANIFEST for the ones that are not)."""
     for key, (url, note) in UTILITY_LAYERS.items():
         print(f"  {key}: {note}")
-        # National Grid sends whole feeders with every bend (40 MB a page), so ask for small,
-        # simplified pages. Pop Rocks only needs the lines to within about 50 m.
-        page = 200 if "nationalgrid" in url else 2000
+        # Pop Rocks only needs the lines to within about 50 m, so ask for simplified ones
         arcgis_layer(
             url,
             RAW / "utilities" / f"{key}.geojson",
-            page=page,
+            page=2000,
             extra={"maxAllowableOffset": 0.0005, "geometryPrecision": 5},
         )
 
@@ -597,6 +573,13 @@ def ports():
         failed.append(f"highways: {e}")
     if failed:
         raise SystemExit("; ".join(failed))
+
+
+def egrid():
+    """What every US power plant made its electricity from in 2023, added up by region, and the regions' borders (EPA)."""
+    d, site = RAW / "egrid", "https://www.epa.gov/system/files"
+    get(f"{site}/documents/2025-06/egrid2023_data_rev2.xlsx", d / "egrid2023.xlsx")
+    get(f"{site}/other-files/2025-01/egrid2023_subregions.zip", d / "subregions.zip")
 
 
 def rates():
@@ -900,6 +883,7 @@ SOURCES = {
     "flood": flood,
     "gas": gas,
     "ports": ports,
+    "egrid": egrid,
     "rates": rates,
     "qcew": qcew,
     "parcels": parcels,

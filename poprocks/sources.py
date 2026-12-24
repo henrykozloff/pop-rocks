@@ -45,6 +45,12 @@ SOURCES = {
     "plants": _s(
         "EIA-860M", "Oct 2026", "EIA-860M monthly generator inventory", "https://www.eia.gov/electricity/data/eia860m/"
     ),
+    "mix": _s(
+        "EPA eGRID",
+        "2023",
+        "EPA eGRID2023, revision 2, generation by fuel in each eGRID subregion",
+        "https://www.epa.gov/egrid/detailed-data",
+    ),
     "utility": _s(
         "HIFLD via PNNL",
         "last release",

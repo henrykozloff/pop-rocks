@@ -45,6 +45,11 @@ class Areas:
             if _inside(self.rings[i][0], lon, lat) and not any(_inside(h, lon, lat) for h in self.rings[i][1:])
         ]
 
+    def closest(self, lon: float, lat: float) -> list:
+        """The area whose border comes nearest, for a spot that falls just outside all of them."""
+        off = [np.square((r[0] - (lon, lat)) * (np.cos(np.radians(lat)), 1)).sum(1).min() for r in self.rings]
+        return self.file["codes"][self.code[int(np.argmin(off))]]
+
     def under(self, walls: shapely.Polygon) -> list:
         """What a whole building stands on: each area's code, and how much of the building is inside it."""
         west, south, east, north = walls.bounds
