@@ -20,7 +20,7 @@ The Pop Rocks code is under the [MIT License](LICENSE). The data and the package
 
 **What each part of the grid makes its power from.** US Environmental Protection Agency, eGRID2023.
 
-**Power lines and utility areas.** HIFLD, the areas through Pacific Northwest National Laboratory.
+**Power lines and utility areas.** HIFLD, the areas through Pacific Northwest National Laboratory, a few of them redrawn here. The utilities in each ZIP code are from the National Renewable Energy Laboratory's [U.S. Electric Utility Companies and Rates](https://data.openei.org/submissions/8563), CC BY 4.0, shortened.
 
 **Interconnection queues.** Lawrence Berkeley National Laboratory, CC BY 4.0, added up by county.
 
@@ -45,6 +45,8 @@ This site provides applications using data that has been modified for use from i
 ## Everything else
 
 **Rail and freeways.** Bureau of Transportation Statistics, Federal Railroad Administration and Federal Highway Administration.
+
+**Known factories.** US Environmental Protection Agency, Facility Registry Service. The open land search learned from them.
 
 **Flood zones.** FEMA. **Jobs and pay.** Bureau of Labor Statistics. **County outlines.** US Census Bureau. **Cities.** Natural Earth.
 

@@ -14,10 +14,12 @@ Only utilities a building can call are kept. `sells` leaves out the ones that se
 
 Writes data/clean/eia861_industrial_price.csv too (small, kept in git).
 
-Usage (from the repo root):  python3 scripts/build_utilities.py
+Usage (from the repo root):
+  python3 scripts/build_utilities.py
+  python3 scripts/build_utilities.py --redraw    only puts right the outlines in REDRAWN, in the file that is here
 """
 
-import csv, json
+import csv, json, sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -47,6 +49,16 @@ TYPES = {
     "TRANSMISSION": "Transmission",
 }
 NEVER = {"FEDERAL", "WHOLESALE POWER MARKETER", "RETAIL ENERGY MARKETER", "COMMUNITY CHOICE AGGREGATOR"}
+# Outlines that a utility's own page contradicts: (utility, county, whether it is the one there)
+REDRAWN = [
+    # Puget Sound Energy lists both counties as "natural gas": https://www.pse.com/Customer-Service/pse-locations
+    (15500, "Snohomish|WA", False),
+    (15500, "Lewis|WA", False),
+    # "including all of Snohomish County": https://www.economicalliancesc.org/site-selectors/infrastructure/utilities
+    (17470, "Snohomish|WA", True),
+    # Salem is its territory, with parts left to the city's co-op: https://portlandgeneral.com/about/info/service-area
+    (15248, "Marion|OR", True),
+]
 MBTA = 49848  # Boston's transit agency, which powers its own trains
 
 
@@ -65,6 +77,18 @@ def elsewhere(p, outline, states):
     """A city's utility drawn wholly in another state has the wrong number on it. Truth or Consequences, New Mexico,
     was drawn in Springfield, Oregon."""
     return p["type"] == "MUNICIPAL" and outline.intersection(states[p["state"]]).area < 0.01 * outline.area
+
+
+def redraw(features):
+    """Puts the outlines in REDRAWN right."""
+    found = json.loads((OUT.parent / "counties.json").read_text())["features"]
+    counties = {f"{c['properties']['name']}|{c['properties']['state']}": shape(c["geometry"]).buffer(0) for c in found}
+    for uid, county, there in REDRAWN:
+        for f in (f for f in features if f["properties"]["id"] == uid):
+            g, c = shape(f["geometry"]).buffer(0), counties[county]
+            g = g.union(c) if there else g.difference(c.buffer(0.005))  # the two maps differ a little at the border
+            f["geometry"] = json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 3))
+            f["properties"]["area"] = round(g.area, 5)
 
 
 def eia861():
@@ -155,10 +179,16 @@ def main():
         }
         geom = json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 3))
         out.append({"type": "Feature", "properties": props, "geometry": geom})
+    redraw(out)
     meta = {"source": f"HIFLD retail service territories (via PNNL) and EIA-861 {year}", "priceYear": year}
     OUT.write_text(json.dumps({"type": "FeatureCollection", "meta": meta, "features": out}, separators=(",", ":")))
     print(f"utilities.json: {len(out)} territories, {OUT.stat().st_size / 1e6:.1f} MB, price basis {dict(basis_count)}")
 
 
 if __name__ == "__main__":
-    main()
+    if "--redraw" in sys.argv:
+        whole = json.loads(OUT.read_text())
+        redraw(whole["features"])
+        OUT.write_text(json.dumps(whole, separators=(",", ":")))
+    else:
+        main()

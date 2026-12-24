@@ -1,7 +1,8 @@
 """Which utility most likely serves a spot, and what it charges industry.
 
 Service territories overlap, so each one that covers the spot gets a vote from every point of proof
-nearby (a substation it owns, or a street on its own capacity map). Closer proof counts for more.
+nearby (a substation it owns, or a street on its own capacity map). Closer proof counts for more. They
+have holes too, so the utilities listed for the closest ZIP code get to say who is missing.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import numpy as np
 from poprocks import names
 
 REACH_MI = 25.0  # how far proof counts
+BEYOND_MI = 5.0  # a utility drawn too small serves this far around a substation of its own outside its territory
+ZIP_MI = 8.0  # how far away the buildings of a ZIP code can be to speak for a spot
 SURE = 0.8  # share of the vote that makes the pick a safe one
 # Where industry picks its own supplier. The price a utility reports there covers only the small customers
 # who never picked one, so the state average is closer to what a factory would pay.
@@ -36,10 +39,37 @@ class Serving:
         self.x = np.asarray(s["x"], dtype=float) / 1000
         self.y = np.asarray(s["y"], dtype=float) / 1000
         self.u = np.asarray(s["u"], dtype=int)
+        # The map leaves holes: Everett isn't in the territory of Snohomish County's PUD, but its substations are there
+        self.beyond = np.arange(len(self.u)) >= len(self.u) - s["beyond"]
+        z = s["zips"]
+        self.zip_x, self.zip_y = np.asarray(z["x"], dtype=float) / 1000, np.asarray(z["y"], dtype=float) / 1000
+        self.zip_u = z["u"]
         self.prices, self.averages = s["prices"], s["averages"]
 
     def territories(self, lon: float, lat: float) -> list[int]:
+        """Everyone whose territory covers the spot."""
         return [int(i) for i in self.tree.query(self._Point(lon, lat), predicate="within")]
+
+    @staticmethod
+    def _miles(lon: float, lat: float, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        return np.hypot((x - lon) * math.cos(math.radians(lat)) * 69, (y - lat) * 69)
+
+    def who_at(self, lon: float, lat: float, skip_mi: float = 0.0) -> tuple:
+        """Who most likely serves the spot, whether that is a safe call, everyone's share of the proof, and the
+        utilities listed for its ZIP code. A territory that covers the spot wins, unless the ZIP code doesn't have it."""
+        mi = self._miles(lon, lat, self.x, self.y)
+        beyond = self.u[self.beyond & (mi <= BEYOND_MI) & (mi >= skip_mi)].tolist()
+        mi = self._miles(lon, lat, self.zip_x, self.zip_y)
+        listed = self.zip_u[at] if mi[at := int(mi.argmin())] < ZIP_MI else []
+
+        cover = self.territories(lon, lat)
+        best = self.pick(lon, lat, cover, skip_mi)[0]
+        leader, sure, votes = self.pick(lon, lat, list(dict.fromkeys([*cover, *beyond])), skip_mi)
+        if listed and best not in listed:
+            best, sure, votes = self.pick(lon, lat, list(dict.fromkeys([*cover, *beyond, *listed])), skip_mi)
+        elif not listed and not votes.get(best):
+            best = leader
+        return best, sure and (best == leader or best in listed), votes, listed
 
     def pick(
         self, lon: float, lat: float, here: list[int], skip_mi: float = 0.0
@@ -47,9 +77,7 @@ class Serving:
         """The territory with the most proof nearby, whether that is a safe call, and everyone's share of the proof."""
         if not here:
             return None, False, {}
-        dx = (self.x - lon) * math.cos(math.radians(lat)) * 69
-        dy = (self.y - lat) * 69
-        mi = np.hypot(dx, dy)
+        mi = self._miles(lon, lat, self.x, self.y)
         close = np.nonzero((mi <= REACH_MI) & (mi >= skip_mi))[0]
         weight, owner = 1 / (mi[close] + 0.5) ** 2, self.u[close]
         votes = {i: float(weight[owner == i].sum()) for i in here}
@@ -63,12 +91,12 @@ class Serving:
 
     def who(self, lon: float, lat: float) -> int | None:
         """The EIA number of the utility that most likely serves a spot."""
-        best = self.pick(lon, lat, self.territories(lon, lat))[0]
+        best = self.who_at(lon, lat)[0]
         return None if best is None else self.props[best]["id"]
 
     def price(self, lon: float, lat: float, state: str | None) -> float | None:
         """Industrial price in cents per kWh."""
-        return self.cents(self.pick(lon, lat, self.territories(lon, lat))[0], state)[0]
+        return self.cents(self.who_at(lon, lat)[0], state)[0]
 
     def cents(self, i: int | None, state: str | None) -> tuple[float | None, bool]:
         """The utility's own price in this state, or the state average, and which of the two it is."""
@@ -79,7 +107,7 @@ class Serving:
 
     def describe(self, lon: float, lat: float, state: str | None) -> dict | None:
         """The utility's everyday name, its price, and who else it could be. The name is None where no retail utility is mapped."""
-        best, sure, votes = self.pick(lon, lat, self.territories(lon, lat))
+        best, _, votes, listed = self.who_at(lon, lat)
         if best is None:
             return {
                 "name": None,
@@ -93,18 +121,16 @@ class Serving:
         p = self.props[best]
         state = state or p["state"]
         name_of = lambda i: names.utility(self.props[i]["id"], self.props[i]["name"], state)
-        name = name_of(best)
-        total = sum(votes.values())
-        # Sister companies under one name count as one utility
-        if total > 0:
-            sure = bool(sum(v for i, v in votes.items() if name_of(i) == name) / total >= SURE)
+        name = name_of(best)  # sister companies under one name count as one utility
+        others = list(dict.fromkeys(n for n in map(name_of, sorted(votes, key=lambda i: -votes[i])) if n != name))
+        total, same = sum(votes.values()), sum(v for i, v in votes.items() if name_of(i) == name)
+        alone = not others or total > 0 and same / total >= SURE
         cents, own = self.cents(best, state)
-        others = list(dict.fromkeys(n for n in map(name_of, sorted(votes, key=lambda i: -votes[i])) if n != name))[:2]
         return {
             "name": name,
             "type": p["type"],
-            "sure": sure or len(votes) == 1,
-            "others": others,
+            "sure": bool(alone and (not listed or name in map(name_of, listed))),
+            "others": others[:2],
             "cents": cents,
             "state_cents": self.averages.get(state),
             "own_price": own,

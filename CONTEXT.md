@@ -71,7 +71,7 @@ What each part of the engine decides:
 - `layout.py`: the floor plan the blueprint draws, in meters. `fit` lays it out inside a real outline, `plan` and `place` put a
   new plant on open land clear of real wires, rail and roads.
 - `report.py`: every line of the panel, each with its source or marked as an estimate. Who serves a spot comes from
-  `serving.py` (87% right in a hidden test, 94% when it says it's sure). In states where industry picks its own supplier
+  `serving.py` (89% right in a hidden test, 94% when it says it's sure). In states where industry picks its own supplier
   the price is the state average, because the utility's own number only covers the small customers who never picked.
 - One building that fails never takes the list down (`_tried` in `engine.py`). It goes in `poprocks.log`, next to the saved
   sites.

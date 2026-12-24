@@ -54,7 +54,7 @@ SOURCES = {
     "utility": _s(
         "HIFLD via PNNL",
         "last release",
-        "Electric retail service territories",
+        "Electric retail service territories, held against NREL's utilities by ZIP code, 2024",
         "https://eedgis.pnnl.gov/arcgis/rest/services/Hosted/Electric_Service_Territories/FeatureServer/0",
     ),
     "price": _s(

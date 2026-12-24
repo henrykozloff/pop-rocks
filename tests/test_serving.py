@@ -20,3 +20,27 @@ def test_states_with_a_choice_of_supplier_use_the_average(engine, spot, state, o
     """In Illinois the utility's own price covers only the small customers who never picked a supplier."""
     found = engine.atlas.serving.describe(*spot, state)
     assert found["own_price"] is own and 3 < found["cents"] < 30
+
+
+@pytest.mark.parametrize(
+    "spot, state, name",
+    [
+        (
+            (-122.272, 47.925),
+            "WA",
+            "Snohomish County PUD",
+        ),  # Everett, drawn as Puget Sound Energy, which sells gas there
+        ((-122.96, 46.64), "WA", "Pud No 1 of Lewis County"),  # Chehalis
+        ((-123.0, 44.93), "OR", "Portland General Electric"),  # Salem, drawn as the city's small co-op
+        ((-122.2, 47.61), "WA", "Puget Sound Energy"),  # Bellevue
+    ],
+)
+def test_holes_in_the_territory_map_are_filled(engine, spot, state, name):
+    assert engine.atlas.serving.describe(*spot, state)["name"] == name
+
+
+def test_a_city_that_runs_its_own_utility_keeps_it(engine):
+    """Edison's wires cross Vernon, so it is named beside the city's own utility, and nobody is a safe call."""
+    found = engine.atlas.serving.describe(-118.21, 34.0, "CA")
+    assert found["name"] == "Vernon Public Utilities" and not found["sure"]
+    assert "Southern California Edison" in found["others"]

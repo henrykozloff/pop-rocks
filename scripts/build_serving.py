@@ -6,11 +6,17 @@ Village of Winnetka for downtown Chicago. This file adds proof on the ground: ev
 substation whose owner matches a territory it sits in, plus the utilities' own capacity maps. The
 app and the Python features then pick the territory with the most proof close by.
 
-Inputs, all in the repo:
+The territories have holes too: around Everett, Washington, only the wrong utility was drawn. So NREL's list of the
+utilities in each ZIP code gets a say, and where it doesn't know the one picked, the app says it isn't sure.
+
+Inputs, all in the repo but the last two (python3 scripts/data/fetch.py rates):
   data/app/utilities.json                 service territories (scripts/build_utilities.py)
   data/clean/substations_osm.csv             OpenStreetMap substations with their operator
   data/app/capacity.json                  spare capacity points, one utility each
   data/clean/eia861_industrial_price.csv     industrial price per utility and state, EIA-861
+  data/buildings.db                          where the buildings of each ZIP code are
+  data/raw/rates/iou_zipcodes_2024.csv       the utilities in each ZIP code, NREL
+  data/raw/rates/non_iou_zipcodes_2024.csv
 
 Prices are kept per utility and state, because the territory file lists each utility under its
 head office. Jersey Central is filed under Ohio, for example, and used to get Ohio's price.
@@ -21,7 +27,7 @@ Usage (from the repo root):
                                              that spot, and compares the answer with its owner
 """
 
-import csv, json, re, sys
+import csv, json, re, sqlite3, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -87,6 +93,10 @@ BRANDS = {
 }
 
 
+# They own substations everywhere and sell to other utilities, not to a building
+WHOLESALE = re.compile(r"east kentucky power|vermont electric power|transmission", re.I)
+
+
 def words(name):
     name = re.sub(r"\s+-\s+\([a-z]{2}\)$", "", name.lower().replace("'", ""))
     return {w for w in re.findall(r"[a-z0-9&]+", name) if w not in GENERIC}
@@ -105,22 +115,27 @@ def main():
     props = [f["properties"] for f in feats]
     names = [words(p["name"]) for p in props]
     holdings = [words(p["holding"] or "") for p in props]
-    tree = STRtree([shape(f["geometry"]).buffer(0) for f in feats])
+    shapes = [shape(f["geometry"]).buffer(0) for f in feats]
+    tree = STRtree(shapes)
 
-    # Substations whose owner matches a territory they sit in
-    proof, local = [], []
+    # Substations whose owner matches a territory they sit in, or else one within 10 miles that was drawn too small
+    proof, beyond, local = [], [], []
     unmatched = Counter()
     for row in csv.DictReader(open(CLEAN / "substations_osm.csv")):
         if not row["operator"]:
             continue
         lon, lat = float(row["lon"]), float(row["lat"])
-        found = [
-            int(i)
-            for i in tree.query(Point(lon, lat), predicate="within")
-            if any(matches(o, names[i], holdings[i]) for o in re.split("[;/]", row["operator"]))
-        ]
+        here = Point(lon, lat)
+        owns = lambda i: any(matches(o, names[i], holdings[i]) for o in re.split("[;/]", row["operator"]))
+        found = [int(i) for i in tree.query(here, predicate="within") if owns(i)]
         if not found:
             unmatched[row["operator"]] += 1
+            close = [int(i) for i in tree.query(here.buffer(0.15)) if shapes[i].distance(here) < 0.15 and owns(i)]
+            one = len({props[i]["holding"] for i in close}) == 1 and not WHOLESALE.search(row["operator"])
+            if one and row["type"] in ("distribution", "unknown"):
+                beyond.append((round(lon * 1000), round(lat * 1000), close[0]))
+                if row["type"] == "distribution":
+                    local.append((lon, lat, set(close)))
         for i in found:
             proof.append((round(lon * 1000), round(lat * 1000), i))
         if found and row["type"] == "distribution":
@@ -143,6 +158,16 @@ def main():
         else:
             proof.append((round(lon * 1000), round(lat * 1000), i))
 
+    in_zip = defaultdict(set)
+    for kind in ("iou", "non_iou"):
+        for row in csv.DictReader(open(ROOT / "data" / "raw" / "rates" / f"{kind}_zipcodes_2024.csv")):
+            if (i := by_id.get(int(row["eiaid"]))) is not None:
+                in_zip[row["zip"].zfill(5)].add(i)
+    middles = sqlite3.connect(ROOT / "data" / "buildings.db").execute(
+        "select substr(zip, 1, 5), avg(lon), avg(lat) from buildings where zip != '' group by 1"
+    )
+    zips = [(round(x * 1000), round(y * 1000), sorted(in_zip[z])) for z, x, y in middles if z in in_zip]
+
     prices, averages = {}, {}
     for row in csv.DictReader(open(CLEAN / "eia861_industrial_price.csv")):
         cents = float(row["industrial_cents_per_kwh"])
@@ -151,12 +176,14 @@ def main():
         else:
             averages[row["state"]] = cents
 
-    proof = sorted(set(proof))
+    proof = sorted(set(proof)) + sorted(set(beyond))
     out = {
-        "source": "OpenStreetMap substation operators and the utilities' own capacity maps",
+        "source": "OpenStreetMap substation operators, the utilities' own capacity maps and NREL's utilities by ZIP code",
         "x": [p[0] for p in proof],
         "y": [p[1] for p in proof],
         "u": [p[2] for p in proof],
+        "beyond": len(set(beyond)),  # how many at the end are outside their owner's territory
+        "zips": {"x": [z[0] for z in zips], "y": [z[1] for z in zips], "u": [z[2] for z in zips]},
         "prices": prices,
         "averages": averages,
     }
@@ -174,24 +201,15 @@ def main():
 def check(local):
     """Hide everything within a mile of each local substation, then ask who serves that spot."""
     s = Serving(APP)
-    right = old = tested = 0
     by_sure = defaultdict(lambda: [0, 0])
     for lon, lat, owners in local:
-        here = s.territories(lon, lat)
-        if len(here) < 2:
-            continue
-        tested += 1
-        pick, sure, _ = s.pick(lon, lat, here, skip_mi=1)
-        right += pick in owners
-        old += min(here, key=lambda i: s.props[i]["area"]) in owners
+        pick, sure, *_ = s.who_at(lon, lat, skip_mi=1)
         by_sure[sure][0] += pick in owners
         by_sure[sure][1] += 1
-    print(
-        f"{tested} substations in overlapping territories: right {100 * right / tested:.1f}% of the time, "
-        f"smallest territory was right {100 * old / tested:.1f}%"
-    )
+    right, tested = (sum(x) for x in zip(*by_sure.values()))
+    print(f"{tested:,} substations: right {100 * right / tested:.1f}% of the time")
     for sure, (ok, n) in sorted(by_sure.items()):
-        print(f"  {'sure' if sure else 'not sure'}: right {100 * ok / n:.1f}% of {n}")
+        print(f"  {'sure' if sure else 'not sure'}: right {100 * ok / n:.1f}% of {n:,}")
 
 
 if __name__ == "__main__":
