@@ -883,7 +883,8 @@ export class MapView {
     const across = this.across();
     this.uniforms.uLift.value = this.uniforms.uKm.value * (6 + 26 * fade(across, 150, 2500));
     const quiet = this.floor.shown ? mix(1, 0.4, clamp((across - 700) / 900)) : 1;
-    this.uniforms.uQuiet.value = quiet;
+    // The field of dots is gone once every dot on the map is a building
+    this.uniforms.uQuiet.value = this.floor.shown ? 0.4 * clamp((across - 760) / 500) : 1;
     for (const l of this.layers) {
       const a = l.alpha(across) * quiet;
       l.object.visible = a > 0.01;

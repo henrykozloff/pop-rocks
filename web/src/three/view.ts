@@ -117,8 +117,9 @@ export class Flight {
 
 const FLOAT = 16; // pixels between a tag and its point, less the space tags keep between them. The rest is in the style
 
-type Spot = { el: HTMLElement; x: number; y: number; w: number; h: number };
-const meets = (a: Spot, b: Spot) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+export type Rect = { x: number; y: number; w: number; h: number };
+type Spot = Rect & { el: HTMLElement };
+const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 // Text pinned to points in the scene. Plain HTML, so it stays sharp and can be read aloud.
 // Ones added with `spread` slide up out of each other's way. `inside` keeps one from hanging over the edge.
@@ -212,10 +213,11 @@ export class Pins {
     }
   }
 
-  // The same tags on a picture, in the look the page gives them
-  draw(pen: CanvasRenderingContext2D) {
+  // The same tags on a picture, in the look the page gives them. None go where the caption will stand
+  draw(pen: CanvasRenderingContext2D, caption?: Rect) {
     pen.textBaseline = "middle";
-    for (const { el, x, y } of this.taken) {
+    for (const { el, x, y, w, h } of this.taken) {
+      if (caption && meets({ x, y, w, h }, caption)) continue;
       const look = getComputedStyle(el);
       if (look.display === "none" || look.visibility === "hidden" || +look.opacity < 0.1) continue;
       pen.globalAlpha = +look.opacity;

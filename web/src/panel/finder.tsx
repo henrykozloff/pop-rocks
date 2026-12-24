@@ -151,20 +151,25 @@ function told(f: Matches, need: Need) {
   if (!f.fit) return `${start}.`;
   const usual = `the power ${one ? "a building" : "buildings"} this size usually ${one ? "has" : "have"}`,
     sure = f.does - f.just;
+  // A low roof, a shop floor or a company's plant is a poor fit however good its power is, so those are counted apart
+  const POOR = "a low roof, shops in it or a company's name on it",
+    last = f.poor === 1 ? "so it comes last" : "so they come last";
   const runs = !f.does
-    ? `None likely has the ${mw(f.mw)} it takes on ${usual}.`
+    ? f.poor
+      ? `On ${usual}, ${count(f.poor)} likely run${f.poor === 1 ? "s" : ""} it, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}, ${last}.`
+      : `None likely has the ${mw(f.mw)} it takes on ${usual}.`
     : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 || sure === f.fit ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
   const filed = f.filed
     ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a number on record, such as a city permit.`
     : "";
-  const named = f.does - f.free,
-    taken = named
-      ? ` ${named === f.does ? (named === 1 ? "That one is" : "All of those are") : named === 1 ? "One of those is" : `${count(named)} of those are`} named as a company's plant, so ${named === 1 ? "it" : "they"} may already be in use.`
+  const others =
+    f.does && f.poor
+      ? ` ${f.poor === 1 ? "One more has" : `Another ${count(f.poor)} have`} the power but also ${POOR}, ${last}.`
       : "";
   const lease = f.lease
-    ? ` ${f.does ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
+    ? ` ${f.does || f.poor ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
     : "";
-  return tight(`${start}. ${runs}${filed}${taken}${lease}${byThen(f.picks, need.by)}`);
+  return tight(`${start}. ${runs}${filed}${others}${lease}${byThen(f.picks, need.by)}`);
 }
 // How many of the ones in the list make a date, and what the others are waiting on
 function byThen(picks: Match[], by: string | null) {

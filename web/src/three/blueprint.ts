@@ -23,7 +23,7 @@ import {
   type Lane,
 } from "./holo";
 import { painted, stretches, strips, type Road } from "./streets";
-import { calm, clamp, dispose, Flight, frame, mix, Pins, pose, poseOf, type Pose } from "./view";
+import { calm, clamp, dispose, Flight, frame, mix, Pins, pose, poseOf, type Pose, type Rect } from "./view";
 
 // One factory on its real piece of land, drawn as light: the wires and substations that are really
 // there, the plan poprocks/layout.py made, and the hour by hour power poprocks/energy.py worked out.
@@ -1144,9 +1144,12 @@ export class BlueprintView {
     });
     // Every label adds up the feeds it speaks for
     const says = (value: Element, mine: (to: string) => boolean, off = () => false) => {
-      const its = feeds.flatMap((f, i) => (mine(f.to) ? [i] : []));
+      const its = feeds.flatMap((f, i) => (mine(f.to) ? [i] : [])),
+        tag = value.closest<HTMLElement>(".overhead");
       this.ticks.push(() => {
-        const text = off() ? "Not reached" : mwText(its.reduce((n, i) => n + this.drawn[i], 0));
+        const draw = its.reduce((n, i) => n + this.drawn[i], 0),
+          text = off() ? "Not reached" : mwText(draw);
+        if (tag) tag.hidden = draw < 0.0005; // a floor full of dry rooms has its air counted in them
         if (value.textContent !== text) value.textContent = text;
       });
     };
@@ -1222,6 +1225,7 @@ export class BlueprintView {
     const value = this.tag("grid", "From the street", this.local(plant, yard.x, 6, z)),
       title = value.previousSibling as HTMLElement,
       used = value.parentElement!.appendChild(document.createElement("small")),
+      made = this.madeFrom(site, value),
       { cap_mw, big_mw } = site.energy,
       { amps, grown } = site.service!;
     this.ticks.push((m) => {
@@ -1231,9 +1235,17 @@ export class BlueprintView {
       title.textContent = back ? "Back to the street" : "From the street";
       value.textContent = mwText(Math.abs(v));
       used.textContent = `${percent(Math.abs(part))} of what ${m.bigger ? grown : count(amps) + " amps"} can carry`;
+      made.hidden = back;
       flow.color(back ? SUN : GRID);
       dial.set(clamp(part, -1, 1), back ? SUN : GRID);
     });
+  }
+
+  // What this part of the grid makes its power from, under what comes in
+  private madeFrom(site: Site, value: HTMLElement) {
+    const line = document.createElement("small");
+    line.textContent = `The grid here is ${site.mix.says}`;
+    return value.parentElement!.appendChild(line);
   }
 
   // Straight for the substation if nothing stands in the way, or else the smallest turn that misses the neighbors
@@ -1283,12 +1295,15 @@ export class BlueprintView {
     const wire = `, ${site.supply!.mi.toFixed(1)} mi of new line`;
     const near = Math.min(0.5, 210 / Math.max(far, 1)),
       value = this.tag("grid", "From the grid", new THREE.Vector3(mix(end.x, s.x, near), 30, mix(end.z, s.z, near))),
-      title = value.previousSibling as HTMLElement;
+      title = value.previousSibling as HTMLElement,
+      made = this.madeFrom(site, value);
     this.ticks.push((m) => {
-      const v = now(m);
-      title.textContent = (v < -site.mw * 0.002 ? "Back to the grid" : "From the grid") + wire;
+      const v = now(m),
+        back = v < -site.mw * 0.002;
+      title.textContent = (back ? "Back to the grid" : "From the grid") + wire;
       value.textContent = mwText(Math.abs(v));
-      flow.color(v < -site.mw * 0.002 ? SUN : GRID);
+      made.hidden = back;
+      flow.color(back ? SUN : GRID);
     });
   }
 
@@ -1383,8 +1398,8 @@ export class BlueprintView {
     };
   }
 
-  sign(pen: CanvasRenderingContext2D) {
-    this.pins.draw(pen);
+  sign(pen: CanvasRenderingContext2D, caption?: Rect) {
+    this.pins.draw(pen, caption);
   }
 
   // Power creeps out across the floor, or draws back, to where it reaches now

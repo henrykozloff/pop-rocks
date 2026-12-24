@@ -1,7 +1,8 @@
 import type { Site, Start } from "../api";
 import { count, miles, mw, tight } from "../format";
 import type { Moment } from "../three/blueprint";
-import { Acts, asText, Call, Facts, From, Gaps, Power, Sources } from "./parts";
+import { MapCredit } from "./credits";
+import { Acts, asText, Call, Facts, From, Gaps, Mix, Power, Sources } from "./parts";
 
 type Props = {
   site: Site;
@@ -81,6 +82,7 @@ export function SiteReport({
 
       <Call call={call} />
       <Power site={site} moment={moment} onFocus={onFocus} />
+      <Mix mix={site.mix} />
 
       <section className="card">
         <h2>
@@ -117,6 +119,7 @@ export function SiteReport({
       ))}
       <Gaps gaps={site.gaps} />
       <Sources sources={site.sources} />
+      <MapCredit />
       <Acts
         kept={kept}
         saving={saving}

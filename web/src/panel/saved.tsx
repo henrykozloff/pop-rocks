@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, spell, tight } from "../format";
@@ -33,11 +33,12 @@ export function SavedSites(props: Props) {
     if (buildings)
       api.compare(kind, by).then(
         (f) => live && (setAll(f), setProblem(""), onFound(f.filter((b): b is Compared => !("gone" in b)))),
-        (e) => live && setProblem(e.message),
+        (e) => live && (setAll([]), setProblem(e.message)),
       );
     return () => void (live = false);
   }, [kind, by, buildings]);
 
+  const top = useRef<HTMLHeadingElement>(null); // the button goes away with its row, so the focus moves up here
   const point = (id: number) => ({
     onPointerEnter: () => onLight(id),
     onPointerLeave: () => onLight(null),
@@ -45,13 +46,15 @@ export function SavedSites(props: Props) {
     onBlur: () => onLight(null),
   });
   const remove = (ids: number[], name: string) => (
-    <button className="text" onClick={() => onForget(ids)} aria-label={`Remove ${name}`}>
+    <button className="text" onClick={() => (top.current?.focus(), onForget(ids))} aria-label={`Remove ${name}`}>
       Remove
     </button>
   );
   return (
     <section className="results saved">
-      <h1 className="title">{buildings > 1 ? "Saved, side by side" : "Saved"}</h1>
+      <h1 className="title" ref={top} tabIndex={-1}>
+        {buildings > 1 ? "Saved, side by side" : "Saved"}
+      </h1>
       {facts.trouble && <p className="problem">{facts.trouble}</p>}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
@@ -164,9 +167,10 @@ const amps = (n: number) => count(Math.round(n / 10) * 10);
 
 const IT = {
   typed: "It has",
+  share: "An even share gives it",
   permit: "A city permit gives it",
   listing: "Its listing gives it",
-  meter: "Its meter proves at least",
+  meter: "Its meter points to",
   size: "It likely has",
 };
 

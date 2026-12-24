@@ -480,6 +480,11 @@ small {
   line-height: 1.45;
   color: var(--ink-2);
 }
+.problem[role="alert"] {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
 .problem {
   margin-bottom: 16px;
   padding: 10px 14px;
@@ -500,7 +505,7 @@ small {
 .solid:hover {
   background: var(--deep);
 }
-.solid:disabled {
+.solid:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.6;
   cursor: default;
 }
@@ -655,7 +660,7 @@ summary:hover {
   z-index: 4;
   left: 0;
   right: 0;
-  bottom: calc(100% - 44px);
+  top: 76px;
   padding: 6px;
   border-radius: 14px;
   background: #fff;
@@ -1240,6 +1245,21 @@ blockquote {
   margin-top: 8px;
 }
 
+.credits h3 {
+  margin: 18px 0 0;
+  font-size: 14px;
+}
+.credits p {
+  margin-top: 8px;
+}
+.credit {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.legend .credit a {
+  pointer-events: auto;
+}
+
 /* ---------- on top of the drawing ---------- */
 
 .wide {
@@ -1586,7 +1606,7 @@ blockquote {
     flex-wrap: wrap;
     gap: 2px 18px;
   }
-  .legend p {
+  .legend p:not(.credit) {
     display: none;
   }
   .working {
@@ -1604,6 +1624,20 @@ blockquote {
   }
   .deck small {
     display: none;
+  }
+}
+/* A window this small is mostly one zoomed in to read, so only what has to stay put does */
+@media (max-width: 860px) and (max-height: 600px) {
+  .story,
+  .deck-axis,
+  .deck-now {
+    display: none;
+  }
+  .deck svg {
+    height: 40px;
+  }
+  .acts {
+    position: static;
   }
 }
 @media (max-width: 600px) {
@@ -1752,6 +1786,10 @@ blockquote {
   @page {
     margin: 14mm;
   }
+  .sources::details-content {
+    content-visibility: visible;
+    block-size: auto;
+  }
   html,
   body,
   .app,
@@ -1790,6 +1828,7 @@ blockquote {
     zoom: 0.8;
   }
   .card:not(:has(.bars, .nearby)),
+  .mix,
   .fact,
   .bars li,
   .nearby li {

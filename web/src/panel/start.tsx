@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import * as api from "../api";
 import type { Fit, Listing, Place, Skyline, Start } from "../api";
 import { count, percent } from "../format";
+import { Credits } from "./credits";
 import { Find } from "./find";
 import { Kinds, Waiting, type Heard } from "./parts";
 
@@ -32,7 +33,8 @@ const PLAIN = (kind: string): Omit<Fit, "by"> => ({
 });
 
 // What to ask when a listing could mean more than one building
-const WHICH: Record<Exclude<Listing["by"], "list"> | "street" | "number", string> = {
+const WHICH: Record<Exclude<Listing["by"], "list"> | "street" | "number" | "town", string> = {
+  town: "The map has that address in a nearby town. Is it this one?",
   street: "These are on that street. Which one is it?",
   number: "That number isn't on the map, but these are on the same street. Is it one of them?",
   address: "It names several buildings. Which one is it?",
@@ -65,7 +67,7 @@ export function StartPanel(p: Props) {
         setText("");
         setLost("");
         if (got.by === "address" && got.buildings.length === 1)
-          return onBuilding(got.buildings[0], { ...PLAIN(kind), ...told });
+          return onBuilding(got.buildings[0], { ...PLAIN(kind), ...told, space: got.space });
         onHeard(told);
         setCould(got.buildings);
         if (got.buildings.length) return setSaid(WHICH[got.by]);
@@ -80,9 +82,11 @@ export function StartPanel(p: Props) {
       (hits) => {
         if (!hits.length)
           return setLost("Nothing on the map matches that. Try the town and its state, like Ontario, CA.");
-        if (!hits[0].maybe) return pick(hits[0]);
-        setCould(hits);
-        setSaid(WHICH[/^\d/.test(text.trim()) ? "number" : "street"]);
+        const near = hits.filter((h) => h.maybe);
+        if (!near.length) return pick(hits[0]);
+        setCould([...near, ...hits.filter((h) => !h.maybe)]);
+        const town = near[0].sub.startsWith("In a nearby town");
+        setSaid(WHICH[town ? "town" : /^\d/.test(text.trim()) ? "number" : "street"]);
       },
     );
   };
@@ -123,7 +127,7 @@ export function StartPanel(p: Props) {
             <li key={`${b.lon},${b.lat}`}>
               <button type="button" onClick={() => pick(b)}>
                 <span>{b.kind === "building" ? b.label : `Somewhere else in ${b.label}`}</span>
-                <span>{b.kind === "building" && b.sub.replace("On that street, ", "")}</span>
+                <span>{b.kind === "building" && b.sub.replace(/^[A-Z].*, (?=[\d,]+ sq ft$)/, "")}</span>
               </button>
             </li>
           ))}
@@ -153,6 +157,7 @@ export function StartPanel(p: Props) {
           </button>
         </p>
       </div>
+      <Credits />
     </form>
   );
 }

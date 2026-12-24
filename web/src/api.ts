@@ -100,6 +100,9 @@ export type Case = {
   own_share: number;
   cost: number | null;
 };
+// What made the power in this part of the grid over a year, the biggest first, and `says` names the top two
+export type Mix = { place: string; year: number; made: { name: string; share: number }[]; says: string };
+
 export type Energy = {
   mw: number;
   ask_mw: number;
@@ -189,6 +192,7 @@ export type Site = {
   call: { utility: string | null; sure: boolean; others: string[]; ask: string[]; desk: string };
   gaps: { what: string; text: string }[];
   energy: Energy;
+  mix: Mix;
   layout: Layout;
   around: Around;
   // Where the middle of the building sits: meters east and south of the site's own spot, and its turn in degrees
@@ -207,7 +211,8 @@ export type Service = {
   amps: number;
   volts: number;
   known: boolean;
-  by: "typed" | "permit" | "listing" | "meter" | "size"; // where the amps come from. The last one is a guess
+  by: "typed" | "share" | "permit" | "listing" | "meter" | "size"; // where the amps come from. A share is an even part
+  // of the amps someone gave for the whole building, and the last one is a guess
   note: string; // what to do about them, under the box
   usual: number; // and what it goes back to when someone clears the number they typed
   usual_by: Exclude<Service["by"], "typed">;
@@ -247,6 +252,7 @@ export type Outline = {
 };
 // A building nearby where the wires outside have more to give
 export type Easier = {
+  readier: boolean; // more power is likelier to come here, and it isn't only closer to a substation
   share: number; // of its floor, on what is usual for its size
   name: string;
   place: string;
@@ -292,6 +298,7 @@ export type Listing = {
   amps: number | null;
   volts: number | null;
   quote: string;
+  space: number | null; // when it is for a suite, whose own amps those are
   by: "address" | "maybe" | "size" | "list"; // "maybe" is close to the address, with something about it off
   buildings: Place[];
 };
@@ -376,7 +383,7 @@ export type Matches = {
   checked: number;
   fit: number;
   filed: number; // of the ones that do it, how many go by a permit or a meter
-  free: number; // of the ones that do it, how many aren't named factories
+  poor: number; // how many more do it with a low roof, a shop floor or a company's plant, which come last
   does: number;
   just: number; // of those, how many only just
   lease: number; // how many more would with more than an even share of the building's service
@@ -441,7 +448,7 @@ export const bytes = async (path: string) => {
   if (!res.ok) throw new Error("The map files didn't load. Restart Pop Rocks.");
   return res.arrayBuffer();
 };
-export const search = (q: string) => get<Place[]>(`api/search?${query({ q })}`);
+export const search = (q: string) => get<Place[]>(`api/search?${query({ q: q.slice(0, 120) })}`);
 const post = (body: unknown): RequestInit => ({
   method: "POST",
   headers: { "content-type": "application/json" },

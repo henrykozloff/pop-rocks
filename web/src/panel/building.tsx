@@ -12,6 +12,7 @@ import {
   Facts,
   From,
   Gaps,
+  Mix,
   Kinds,
   part,
   Power,
@@ -21,9 +22,11 @@ import {
   switchedOn,
   typed,
 } from "./parts";
+import { MapCredit } from "./credits";
 
 // The last line of anything that leaves the app, on paper or as text
-const MADE = "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.";
+const MADE = "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
+  MAP = "Map data © OpenStreetMap contributors, Overture Maps Foundation";
 
 type Props = {
   site: Site;
@@ -76,9 +79,10 @@ export function BuildingReport({
   const caption = () => [
     title,
     `${percent(now)} of its ${count(building.space ?? building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
-    `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", size: ", our guess from its size", permit: ", from a city permit", listing: ", from its listing", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
+    `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", share: ", an even share of the building's", size: ", our guess from its size", permit: ", from a city permit", listing: ", from its listing", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
     ...(site.day ? [site.day.says] : []),
     MADE,
+    MAP,
   ];
   return (
     <article className="site">
@@ -187,11 +191,13 @@ export function BuildingReport({
       {service.short_amps > 0 && <Nearby site={site} onOpen={onOpen} onFind={onFind} />}
       <Call call={site.call} />
       <Power site={site} moment={moment} onFocus={onFocus} />
+      <Mix mix={site.mix} />
       {site.groups.map((g) => (
         <Facts key={g.title} title={g.title} rows={g.rows} />
       ))}
       <Gaps gaps={site.gaps} />
       <Sources sources={site.sources} />
+      <MapCredit />
       <p className="onpaper">{MADE}</p>
       <Acts
         kept={kept}
@@ -338,13 +344,17 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
     </button>
   );
   if (!found.length) return find && <section className="card">{find}</section>;
+  const readier = found[0].readier;
   return (
     <section className="card">
-      <h2>More room on the grid nearby</h2>
+      <h2>{readier ? "More room on the grid nearby" : "Closer to a substation nearby"}</h2>
       <p>
-        These are about the size you need and within 15 miles, and the grid beside them looks readier to bring the{" "}
-        {mw(site.mw)} the whole floor would take. On its usual service, each would run at least as much floor as this
-        one. Pop Rocks can't tell which ones are for lease or sale.
+        These are about the size you need and within 15 miles, and{" "}
+        {readier
+          ? `the grid beside them looks readier to bring the ${mw(site.mw)} the whole floor would take`
+          : "their substation is closer, which usually makes more power quicker to bring"}
+        . On its usual service, each would run at least as much floor as this one. Pop Rocks can't tell which ones are
+        for lease or sale.
       </p>
       <ul className="nearby">
         {found.map((b) => (
@@ -387,15 +397,23 @@ const rounded = (amps: number) => {
 
 // How far off the answer could be, since real services run from about half the guess to twice it
 const unsure = ({ by, ifs: [half, twice] }: Service) => {
+  if (by === "share") return "This rests on an even share of the building's amps. The lease can promise more or less.";
   if (by === "permit") return "This rests on a real number, the amps on a city permit.";
   if (by === "listing") return "This rests on the amps its own listing gives.";
-  if (by === "meter") return "This rests on what its meter proves it can carry, and it may have more.";
+  if (by === "meter")
+    return "This rests on what its meter points to, a yearly total, and the real number may be a little lower or higher.";
   return isAll(half.share)
     ? "This rests on a guess of its amps, and even half as many would run all of it."
     : `This rests on a guess of its amps. Half as many would run ${part(half.share)}, and twice as many ${part(twice.share)}.`;
 };
 
-const CAME = { permit: "the city permit", listing: "its listing", meter: "what its meter shows", size: "our guess" };
+const CAME = {
+  share: "an even share",
+  permit: "the city permit",
+  listing: "its listing",
+  meter: "what its meter shows",
+  size: "our guess",
+};
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
@@ -437,7 +455,7 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
       </Typed>
       {known && amps !== usual && (
         <button type="button" className="text" onClick={() => onFit({ amps: null })}>
-          Go back to {main ? "an even share" : CAME[usual_by]}, {count(usual)} amps
+          Go back to {main ? CAME.share : CAME[usual_by]}, {count(usual)} amps
         </button>
       )}
       {service.note && <small>{service.note}</small>}

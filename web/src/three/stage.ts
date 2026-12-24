@@ -39,6 +39,8 @@ export class Stage {
   private left = 0;
   private below = 0;
   private trip = 0;
+  private fresh = true; // the size just changed, which empties the canvas
+  private due = 0;
 
   constructor(
     private host: HTMLElement,
@@ -48,6 +50,7 @@ export class Stage {
     this.renderer.setClearColor(0, 0);
     const canvas = this.renderer.domElement;
     host.appendChild(canvas);
+    canvas.addEventListener("webglcontextrestored", () => (this.map.dirty = true));
     this.veil = host.appendChild(Object.assign(document.createElement("div"), { className: "veil" }));
     const overlay = host.appendChild(Object.assign(document.createElement("div"), { className: "overlay" }));
     this.map = new MapView(canvas, overlay, events);
@@ -79,6 +82,7 @@ export class Stage {
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(Math.min(dpr, 1.6));
     this.composer.setSize(w, h);
+    this.fresh = true;
     this.map.resize(w, h, this.left, dpr);
     this.plan.resize(w, h, this.left, this.below, Math.min(dpr, 1.6));
   }
@@ -100,7 +104,10 @@ export class Stage {
     pen.fillRect(0, 0, to.width, to.height);
     pen.drawImage(renderer.domElement, 0, 0);
     pen.scale(sharp, sharp);
-    plan.sign(pen);
+    const font = (i: number) => `400 ${i ? 17 : 34}px 'Geist Variable', sans-serif`,
+      tall = words.length * 26 + 60,
+      wide = Math.max(0, ...words.map((text, i) => ((pen.font = font(i)), pen.measureText(text).width)));
+    plan.sign(pen, words.length ? { x: 0, y: h - tall, w: Math.min(wide, w - 88) + 60, h: tall } : undefined);
     if (words.length) {
       // A shade under the words, so no line of the drawing runs through them
       const shade = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
@@ -114,9 +121,9 @@ export class Stage {
       pen.restore();
     }
     words.forEach((text, i) => {
-      pen.font = i ? "400 17px 'Geist Variable', sans-serif" : "400 34px 'Geist Variable', sans-serif";
+      pen.font = font(i);
       pen.fillStyle = i ? "#8fc4ac" : "#fff";
-      pen.fillText(text, 44, h - 44 - (words.length - 1 - i) * 26 - (i ? 0 : 8));
+      pen.fillText(text, 44, h - 44 - (words.length - 1 - i) * 26 - (i ? 0 : 8), w - 88);
     });
     // Back to the page before the screen is next drawn, so nobody sees it happen
     undo();
@@ -154,8 +161,12 @@ export class Stage {
     this.map.shown = true;
   }
 
-  private tick = () => {
+  private tick = (now = 0) => {
     this.frame = requestAnimationFrame(this.tick);
+    // The blueprint moves all the time. 60 frames a second is plenty, and 20 in a window nobody is using
+    if (this.plan.active && !this.fresh && now < this.due) return;
+    this.due = now + (document.hasFocus() ? 15 : 48);
+    this.fresh = false;
     this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.plan.step(dt)) this.composer.render(dt);

@@ -107,7 +107,7 @@ type ActsProps = { kept: boolean; saving: boolean; what: string; onKeep: () => v
 export function Acts({ kept, saving, what, onKeep, text }: ActsProps) {
   return (
     <div className="acts">
-      <button className="solid" onClick={onKeep} disabled={saving}>
+      <button className="solid" onClick={() => saving || onKeep()} aria-disabled={saving}>
         {kept ? "Remove from saved" : `Save this ${what}`}
       </button>
       <Copy text={text} />
@@ -166,8 +166,9 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
         </div>
       )}
       <p>
-        It runs at about {mw(energy.mw)} and climbs to {mw(energy.need_mw)} in the hottest hours. Asking the utility for{" "}
-        {mw(site.mw)} leaves room for motors starting up.
+        It runs at about {mw(energy.mw)}
+        {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest hours`}. Asking
+        the utility for {mw(site.mw)} leaves room for motors starting up.
       </p>
       {!site.building && now.own_share > 0 && (
         <p>
@@ -202,13 +203,39 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
   );
 }
 
+// What the power itself is made from. It is the mix of a whole region, because it all flows together on the way
+export function Mix({ mix }: { mix: Site["mix"] }) {
+  return (
+    <section className="card mix">
+      <h2>What the grid here runs on</h2>
+      <p>
+        This is what power plants in {mix.place} made electricity from in {mix.year}. It all flows together on the way,
+        so nobody can say which plant feeds this address.
+      </p>
+      <ul className="bars">
+        {mix.made.map((m) => (
+          <li key={m.name}>
+            <span>{m.name}</span>
+            <span>{percent(m.share)}</span>
+            <i>
+              <b style={{ width: `${(m.share / mix.made[0].share) * 100}%` }} />
+            </i>
+          </li>
+        ))}
+      </ul>
+      <small>EPA eGRID, {mix.year}, the newest year it has</small>
+    </section>
+  );
+}
+
 // The same report as plain text, for an email
 export function asText(s: Site, m: Moment, top: string[], end: string) {
   const now = s.energy.cases[caseOf(m)],
     on = switchedOn(m);
   const lines = [
     ...top,
-    `${on ? `With ${on} and ${part(now.share)} running, the grid peak` : "Grid peak"} on a typical ${now.peak_month} day ${mw(now.peak_mw)}, ${count(now.bought_mwh)} MWh a year (estimate)`,
+    `${on ? `With ${on} and ${part(now.share)} running, the` : "The"} grid peak on a typical ${now.peak_month} day is ${mw(now.peak_mw)}, and a year of ordinary hours takes ${count(now.bought_mwh)} MWh (estimate)`,
+    `Power plants in ${s.mix.place} made theirs in ${s.mix.year} from ${s.mix.made.map((r) => `${r.name.toLowerCase()} ${percent(r.share)}`).join(", ")}`,
     "",
     "Who to call",
     `${s.call.utility ?? "No utility mapped"}, ${s.call.desk}`,
@@ -233,7 +260,7 @@ export function holds({ amps, known, main, by }: Service) {
   if (main) return `Gets ${all} as an even share`;
   if (by === "permit") return `Has ${all} on a city permit`;
   if (by === "listing") return `Has ${all}, going by its listing`;
-  return by === "meter" ? `Has at least ${all}, going by its meter` : `Likely has ${all}`;
+  return by === "meter" ? `Likely has ${all}, going by its meter` : `Likely has ${all}`;
 }
 
 // Amps out of a pasted listing whose building isn't found yet. They go to the next one that gets opened

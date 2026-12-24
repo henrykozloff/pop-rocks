@@ -20,6 +20,7 @@ import type {
 import { count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { BuildingReport } from "./panel/building";
+import { MapCredit } from "./panel/credits";
 import { Deck } from "./panel/deck";
 import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
@@ -564,10 +565,10 @@ export function App() {
       saved.find(
         (s) =>
           (site.id ? s.site === site.id : same(s, site)) &&
-          s.kind === site.kind &&
           s.sqft === site.sqft &&
-          s.mw === site.mw &&
           !!s.building === !!site.building &&
+          // A saved building opens with whatever automation is picked then
+          (!!s.building || (s.kind === site.kind && s.mw === site.mw)) &&
           (s.suite ?? null) === suite &&
           (s.amps ?? null) === (site.service?.known ? site.service.amps : null) &&
           (s.main ?? null) === (site.service?.main?.known ? site.service.main.amps : null) &&
@@ -595,7 +596,7 @@ export function App() {
   };
   // The same picture to keep, for an email or a slide
   const toPicture = (words: string[]) => {
-    if (!stage.current) return;
+    if (!stage.current) return setProblem("The picture needs 3D drawing, which is turned off here.");
     const a = document.createElement("a");
     a.href = stage.current.picture(1200, 675, words);
     a.download = `${words[0]}.jpg`;
@@ -606,7 +607,11 @@ export function App() {
     if (kept) return change(api.forget(kept.id));
     // Someone can press Save while the number they just typed is still loading, and that number is the one they mean
     const late = page.view === "building" && page.fit !== want.current;
-    change((late ? api.building(site, want.current) : Promise.resolve(site)).then(put));
+    const now = late ? api.building(site, want.current) : Promise.resolve(site);
+    // The same space saved before with other amps gives way to this one
+    const older = (s: Site) =>
+      saved.filter((o) => o.building && s.building && same(o, s) && o.sqft === s.sqft && (o.suite ?? null) === suite);
+    change(now.then(async (s) => (older(s).length ? (await put(s), forget(older(s).map((o) => o.id))) : put(s))));
   };
   const put = ({ service, building, place, answer, ...s }: Site) =>
     api.save({
@@ -648,8 +653,7 @@ export function App() {
         </header>
         {noMap && (
           <p className="problem">
-            This browser has 3D drawing turned off, so the map and blueprint can't show. The site list and reports still
-            work.
+            3D drawing is turned off here, so the map and blueprint can't show. The site list and reports still work.
           </p>
         )}
         {problem && view !== "ranked" && (
@@ -831,6 +835,7 @@ function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; ri
           <li className="ring half">{rings[1]}</li>
           <li className="ring short">{rings[2]}</li>
         </ul>
+        <MapCredit />
       </div>
     );
   const all = sky.floor.reduce((a, b) => a + b, 0) / 1000;
@@ -854,6 +859,7 @@ function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; ri
             ? "Every dot is a building of 50,000 square feet or more. Click to go closer."
             : "These are the real outlines. Click a building to open it."}
       </p>
+      <MapCredit />
     </div>
   );
 }
@@ -895,6 +901,7 @@ function LandLegend({ check, rings, close }: { check: Check | null; rings: boole
           ? "Click a dot, or any other spot, to check it."
           : "The ground is greener where the grid is stronger. Zoom in to see the wires, or click anywhere to check that spot."}
       </p>
+      <MapCredit />
     </div>
   );
 }
