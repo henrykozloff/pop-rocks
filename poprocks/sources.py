@@ -12,6 +12,12 @@ SOURCES = {
         "EIA Manufacturing Energy Consumption Survey, tables 5.3 and 9.1",
         "https://www.eia.gov/consumption/manufacturing/data/2022/",
     ),
+    "cbecs": _s(
+        "EIA CBECS",
+        "2018",
+        "EIA Commercial Buildings Energy Consumption Survey, tables C22 and E6",
+        "https://www.eia.gov/consumption/commercial/data/2018/index.php?view=consumption",
+    ),
     "substations": _s(
         "OpenStreetMap",
         "Dec 2026",

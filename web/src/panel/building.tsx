@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import type { Fit, Service, Site, Start } from "../api";
-import { count, percent, tight } from "../format";
+import * as api from "../api";
+import type { Easier, Fit, Service, Site, Start } from "../api";
+import { count, mw, percent, tight } from "../format";
 import type { Moment } from "../three/blueprint";
 import { Acts, asText, Call, Facts, From, Gaps, Power, Sources } from "./parts";
 
@@ -16,6 +17,7 @@ type Props = {
   onFocus: (system: string | null) => void;
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
   onFit: (f: Fit) => void;
+  onOpen: (at: { lon: number; lat: number }) => void;
 };
 
 // One real building: how much of its floor could run, what would power the rest, and who can say for sure.
@@ -31,6 +33,7 @@ export function BuildingReport({
   onFocus,
   onMoment,
   onFit,
+  onOpen,
 }: Props) {
   const service = site.service!,
     building = site.building!,
@@ -117,6 +120,7 @@ export function BuildingReport({
         </ul>
       </section>
 
+      {service.short_amps > 0 && <Nearby site={site} onOpen={onOpen} />}
       <Call call={site.call} />
       <Power site={site} moment={moment} onFocus={onFocus} />
       {site.groups.map((g) => (
@@ -166,6 +170,47 @@ function Reach({ service: { share, helped } }: { service: Service }) {
   );
 }
 
+// When this one falls short: buildings about its size, a short drive away, where the grid has more to give
+function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
+  const [found, setFound] = useState<Easier[]>([]);
+  useEffect(() => {
+    let live = true;
+    setFound([]);
+    api.easier(site, site.kind).then(
+      (f) => live && setFound(f),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [site]);
+  if (!found.length) return null;
+  return (
+    <section className="card">
+      <h2>Easier to power nearby</h2>
+      <p>
+        These are about this size and within 15 miles, and the grid beside them looks readier to bring the {mw(site.mw)}{" "}
+        the whole floor would need. Pop Rocks can't tell which ones are for lease or sale.
+      </p>
+      <ul className="nearby">
+        {found.map((b) => (
+          <li key={`${b.lon},${b.lat}`}>
+            <button onClick={() => onOpen(b)}>
+              <span>{b.name}</span>
+              <span>
+                {b.mi.toFixed(1)} mi {b.way}
+              </span>
+              <small>
+                {count(b.sqft)} sq ft in {b.place}. {tight(b.why)}
+              </small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in
 function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: Fit) => void }) {
   const [text, setText] = useState(String(service.amps));
@@ -209,8 +254,9 @@ function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: 
         </button>
       ) : (
         <small>
-          A guess from its size, because no public record lists this. The number is on the main switchgear, so type the
-          real one when you have it.
+          {service.plant
+            ? "A guess from its size, and likely low. Factories are often wired for several times what a warehouse gets, and no public record says how much. The number is on the main switchgear, so type the real one when you have it."
+            : "A guess from its size, because no public record lists this. The number is on the main switchgear, so type the real one when you have it."}
         </small>
       )}
     </form>

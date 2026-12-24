@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from poprocks import buildings, energy, power, scout, service
-from poprocks.plants import KINDS, acres_needed, why as why_mw
+from poprocks.plants import KINDS, acres_needed, sized_by, why as why_mw
 from poprocks.sources import SOURCES, tag
 
 RULE = "Pop Rocks rule of thumb"
@@ -76,7 +76,7 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
                 "lines",
                 "plants",
                 "price",
-                *(("cells", "cell_split") if kind == "cells" else ("mecs",)),
+                *sized_by(kind),
                 "sun",
                 "clock",
                 "land",
@@ -329,6 +329,9 @@ def gear(a: float) -> str:
     return f"{size:,} amps" if n == 1 else f"{n} services of {size:,} amps" if n <= 6 else "its own feed at higher voltage"
 
 
+PLANT = re.compile(r"\b(plant|factory|mill|manufactur\w*|assembly|foundry|works)\b", re.I)
+
+
 def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others: list, zoning: dict, flood: dict, drawing: dict):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
     what someone typed in, or what a building its size usually gets."""
@@ -373,6 +376,7 @@ def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others:
             "helped": helped,
             "says": percent(share),
             "source": "" if has["known"] else HOSTS,
+            "plant": bool(row["use"] == "Factory" or PLANT.search(row["name"] or "")),
         },
         "answer": {
             "level": "yes" if share > 0.994 else "maybe" if share >= 0.3 else "no",
@@ -428,7 +432,7 @@ def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others:
                 "buildings",
                 "addresses",
                 *(() if has["known"] else ("service",)),
-                *(("cells", "cell_split") if kind == "cells" else ("mecs",)),
+                *sized_by(kind),
                 "substations",
                 "lines",
                 "plants",

@@ -13,7 +13,7 @@ from poprocks import db, energy, ground, layout, power, report, rules, scout, se
 from poprocks.albers import project
 from poprocks.around import Local, around
 from poprocks.atlas import Atlas, miles_between
-from poprocks.buildings import Buildings
+from poprocks.buildings import Buildings, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
@@ -25,6 +25,7 @@ NEAR_MI = 60  # how far "near Dallas" reaches
 NEIGHBORS_M = 1100  # how far out the blueprint draws the big buildings next door
 USUAL_HEIGHT = 9.8  # meters, 32 feet clear: what Pop Rocks draws when the map has no height
 CELL_KM = 24  # the map's squares of industrial floor
+AWAY_MI, LOOK_AT, M_PER_MI = 15, 60, 1609.34  # how far to look for an easier building, and at how many
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
 
@@ -351,6 +352,47 @@ class Engine:
                 },
             },
         )
+
+    @lru_cache(maxsize=64)
+    def easier(self, lon: float, lat: float, kind: str, mw: float | None = None) -> list[dict]:
+        """Buildings about the same size, not far off, where the wires outside are more likely to bring what this
+        floor needs. A utility's own number beats the estimate, and more room or a closer substation beats less."""
+        row, b = self.buildings.at(lon, lat), self.buildings
+        if row is None:
+            return []
+        mw = mw or ask_mw(kind, row["sqft"])
+
+        def rate(x: float, y: float):
+            grid = self.atlas.grid_facts(x, y)
+            told, sub = power.answer(grid, mw), power.source(grid, mw)
+            spare = grid["spare"]["mw"] if grid["spare"] and told["basis"] == "utility" else 0
+            return power.RANK[told["level"]], bool(spare), spare or -(sub["mi"] if sub else 99), told["why"]
+
+        mine = rate(row["lon"], row["lat"])
+        ids = b.near(row["lon"], row["lat"], AWAY_MI * M_PER_MI)
+        ids = ids[miles_between(row["lon"], row["lat"], b.lon[ids], b.lat[ids]) <= AWAY_MI]
+        like = b.sqft[ids] / row["sqft"]
+        found = []
+        for i in ids[(like > 0.75) & (like < 1.5) & (ids != row["id"])][:LOOK_AT]:
+            r = rate(b.lon[i], b.lat[i])
+            # Worth the drive: a better answer, or clearly more of the same one
+            more = r[2] > (mine[2] * 1.5 if mine[2] > 0 else mine[2] * 0.6)
+            if r[0] > mine[0] or (r[:2] == mine[:2] and r[0] and more):
+                found.append((r, int(i)))
+        found.sort(key=lambda f: f[0][:3], reverse=True)
+        return [
+            {
+                "name": title(other),
+                "place": ", ".join(p for p in (other["city"], other["state"]) if p),
+                "sqft": other["sqft"],
+                "lon": other["lon"],
+                "lat": other["lat"],
+                "mi": float(miles_between(row["lon"], row["lat"], other["lon"], other["lat"])),
+                "way": scout.compass(row["lon"], row["lat"], other["lon"], other["lat"]),
+                "why": r[3],
+            }
+            for (r, _), other in zip(found[:4], b.get(i for _, i in found[:4]))
+        ]
 
     def building(self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None) -> dict:
         """The building at a spot, and how much automation its power can run."""

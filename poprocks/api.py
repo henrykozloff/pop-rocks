@@ -187,6 +187,11 @@ def create(web: Path = WEB) -> FastAPI:
         """The building at a spot, and how much automation its power can run."""
         return engine.building(lon, lat, plan.kind, plan.mw, amps, volts)
 
+    @app.get("/api/easier")
+    def easier(lon: Lon, lat: Lat, plan: PlanQ):
+        """Buildings nearby of about that size where the grid has more to give."""
+        return engine.easier(round(lon, 5), round(lat, 5), plan.kind or plants.DEFAULT_INDOORS, plan.mw)
+
     @app.get("/api/buildings")
     def buildings(west: Lon, south: Lat, east: Lon, north: Lat):
         """The outlines in view, once the map is close enough to see one."""

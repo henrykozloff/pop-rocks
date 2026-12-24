@@ -168,6 +168,7 @@ export type Service = {
   helped: number; // with a roof of solar and a battery
   says: string;
   source: string;
+  plant: boolean; // it was built as a factory
 };
 // The country's industrial floor by the square, in million square feet, and how much of it could run
 export type Skyline = {
@@ -188,6 +189,17 @@ export type Outline = {
   lon: number;
   lat: number;
   at: number[];
+};
+// A building nearby where the wires outside have more to give
+export type Easier = {
+  name: string;
+  place: string;
+  sqft: number;
+  lon: number;
+  lat: number;
+  mi: number;
+  way: string;
+  why: string;
 };
 export type Place = { kind: string; label: string; sub: string; lon: number; lat: number; states?: string[] };
 export type Saved = {
@@ -244,6 +256,8 @@ export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
+export const easier = (at: { lon: number; lat: number }, kind: string) =>
+  get<Easier[]>(`api/easier?${query({ lon: at.lon, lat: at.lat, kind })}`);
 export const skyline = (kind: string) => get<Skyline>(`api/skyline?${query({ kind })}`);
 export const outlines = (west: number, south: number, east: number, north: number) =>
   get<Outline[]>(`api/buildings?${query({ west, south, east, north })}`);

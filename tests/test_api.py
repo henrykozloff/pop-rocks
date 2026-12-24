@@ -126,3 +126,11 @@ def test_the_map_of_floor_adds_up(web):
     assert sum(sky["lit"]) == pytest.approx(sky["share"] * sum(sky["floor"]), rel=0.01)
     lit = web.get("/api/lit.bin", params={"kind": "robotics"}).content
     assert len(lit) == sum(sky["count"])
+
+
+def test_easier_buildings_are_close_and_about_the_same_size(web):
+    spot = {"lon": -96.75299, "lat": 32.91133, "kind": "electronics"}
+    here = web.get("/api/building", params=spot).json()
+    found = web.get("/api/easier", params=spot).json()
+    assert found and all(b["mi"] <= 15 and 0.75 < b["sqft"] / here["sqft"] < 1.5 for b in found)
+    assert web.get("/api/easier", params={"lon": -117.0, "lat": 36.5}).json() == []

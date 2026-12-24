@@ -794,6 +794,24 @@ input[type="range"]::-webkit-slider-thumb {
 .amps small {
   margin-top: 0;
 }
+.nearby li {
+  border-top: 1px dashed var(--hair);
+}
+.nearby button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 10px;
+  border-radius: 11px;
+}
+.nearby button:hover {
+  background: var(--page);
+}
+.nearby small {
+  grid-column: 1 / -1;
+}
 .pickable li {
   display: block;
   padding: 0;

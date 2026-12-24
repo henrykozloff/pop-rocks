@@ -470,6 +470,7 @@ export function App() {
         )}
         {facts && page.view === "building" && (
           <BuildingReport
+            onOpen={(at) => openBuilding(at)}
             site={page.site}
             facts={facts}
             moment={moment}

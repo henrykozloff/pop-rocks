@@ -4,6 +4,7 @@ Most of it comes from EIA's Manufacturing Energy Consumption Survey for 2022: ye
 industry and what it was used for (table 5.3), and floor space (table 9.1). Dividing the two gives
 kWh a square foot. Everything from there to MW is Pop Rocks' own planning rule, spelled out below.
 Battery cells are too new for the survey, so they come from the loads two real plants asked for.
+Warehouses come from EIA's survey of commercial buildings for 2018 (tables C22 and E6).
 """
 
 from __future__ import annotations
@@ -56,6 +57,44 @@ def _survey(name, one, gwh, msqft, stages, height, note="", names=None, **uses):
 # `stages` is the order work moves through the building: (what it's called, what stands there, share of the floor,
 # which system it draws from). poprocks/layout.py turns it into a floor plan.
 KINDS = {
+    # Nobody publishes robot warehouses apart from ordinary ones, so this is where the busiest quarter of distribution
+    # centers starts: 7.8 kWh. An ordinary warehouse's air (2.5) and lights and controls (1.8) stay, and the rest moves goods.
+    "warehouse": _kind(
+        "Robot warehouse",
+        "a robot warehouse",
+        [
+            ("Receiving", "belts", 0.14, "motion"),
+            ("Robot storage", "racks", 0.42, "motion"),
+            ("Robot picking", "robots", 0.2, "motion"),
+            ("Packing lines", "belts", 0.12, "motion"),
+            ("Ship out", "racks", 0.12, "motion"),
+        ],
+        11,
+        {"motion": 3.5, "air": 2.5, "building": 1.8},
+        kwh_sqft=7.8,
+        note="No public survey separates robot warehouses from ordinary ones. The busiest quarter of US distribution centers starts at "
+        "{kwh:.1f} kWh a square foot a year, so Pop Rocks plans at twice that, for running day and night, plus a fifth for the "
+        "hottest day: {ask:.1f} watts a square foot.",
+        names={"motion": "Robots and conveyors"},
+    ),
+    # A refrigerated warehouse averages 29.6 kWh. What it uses beyond an ordinary one is counted as refrigeration.
+    "coldstore": _kind(
+        "Cold storage",
+        "an automated cold store",
+        [
+            ("Cold dock", "cold", 0.14, "cold"),
+            ("Robot storage", "racks", 0.46, "motion"),
+            ("Robot picking", "robots", 0.18, "motion"),
+            ("Blast freezers", "cold", 0.12, "cold"),
+            ("Ship out", "racks", 0.1, "motion"),
+        ],
+        12,
+        {"motion": 1.8, "cold": 24.3, "air": 1.7, "building": 1.8},
+        kwh_sqft=29.6,
+        note="US refrigerated warehouses use {kwh:.1f} kWh a square foot a year. Pop Rocks plans at twice that, for the busiest hours, "
+        "plus a fifth for the hottest day: {ask:.1f} watts a square foot. Freezers hardly rest, so this one leans high.",
+        names={"motion": "Robots and conveyors", "cold": "Refrigeration"},
+    ),
     # Panasonic Energy in De Soto, Kansas: 250 MW for 4.7 million square feet. BlueOval SK in Glendale, Kentucky:
     # 260 MW for 8.5 million. The split is a cell line measured at Johnson Controls (Yuan and others, 2017).
     "cells": _kind(
@@ -218,6 +257,11 @@ def ask_mw(kind: str, sqft: float) -> float:
 
 def tidy(mw: float) -> float:
     return round(float(mw), 2 if mw < 2 else 1 if mw < 20 else 0)
+
+
+def sized_by(kind: str) -> tuple[str, ...]:
+    """The sources (poprocks/sources.py) behind how much power a kind takes."""
+    return {"cells": ("cells", "cell_split"), "warehouse": ("cbecs",), "coldstore": ("cbecs",)}.get(kind, ("mecs",))
 
 
 def acres_needed(sqft: float) -> float:
