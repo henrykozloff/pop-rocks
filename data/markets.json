@@ -1,0 +1,12 @@
+[
+  {"id": "la", "name": "Los Angeles", "bounds": [-118.75, 33.6, -117.55, 34.3]},
+  {"id": "sf", "name": "SF Bay Area", "bounds": [-122.65, 37.2, -121.55, 38.15]},
+  {"id": "sea", "name": "Seattle", "bounds": [-122.75, 47.15, -121.85, 47.85]},
+  {"id": "dfw", "name": "Dallas Fort Worth", "bounds": [-97.65, 32.5, -96.45, 33.25]},
+  {"id": "aus", "name": "Austin", "bounds": [-98.2, 29.95, -97.3, 30.65]},
+  {"id": "hou", "name": "Houston", "bounds": [-95.85, 29.45, -94.85, 30.15]},
+  {"id": "pit", "name": "Pittsburgh", "bounds": [-80.35, 40.2, -79.6, 40.75]},
+  {"id": "ind", "name": "Indianapolis", "bounds": [-86.55, 39.5, -85.75, 40.05]},
+  {"id": "mia", "name": "Miami", "bounds": [-80.6, 25.55, -80.05, 26.15]},
+  {"id": "nyc", "name": "New York metro", "bounds": [-74.45, 40.5, -73.7, 41.0]}
+]
