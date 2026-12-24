@@ -220,6 +220,15 @@ export type Saved = {
   volts: number | null;
 };
 
+// What a pasted listing says: its power, the words that came from, and the buildings it could mean
+export type Listing = {
+  amps: number | null;
+  volts: number | null;
+  quote: string;
+  by: "address" | "size";
+  buildings: Place[];
+};
+
 // One saved building beside the others, all running the same thing. `ids` are the saved rows it stands for.
 export type Compared = {
   ids: number[];
@@ -282,6 +291,12 @@ export const bytes = async (path: string) => {
   return res.arrayBuffer();
 };
 export const search = (q: string) => get<Place[]>(`api/search?${query({ q })}`);
+export const read = (text: string) =>
+  get<Listing>("api/read", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: text.slice(0, 40_000) }),
+  });
 export const saved = () => get<Saved[]>("api/saved");
 export const compare = (kind: string) => get<Compared[]>(`api/compare?${query({ kind })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) =>

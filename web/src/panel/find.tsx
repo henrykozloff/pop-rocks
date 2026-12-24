@@ -11,10 +11,11 @@ type Props = {
   skip?: string; // a kind of place to leave out
   onText: (t: string) => void;
   onPick: (p: Place) => void;
+  onPaste?: (text: string) => void; // something longer than an address
 };
 
 // A box that finds places and buildings while you type
-export function Find({ label, hint, help, text, lost, skip, onText, onPick }: Props) {
+export function Find({ label, hint, help, text, lost, skip, onText, onPick, onPaste }: Props) {
   const [hits, setHits] = useState<Place[]>([]);
   const [at, setAt] = useState(0);
   const typing = useRef(false);
@@ -62,6 +63,12 @@ export function Find({ label, hint, help, text, lost, skip, onText, onPick }: Pr
           typing.current = true;
           setHits([]); // the old ones belong to what was typed before
           onText(e.target.value);
+        }}
+        onPaste={(e) => {
+          const got = e.clipboardData.getData("text").trim();
+          if (!onPaste || (got.length < 80 && !got.includes("\n"))) return;
+          e.preventDefault();
+          onPaste(got);
         }}
         onKeyDown={(e) => {
           if (!open) return;

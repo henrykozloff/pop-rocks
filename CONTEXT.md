@@ -39,6 +39,8 @@ What each part of the engine decides:
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
 - `scout.py`: the score. Power 35, land 15, workers 15, price 15, freight 10, looks like factory land 10. Cut in half when the
   land or the power fails.
+- `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 11 real quotes in
+  `data/truth/services.csv`.
 - `energy.py`: `shares` answers for every building at once, for the map. `plan` is one site: 12 months by 24 hours, with and without roof solar and a 4 hour battery. The ask to the utility never shrinks
   because of solar or the battery, since a cloudy week still happens.
 - `layout.py`: the floor plan the blueprint draws, in meters. `fit` lays it out inside a real outline, `plan` and `place` put a

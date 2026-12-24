@@ -31,6 +31,10 @@ Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 
+class Listing(BaseModel):
+    text: str = Field(max_length=40_000)
+
+
 class Save(BaseModel):
     name: str = Field(max_length=200)
     lon: Lon
@@ -219,6 +223,11 @@ def create(web: Path = WEB) -> FastAPI:
     @app.get("/api/search")
     def search(q: str = Query("", max_length=120)):
         return engine.search(q)
+
+    @app.post("/api/read")
+    def read(pasted: Listing):
+        """What a pasted listing says about its building and its power. The text is read here and kept nowhere."""
+        return engine.read(pasted.text)
 
     @app.get("/api/saved")
     def list_saved():

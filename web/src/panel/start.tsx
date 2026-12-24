@@ -10,7 +10,7 @@ type Props = {
   sky: Skyline | null;
   busy: string;
   onFit: (f: Fit) => void;
-  onBuilding: (at: { lon: number; lat: number }) => void;
+  onBuilding: (at: { lon: number; lat: number }, fit?: Fit) => void;
   onPlace: (p: Place) => void;
   onLand: () => void;
 };
@@ -23,6 +23,8 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
   const [text, setText] = useState("");
   const [lost, setLost] = useState("");
   const [there, setThere] = useState("");
+  const [said, setSaid] = useState("");
+  const [could, setCould] = useState<Place[]>([]); // the buildings a listing might mean
   const kind = useId();
 
   const pick = (p: Place) => {
@@ -31,6 +33,27 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
     if (p.kind === "building") return onBuilding(p);
     setThere(p.label);
     onPlace(p);
+  };
+  // A whole listing carries the one number the map can't have: the amps the building really has
+  const read = async (listing: string) => {
+    const got = await api.read(listing).catch(() => null);
+    if (!got) return setLost("That listing couldn't be read. Type the address instead.");
+    const with_ = { ...fit, amps: got.amps, volts: got.volts === 480 ? null : got.volts };
+    const says = got.amps ? `The listing says ${count(got.amps)} amps at ${count(got.volts!)} volts` : "";
+    onFit(with_);
+    setText("");
+    setLost("");
+    if (got.by === "address" && got.buildings.length === 1) return onBuilding(got.buildings[0], with_);
+    setCould(got.buildings);
+    if (got.buildings.length)
+      return setSaid(
+        (says && `${says}. `) +
+          (got.by === "address"
+            ? "It names several buildings. Which one is it?"
+            : "Its address isn't on the map, but these are about its size and in or near that town. Is it one of them?"),
+      );
+    if (says) return setSaid(`${says}. Its address isn't on the map, so type the town and click the building.`);
+    setLost("No address or amps found in that. Paste the part with the address, or type it.");
   };
   const go = async () => {
     if (!text.trim()) return setLost("Type an address or a town first.");
@@ -52,12 +75,29 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
       <Find
         label="Which building?"
         hint="Street address or town"
-        help={there ? `Here is ${there}. Click a building on the map.` : "Or click your way down to it on the map"}
+        help={
+          there
+            ? `Here is ${there}. Click a building on the map.`
+            : said || "Or paste its listing here, or click your way down to it on the map"
+        }
         text={text}
         lost={lost}
         onText={(t) => (setText(t), setLost(""), setThere(""))}
         onPick={pick}
+        onPaste={read}
       />
+      {could.length > 0 && (
+        <ul className="nearby">
+          {could.map((b) => (
+            <li key={`${b.lon},${b.lat}`}>
+              <button type="button" onClick={() => onBuilding(b, fit)}>
+                <span>{b.label}</span>
+                <span>{b.sub}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="field">
         <label htmlFor={kind}>What should it run?</label>
         <select id={kind} value={fit.kind} onChange={(e) => onFit({ ...fit, kind: e.target.value })}>

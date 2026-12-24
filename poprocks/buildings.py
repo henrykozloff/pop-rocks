@@ -165,16 +165,19 @@ class Buildings:
                 for r in self._rows(select(buildings).where(c.name_key >= start, c.name_key < start + "~").limit(200))
             ]
         found.sort(key=lambda f: (-f[0], -f[1]["sqft"]))
-        return [
-            {
-                "kind": "building",
-                "label": ", ".join(p for p in (title(r), r["city"], r["state"]) if p),
-                "sub": f"{r['sqft']:,} sq ft",
-                "lon": r["lon"],
-                "lat": r["lat"],
-            }
-            for _, r in found[:limit]
-        ]
+        return [as_place(r) for _, r in found[:limit]]
+
+
+def as_place(r: dict) -> dict:
+    """A building the way the search box lists it."""
+    return {
+        "kind": "building",
+        "label": ", ".join(p for p in (title(r), r["city"], r["state"]) if p),
+        "sub": f"{r['sqft']:,} sq ft",
+        "sqft": r["sqft"],
+        "lon": r["lon"],
+        "lat": r["lat"],
+    }
 
 
 def matches(typed: list[str], real: list[str]) -> float:

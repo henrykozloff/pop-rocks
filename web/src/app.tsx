@@ -122,7 +122,10 @@ export function App() {
       return run(
         READING.building,
         () => api.building(to.at, to.fit),
-        (site) => (setFit({ ...to.fit, amps: null }), put({ view: "building", fit: to.fit, site })),
+        (site) => (
+          setFit({ kind: to.fit.kind, amps: null, volts: null }),
+          put({ view: "building", fit: to.fit, site })
+        ),
       );
     const { ask, spot } = to;
     if (to.view === "list")
@@ -149,14 +152,16 @@ export function App() {
       (site) => show({ view: "site", ask: with_, site }),
     );
   };
-  // A service that was typed in belongs to one building, so the next one starts from what is usual
-  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { ...fit, amps: null, volts: null }) => {
+  // A service that was typed in belongs to one building, so the next one starts from what is usual. Only a pasted
+  // listing leaves its amps in `fit`, for the building that gets clicked next
+  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = fit) => {
     stage.current?.map.light(null);
     run(
       READING.building,
       () => api.building(at, with_),
       (site) => {
         setMoment((m) => ({ ...m, solar: false, battery: false }));
+        setFit({ kind: with_.kind, amps: null, volts: null });
         show({ view: "building", fit: with_, site });
       },
     );

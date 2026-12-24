@@ -231,9 +231,11 @@ function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: 
         volts
       </span>
       {service.known ? (
-        <button type="button" className="text" onClick={() => onFit({ ...fit, amps: null })}>
-          Go back to what is usual, {count(service.usual)} amps
-        </button>
+        service.amps !== service.usual && (
+          <button type="button" className="text" onClick={() => onFit({ ...fit, amps: null })}>
+            Go back to what is usual, {count(service.usual)} amps
+          </button>
+        )
       ) : (
         <small>
           {service.plant

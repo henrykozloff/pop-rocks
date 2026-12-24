@@ -9,11 +9,11 @@ from functools import cached_property, lru_cache
 import numpy as np
 import shapely
 
-from poprocks import db, energy, ground, layout, power, report, rules, scout, service
+from poprocks import db, energy, ground, layout, listing, power, report, rules, scout, service
 from poprocks.albers import project
 from poprocks.around import Local, around
 from poprocks.atlas import Atlas, miles_between
-from poprocks.buildings import Buildings, title
+from poprocks.buildings import Buildings, as_place, key, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
@@ -26,6 +26,7 @@ NEIGHBORS_M = 1100  # how far out the blueprint draws the big buildings next doo
 USUAL_HEIGHT = 9.8  # meters, 32 feet clear: what Pop Rocks draws when the map has no height
 CELL_KM = 24  # the map's squares of industrial floor
 AWAY_MI, LOOK_AT, M_PER_MI = 15, 60, 1609.34  # how far to look for an easier building, and at how many
+NEAR_TOWN_M = 16_000  # how far from the middle of town a listed building may stand
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
 
@@ -237,6 +238,41 @@ class Engine:
         return self._site(site_id, round(float(lon), 5), round(float(lat), 5), **plant(kind, sqft, mw))
 
     # ---------- one building ----------
+
+    def read(self, text: str) -> dict:
+        """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
+        own address, so the one whose size matches comes first."""
+        told, said = listing.read(text), f" {key(text)} "
+        found = {}
+        for street in told["streets"]:
+            for b in self.buildings.search(street, limit=40):
+                city = b["label"].split(", ")[-2] if b["label"].count(", ") > 1 else ""
+                named = bool(city) and f" {key(city)} " in said
+                near = abs(math.log(b["sqft"] / told["sqft"])) if told["sqft"] else 0
+                if named or not city and told["sqft"] and near < 0.02:  # every state has a 100 Main Street
+                    found.setdefault((b["lon"], b["lat"]), ((not named, near), b))
+        best = [b for _, b in sorted(found.values(), key=lambda f: f[0])]
+        return {
+            **{k: told[k] for k in ("amps", "volts", "quote")},
+            "by": "address" if best else "size",
+            "buildings": best[:5] or self._by_size(told),
+        }
+
+    def _by_size(self, told: dict) -> list[dict]:
+        """A third of the buildings have no address on the map. Their size and the town still give them away."""
+        if not told["sqft"]:
+            return []
+        b = self.buildings
+        for street, after in zip(told["streets"], told["after"]):
+            towns = (self.places.town_in(" ".join([street, *after[:n]])) for n in range(len(after), 0, -1))
+            if not (town := next((t[0] for t in towns if t), None)):
+                continue
+            ids = b.near(town["lon"], town["lat"], NEAR_TOWN_M)
+            off = np.abs(np.log(b.sqft[ids] / told["sqft"]))
+            ids = ids[np.argsort(off)][: min(4, int((off < 0.06).sum()))]
+            if len(ids):
+                return [as_place(r) for r in b.get(ids)]
+        return []
 
     def search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""

@@ -97,6 +97,18 @@ def test_saved_buildings_side_by_side(web):
     assert web.get("/api/compare").json() == []
 
 
+def test_a_pasted_listing_finds_its_building(web):
+    """By its address, or by its size when the map has no address for it. The broker's own address doesn't count."""
+    ends = "Call the broker at 100 Main Street, Suite 200."
+    read = lambda text: web.post("/api/read", json={"text": f"FOR LEASE. {text} {ends}"}).json()
+    got = read("6207 Cajon Boulevard, San Bernardino, CA. 830,750 SF. Power: 4,000 amp, 480/277v.")
+    assert (got["amps"], got["volts"], got["by"]) == (4000, 480, "address")
+    assert [b["label"] for b in got["buildings"]] == ["6207 Cajon Blvd, San Bernardino, CA"]
+    got = read("1702 Springdale Drive, Clinton, SC 29325. 566,479 SF.")
+    assert got["amps"] is None and got["by"] == "size" and "Clinton" in got["buildings"][0]["label"]
+    assert read("Nothing to see.")["buildings"] == []
+
+
 def test_the_map_and_the_list_agree(web):
     """The dots answer with one digit a site. They have to match the ranking digit for digit."""
     ask = {"kind": "cells", "sqft": 2_000_000, "states": "OH,IN"}
