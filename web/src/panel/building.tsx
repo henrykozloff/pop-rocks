@@ -18,6 +18,7 @@ type Props = {
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
   onFit: (change: Partial<Fit>) => void;
   onOpen: (at: { lon: number; lat: number }) => void;
+  onFind: () => void;
   onPrint: () => void;
 };
 
@@ -35,6 +36,7 @@ export function BuildingReport({
   onMoment,
   onFit,
   onOpen,
+  onFind,
   onPrint,
 }: Props) {
   const service = site.service!,
@@ -137,7 +139,7 @@ export function BuildingReport({
         </ul>
       </section>
 
-      {service.short_amps > 0 && <Nearby site={site} onOpen={onOpen} />}
+      {service.short_amps > 0 && <Nearby site={site} onOpen={onOpen} onFind={onFind} />}
       <Call call={site.call} />
       <Power site={site} moment={moment} onFocus={onFocus} />
       {site.groups.map((g) => (
@@ -176,7 +178,7 @@ export function BuildingReport({
 }
 
 // When this one falls short: buildings about its size, a short drive away, where the grid has more to give
-function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
+function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" | "onFind">) {
   const [found, setFound] = useState<Easier[]>([]);
   useEffect(() => {
     let live = true;
@@ -189,7 +191,12 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
       live = false;
     };
   }, [site]);
-  if (!found.length) return null;
+  const find = (
+    <button className="text" onClick={onFind}>
+      Find buildings near here for all {count(site.sqft)} square feet
+    </button>
+  );
+  if (!found.length) return <section className="card">{find}</section>;
   return (
     <section className="card">
       <h2>More room on the grid nearby</h2>
@@ -213,6 +220,7 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
           </li>
         ))}
       </ul>
+      {find}
     </section>
   );
 }

@@ -59,7 +59,7 @@ export function Results({ facts, found, ask, onOpen, onLight, onChange }: Props)
               <span className="score">{s.score}</span>
               <span className="more">
                 <span className={`level ${s.level}`}>{s.label}</span>
-                {detail(s)}
+                {detail(s)}. {weighs(s)}.
               </span>
               {(s.flood || s.zoning) && <span className="warn">{[s.flood, s.zoning].filter(Boolean).join(". ")}</span>}
             </button>
@@ -82,6 +82,20 @@ function detail(s: Pick) {
       ? "no strong substation close by"
       : `${s.supply_kv ? `${s.supply_kv.toFixed(0)}\u00a0kV ` : ""}${s.supply_tap ? "line" : "substation"} ${miles(s.supply_mi)} away`;
   return `, ${wire}, ${s.cents.toFixed(1)}¢ a kWh`;
+}
+
+const WORDS: Record<string, string> = {
+  power: "the grid",
+  land: "land",
+  people: "factory workers",
+  price: "power price",
+  freight: "freight",
+  record: "other factories around",
+};
+// The score in words: what lifts this site the most and what holds it back
+function weighs({ parts }: Pick) {
+  const [best, ...rest] = [...parts].sort((a, b) => b.value - a.value);
+  return `Best on ${WORDS[best.id]}, weakest on ${WORDS[rest[rest.length - 1].id]}`;
 }
 
 function funnel(f: Found, place: string) {

@@ -11,12 +11,13 @@ type Props = {
   onNeed: (change: Partial<Need>) => void;
   onOpen: (at: { lon: number; lat: number }) => void;
   onLight: (id: number | null) => void;
+  backTo: string;
   onBack: () => void;
   onLand: () => void;
 };
 
 // For a client with a need and no building yet: the buildings in one place whose power likely covers it
-export function Finder({ facts, need, found, onNeed, onOpen, onLight, onBack, onLand }: Props) {
+export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, onBack, onLand }: Props) {
   const kind = useId(),
     size = useId(),
     now = count(need.sqft);
@@ -32,7 +33,7 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, onBack, on
   return (
     <section className="results">
       <button className="text back" onClick={onBack}>
-        Start over
+        {backTo}
       </button>
       <h1 className="title">
         Buildings {!where ? "in the lower 48" : inside ? `in ${place(need)}` : `near ${where.label}`}
@@ -144,6 +145,7 @@ function told(f: Matches, need: Need) {
 
 // What the grid outside could add
 function more(b: Match) {
+  if (b.spare === 0) return "The utility shows no spare room close by.";
   if (b.spare !== null)
     return b.level === "yes"
       ? `The utility shows ${mw(b.spare)} spare close by.`

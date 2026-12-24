@@ -545,7 +545,8 @@ export function App() {
             onNeed={(change) => find({ ...page.need, ...change })}
             onOpen={(at) => openBuilding(at)}
             onLight={(id) => stage.current?.map.light(id)}
-            onBack={() => goTo("start")}
+            backTo={page.from === "building" ? "Back to the building" : "Start over"}
+            onBack={() => (page.from === "building" ? back() : goTo("start"))}
             onLand={() => goTo("land")}
           />
         )}
@@ -564,6 +565,7 @@ export function App() {
         {facts && page.view === "building" && (
           <BuildingReport
             onOpen={(at) => openBuilding(at)}
+            onFind={() => find({ kind: page.site.kind, sqft: page.site.sqft, where: near(page.site) })}
             site={page.site}
             facts={facts}
             moment={moment}
