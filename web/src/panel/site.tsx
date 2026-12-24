@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Row, Site, Start } from "../api";
-import { count, money, mw } from "../format";
+import { count, money, mw, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
 type Props = {
@@ -49,7 +49,7 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
           Can the grid feed {mw(site.mw)} here?
           <strong>{answer.label}</strong>
         </h2>
-        <p>{answer.why}</p>
+        <p>{tight(answer.why)}</p>
         {answer.reach_mw > site.mw && (
           <p>
             Lines this size often serve up to about {answer.reach_mw}&nbsp;MW. Only the utility knows how much of that
@@ -252,7 +252,7 @@ function Fact({ row }: { row: Row }) {
     <div className={row.flag ? "fact flag" : "fact"}>
       <dt>{row.label}</dt>
       <dd>{row.value}</dd>
-      {row.detail && <p>{row.detail}</p>}
+      {row.detail && <p>{tight(row.detail)}</p>}
       {row.source && <small>{row.source}</small>}
     </div>
   );

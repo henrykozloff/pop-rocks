@@ -35,3 +35,6 @@ export const MONTHS = [
 
 export const miles = (mi: number) =>
   mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;
+
+// The same for whole sentences that come from the engine
+export const tight = (text: string) => text.replace(/(\d) (MW|GW|kV|miles)\b/g, "$1\u00a0$2");
