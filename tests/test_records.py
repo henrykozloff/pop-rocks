@@ -116,7 +116,7 @@ def test_a_meter_shows_up_on_the_page(web):  # noqa: F811
         SHOWN["meters"].items(), key=lambda x: x[1]["kwh"] / x[1]["sqft"] if x[0] not in SHOWN["permits"] else 0
     )
     said = web.get("/api/building", params=at(spot)).json()
-    assert said["service"]["by"] == "meter" and "at least" in said["answer"]["why"]
+    assert said["service"]["by"] == "meter" and "kWh on record for" in said["answer"]["why"]
     row = said["record"]["rows"][-1]
     assert str(m["year"]) in row["label"] and "kWh" in row["value"] and row["url"].startswith("https://")
 

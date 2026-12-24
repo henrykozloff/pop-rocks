@@ -41,6 +41,12 @@ REPORTS = {
         "https://opendataphilly.org/datasets/large-building-energy-benchmarking-data/",
     ),
 }
+# Meters that were made public some other way. These say so in their own words
+OTHERS = {
+    "Massachusetts": "Reported by the owner to the State of Massachusetts",
+    "City of Tallahassee": "The city's own bond report, from what its utility billed",
+    "Snohomish County PUD": "The Daily Herald, from the utility's records",
+}
 
 
 def page(c: dict) -> str:
@@ -96,12 +102,19 @@ def main():
         r["building"]: {"kwh": int(r["kwh"]), "sqft": int(r["sqft"]), "year": int(r["year"]), "source": r["source"]}
         for r in filter(here, read("metered_buildings"))
     }
+    reports = {k: {"name": name, "url": url} for k, (name, url) in REPORTS.items()}
+    # The robot warehouses whose meters are known from somewhere else. Their roof is what the map has, floors and all
+    with (ROOT / "data" / "truth" / "robot_warehouses.csv").open() as f:
+        for r in csv.DictReader(f):
+            if r["building"] and r["building"] not in meters:
+                meters[r["building"]] = {k: int(r[k]) for k in ("kwh", "sqft", "year")} | {"source": r["source"]}
+                if r["source"] in OTHERS:
+                    reports[r["source"]] = {"name": r["source"], "url": r["meter_url"], "said": OTHERS[r["source"]]}
     listings = {
         r["building"]: {"amps": round(r["amps"]), "words": r["quote"], "url": r["url"]}
         for r in comps.listings()
         if r["building"] and here(r)
     }
-    reports = {k: {"name": name, "url": url} for k, (name, url) in REPORTS.items()}
     told = {"permits": permits, "meters": meters, "listings": listings, "reports": reports}
     OUT.write_text(json.dumps(told, separators=(",", ":")))
     whole = sum(any(p["covers"] == "building" for p in its) for its in permits.values())

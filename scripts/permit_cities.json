@@ -209,6 +209,7 @@
     "place": "Cleveland, OH",
     "reader": "arcgis",
     "url": "https://services3.arcgis.com/dty2kHktVXHrqO8i/arcgis/rest/services/Building_Permits/FeatureServer/0/query",
+    "page": "https://data.clevelandohio.gov",
     "words": "WORK_DESCRIPTION",
     "address": [
       "PRIMARY_ADDRESS"
@@ -226,6 +227,7 @@
     "place": "Detroit, MI",
     "reader": "arcgis",
     "url": "https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/bseed_trades_permits/FeatureServer/0/query",
+    "page": "https://data.detroitmi.gov",
     "words": "work_description",
     "address": [
       "address"
@@ -244,6 +246,7 @@
     "place": "Fort Worth, TX",
     "reader": "arcgis",
     "url": "https://services5.arcgis.com/3ddLCBXe1bRt7mzj/arcgis/rest/services/CFW_Open_Data_Development_Permits_View/FeatureServer/0/query",
+    "page": "https://data.fortworthtexas.gov",
     "words": "B1_WORK_DESC",
     "address": [
       "Addr_No",
@@ -261,6 +264,7 @@
     "place": "Irving, TX",
     "reader": "arcgis",
     "url": "https://services3.arcgis.com/OfsJXUlu8pSkbl7B/arcgis/rest/services/Commercial_Permits_Issued_2_15_22_Present/FeatureServer/0/query",
+    "page": "https://data-cityofirving.opendata.arcgis.com",
     "words": "Project_Description",
     "address": [
       "Address"
@@ -350,6 +354,7 @@
     "place": "Baltimore, MD",
     "reader": "arcgis",
     "url": "https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/Housing_and_Building_Permits__2015_to_2018/FeatureServer/0/query",
+    "page": "https://data.baltimorecity.gov",
     "words": "Description",
     "address": [
       "Address"
@@ -363,6 +368,7 @@
     "place": "Baltimore, MD",
     "reader": "arcgis",
     "url": "https://baltegis.baltimorecity.gov/mapping/rest/services/Housing/DHCD_Open_Baltimore_Datasets/FeatureServer/3/query",
+    "page": "https://data.baltimorecity.gov",
     "words": "Description",
     "address": [
       "Address"
@@ -407,6 +413,7 @@
     "place": "Tucson, AZ",
     "reader": "arcgis",
     "url": "https://gis.tucsonaz.gov/public/rest/services/PublicMaps/PermitsCode/MapServer/81/query",
+    "page": "https://gisdata.tucsonaz.gov",
     "words": "DESCRIPTION",
     "address": [
       "ADDRESS"
@@ -425,6 +432,7 @@
     "place": "Tucson, AZ",
     "reader": "arcgis",
     "url": "https://gis.tucsonaz.gov/public/rest/services/MapTucsonSearches/PermitCodeSearch/MapServer/1/query",
+    "page": "https://gisdata.tucsonaz.gov",
     "words": "DESCRIPTION",
     "address": [
       "ADDRESS"
@@ -442,6 +450,7 @@
     "place": "Tempe, AZ",
     "reader": "arcgis",
     "url": "https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0/query",
+    "page": "https://data.tempe.gov",
     "words": "Description",
     "address": [
       "OriginalAddress1"
@@ -460,6 +469,7 @@
     "place": "Aurora, CO",
     "reader": "arcgis",
     "url": "https://ags.auroragov.org/aurora/rest/services/OpenData/MapServer/44/query",
+    "page": "https://data-auroraco.opendata.arcgis.com",
     "words": "FolderDescription",
     "address": [
       "Address"
@@ -477,6 +487,7 @@
     "place": "Phoenix, AZ",
     "reader": "arcgis",
     "url": "https://mapportal.phoenix.gov/pds/rest/services/ShapePHX/ShapePHXPermitsPoints_DL/MapServer/0/query",
+    "page": "https://www.phoenixopendata.com",
     "words": "SCOPE",
     "address": [
       "ADDRESS"
@@ -494,6 +505,7 @@
     "place": "Las Vegas, NV",
     "reader": "arcgis",
     "url": "https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/BuildingPermits_MapData/FeatureServer/0/query",
+    "page": "https://opendataportal-lasvegas.opendata.arcgis.com",
     "words": "DESCRIPTION",
     "address": [
       "PROPERTY"

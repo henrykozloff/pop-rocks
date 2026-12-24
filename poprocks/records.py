@@ -54,8 +54,8 @@ class Records:
 
     def service(self, row: dict, guess: float) -> tuple[float, dict | None]:
         """The amps at 480 volts to start from, and the record behind them. The newest permit for the whole building beats
-        what its listing says, and either beats the `guess` from its size. A meter only counts when it proves them too
-        small: a service has to carry the busy hours, which stand at least half again over the yearly average."""
+        what its listing says, and either beats the `guess` from its size. A meter only counts when it shows them to
+        be too small: a service has to carry the busy hours, which usually stand half again over the yearly average."""
         permit = next((p for p in self.permits(row) if p["covers"] == "building"), None)
         said = None if permit else self.listing(row)
         amps = at_480(permit) if permit else said["amps"] if said else guess
