@@ -210,7 +210,7 @@ for f in json.load(open(RAW / "ne_places.geojson"))["features"]:
     p = f["properties"]
     if p["adm0_a3"] != "USA" or not NAME_TO_ABBR.get(p["adm1name"]):
         continue
-    places.append({"name": p["name"], "kind": "city", "state": NAME_TO_ABBR[p["adm1name"]], "lon": round(p["longitude"], 4),
+    places.append({"name": {"Barlett": "Bartlett"}.get(p["name"], p["name"]), "kind": "city", "state": NAME_TO_ABBR[p["adm1name"]], "lon": round(p["longitude"], 4),
                    "lat": round(p["latitude"], 4), "pop": int(p["pop_max"] or 0)})
 places.sort(key=lambda x: -x["pop"])
 places += sorted(county_centroids, key=lambda x: (x["state"], x["name"]))

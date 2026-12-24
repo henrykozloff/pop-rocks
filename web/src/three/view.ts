@@ -70,35 +70,58 @@ export class Flight {
 }
 
 // Text pinned to points in the scene. Plain HTML, so it stays sharp and can be read aloud.
+// Ones added with `spread` slide up out of each other's way.
 export class Pins {
   private items = new Map<HTMLElement, THREE.Vector3>();
+  private lift = new Map<HTMLElement, number>();
   private v = new THREE.Vector3();
 
   constructor(public host: HTMLElement) {}
 
-  add(el: HTMLElement, at: THREE.Vector3) {
+  add(el: HTMLElement, at: THREE.Vector3, spread = false) {
     this.items.set(el, at);
+    if (spread) this.lift.set(el, 0);
     this.host.appendChild(el);
     return el;
   }
 
   remove(el: HTMLElement) {
     this.items.delete(el);
+    this.lift.delete(el);
     el.remove();
   }
 
   clear() {
     for (const el of this.items.keys()) el.remove();
     this.items.clear();
+    this.lift.clear();
   }
 
   place(camera: THREE.Camera, width: number, height: number) {
+    const taken: { x: number; y: number; w: number; h: number }[] = [];
     for (const [el, at] of this.items) {
       this.v.copy(at).project(camera);
       const x = ((this.v.x + 1) / 2) * width, y = ((1 - this.v.y) / 2) * height;
       const off = this.v.z > 1 || x < -200 || y < -100 || x > width + 200 || y > height + 100;
       el.style.visibility = off ? "hidden" : "";
-      if (!off) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      if (off) continue;
+      const was = this.lift.get(el);
+      if (was === undefined || el.hidden) {
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        continue;
+      }
+      const w = el.offsetWidth + 6, h = el.offsetHeight + 6;
+      // Stay readable at the edge while the spot itself is still in view
+      const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y, w, h };
+      for (let tries = 0; tries < taken.length; tries++) {
+        const hit = taken.find((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h);
+        if (!hit) break;
+        box.y = hit.y - box.h;
+      }
+      taken.push(box);
+      const now = mix(was, box.y - y, 0.25);
+      this.lift.set(el, now);
+      el.style.transform = `translate(${box.x.toFixed(1)}px, ${(y + now).toFixed(1)}px)`;
     }
   }
 }

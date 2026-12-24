@@ -5,6 +5,8 @@ mistakes an estimate for a published number.
 """
 from __future__ import annotations
 
+import re
+
 from poprocks import energy, layout, power, scout
 from poprocks.plants import KINDS, RUN_FACTOR, acres_needed, why
 from poprocks.sources import SOURCES, tag
@@ -117,7 +119,8 @@ def other_rows(facts: dict) -> list[dict]:
 def call(facts: dict, supply: dict | None, mw: float, answer: dict) -> dict:
     """Who to ring next, and what to ask so the answer is useful."""
     util = facts["utility"]
-    where = f"the {supply['name']} substation" if supply and supply["name"] and not supply["est"] else f"the {supply['kv']:.0f} kV substation {power.fmt_mi(supply['mi'])} away" if supply and supply["kv"] else "the closest substation"
+    named = supply and supply["name"] and not supply["est"]
+    where = f"the {re.sub(r' substation$', '', supply['name'], flags=re.I)} substation" if named else f"the {supply['kv']:.0f} kV substation {power.fmt_mi(supply['mi'])} away" if supply and supply["kv"] else "the closest substation"
     ask = [f"Does {where} have room for {power.fmt_mw(mw)} of new load, and what is the earliest date it could flow?",
            "If a battery on site covers the grid's busiest hours, could the plant connect sooner?"]
     return {"utility": util and util["name"], "sure": bool(util and util["sure"]), "others": util["others"] if util else [], "ask": ask,

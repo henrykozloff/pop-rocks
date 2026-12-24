@@ -66,10 +66,10 @@ export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: M
           </select>
         </p>
         <button onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play the day"}</button>
-        <button onClick={() => (onLook(near ? "around" : "plant"), setNear(!near))}>{near ? "See the land around it" : "Back to the plant"}</button>
+        <button className="look" onClick={() => (onLook(near ? "around" : "plant"), setNear(!near))}>{near ? "See the land around it" : "Back to the plant"}</button>
         <span className="push" />
-        <Toggle on={moment.solar} label={`Roof solar, ${mw(energy.solar_mwp)}`} onChange={(solar) => onMoment((m) => ({ ...m, solar }))} />
-        <Toggle on={moment.battery} label={`Battery, ${Math.round(energy.battery_mwh)} MWh`} onChange={(battery) => onMoment((m) => ({ ...m, battery }))} />
+        <Toggle on={moment.solar} label="Roof solar" size={mw(energy.solar_mwp)} onChange={(solar) => onMoment((m) => ({ ...m, solar }))} />
+        <Toggle on={moment.battery} label="Battery" size={`${Math.round(energy.battery_mwh)} MWh`} onChange={(battery) => onMoment((m) => ({ ...m, battery }))} />
       </div>
       <div className="deck-now">
         <span className="key grid">{now.grid < -0.05 ? `Back to the grid ${mw(-now.grid)}` : `Grid ${mw(Math.max(0, now.grid))}`}</span>
@@ -108,11 +108,14 @@ export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: M
   );
 }
 
-function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+function Toggle({ on, label, size, onChange }: { on: boolean; label: string; size: string; onChange: (on: boolean) => void }) {
   return (
     <button className="toggle" role="switch" aria-checked={on} onClick={() => onChange(!on)}>
       <i />
-      {label}
+      <span>
+        {label}
+        <small>, {size}</small>
+      </span>
     </button>
   );
 }

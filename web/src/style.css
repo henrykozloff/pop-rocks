@@ -195,6 +195,7 @@ blockquote { margin: 12px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid v
 .clock option { color: var(--pine); }
 .push { flex: 1; }
 .deck .toggle { display: flex; align-items: center; gap: 9px; }
+.deck small { font-size: inherit; color: inherit; }
 .toggle i { width: 28px; height: 16px; border-radius: 8px; background: rgb(159 217 192 / 0.25); position: relative; transition: background 0.2s; }
 .toggle i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
 .toggle[aria-checked="true"] i { background: var(--grid); }
@@ -225,7 +226,12 @@ blockquote { margin: 12px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid v
   .working { left: 16px; top: 16px; }
   .deck { left: 8px; right: 8px; bottom: calc(50vh + 8px); padding: 10px 12px; }
   .deck svg { height: 52px; }
-  .deck-now, .deck-axis { display: none; }
+  .deck-now, .deck-axis, .deck .look, .deck small, .deck .push, .tag.place, .tag.stage { display: none; }
+  .deck-top { flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; }
+  .deck-top button { padding: 6px 8px; font-size: 12.5px; white-space: nowrap; }
+  .deck .toggle { gap: 6px; }
+  .clock { flex: 1; flex-direction: column; gap: 0; min-width: 0; font-size: 16px; white-space: nowrap; }
+  .clock select { appearance: none; padding: 0; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }

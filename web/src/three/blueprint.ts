@@ -144,7 +144,7 @@ export class BlueprintView {
     const value = document.createElement("b");
     value.textContent = detail;
     el.append(Object.assign(document.createElement("span"), { textContent: title }), value);
-    this.pins.add(el, at);
+    this.pins.add(el, at, kind !== "stage");
     return value;
   }
 
@@ -417,8 +417,9 @@ export class BlueprintView {
     this.left = left;
     this.dpr = dpr;
     this.camera.aspect = w / h;
-    // The panel covers the left and the day chart the bottom, so the middle of the view moves up and right
-    this.camera.setViewOffset(w, h, -left / 2, left ? 105 : 40, w, h);
+    // The panel covers the left and the day chart the bottom, so the middle of the view moves up and right.
+    // On a phone the panel is below, and only the chart is in the way
+    this.camera.setViewOffset(w, h, -left / 2, left ? 105 : h * 0.17, w, h);
     for (const m of this.fat) m.resolution.set(w, h);
   }
 
