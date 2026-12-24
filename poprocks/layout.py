@@ -334,30 +334,32 @@ def fit(
 
     # The main run follows the back wall from the yard, then drops down the middle of each stage
     top = round(height - 1.2, 1)
-    back = lambda x: round((runs(shape, x) or [[z0, z1]])[0][0] + 3, 1)
     mids = [round((s["x0"] + s["x1"]) / 2, 1) for s in stages]
-    start = [[substation["x"], 3, substation["z"]], [substation["x"], top, back(substation["x"])]]
+    begin = substation["x"]
 
-    def run(x: float, y: float) -> list[list[float]]:
-        way = sorted(
-            (m for m in mids if min(x, substation["x"]) < m < max(x, substation["x"])), reverse=x < substation["x"]
-        )
-        path, last = [list(p) for p in start], start[-1][2]
-        path[-1][1] = y
-        for m in [*way, x]:
-            if back(m) != last:  # the wall steps in or out, so the run turns two corners
-                bend = round((path[-1][0] + m) / 2, 1)
-                path += [[bend, y, last], [bend, y, back(m)]]
-                last = back(m)
-            path.append([m, y, last])
-        return path
+    def run(x: float, y: float, drop: bool = False) -> list[list[float]]:
+        way, room = [], None
+        for v in np.linspace(begin, x, max(2, int(abs(x - begin) / 2) + 1)):
+            rooms = runs(shape, v) or [[z0, z1]]
+            # A courtyard splits the floor in two, and the run stays in the part it is in
+            room = next((r for r in rooms if room and r[0] < room[1] - 4 and r[1] > room[0] + 4), rooms[0])
+            way.append((round(float(v), 1), round(room[0] + 3, 1)))
+        line = way[:1]
+        for (ax, az), (bx, bz) in zip(way, way[1:]):
+            if abs(az - bz) > 3 * abs(ax - bx):  # the wall steps in or out here, so the run turns a corner indoors
+                line.append((ax, bz) if bz > az else (bx, az))
+            line.append((bx, bz))
+        line = shapely.get_coordinates(shapely.simplify(shapely.LineString(line), 0.5)).round(1).tolist()
+        if drop:
+            line.append([line[-1][0], round(max(room[1] - 6, line[-1][1]), 1)])
+        return [[begin, 3, substation["z"]], *([vx, y, vz] for vx, vz in line)]
 
     feeds = [
         {
             "system": s["system"],
             "share": s["share"],
             "to": s["name"],
-            "path": [*run(m, top), [m, top, round(s["front"] - 6, 1)]],
+            "path": run(m, top, drop=True),
         }
         for s, m in zip(stages, mids)
     ]

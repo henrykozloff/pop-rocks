@@ -191,12 +191,13 @@ export class Flow {
         blending: THREE.AdditiveBlending,
         uniforms: { ...shared, ...this.u },
         vertexShader: /* glsl */ `
-        attribute float along, far; uniform float uPower, uWide; varying float vAlong, vY, vFar;
+        attribute float along, far; uniform float uPower, uWide, uReach; varying float vAlong, vY, vFar;
         void main() {
           vAlong = along; vFar = far;
           // Never thinner than a line on screen, however far away
           vec4 mid = modelViewMatrix * vec4(position - normal, 1.0);
           float r = max(uWide * (0.16 + 0.55 * sqrt(abs(uPower))), -mid.z * 0.0011 * (0.6 + 0.9 * sqrt(abs(uPower))));
+          r *= mix(1.0, 0.4, smoothstep(uReach - 4.0, uReach + 1.0, far)); // a dead stretch is only a thin line
           vec4 w = modelMatrix * vec4(position - normal + normal * r, 1.0);
           vY = w.y;
           gl_Position = projectionMatrix * viewMatrix * w;

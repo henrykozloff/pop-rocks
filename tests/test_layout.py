@@ -1,6 +1,7 @@
 """The blueprint's floor plan, in meters from the middle of the building."""
 
 import pytest
+import shapely
 
 from poprocks import layout
 from poprocks.plants import KINDS, MAX_SQFT, MIN_SQFT, SQM_PER_SQFT
@@ -48,3 +49,20 @@ def test_the_power_yard_faces_the_substation(supply, turn):
     """The yard is on the building's north side before it turns."""
     nothing = {"half": 2500, "lines": [], "subs": [], "highways": [], "rail": []}
     assert layout.place(layout.plan("cells", 1_000_000), nothing, 900, supply)["turn"] == turn
+
+
+@pytest.mark.parametrize(
+    "corners",
+    [
+        [(-160, 0), (-90, -40), (90, -40), (160, 0), (140, 60), (60, 30), (-60, 30), (-140, 60)],  # wings at an angle
+        [(-120, -60), (120, -60), (120, 60), (70, 60), (70, -10), (-120, -10)],  # an L
+        [(-120, -60), (-80, -60), (-80, 0), (80, 0), (80, -60), (120, -60), (120, 60), (-120, 60)],  # a courtyard
+    ],
+)
+def test_cables_stay_inside_the_walls(corners):
+    walls = shapely.Polygon(corners)
+    plan, _ = layout.fit("robotics", walls, 9, [], None, 1.5, 3)
+    floor = shapely.Polygon(plan["outline"]).buffer(0.5)
+    for feed in plan["feeds"]:
+        indoors = shapely.LineString([(x, z) for x, _, z in feed["path"][1:]])  # the first stretch comes from the yard
+        assert indoors.difference(floor).length < 1

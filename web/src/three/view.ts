@@ -92,6 +92,8 @@ export class Flight {
   }
 }
 
+const FLOAT = 16; // pixels between a tag and its point, less the space tags keep between them. The rest is in the style
+
 // Text pinned to points in the scene. Plain HTML, so it stays sharp and can be read aloud.
 // Ones added with `spread` slide up out of each other's way. `inside` keeps one from hanging over the edge.
 export class Pins {
@@ -128,9 +130,15 @@ export class Pins {
     this.lift.clear();
   }
 
+  taken: { x: number; y: number; w: number; h: number }[] = []; // where the text is on screen now
+
   place(camera: THREE.Camera, width: number, height: number) {
-    const taken: { x: number; y: number; w: number; h: number }[] = [];
-    for (const [el, at] of this.items) {
+    const taken = (this.taken = [] as { x: number; y: number; w: number; h: number }[]);
+    // The ones that can't move go first, so the others make room for them
+    const order = this.lift.size
+      ? [...this.items].sort((a, b) => +this.lift.has(a[0]) - +this.lift.has(b[0]))
+      : this.items;
+    for (const [el, at] of order) {
       this.v.copy(at).project(camera);
       const x = ((this.v.x + 1) / 2) * width,
         y = ((1 - this.v.y) / 2) * height;
@@ -147,13 +155,17 @@ export class Pins {
           el.style.setProperty("--shift", `${shift.toFixed(1)}px`);
         }
         el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${y.toFixed(1)}px)`;
+        if (this.lift.size && !el.hidden)
+          taken.push({ x: x + el.offsetLeft, y: y + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
         continue;
       }
       const w = el.offsetWidth + 6,
         h = el.offsetHeight + 6;
       // Stay readable at the edge while the spot itself is still in view
-      const top = y > 0 ? h + 24 : -1e6; // tags float over their point, so one near the top comes down to stay in view
-      const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(y, top), w, h };
+      // They float over their point, so one near the top comes down to stay in view
+      const top = y > 0 ? 8 : -1e6,
+        over = y - h - FLOAT;
+      const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(over, top), w, h };
       for (let tries = 0; tries < taken.length; tries++) {
         const hit = taken.find(
           (b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h,
@@ -162,7 +174,7 @@ export class Pins {
         box.y = hit.y - box.h >= top ? hit.y - box.h : hit.y + hit.h;
       }
       taken.push(box);
-      const now = mix(was, box.y - y, 0.25);
+      const now = mix(was, box.y - over, 0.25);
       this.lift.set(el, now);
       el.style.setProperty("--drop", `${Math.max(-30, -now).toFixed(1)}px`); // the dashed line back down to the point
       el.style.transform = `translate(${box.x.toFixed(1)}px, ${(y + now).toFixed(1)}px)`;

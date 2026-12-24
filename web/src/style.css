@@ -347,21 +347,22 @@ a,
 .tag.dark {
   border-color: #e39a5c;
 }
-.tag.stage {
-  padding: 0;
-  margin-left: -34px;
-  background: none;
+/* A small dark ground, so a line that passes behind never runs through the words */
+.tag:is(.stage, .overhead) {
+  padding: 3px 7px;
   border: 0;
+  border-radius: 6px;
+  background: rgb(5 19 13 / 0.8);
   color: #c5ebda;
 }
-.tag.stage b {
+.tag.stage {
+  margin-left: -41px;
+}
+.tag:is(.stage, .overhead) b {
   display: block;
   font-size: 12px;
   font-weight: 400;
   color: #8fc4ac;
-}
-.tag.stage.overhead {
-  translate: 0 calc(-100% - 12px);
 }
 .tag.front {
   border-color: #4df5a5;
@@ -376,10 +377,10 @@ a,
 .plan-tags:not(.far) .far-only {
   visibility: hidden !important;
 }
-.early .tag.stage {
+.early .tag:is(.stage, .overhead) {
   opacity: 0 !important;
 }
-.far .tag.stage,
+.far .tag:is(.stage, .overhead),
 .far .tag.store,
 .far .tag.sun {
   visibility: hidden !important;

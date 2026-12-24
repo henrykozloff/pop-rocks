@@ -80,7 +80,17 @@ export class BlueprintView {
   private lit: { el: HTMLElement; far: number[] }[] = []; // the stage names, which dim with their machines
   private spots: { x: number; z: number; far: number }[] = []; // every machine, to mark where the power stops
   private wires: { line: LineSegments2; bright: number }[] = []; // what is around it, quiet until someone looks there
-  private words: { mesh: THREE.Mesh; turn: number; ux: number; uz: number }[] = []; // painted flat on the ground
+  // Painted flat on the ground. A street's name steps aside while a label is over it
+  private words: {
+    mesh: THREE.Mesh;
+    turn: number;
+    ux: number;
+    uz: number;
+    wide: number;
+    tall: number;
+    full: number;
+    arrow?: LineMaterial;
+  }[] = [];
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.scene.background = new THREE.Color(NIGHT);
@@ -197,6 +207,7 @@ export class BlueprintView {
       const seen: number[][] = [];
       for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2]) seen.push([x, 0, z], [x, top, z]);
       for (const x of ends) seen.push([x, 0, back], [x, 10, back]);
+      seen.push([-L / 2, 0, Math.min(back, -W / 2 - 34)], [L / 2, 0, Math.min(back, -W / 2 - 34)]);
       this.flight.go({ x: 0, z: 0, tilt: 56, turn, far: this.fit(this.swing(seen), 56, turn) }, seconds, then);
     } else {
       // Three miles across, and the substation that matters when it is close enough to fit
@@ -449,7 +460,7 @@ export class BlueprintView {
     mesh.position.set(x, 0.05, z);
     mesh.renderOrder = -1;
     this.root.add(mesh);
-    this.words.push({ mesh, turn: Math.atan2(-uz, ux), ux, uz });
+    this.words.push({ mesh, turn: Math.atan2(-uz, ux), ux, uz, wide, tall, full: alpha });
     return wide;
   }
 
@@ -495,11 +506,10 @@ export class BlueprintView {
       }
       this.strokes(seg, "#9fd9c0", 1, 0.5);
     }
-    // North, past the corner where the two lines meet
-    const at = this.local(plant, x1 + off * 2.4, 0.3, front),
-      n = clamp(size * 0.06, 12, 34);
-    const [x, z] = [at.x, at.z];
-    this.strokes(
+    // North, behind the building and clear of its power yard, where the opening view always reaches
+    const n = clamp(size * 0.045, 10, 26),
+      [x, z] = this.north(site, plant);
+    const arrow = this.strokes(
       [
         x,
         0.3,
@@ -523,11 +533,20 @@ export class BlueprintView {
       "#9fd9c0",
       1.2,
       0.6,
-    );
+    )!;
     this.paint("N", n * 0.8, x, z - n * 1.6, 1, 0, "#d8ffe9", 0.8);
+    this.words.at(-1)!.arrow = arrow.material;
   }
 
   // Where the power runs out, said right at the line the light stops on
+  private north({ layout }: Site, plant: THREE.Group): [number, number] {
+    const { substation: yard, battery } = layout,
+      half = layout.length / 2,
+      room = half - (battery.x + battery.w / 2) > yard.x - yard.w / 2 + half ? 1 : -1; // the end with more room beside the yard
+    const at = this.local(plant, half * 0.86 * room, 0, Math.min(-layout.width / 2 - 34, yard.z));
+    return [at.x, at.z];
+  }
+
   private addFront(site: Site, plant: THREE.Group) {
     const at = new THREE.Vector3(),
       value = this.tag("front", "Power reaches this far", at),
@@ -950,7 +969,7 @@ export class BlueprintView {
         ) *
         f.share *
         on();
-      const from = spots?.length ? layout.substation : null;
+      const from = site.building ? layout.substation : null;
       this.addFlow(plant, f.path, GRID, mw * 0.45, now, 1, site.building ? 18 : 34, k, from);
       uses.set(f.to, [...(uses.get(f.to) ?? []), now]);
     }
@@ -967,9 +986,12 @@ export class BlueprintView {
       });
     });
     // What the building itself takes, so the labels add up to the whole
-    const left = Math.min(...(layout.outline?.map((p) => p[0]) ?? [-layout.length / 2])),
-      roof = this.local(plant, left * 0.6, layout.height, -layout.width / 2),
-      value = this.tag("stage overhead", "Air and lights", roof);
+    // Its name hangs over one of the units on the roof, near the far left corner
+    const { length: L, width: W, height: H } = layout,
+      [ux, uz] = [...layout.hvac].sort(
+        (a, b) => Math.hypot(a[0] + L * 0.3, a[1] + W * 0.3) - Math.hypot(b[0] + L * 0.3, b[1] + W * 0.3),
+      )[0] ?? [-L * 0.3, -W * 0.5],
+      value = this.tag("overhead", "Air and lights", this.local(plant, ux, H + 3, uz));
     this.ticks.push((m) => {
       const all = at(energy.cases[caseOf(m)].load[m.month], m.hour),
         machines = [...uses.entries()]
@@ -1169,6 +1191,25 @@ export class BlueprintView {
     [shared.uLow.value, shared.uHigh.value] = [at(0), at(1)];
   }
 
+  private makeRoom(dt: number) {
+    const { w, h } = this.size,
+      v = new THREE.Vector3();
+    for (const { mesh, ux, uz, wide, tall, full, arrow } of this.words) {
+      let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const i of [-0.5, 0.5])
+        for (const j of [-0.4, 0.4]) {
+          const { x, z } = mesh.position;
+          v.set(x + ux * wide * i - uz * tall * j, 0, z + uz * wide * i + ux * tall * j).project(this.camera);
+          const [px, py] = [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+          [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
+        }
+      const hit = this.pins.taken.some((b) => x0 < b.x + b.w && b.x < x1 && y0 < b.y + b.h && b.y < y1),
+        look = mesh.material as THREE.MeshBasicMaterial;
+      if (arrow) arrow.opacity = look.opacity * 0.75;
+      look.opacity += ((hit ? 0.06 : full) - look.opacity) * (calm() ? 1 : Math.min(1, dt * 5));
+    }
+  }
+
   step(dt: number) {
     if (!this.active || !this.site) return false;
     if (this.rest > 0 && (this.rest -= dt) <= 0) this.look("plant", 2.6);
@@ -1200,6 +1241,7 @@ export class BlueprintView {
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     this.pins.place(this.camera, this.size.w, this.size.h);
+    if (out < 1) this.makeRoom(dt);
     // Names crowd each other from far away
     this.pins.host.classList.toggle("early", this.scan < 0.7); // nothing on the floor is running yet
     this.pins.host.classList.toggle("far", far > Math.max(this.site.layout.length * 4.5, 700));
