@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### A new app
-- Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 222,674 big American buildings, pick what to run in it, and see the share of the floor its power can carry
+- Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 219,145 big American buildings, pick what to run in it, and see the share of the floor its power can carry
 - The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in and stops where it runs out. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
 - When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby have more room on the grid
 - The map is drawn from scratch in three.js: a skyline of the country's biggest buildings from far away, a dot for every building closer in, and real walls at street level
@@ -39,7 +39,7 @@
 ### Gone
 - The six everyday uses, the CSV upload, water systems, brownfields, ports and the county parcel lists. They belonged to the older, broader map
 - Sites saved in 1.3 don't carry over
-- The Mac app needs macOS 13 or later
+- The Mac app needs macOS 14 or later
 
 ## 1.3.0 (December 2026)
 

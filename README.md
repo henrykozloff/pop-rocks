@@ -22,7 +22,7 @@ It is a personal project, built to show how far public data, Python and three.js
 
 <p align="center"><img src="docs/map.jpg" alt="A map of the United States with a column for every square of big-building floor, green for the share that could run robots as it stands"></p>
 
-- **Starts from a real building.** The map holds 222,674 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
+- **Starts from a real building.** The map holds 219,145 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
 - **Answers in share of the floor.** Nine kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out, with every stage saying what it draws. While the amps are a guess, two dashed arcs show how far half or twice as many would reach.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
@@ -138,7 +138,7 @@ To change the web app, keep `python -m poprocks` running and start `npm run dev`
 
 ### The Mac app
 
-`npm run desktop` opens it in its own window. `npm run package:dmg` packs everything into a .dmg that needs neither Python nor Node. It builds for the kind of chip it runs on.
+`npm run desktop` opens it in its own window. `npm run package:dmg` packs everything into a .dmg that needs neither Python nor Node. It builds for the kind of chip it runs on, and the app needs macOS 14 or later.
 
 The [download on the releases page](https://github.com/hkozloff4/pop-rocks/releases) is still version 1.3, the older power map. This version hasn't been released yet.
 
@@ -171,7 +171,7 @@ To make them, on a Mac with a paid [Apple Developer Program](https://developer.a
 4. At [account.apple.com](https://account.apple.com), go to **Sign-In and Security > App-Specific Passwords** and generate one for `APPLE_APP_PASSWORD`.
 5. Find the Team ID under **Membership details** on your [developer account](https://developer.apple.com/account) page.
 
-Then run Release from the Actions tab. Notarizing takes a few extra minutes per file while Apple checks the app.
+Raise the version in `package.json`, then run Release from the Actions tab with a matching tag. It won't replace a release that is already out. Notarizing takes a few extra minutes per file while Apple checks the app.
 
 To sign a build on your own Mac instead, keep the certificate in your keychain and set the `APPLE_` secrets from the table as environment variables before `npm run package:dmg`.
 
@@ -181,12 +181,13 @@ The app ships with its data, so this is only for refreshing it. [data/MANIFEST.m
 
 ```bash
 pip install -r scripts/data/requirements.txt
-python scripts/data/fetch.py --list       # grid, plants, prices, rail and the rest
-python scripts/data/fetch_land.py         # land cover, terrain, buildings and streets, about 15 GB
+python scripts/data/fetch.py all          # grid, plants, prices, rail and the rest (--list names them)
+python scripts/data/fetch_land.py         # land cover, terrain and buildings, about 15 GB
 python scripts/build_land.py              # finds open, flat land near substations
 python scripts/build_sites.py             # measures it and writes data/sites.db
 python scripts/build_buildings.py         # outlines and addresses of big buildings, writes data/buildings.db
-python scripts/build_streets.py           # named streets around them, writes data/app/streets.npz
+python scripts/data/fetch_land.py streets # the streets around those buildings
+python scripts/build_streets.py           # writes data/app/streets.npz
 python scripts/build_map.py               # packs the map for three.js
 ```
 

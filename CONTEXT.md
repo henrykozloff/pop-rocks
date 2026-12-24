@@ -32,10 +32,11 @@ so the purpose is ours to keep sharpening. Don't ask him to settle it.
 What each part of the engine decides:
 
 - `streets.py`: the named streets around those buildings, for the map and the ground under the blueprint.
-- `buildings.py`: the 222,674 buildings of 50,000 square feet and up, by click, address or name.
+- `buildings.py`: the 219,145 buildings of 50,000 square feet and up, by click, address or name.
 - `shortlist.py`: picks the buildings in a town or a state for a client's need, so many square feet of automation. A tenant always gets an even share of
   the building's amps, here and on the building's page (`main` is the whole building's service, `amps` the tenant's).
-  Named plants, low roofs and shops come after the rest, and nothing beside a steelworks or a refinery is suggested.
+  Named plants, low roofs and shops come after the rest, and `unfit.py` keeps mills, refineries, power stations and data centers
+  from being suggested. They stay on the map.
 - `comps.py`: the real listings closest in size, shown beside the guess.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
