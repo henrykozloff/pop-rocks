@@ -4,7 +4,7 @@ Thanks for helping. Pop Rocks is a small project, so the best changes are focuse
 
 ## Run it locally
 
-You need Node 20 or newer. Python 3 is only needed if you want to retrain the site models.
+You need Node 22.12 or newer. Python 3 is only needed if you want to retrain the site models.
 
 ```bash
 npm install

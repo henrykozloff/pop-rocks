@@ -10,7 +10,7 @@ call and what to ask them, and better spots nearby. It all runs on your Mac.
 
 <a href="https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-4B9CD3?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="40"></a>
 
-macOS 12 or later on Apple Silicon. There is an [Intel build](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) too. Free and open source.
+macOS 13 or later on Apple Silicon. There is an [Intel build](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) too. Free and open source.
 
 <sub>If your Mac says it can't verify Pop Rocks the first time, press <b>Done</b>, then go to <b>System Settings &gt; Privacy &amp; Security</b>, press <b>Open Anyway</b> and open the app again. <a href="#getting-started">Details below</a>.</sub>
 

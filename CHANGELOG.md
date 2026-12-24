@@ -24,6 +24,7 @@
 - Checking a site takes less than half the time (under 6 ms, from 13), and the app is ready in about 1.5 seconds instead of 4
 - Saved sites stay saved when the Mac app closes. Before, they were lost each time
 - The local AI, Ollama and its 2 GB download are gone. The report is written straight from the numbers, so nothing can be made up
+- Electron 45, which closes known security holes in version 39. The Mac app now needs macOS 13 or later
 - 103 tests, including 18 real cities checked against the real data
 
 ## 1.3.0 (December 2026)
