@@ -28,6 +28,7 @@ class Climate:
             **c,
             "sun": np.asarray(c["sun"], float).reshape(shape),
             "air": np.asarray(c["air"], float).reshape(shape),
+            "dull": np.asarray(c["dull"], float).reshape(shape[:3]) / 100,
         }
 
     @cached_property
@@ -36,11 +37,18 @@ class Climate:
         z = json.loads((self.path.parent / "zones.json").read_text())
         return {key: z["zones"][i] for key, i in z["counties"].items()}
 
+    def _cell(self, lon: float, lat: float) -> tuple[int, int]:
+        g = self.grid
+        row, col = round(lat - g["lat0"]), round(lon - g["lon0"])
+        return int(np.clip(row, 0, g["rows"] - 1)), int(np.clip(col, 0, g["cols"] - 1))
+
+    def dull(self, lon: float, lat: float) -> np.ndarray:
+        """How much of a typical day's sun is left on a dull one, by month. One day in ten is darker still."""
+        return self.grid["dull"][self._cell(lon, lat)]
+
     def at(self, lon: float, lat: float, county: str | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Sunlight on flat ground (W a square meter) and air temperature (C), 12 months by 24 hours of clock time."""
-        g = self.grid
-        r = int(np.clip(round(lat - g["lat0"]), 0, g["rows"] - 1))
-        c = int(np.clip(round(lon - g["lon0"]), 0, g["cols"] - 1))
+        g, (r, c) = self.grid, self._cell(lon, lat)
         slice_ = round((g["lon0"] + c) / 15)
         zone = self.zones.get(county or "")
         ahead = [

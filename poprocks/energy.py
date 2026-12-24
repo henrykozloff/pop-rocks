@@ -120,26 +120,46 @@ def shares(kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: 
     return np.clip(((room[:, None] - a) / f).min(1), 0, 1)
 
 
+def strain(kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: np.ndarray) -> np.ndarray:
+    """What the whole floor would take in its hardest hour, as a share of what each building's service carries."""
+    rate = ask_watts(kind) / MARGIN / 1e6
+    hardest = np.array([loads(kind, 1, a.reshape(12, 24)).sum(-1).max() for a in air])
+    return sqft * rate * hardest[cell] / cap
+
+
 def plan(
-    kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float | None, ask: float, cap: float | None = None
+    kind: str,
+    sqft: float,
+    sun: np.ndarray,
+    air: np.ndarray,
+    cents: float | None,
+    ask: float,
+    cap: float | None = None,
+    dull: np.ndarray | None = None,
 ) -> dict:
     """The whole year for four versions of the site: with and without solar, with and without a battery.
     `ask` is the MW asked of the utility, which leaves the plant's running load some room. `cap` is the most
-    the building's service can carry, if there is one. Then only as much of the floor runs as fits under it."""
+    the building's service can carry, if there is one. Then only as much of the floor runs as fits under it, and on
+    a cloudy day too: `dull` is the share of a typical day's sun that is left on one, by month."""
     mw = ask / MARGIN
     load = loads(kind, mw, air)
     plain, floor = split(kind, mw, air, sqft)
     everything = plain + floor
     roof = solar_mw(sqft, sun, air)
     size = tidy(mw * BATTERY_HOURS)
+    low = roof if dull is None else roof * np.asarray(dull)[:, None]
+    fits = lambda sun, store: service.share(plain, floor, sun, cap, store, store / BATTERY_HOURS, ROUND_TRIP)
+    if cap is not None:
+        # The smallest battery that gets as far as the biggest one worth looking at
+        far = fits(low, size)
+        size = next(s for n in range(1, 11) if fits(low, s := tidy(size * n / 10)) >= far - 0.005 or n == 10)
     starved = cap is not None and float(plain.max()) > cap  # too small even for a plain warehouse
     year = lambda a: float((a.sum(1) * DAYS).sum())
     cases = {}
     for name, has_sun, has_battery in (("grid", 0, 0), ("solar", 1, 0), ("battery", 0, 1), ("both", 1, 1)):
         run = 1.0
         if cap is not None:
-            spare = (size, size / BATTERY_HOURS) if has_battery else (0, 0)
-            run = service.share(plain, floor, roof * has_sun, cap, *spare, ROUND_TRIP)
+            run = fits(low * has_sun, size * has_battery)
         total = plain + floor * run
         dim = starved and run == 0
         if dim:  # it can't draw more than the service brings, and there is nothing left to charge a battery with
@@ -177,6 +197,7 @@ def plan(
         "load": _round(load),
         "solar": _round(roof),
         "air": np.round(air).astype(int).tolist(),
+        "solar_peak_mw": tidy(roof.max()),
         "solar_mwp": tidy(sqft * SQM_PER_SQFT * ROOF_SHARE * PANEL / 1000),
         "battery_mwh": size,
         "battery_mw": tidy(size / BATTERY_HOURS),

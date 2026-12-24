@@ -1,7 +1,9 @@
-"""Builds data/app/climate.json: the sun and the outside air for a typical day, by hour and month.
+"""Builds data/app/climate.json: the sun and the outside air for a typical day, by hour and month, and how much of
+that sun is left on a dull day.
 
-Source: NASA POWER climatology on AWS (the project's own bucket), local solar time.
+Source: NASA POWER on AWS (the project's own bucket), local solar time.
   sun   CERES SYN1deg, light on flat ground, watts a square meter, 1 degree cells
+  dull  the same daily light, 2001 to September 2026. One day in ten is darker than this share of the month's average, in percent
   air   MERRA-2, temperature two meters up, Celsius, about half a degree, sampled at the same cells
 
 Usage (from the repo root):  python scripts/build_climate.py
@@ -9,6 +11,7 @@ Usage (from the repo root):  python scripts/build_climate.py
 
 from __future__ import annotations
 
+import itertools
 import json
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +40,28 @@ def read(
     return out
 
 
+def dull(y: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """For every month and cell, the daily light that nine days in ten beat, as a share of the average day's."""
+    store, name = "syn1deg/temporal/power_syn1deg_daily_temporal_lst.zarr", "ALLSKY_SFC_SW_DWN"
+    days, long, (cy, cx) = 10593, 4000, (10, 15)
+
+    def piece(at: tuple[int, int, int]) -> tuple[tuple, np.ndarray]:
+        raw = urllib.request.urlopen(f"{BASE}/{store}/{name}/{'.'.join(map(str, at))}", timeout=120).read()
+        return at, np.frombuffer(Blosc().decode(raw), "<f4").reshape(long, cy, cx) / 100 + 1000
+
+    light = np.full((days, len(y), len(x)), np.nan, np.float32)
+    parts = itertools.product(range(-(-days // long)), np.unique(y // cy), np.unique(x // cx))
+    with ThreadPoolExecutor(12) as pool:
+        for (t, j, i), a in pool.map(piece, parts):
+            iy, ix = np.nonzero(y // cy == j)[0], np.nonzero(x // cx == i)[0]
+            some = a[: min(long, days - t * long)][:, y[iy] % cy][:, :, x[ix] % cx]
+            light[np.ix_(range(t * long, t * long + len(some)), iy, ix)] = some
+    light[(light < 0) | (light > 600)] = np.nan  # the days it has no reading for
+    month = (np.datetime64("2000-12-31") + np.arange(days)).astype("datetime64[M]").astype(int) % 12
+    by = [light[month == m] for m in range(MONTHS)]
+    return np.stack([np.nanpercentile(a, 10, axis=0) / np.nanmean(a, axis=0) for a in by])
+
+
 def main():
     sun_y, sun_x = np.round(LATS + 89.5).astype(int), np.round(LONS + 179.5).astype(int)
     air_y, air_x = np.round((LATS + 90) * 2).astype(int), np.round((LONS + 180) / 0.625).astype(int)
@@ -54,6 +79,7 @@ def main():
         )
     # hour, month, lat, lon  ->  lat, lon, month, hour
     sun, air = (np.nan_to_num(np.stack(a)).transpose(2, 3, 1, 0) for a in (sun, air))
+    dark = np.nan_to_num(dull(sun_y, sun_x), nan=0.3).transpose(1, 2, 0)
     OUT.write_text(
         json.dumps(
             {
@@ -64,6 +90,7 @@ def main():
                 "rows": len(LATS),
                 "cols": len(LONS),
                 "sun": np.round(sun).astype(int).clip(0).ravel().tolist(),
+                "dull": np.round(100 * dark).astype(int).clip(0, 100).ravel().tolist(),
                 "air": np.round(air).astype(int).ravel().tolist(),
             },
             separators=(",", ":"),
@@ -71,7 +98,7 @@ def main():
     )
     i, j = 33 - 24, 124 - 97
     print(
-        f"{OUT.name} {OUT.stat().st_size / 1e6:.1f} MB. Near Dallas in July: noon sun {sun[i, j, 6, 12]:.0f} W/m2, 3 pm air {air[i, j, 6, 15]:.0f} C, daily {sun[i, j, 6].sum() / 1000:.1f} kWh/m2"
+        f"{OUT.name} {OUT.stat().st_size / 1e6:.1f} MB. Near Dallas in July: noon sun {sun[i, j, 6, 12]:.0f} W/m2, 3 pm air {air[i, j, 6, 15]:.0f} C, daily {sun[i, j, 6].sum() / 1000:.1f} kWh/m2, dull days {dark[i, j].round(2)}"
     )
 
 
