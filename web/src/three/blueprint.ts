@@ -5,7 +5,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { CaseName, Site, Stage } from "../api";
 import { GRID, NIGHT, STORE, SUN } from "../colors";
-import { isDark, mw as mwText } from "../format";
+import { count, isDark, mw as mwText, percent } from "../format";
 import { arms, boxes, carts, Flow, floor, roof, shared, slab, walls, type Box, type Lane } from "./holo";
 import { painted, stretches, strips, type Road } from "./streets";
 import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
@@ -78,6 +78,9 @@ export class BlueprintView {
   private lift = LIFT;
   private far: number[] = []; // every machine's distance from the power room, nearest first
   private lit: { el: HTMLElement; far: number[] }[] = []; // the stage names, which dim with their machines
+  private spots: { x: number; z: number; far: number }[] = []; // every machine, to mark where the power stops
+  private wires: { line: LineSegments2; bright: number }[] = []; // what is around it, quiet until someone looks there
+  private words: { mesh: THREE.Mesh; turn: number; ux: number; uz: number }[] = []; // painted flat on the ground
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.scene.background = new THREE.Color(NIGHT);
@@ -141,11 +144,14 @@ export class BlueprintView {
         this.local(plant, site.layout.substation.x, 40, site.layout.substation.z),
         mwText(site.mw),
       );
+    if (site.building) this.addFront(site, plant);
     this.addSun(site);
+    this.addSizes(site, plant);
     this.addNeighbors(site);
     for (const m of this.fat) m.resolution.set(this.size.w, this.size.h);
 
     shared.uFocus.value = -1;
+    shared.uLow.value = shared.uHigh.value = -1;
     if (arriving) shared.uReach.value = 0;
     this.scan = calm() || !arriving ? 1 : 0;
     this.drift = !calm();
@@ -171,6 +177,9 @@ export class BlueprintView {
     this.fat = [];
     this.far = [];
     this.lit = [];
+    this.spots = [];
+    this.words = [];
+    this.wires = [];
     this.site = null;
   }
 
@@ -192,7 +201,7 @@ export class BlueprintView {
     } else {
       // Three miles across, and the substation that matters when it is close enough to fit
       const out = site.building ? 900 : 2400,
-        x = s && Math.hypot(s.x, s.z) < out * 2.2 ? s.x / 2 : 0,
+        x = s && Math.hypot(s.x, s.z) < (site.building ? 8000 : out * 2.2) ? s.x / 2 : 0,
         z = x && s ? s.z / 2 : 0,
         r = Math.max(out, x ? Math.hypot(x, z) * 1.15 : 0);
       const ring = Array.from({ length: 16 }, (_, i) => [
@@ -420,19 +429,123 @@ export class BlueprintView {
         far = Math.hypot(x, z);
       if (far < size / 2 + 520 && far < (named.get(name)?.far ?? Infinity)) named.set(name, { far, x, z, ux, uz });
     }
-    const words: { mesh: THREE.Mesh; turn: number; ux: number; uz: number }[] = [];
-    for (const [name, { x, z, ux, uz }] of [...named].sort((a, b) => a[1].far - b[1].far).slice(0, 9)) {
-      const { mesh } = painted(name, tall, "#b9e6d2", 0.62);
-      mesh.position.set(x, 0.05, z);
-      mesh.renderOrder = -1;
-      this.root.add(mesh);
-      words.push({ mesh, turn: Math.atan2(-uz, ux), ux, uz });
+    for (const [name, { x, z, ux, uz }] of [...named].sort((a, b) => a[1].far - b[1].far).slice(0, 9))
+      this.paint(name, tall, x, z, ux, uz, "#b9e6d2", 0.62);
+  }
+
+  // Words painted flat on the ground, along (ux, uz). Whichever way someone walks around the building, they read the
+  // right way up
+  private paint(
+    text: string,
+    tall: number,
+    x: number,
+    z: number,
+    ux: number,
+    uz: number,
+    color: string,
+    alpha: number,
+  ) {
+    const { mesh, wide } = painted(text, tall, color, alpha);
+    mesh.position.set(x, 0.05, z);
+    mesh.renderOrder = -1;
+    this.root.add(mesh);
+    this.words.push({ mesh, turn: Math.atan2(-uz, ux), ux, uz });
+    return wide;
+  }
+
+  // The size of the building the way a drawing gives it: a line along each side, a tick at both ends, and the feet
+  private addSizes(site: Site, plant: THREE.Group) {
+    const { length: L, width: W, outline, stages } = site.layout,
+      xs = outline?.map((p) => p[0]) ?? [-L / 2, L / 2],
+      zs = outline?.map((p) => p[1]) ?? [-W / 2, W / 2],
+      [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
+      size = Math.max(L, W),
+      off = Math.max(18, size * 0.07),
+      front = Math.max(z1, ...stages.map((s) => s.clear ?? 0)) + Math.max(48, size * 0.17);
+    const sides: [number, number, number, number][] = [
+      [x0, front, x1, front],
+      [x1 + off, z0, x1 + off, z1],
+    ];
+    for (const [ax, az, bx, bz] of sides) {
+      const a = this.local(plant, ax, 0.3, az),
+        b = this.local(plant, bx, 0.3, bz),
+        long = a.distanceTo(b),
+        [ux, uz] = [(b.x - a.x) / long, (b.z - a.z) / long],
+        tall = clamp(size * 0.036, 6, 20),
+        half =
+          this.paint(
+            `${count(Math.round((long * 3.28084) / 5) * 5)} ft`,
+            tall,
+            (a.x + b.x) / 2,
+            (a.z + b.z) / 2,
+            ux,
+            uz,
+            "#d8ffe9",
+            0.8,
+          ) / 2;
+      const seg: number[] = [],
+        tick = tall * 0.45;
+      for (const [p, way] of [
+        [a, 1],
+        [b, -1],
+      ] as [THREE.Vector3, number][]) {
+        const stop = Math.max(0, long / 2 - half - tall * 0.3) * way;
+        seg.push(p.x, 0.3, p.z, p.x + ux * stop, 0.3, p.z + uz * stop);
+        seg.push(p.x - uz * tick, 0.3, p.z + ux * tick, p.x + uz * tick, 0.3, p.z - ux * tick);
+      }
+      this.strokes(seg, "#9fd9c0", 1, 0.5);
     }
-    // Whichever way someone walks around the building, the names read the right way up
-    this.ticks.push(() => {
-      for (const { mesh, turn, ux, uz } of words) {
-        const away = (mesh.position.x - this.camera.position.x) * uz - (mesh.position.z - this.camera.position.z) * ux;
-        mesh.rotation.y = away >= 0 ? turn : turn + Math.PI;
+    // North, past the corner where the two lines meet
+    const at = this.local(plant, x1 + off * 2.4, 0.3, front),
+      n = clamp(size * 0.06, 12, 34);
+    const [x, z] = [at.x, at.z];
+    this.strokes(
+      [
+        x,
+        0.3,
+        z + n,
+        x,
+        0.3,
+        z - n,
+        x,
+        0.3,
+        z - n,
+        x - n * 0.3,
+        0.3,
+        z - n * 0.5,
+        x,
+        0.3,
+        z - n,
+        x + n * 0.3,
+        0.3,
+        z - n * 0.5,
+      ],
+      "#9fd9c0",
+      1.2,
+      0.6,
+    );
+    this.paint("N", n * 0.8, x, z - n * 1.6, 1, 0, "#d8ffe9", 0.8);
+  }
+
+  // Where the power runs out, said right at the line the light stops on
+  private addFront(site: Site, plant: THREE.Group) {
+    const at = new THREE.Vector3(),
+      value = this.tag("front", "Power reaches this far", at),
+      el = value.parentElement!;
+    let said = -1;
+    this.ticks.push((m) => {
+      const { share } = site.energy.cases[caseOf(m)],
+        want = this.reach(share),
+        there = want < ALL && want > 0 && this.scan >= 1 && Math.abs(shared.uReach.value - want) < 2;
+      el.classList.toggle("gone", !there);
+      if (!there || said === want) return;
+      said = want;
+      value.textContent = `${percent(share)} of the floor`;
+      // The machine closest to the line on the side that faces the camera at first
+      let best = Infinity;
+      for (const s of this.spots) {
+        const off = Math.abs(s.far - want) * 4 - s.z * 0.6 - s.x * 0.2;
+        if (off < best) ((best = off), at.copy(this.local(plant, s.x, site.layout.height * 0.6, s.z)));
       }
     });
   }
@@ -458,13 +571,14 @@ export class BlueprintView {
       [220, 345, 34, 1.6, 0.65],
       [345, 9999, 42, 2, 0.8],
     ]) {
-      const mine = lines.filter((l) => l.kv >= low && l.kv < high);
-      this.strokes(
-        mine.flatMap((l) => this.drape(l.path, y)),
-        "#63d6a4",
-        w,
-        o,
-      );
+      const mine = lines.filter((l) => l.kv >= low && l.kv < high),
+        line = this.strokes(
+          mine.flatMap((l) => this.drape(l.path, y)),
+          "#63d6a4",
+          w,
+          o,
+        );
+      if (line) this.wires.push({ line, bright: o });
       for (const l of mine) {
         let left = 0;
         for (let i = 1; i < l.path.length; i++) {
@@ -558,6 +672,7 @@ export class BlueprintView {
       );
       if (s.thing === "robots" && !this.dead) plant.add(arms(spots.slice(0, 170), sys, GRID));
       this.far.push(...spots.map((p) => p.far));
+      this.spots.push(...spots);
       const mid = (s.x0 + s.x1) / 2,
         wall = s.front ?? W / 2,
         end = (s.clear ?? wall) + 14;
@@ -787,12 +902,15 @@ export class BlueprintView {
       : null;
     const value = this.tag("sun", "Roof solar", this.local(plant, -L * 0.42, y + 6, W * 0.2)),
       el = value.parentElement!;
-    this.ticks.push((m) => {
+    // The panels show themselves for a moment, then dim so the lit floor under them stays readable
+    let glow = 1;
+    this.ticks.push((m, dt) => {
+      glow = m.solar ? Math.max(0.42, glow - dt * 0.22) : 1;
       const now = at(energy.solar[m.month], m.hour);
       top.mesh.visible = guide.visible = m.solar;
       if (rim) rim.visible = m.solar;
       el.hidden = !m.solar;
-      top.set(now / peak, 1);
+      top.set(now / peak, glow);
       value.textContent = now < site.mw * 0.002 ? "Dark" : `Making ${mwText(now)}`;
     });
     for (const s of stages) {
@@ -816,6 +934,7 @@ export class BlueprintView {
   private addFeeds(site: Site, plant: THREE.Group) {
     if (this.dead) return;
     const { energy, layout, mw } = site;
+    const uses = new Map<string, ((m: Moment) => number)[]>();
     for (const f of layout.feeds) {
       const k = energy.systems.indexOf(f.system),
         steady = !site.building,
@@ -823,24 +942,42 @@ export class BlueprintView {
       // A line to a part of the floor that is dark carries nothing
       const on = () =>
         steady || !spots?.length ? 1 : spots.filter((d) => d < shared.uReach.value).length / spots.length;
-      this.addFlow(
-        plant,
-        f.path,
-        GRID,
-        mw * 0.45,
-        (m) =>
-          mix(
-            energy.load[m.month][Math.floor(m.hour) % 24][k],
-            energy.load[m.month][(Math.floor(m.hour) + 1) % 24][k],
-            m.hour % 1,
-          ) *
-          f.share *
-          on(),
-        1,
-        site.building ? 18 : 34,
-        k,
-      );
+      const now = (m: Moment) =>
+        mix(
+          energy.load[m.month][Math.floor(m.hour) % 24][k],
+          energy.load[m.month][(Math.floor(m.hour) + 1) % 24][k],
+          m.hour % 1,
+        ) *
+        f.share *
+        on();
+      const from = spots?.length ? layout.substation : null;
+      this.addFlow(plant, f.path, GRID, mw * 0.45, now, 1, site.building ? 18 : 34, k, from);
+      uses.set(f.to, [...(uses.get(f.to) ?? []), now]);
     }
+    // Every stage says what it draws this hour
+    layout.stages.forEach((s, i) => {
+      const value = this.lit[i]?.el.querySelector("b"),
+        parts = uses.get(s.name);
+      if (!value || !parts) return;
+      this.ticks.push((m) => {
+        const text = this.lit[i].el.classList.contains("off")
+          ? "Not reached"
+          : mwText(parts.reduce((n, f) => n + f(m), 0));
+        if (value.textContent !== text) value.textContent = text;
+      });
+    });
+    // What the building itself takes, so the labels add up to the whole
+    const right = Math.max(...(layout.outline?.map((p) => p[0]) ?? [layout.length / 2])),
+      roof = this.local(plant, right * 0.6, layout.height, -layout.width / 2),
+      value = this.tag("stage overhead", "Air and lights", roof);
+    this.ticks.push((m) => {
+      const all = at(energy.cases[caseOf(m)].load[m.month], m.hour),
+        machines = [...uses.entries()]
+          .filter(([to]) => layout.stages.some((s) => s.name === to))
+          .reduce((n, [, parts]) => n + parts.reduce((k, f) => k + f(m), 0), 0),
+        text = mwText(Math.max(0, all - machines));
+      if (value.textContent !== text) value.textContent = text;
+    });
   }
 
   // How a building that already stands is fed: off the street. Those lines aren't on any public map, so the last
@@ -944,12 +1081,13 @@ export class BlueprintView {
     wide: number,
     gap: number,
     system = -2,
+    from: { x: number; z: number } | null = null,
   ): Flow {
     const flow = new Flow(
       path.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
       color,
       full,
-      { wide, gap, system },
+      { wide, gap, system, from },
     );
     plant.add(flow.mesh);
     this.flows.push({ flow, mw });
@@ -1011,7 +1149,24 @@ export class BlueprintView {
     const next = wait ? now : calm() ? want : want + (now - want) * Math.exp(-dt * 2.2);
     shared.uReach.value = !this.site!.building || next > most - 1 ? ALL : Math.abs(next - want) < 0.1 ? want : next;
     if (this.site!.building)
-      for (const { el, far } of this.lit) el.classList.toggle("off", Math.min(...far, ALL) > shared.uReach.value);
+      // A stage's name fades with the share of its machines that are lit
+      for (const { el, far } of this.lit) {
+        const lit = far.length ? far.filter((d) => d < shared.uReach.value).length / far.length : 1;
+        el.classList.toggle("off", !lit);
+        el.style.opacity = (0.55 + 0.45 * lit).toFixed(2);
+      }
+    this.range();
+  }
+
+  // While the amps are a guess, two dashed arcs on the floor say how far half and twice as many would go
+  private range() {
+    const { service, building } = this.site!,
+      guess = building && service && !service.known && caseOf(this.moment) === "grid" && this.scan >= 1,
+      at = (i: number) => {
+        const r = guess && service.ifs[i] ? this.reach(service.ifs[i].share) : -1;
+        return r > 0 && r < ALL ? r : -1;
+      };
+    [shared.uLow.value, shared.uHigh.value] = [at(0), at(1)];
   }
 
   step(dt: number) {
@@ -1029,13 +1184,24 @@ export class BlueprintView {
     this.spread(dt);
     for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : dt);
     for (const t of this.ticks) t(this.moment, dt);
-    const far = this.camera.position.distanceTo(this.controls.target);
+    for (const { mesh, turn, ux, uz } of this.words) {
+      const away = (mesh.position.x - this.camera.position.x) * uz - (mesh.position.z - this.camera.position.z) * ux;
+      mesh.rotation.y = away >= 0 ? turn : turn + Math.PI;
+    }
+    const far = this.camera.position.distanceTo(this.controls.target),
+      { length, width } = this.site.layout,
+      out = clamp((far / Math.max(length, width, 200) - 4) / 3); // 0 over the building, 1 looking at what is around it
+    for (const { mesh } of this.words) mesh.visible = out < 1;
+    // From out there the line that feeds this building matters most, and the others only show where it is
+    if (this.site.building)
+      for (const { line, bright } of this.wires) line.material.opacity = bright * mix(1, 0.45, out);
     this.camera.near = Math.max(1, far / 120);
     this.camera.far = far * 6 + 12000;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     this.pins.place(this.camera, this.size.w, this.size.h);
     // Names crowd each other from far away
+    this.pins.host.classList.toggle("early", this.scan < 0.7); // nothing on the floor is running yet
     this.pins.host.classList.toggle("far", far > Math.max(this.site.layout.length * 4.5, 700));
     return true;
   }

@@ -2,8 +2,8 @@ import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Easier, Fit, Service, Site, Start } from "../api";
 import { count, mw, percent, tight } from "../format";
-import type { Moment } from "../three/blueprint";
-import { Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources, typed } from "./parts";
+import { caseOf, type Moment } from "../three/blueprint";
+import { ROBOTS, Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources, typed } from "./parts";
 
 type Props = {
   site: Site;
@@ -42,7 +42,8 @@ export function BuildingReport({
   const service = site.service!,
     building = site.building!,
     kind = useId();
-  const helped = moment.solar && moment.battery;
+  const helped = moment.solar && moment.battery,
+    now = site.energy.cases[caseOf(moment)].share; // follows the switches under the blueprint, like the lit floor
   return (
     <article className="site">
       <button className="text back" onClick={onBack}>
@@ -75,19 +76,15 @@ export function BuildingReport({
             ))}
           </select>
         </div>
-        <Space whole={building.sqft} space={building.space} onFit={onFit} />
+        <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
         <h2>
           How much of {building.space ? "that space" : "the floor"} its power can run
-          <strong>{service.says}</strong>
+          <strong>{percent(now)}</strong>
         </h2>
-        <Reach service={service} />
-        {service.ifs.length > 0 && (
-          <p className="unsure">
-            This rests on a guess of its amps. Half as many would run {part(service.ifs[0].share)}, and twice as many{" "}
-            {part(service.ifs[1].share)}.
-          </p>
-        )}
+        <Reach service={service} now={now} />
+        {service.ifs.length > 0 && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(site.answer.why)}</p>
+        {site.kind === "warehouse" && <p>{ROBOTS}</p>}
         <Amps service={service} onFit={onFit} />
       </section>
 
@@ -113,6 +110,8 @@ export function BuildingReport({
           </dl>
         </section>
       )}
+
+      {service.like.length > 1 && <Alike service={service} whole={!!building.space} />}
 
       <section className="card">
         <h2>What else it could run</h2>
@@ -163,10 +162,9 @@ export function BuildingReport({
               "",
               ...(service.known
                 ? []
-                : [
-                    `An estimate. The building's real amps aren't public, so this starts from what is usual for its size. Half as many would run ${part(service.ifs[0].share)}, and twice as many ${part(service.ifs[1].share)}.`,
-                  ]),
+                : [`An estimate, because the building's real amps aren't public. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
+              ...(site.kind === "warehouse" ? [ROBOTS] : []),
               ...site.fixes!.map((f) => `${f.what}: ${percent(f.share)}. ${f.text}`),
             ],
             "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
@@ -174,6 +172,40 @@ export function BuildingReport({
         }
       />
     </article>
+  );
+}
+
+// What the listings of real buildings this size say, next to the guess. A broker checks a price the same way
+function Alike({ service, whole }: { service: Service; whole: boolean }) {
+  const { like, tested, plant } = service,
+    what = plant ? "factories" : "warehouses",
+    most = Math.max(...like.map((b) => b.amps));
+  return (
+    <section className="card">
+      <h2>
+        What {what} {whole ? "as big as the whole building" : "this size"} are listed with
+      </h2>
+      <p>
+        Real listings that state their service, as amps at 480 volts. The guess came within half to twice the real
+        number for {tested.good} of the {tested.of} {what} checked.
+      </p>
+      <ul className="bars">
+        {like.map((b) => (
+          <li key={b.url + b.address}>
+            <a href={b.url} target="_blank" rel="noreferrer">
+              {b.address}
+            </a>
+            <span>{count(b.amps)} amps</span>
+            <i>
+              <b style={{ width: `${(100 * b.amps) / most}%` }} />
+            </i>
+            <small>
+              {count(b.sqft)} square feet in {b.place}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -226,8 +258,8 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
 }
 
 // A tenant may only want one end of it. Empty means the whole building
-type SpaceProps = { whole: number; space: number | null; onFit: (change: Partial<Fit>) => void };
-function Space({ whole, space: taken, onFit }: SpaceProps) {
+type SpaceProps = { whole: number; space: number | null; service: Service; onFit: (change: Partial<Fit>) => void };
+function Space({ whole, space: taken, service, onFit }: SpaceProps) {
   const now = count(taken ?? whole);
   const [text, setText] = useState(now);
   const id = useId();
@@ -237,7 +269,9 @@ function Space({ whole, space: taken, onFit }: SpaceProps) {
     if (!(sqft >= 5000)) return setText(now);
     const space = sqft >= whole ? null : sqft;
     if (space === taken) return setText(now);
-    onFit({ space, amps: null }); // amps typed for one space say nothing about another
+    // What is known about the whole building stays true, and amps typed for one space say nothing about another
+    const real = taken ? service.main?.known && service.main.amps : service.known && service.amps;
+    onFit({ space, amps: space ? null : real || null, main: space ? real || null : null });
   };
   return (
     <form className="ask" onSubmit={(e) => (e.preventDefault(), set())}>
@@ -257,21 +291,87 @@ function Space({ whole, space: taken, onFit }: SpaceProps) {
 
 const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
 
-// The one number no public map has. It starts at what is usual, and anyone who knows better types it in
+// How far off the answer could be, since real services run from about half the guess to twice it
+const unsure = ({ ifs: [half, twice] }: Service) =>
+  half.share > 0.994
+    ? "This rests on a guess of its amps, and even half as many would run all of it."
+    : `This rests on a guess of its amps. Half as many would run ${part(half.share)}, and twice as many ${part(twice.share)}.`;
+
+// The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
+// takes part of a building has two of them: what the whole building has, and what their space gets of it
 function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fit>) => void }) {
-  const [text, setText] = useState(String(service.amps));
+  const { main, known, usual, amps, volts } = service;
+  return (
+    <div className="amps">
+      {main && (
+        <Typed
+          label="The building's electrical service"
+          amps={main.amps}
+          known={main.known}
+          onSet={(main) => onFit({ main, amps: null })}
+        >
+          amps
+        </Typed>
+      )}
+      <Typed
+        label={main ? "What your space gets of it" : "Its electrical service"}
+        amps={amps}
+        known={known}
+        onSet={(amps) => onFit({ amps })}
+      >
+        amps at
+        <select
+          aria-label="Volts"
+          value={volts}
+          onChange={(e) => onFit({ volts: Number(e.target.value) === 480 ? null : Number(e.target.value) })}
+        >
+          {[...new Set([208, 240, 480, 600, 4160, 12470, 13800, volts])].map((v) => (
+            <option key={v} value={v}>
+              {count(v)}
+            </option>
+          ))}
+        </select>
+        volts
+      </Typed>
+      {known && amps !== usual && (
+        <button type="button" className="text" onClick={() => onFit({ amps: null })}>
+          Go back to {main ? "an even share" : "what is usual"}, {count(usual)} amps
+        </button>
+      )}
+      {!known && !main?.known && (
+        <small>
+          {service.plant
+            ? "This is an average, and factories vary a lot. No public record lists the real number, but it's on the main switchgear, so type it when you have it."
+            : "No public record lists this. The number is on the main switchgear, so type the real one when you have it."}
+        </small>
+      )}
+    </div>
+  );
+}
+
+type TypedProps = {
+  label: string;
+  amps: number;
+  known: boolean;
+  onSet: (amps: number) => void;
+  children: React.ReactNode;
+};
+function Typed({ label, amps, known, onSet, children }: TypedProps) {
+  const now = String(Math.round(amps));
+  const [text, setText] = useState(now);
   const [wrong, setWrong] = useState(false);
   const id = useId();
-  useEffect(() => (setText(String(service.amps)), setWrong(false)), [service.amps]);
-  const set = () => {
+  useEffect(() => (setText(now), setWrong(false)), [now]);
+  // Pressing Return on the guess says it is the real number. Only passing through the box doesn't
+  const set = (sure: boolean) => {
     const amps = Math.round(typed(text));
-    if (!(amps >= 50 && amps <= 100_000)) return setWrong(true);
+    if (!(amps >= 50 && amps <= 400_000)) return setWrong(text !== now);
     setWrong(false);
-    if (amps !== service.amps) onFit({ amps });
+    if (String(amps) !== now || (sure && !known)) onSet(amps);
   };
   return (
-    <form className="amps" onSubmit={(e) => (e.preventDefault(), set())}>
-      <label htmlFor={id}>Its electrical service</label>
+    <form onSubmit={(e) => (e.preventDefault(), set(true))}>
+      <label htmlFor={id}>{label}</label>
       <span>
         <input
           id={id}
@@ -279,39 +379,14 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
           inputMode="numeric"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onBlur={set}
+          onBlur={() => set(false)}
           onFocus={(e) => e.target.select()}
         />
-        amps at
-        <select
-          aria-label="Volts"
-          value={service.volts}
-          onChange={(e) => onFit({ volts: Number(e.target.value) === 480 ? null : Number(e.target.value) })}
-        >
-          {[...new Set([208, 240, 480, 600, 4160, 12470, service.volts])].map((v) => (
-            <option key={v} value={v}>
-              {count(v)}
-            </option>
-          ))}
-        </select>
-        volts
+        {children}
       </span>
       {wrong && (
         <small className="lost" role="alert">
-          Type a number of amps from 50 to 100,000.
-        </small>
-      )}
-      {service.known ? (
-        service.amps !== service.usual && (
-          <button type="button" className="text" onClick={() => onFit({ amps: null })}>
-            Go back to what is usual, {count(service.usual)} amps
-          </button>
-        )
-      ) : (
-        <small>
-          {service.plant
-            ? "This is an average, and factories vary a lot. No public record lists the real number, but it's on the main switchgear, so type it when you have it."
-            : "No public record lists this. The number is on the main switchgear, so type the real one when you have it."}
+          Type a number of amps from 50 to 400,000.
         </small>
       )}
     </form>

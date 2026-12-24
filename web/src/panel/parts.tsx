@@ -215,19 +215,33 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
 }
 
 // The floor as one bar: what runs now, what a roof and a battery would add, and what is left dark
-export function Reach({ service: { share, helped } }: { service: Service }) {
-  const more = helped > share + 0.005;
+// Said wherever a robot warehouse gets an answer, because that load is the softest of them
+export const ROBOTS =
+  "This load is planned from busy ordinary distribution centers, because nobody publishes robot warehouses apart. Ask the robot supplier for theirs.";
+
+// What the building runs on its own, and striped, what a roof of solar and a battery could add. `now` is how far it
+// gets with the switches under the blueprint as they stand, so the bar fills along with the floor
+export function Reach({ service: { share, helped }, now = share }: { service: Service; now?: number }) {
+  const more = helped > share + 0.005,
+    added = Math.max(0, now - share);
   return (
     <div
       className="reach"
       role="img"
-      aria-label={`${percent(share)} now, ${percent(helped)} with roof solar and a battery`}
+      aria-label={`${percent(share)} on its own, ${percent(helped)} with roof solar and a battery`}
     >
       <i>
         <b style={{ width: `${share * 100}%` }} />
-        {more && <b className="more" style={{ width: `${(helped - share) * 100}%` }} />}
+        {more && <b className="sun" style={{ width: `${added * 100}%` }} />}
+        {more && <b className="more" style={{ width: `${(helped - share - added) * 100}%` }} />}
       </i>
-      {more && <small>{percent(helped)} with roof solar and a battery</small>}
+      {more && (
+        <small>
+          {added > 0.005
+            ? `${percent(share)} on its own service, and the rest from what is switched on under the blueprint`
+            : `${percent(helped)} with roof solar and a battery`}
+        </small>
+      )}
     </div>
   );
 }

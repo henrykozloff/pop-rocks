@@ -166,6 +166,7 @@ export type Service = {
   volts: number;
   known: boolean;
   usual: number;
+  main: { amps: number; known: boolean; share: number } | null; // the whole building's, when someone takes part of it
   ifs: { amps: number; share: number; says: string }[]; // the answer at half the guess, and at twice it
   need_amps: number;
   short_amps: number;
@@ -175,6 +176,8 @@ export type Service = {
   says: string;
   source: string;
   plant: boolean; // it was built as a factory
+  like: { address: string; place: string; sqft: number; amps: number; url: string }[]; // real ones about this size
+  tested: { good: number; of: number }; // how many real ones have between half the guess and twice it
 };
 // The country's industrial floor by the square, in million square feet, and how much of it could run
 export type Skyline = {
@@ -226,6 +229,7 @@ export type Saved = {
   amps: number | null;
   volts: number | null;
   space: number | null;
+  main: number | null;
 };
 
 // What a pasted listing says: its power, the words that came from, and the buildings it could mean
@@ -246,10 +250,13 @@ export type Compared = {
   lat: number;
   sqft: number;
   mw: number;
-  building: { sqft: number; space: number | null };
+  building: NonNullable<Site["building"]>;
+  utility: string | null;
+  supply: { mi: number; way: string; text: string } | null;
   amps: number | null;
   volts: number | null;
   space: number | null;
+  main: number | null;
   service: Service;
   outside: { level: Level; label: string; why: string };
 };
@@ -257,7 +264,14 @@ export type Compared = {
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
 // The automation to try in a building, and its service when someone knows it
-export type Fit = { kind: string; amps: number | null; volts: number | null; space: number | null };
+// (`main` is the whole building's service, when they'd take only `space` square feet of it)
+export type Fit = {
+  kind: string;
+  amps: number | null;
+  volts: number | null;
+  space: number | null;
+  main: number | null;
+};
 // So many square feet of automation, somewhere: what a client has before there is a building
 export type Need = { kind: string; sqft: number; where: Place | null };
 export type Match = {
@@ -268,7 +282,10 @@ export type Match = {
   lon: number;
   lat: number;
   runs: number; // square feet of the need it likely powers
-  all: boolean;
+  says: "runs" | "just" | "lease" | "some"; // all of it, only just, with more than an even share, or part of it
+  known_as: string; // the name on the map, when the address is the title
+  use: string;
+  height: number | null; // meters to the roof
   factory: boolean; // built as one, so it likely has more power than a warehouse its size
   level: Level;
   label: string;
@@ -284,7 +301,10 @@ export type Matches = {
   mw: number;
   checked: number;
   fit: number;
+  free: number; // of the ones that do it, how many aren't named factories
   does: number;
+  just: number; // of those, how many only just
+  lease: number; // how many more would with more than an even share of the building's service
   split: { count: number; sqft: number } | null;
   picks: Match[];
 };

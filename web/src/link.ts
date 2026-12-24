@@ -55,6 +55,7 @@ export function fromLink(search: string): Target | null {
         amps: Number(q.get("amps")) || null,
         volts: Number(q.get("volts")) || null,
         space: Number(q.get("space")) || null,
+        main: Number(q.get("main")) || null,
       },
     };
   }

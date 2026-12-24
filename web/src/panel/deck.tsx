@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Site } from "../api";
-import { hour as hourText, isDark, money, MONTHS, mw, percent } from "../format";
+import { hour as hourText, isDark, money, MONTHS, mw, mwh, percent } from "../format";
 import { at, caseOf, type Moment } from "../three/blueprint";
 
 // The controls under the blueprint: one day of power, hour by hour. Drag across it to move the time.
@@ -21,10 +21,10 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
     const lost = cases[name].wasted_mwh;
     if (name === "solar" && lost > 0.05 * site.energy.used_mwh)
       return "This roof makes more at noon than the service can send back out, so some of that sun goes to waste. A battery saves part of it.";
-    if (own === "All")
+    if (own === "All" && name === "grid")
       return `Its own service carries the whole floor, day and night, with ${mw(site.energy.cap_mw! - site.energy.need_mw)} to spare on a typical summer afternoon.`;
     if (name === "grid")
-      return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor is automated and the rest stays plain storage.`;
+      return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor is automated and the rest stays plain storage.${arcs(site)}`;
     if (name === "solar")
       return sun === own
         ? "The roof can't light any more of the floor by itself, because the robots work all night."
@@ -53,6 +53,15 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
       ? `The roof ${bill}, but not a megawatt off the peak, because the plant runs after dark.`
       : `The roof ${bill}, but the peak only falls from ${cut}, because the plant runs after dark.`;
   return `Together, sun and battery cut the peak from ${cut}${saved ? ` and take up to ${saved} a year off the bill` : ""}.`;
+}
+
+// The two dashed arcs the blueprint draws while the amps are a guess
+function arcs({ service }: Site) {
+  if (!service || service.known) return "";
+  const seen = service.ifs.map((f) => f.share > 0.005 && f.share < 0.994);
+  if (seen[0] && seen[1]) return " The faint arcs on the floor are where it would stop with half or twice the amps.";
+  if (seen[0]) return " The faint arc on the floor is where it would stop with half the amps.";
+  return seen[1] ? " The faint arc on the floor is where it would stop with twice the amps." : "";
 }
 
 // What the lines are when the view pulls back
@@ -184,7 +193,7 @@ export function Deck({
             <Toggle
               on={moment.battery}
               label="Battery"
-              size={`${Math.round(energy.battery_mwh)} MWh`}
+              size={mwh(energy.battery_mwh)}
               onChange={(battery) => onMoment((m) => ({ ...m, battery }))}
             />
           </>

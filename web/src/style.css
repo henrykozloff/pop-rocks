@@ -77,13 +77,13 @@ a,
 
 /* ---------- the drawing ---------- */
 
-.stage {
+.scene {
   position: absolute;
   inset: 0;
   overflow: hidden;
   background: radial-gradient(120% 90% at 70% 20%, #fafdfb 0%, var(--page) 45%, #dcebe3 100%);
 }
-.stage canvas {
+.scene canvas {
   position: absolute;
   inset: 0;
   display: block;
@@ -199,6 +199,17 @@ a,
   box-shadow:
     0 0 0 7px rgb(107 212 163 / 0.3),
     0 0 0 15px rgb(107 212 163 / 0.14);
+}
+/* In a search for a need: filled when it runs all of it, half filled when it only might, empty when it falls short */
+.marker.half i {
+  background: linear-gradient(90deg, var(--deep) 50%, #fff 50%);
+  border-color: var(--deep);
+  box-shadow: 0 0 0 7px rgb(107 212 163 / 0.28);
+}
+.marker.short i {
+  background: #fff;
+  border-color: var(--warn);
+  box-shadow: 0 0 0 6px rgb(255 255 255 / 0.6);
 }
 .marker b {
   position: absolute;
@@ -334,14 +345,30 @@ a,
   border: 0;
   color: #c5ebda;
 }
+.tag.stage b {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #8fc4ac;
+}
+.tag.stage.overhead {
+  translate: 0 calc(-100% - 12px);
+}
+.tag.front {
+  border-color: #4df5a5;
+  transition: opacity 0.5s;
+}
+.tag.front.gone {
+  opacity: 0;
+}
 .tag.stage {
   transition: opacity 0.6s;
 }
-.tag.stage.off {
-  opacity: 0.62;
-}
 .plan-tags:not(.far) .far-only {
   visibility: hidden !important;
+}
+.early .tag.stage {
+  opacity: 0 !important;
 }
 .far .tag.stage,
 .far .tag.store,
@@ -680,6 +707,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .pick .more {
   grid-column: 1 / -1;
+  text-wrap: pretty;
   color: var(--ink-2);
   font-size: 13.5px;
 }
@@ -810,6 +838,9 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--electric);
   transition: width 0.5s;
 }
+.reach .sun {
+  background: var(--sun, #ffc04d);
+}
 .reach .more {
   background: repeating-linear-gradient(115deg, var(--electric) 0 2px, transparent 2px 6px);
 }
@@ -820,6 +851,10 @@ input[type="range"]::-webkit-slider-thumb {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px dashed rgb(11 107 69 / 0.3);
+}
+.amps form {
+  display: grid;
+  gap: 6px;
 }
 .amps span {
   display: flex;
@@ -843,6 +878,19 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .saved .reach i {
   height: 9px;
+}
+.pairs {
+  display: grid;
+  gap: 1px;
+}
+.pairs > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pairs > span > span + span {
+  color: var(--pine);
+  text-align: right;
 }
 .saved h2 {
   margin-top: 26px;
@@ -1080,6 +1128,25 @@ blockquote {
 .legend .small {
   --c: #d0dcd5;
 }
+.legend.small {
+  width: auto;
+  padding: 11px 15px;
+}
+.legend .ring::before {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--deep);
+}
+.legend .ring.yes {
+  --c: var(--deep);
+}
+.legend .ring.half::before {
+  background: linear-gradient(90deg, var(--deep) 50%, #fff 50%);
+}
+.legend .ring.short::before {
+  border-color: var(--warn);
+  background: #fff;
+}
 .legend .lit {
   --c: #12a866;
 }
@@ -1299,7 +1366,7 @@ blockquote {
   }
 }
 @media (max-width: 860px) {
-  .stage {
+  .scene {
     bottom: 46vh;
   }
   .panel {
@@ -1314,7 +1381,7 @@ blockquote {
   .app[data-view="start"] .panel {
     height: 62vh;
   }
-  .app[data-view="start"] .stage {
+  .app[data-view="start"] .scene {
     bottom: 58vh;
   }
   h1 {
@@ -1326,6 +1393,13 @@ blockquote {
     bottom: auto;
     width: auto;
     padding: 8px 13px;
+  }
+  .legend.small {
+    top: auto;
+    left: 8px;
+    bottom: calc(50vh + 12px);
+    padding: 7px 12px;
+    font-size: 12px;
   }
   .legend ul {
     display: flex;

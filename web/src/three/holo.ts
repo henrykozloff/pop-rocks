@@ -8,6 +8,8 @@ export const shared = {
   uScan: { value: 0 }, // meters: nothing above this height is drawn yet
   uFocus: { value: -1 }, // which system is picked out in the panel, or -1 for none
   uReach: { value: 1e6 }, // meters from the power room: the floor is lit this far and dark past it
+  uLow: { value: -1 }, // where it would stop with half the amps, while the amps are only a guess
+  uHigh: { value: -1 }, // and with twice as many
 };
 
 const DIM = /* glsl */ `
@@ -162,7 +164,7 @@ export class Flow {
     path: THREE.Vector3[],
     color: string,
     private full: number,
-    { system = -2, wide = 1, gap = 40 } = {},
+    { system = -2, wide = 1, gap = 40, from = null as { x: number; z: number } | null } = {},
   ) {
     const curve = new THREE.CurvePath<THREE.Vector3>();
     for (let i = 1; i < path.length; i++) curve.add(new THREE.LineCurve3(path[i - 1], path[i]));
@@ -172,6 +174,11 @@ export class Flow {
     const along = new Float32Array(geo.getAttribute("uv").count);
     for (let i = 0; i < along.length; i++) along[i] = geo.getAttribute("uv").getX(i) * length;
     geo.setAttribute("along", new THREE.BufferAttribute(along, 1));
+    // A cable to machines goes dark where the power runs out, like the floor under it
+    const at = geo.getAttribute("position"),
+      far = new Float32Array(at.count).fill(-1e6);
+    if (from) for (let i = 0; i < far.length; i++) far[i] = Math.hypot(at.getX(i) - from.x, at.getZ(i) - from.z);
+    geo.setAttribute("far", new THREE.BufferAttribute(far, 1));
     this.u.uColor.value.set(color);
     this.u.uSystem.value = system;
     this.u.uWide.value = wide;
@@ -184,9 +191,9 @@ export class Flow {
         blending: THREE.AdditiveBlending,
         uniforms: { ...shared, ...this.u },
         vertexShader: /* glsl */ `
-        attribute float along; uniform float uPower, uWide; varying float vAlong, vY;
+        attribute float along, far; uniform float uPower, uWide; varying float vAlong, vY, vFar;
         void main() {
-          vAlong = along;
+          vAlong = along; vFar = far;
           // Never thinner than a line on screen, however far away
           vec4 mid = modelViewMatrix * vec4(position - normal, 1.0);
           float r = max(uWide * (0.16 + 0.55 * sqrt(abs(uPower))), -mid.z * 0.0011 * (0.6 + 0.9 * sqrt(abs(uPower))));
@@ -195,14 +202,14 @@ export class Flow {
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
         fragmentShader: /* glsl */ `
-        uniform vec3 uColor; uniform float uPower, uPhase, uSystem, uGap, uScan; varying float vAlong, vY; ${DIM}
+        uniform vec3 uColor; uniform float uPower, uPhase, uSystem, uGap, uScan, uReach; varying float vAlong, vY, vFar; ${DIM}
         void main() {
           if (vY > uScan) discard;
           float p = fract(vAlong / uGap - uPhase);
           p = uPower < 0.0 ? 1.0 - p : p;
           float head = pow(p, 5.0);
-          float on = smoothstep(0.0, 0.04, abs(uPower));
-          gl_FragColor = vec4(uColor * (0.13 + on * (0.22 + 1.5 * head)) * focus(uSystem), 1.0);
+          float on = smoothstep(0.0, 0.04, abs(uPower)) * (1.0 - smoothstep(uReach - 4.0, uReach + 1.0, vFar));
+          gl_FragColor = vec4(uColor * (mix(0.05, 0.13, on) + on * (0.22 + 1.5 * head)) * focus(uSystem), 1.0);
         }`,
       }),
     );
@@ -363,10 +370,15 @@ export function slab(outline: Corners, from: { x: number; z: number }, bay: numb
       },
       vertexShader: /* glsl */ `varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-      uniform vec3 uColor; uniform vec2 uFrom; uniform float uReach, uTime, uBay, uScan; varying vec2 vAt;
+      uniform vec3 uColor; uniform vec2 uFrom; uniform float uReach, uLow, uHigh, uTime, uBay, uScan; varying vec2 vAt;
+      // A thin dashed arc at one distance from the power room
+      float arc(float far, float at, float w, float turn) {
+        float dash = smoothstep(0.0, 0.08, 0.5 - abs(fract(turn * at / 9.0) - 0.5) - 0.2);
+        return step(0.0, at) * (1.0 - smoothstep(w * 0.7, w * 1.7, abs(far - at))) * dash;
+      }
       void main() {
         if (uScan < 0.5) discard;
-        float far = length(vAt - uFrom), w = max(fwidth(far), 0.05);
+        float far = length(vAt - uFrom), w = max(fwidth(far), 0.05), turn = atan(vAt.y - uFrom.y, vAt.x - uFrom.x);
         float in_ = 1.0 - smoothstep(uReach - w, uReach + w, far);
         vec2 g = abs(fract(vAt / uBay - 0.5) - 0.5) * uBay, gw = fwidth(vAt);
         vec2 l = 1.0 - smoothstep(vec2(0.0), gw * 1.3, g);
@@ -376,7 +388,8 @@ export function slab(outline: Corners, from: { x: number; z: number }, bay: numb
         // Slow rings run outward through the lit part, like the current feeling its way
         float ring = pow(1.0 - abs(fract(far / 70.0 - uTime * 0.12) - 0.5) * 2.0, 10.0);
         float front = step(uReach, 1e5) * (exp(-abs(far - uReach) / (w * 1.5 + 0.35)) + 0.22 * exp(-max(uReach - far, 0.0) / 9.0) * in_);
-        gl_FragColor = vec4(uColor * (in_ * (0.045 + 0.10 * grid + 0.05 * ring) + (1.0 - in_) * 0.05 * hatch + front * 0.9), 1.0);
+        gl_FragColor = vec4(uColor * (in_ * (0.045 + 0.10 * grid + 0.05 * ring) + (1.0 - in_) * 0.05 * hatch + front * 0.9)
+          + vec3(0.72, 0.95, 0.84) * 0.5 * max(arc(far, uLow, w, turn), arc(far, uHigh, w, turn)), 1.0);
       }`,
     }),
   );

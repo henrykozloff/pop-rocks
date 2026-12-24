@@ -33,7 +33,14 @@ type Layer = {
   color?: string;
 };
 const PALE = new THREE.Color("#c9ded3");
-export type Ring = { id: number; name: string; lon: number; lat: number; score?: number; level: Level };
+export type Ring = {
+  id: number;
+  name: string;
+  lon: number;
+  lat: number;
+  score?: number;
+  level: Level | "half" | "short";
+};
 // How close the view is: the whole country, near enough for a dot a building, then for wires, or right over the roofs
 export type Near = "far" | "dots" | "close" | "roofs";
 export type MapEvents = {
@@ -607,8 +614,9 @@ export class MapView {
     this.flight.go(
       {
         x: (Math.max(...xs) + Math.min(...xs)) / 2,
-        z: -(Math.max(...ys) + Math.min(...ys)) / 2,
-        far: this.fit(Math.max(w * 1.3, least), Math.max(h * 1.5, least)),
+        // A little south of the middle, so nothing in the list ends up under the key in the corner
+        z: -(Math.max(...ys) + Math.min(...ys)) / 2 + Math.max(h, least * 0.6) * 0.14,
+        far: this.fit(Math.max(w * 1.45, least), Math.max(h * 1.7, least)),
         tilt: 38,
         turn: 0,
       },

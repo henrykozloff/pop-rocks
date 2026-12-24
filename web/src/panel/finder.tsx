@@ -2,14 +2,14 @@ import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, miles, mw, tight } from "../format";
-import { typed } from "./parts";
+import { ROBOTS, typed } from "./parts";
 
 type Props = {
   facts: Start;
   need: Need;
   found: Matches;
   onNeed: (change: Partial<Need>) => void;
-  onOpen: (at: { lon: number; lat: number }) => void;
+  onOpen: (b: Match) => void;
   onLight: (id: number | null) => void;
   backTo: string;
   onBack: () => void;
@@ -92,12 +92,9 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, on
               <span className="name">{b.name}</span>
               <span>{count(b.sqft)} sq ft</span>
               <span className="more">
-                {b.place && `${b.place}. `}
-                {b.factory && "Built as a factory. "}
-                <span className={`level ${b.all ? "yes" : "no"}`}>
-                  {b.all ? "Likely runs all of it" : `Likely runs ${about(b.runs)}`}
-                </span>
-                . {more(b)}
+                {[b.known_as, b.place].filter(Boolean).join(", ")}
+                {(b.known_as || b.place) && ". "}
+                <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>. {stands(b)} {more(b)}
               </span>
             </button>
           </li>
@@ -107,7 +104,10 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, on
         <>
           <p className="fine">
             What each one runs is a guess from its size, or from being a factory, so ask for the amps on the main
-            switchgear before a tour. Pop Rocks can't tell which ones are for lease or sale.
+            switchgear before a tour. A plant that still works may already use its power.{" "}
+            {need.kind === "warehouse" && `${ROBOTS} `}
+            Sizes are measured from the roof, and some roofs cover more than one building. Pop Rocks can't tell which
+            ones are for lease or sale.
           </p>
           <a className="text" href={`api/find.csv?${api.needQuery(need)}`} download>
             Download as a spreadsheet
@@ -125,6 +125,21 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, on
 const place = ({ where }: Need) => (where!.kind === "region" ? `the ${where!.label}` : where!.label);
 const about = (sqft: number) => (sqft < 500 ? "none of it" : `about ${count(Math.round(sqft / 1000) * 1000)}`);
 
+const LEVEL = { runs: "yes", just: "maybe", lease: "maybe", some: "no" };
+const SAYS: Record<Match["says"], (b: Match) => string> = {
+  runs: () => "Likely runs all of it",
+  just: () => "Would only just run all of it",
+  lease: (b) => `Runs ${about(b.runs)} on an even share of its power, and all of it if the lease promises more`,
+  some: (b) => `Likely runs ${about(b.runs)}`,
+};
+
+// What a broker rules one out on before the drive: how tall it is, and what it is now
+function stands(b: Match) {
+  const tall = b.height ? `${Math.round(b.height * 3.281)} feet to the roof` : "Roof height not mapped",
+    what = b.factory ? "built as a factory" : b.use && `marked ${b.use.toLowerCase()}`;
+  return `${[tall, what].filter(Boolean).join(", ")}.`;
+}
+
 // The whole answer in a few sentences: how many there are, how many likely do it, and what to do when none would
 function told(f: Matches, need: Need) {
   const around = need.where && !need.where.states ? `within 15 miles` : "there";
@@ -133,15 +148,22 @@ function told(f: Matches, need: Need) {
   const start = f.fit
     ? `${count(f.fit)} of the ${count(f.checked)} buildings ${around} ${one ? "is" : "are"} the right size`
     : `None of the ${count(f.checked)} buildings ${around} is the right size`;
-  const end = !f.fit
-    ? "."
-    : f.does === 0
-      ? `, but none likely has the ${mw(f.mw)} it takes.`
-      : f.does === f.fit
-        ? `, and ${one ? "it" : "every one"} likely has the ${mw(f.mw)} it takes.`
-        : `, and ${count(f.does)} likely ${f.does === 1 ? "has" : "have"} the ${mw(f.mw)} it takes.`;
-  return tight(start + end);
+  if (!f.fit) return `${start}.`;
+  const usual = `the power ${one ? "a building" : "buildings"} this size usually ${one ? "has" : "have"}`,
+    sure = f.does - f.just;
+  const runs = !f.does
+    ? `None likely has the ${mw(f.mw)} it takes on ${usual}.`
+    : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
+  const named = f.does - f.free,
+    taken = named
+      ? ` ${named === f.does ? (named === 1 ? "That one is" : "All of those are") : named === 1 ? "One of those is" : `${count(named)} of those are`} named as a company's plant, so ${named === 1 ? "it" : "they"} may already be in use.`
+      : "";
+  const lease = f.lease
+    ? ` ${f.does ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
+    : "";
+  return tight(`${start}. ${runs}${taken}${lease}`);
 }
+const all = (n: number, of: number) => (n === of ? (n === 1 ? "it" : "every one") : count(n));
 
 // What the grid outside could add
 function more(b: Match) {

@@ -104,7 +104,7 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
         {sky && (
           <p className="count" role="status">
             <strong>{percent(sky.share)}</strong> of the floor in {count(facts.buildings)} big US buildings could run it
-            on the power they likely have
+            on the power they likely have. The map doesn't say what more than half of them are used for.
           </p>
         )}
       </div>

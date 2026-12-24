@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Saved, Start } from "../api";
-import { count, mw, percent, tight } from "../format";
+import { count, miles, mw, percent, tight } from "../format";
 import { Copy, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
@@ -50,7 +50,7 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
               <li key={b.ids[0]}>
                 <button
                   className="pick"
-                  onClick={() => onBuilding(b, { kind, amps: b.amps, volts: b.volts, space: b.space })}
+                  onClick={() => onBuilding(b, { kind, amps: b.amps, volts: b.volts, space: b.space, main: b.main })}
                   {...point(b.ids[0])}
                 >
                   <span className="name">{b.name}</span>
@@ -58,7 +58,13 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
                   <span className="more">
                     {size(b)} in {b.place}
                     <Reach service={b.service} />
-                    {has(b)}. {rest(b)}
+                    <span className="pairs">
+                      {pairs(b).map(([what, value]) => (
+                        <span key={what}>
+                          <span>{what}</span> <span>{value}</span>
+                        </span>
+                      ))}
+                    </span>
                   </span>
                 </button>
                 <button className="text" onClick={() => onForget(b.ids)} aria-label={`Remove ${b.name}`}>
@@ -121,15 +127,44 @@ function Versus({ facts, kind, onKind, text, children }: VersusProps) {
 const size = ({ building: b }: Compared) =>
   b.space ? `${count(b.space)} of ${count(b.sqft)} sq ft` : `${count(b.sqft)} sq ft`;
 
+const amps = (n: number) => count(Math.round(n / 10) * 10);
+
+// The same few facts for every building in the same order, so an eye can run down them
+const pairs = ({ service: s, building: b, outside, supply }: Compared) =>
+  [
+    [s.known ? "It has" : "It likely has", `${count(s.amps)} amps at ${count(s.volts)} volts`],
+    ["The whole floor takes", `${amps(s.need_amps)} amps`],
+    s.ifs[0] && s.ifs[0].share <= 0.994 && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
+    s.short_amps > 0 && ["More from the grid", outside.label],
+    ["Under the roof", b.height ? `${Math.round(b.height * 3.281)} feet` : "Not mapped"],
+    b.use && ["Marked on the map as", b.use],
+    supply && ["Substation", `${miles(supply.mi)} ${supply.way}`],
+  ].filter(Boolean) as [string, string][];
+
 const has = ({ service: s }: Compared) =>
   tight(
     `${s.known ? "Has" : s.plant ? "Built as a factory, so likely has" : "Likely has"} ${count(s.amps)} amps at ${count(s.volts)} volts`,
   );
 
-const rest = ({ service: s, outside, mw: need }: Compared) =>
-  s.short_amps > 0
-    ? tight(`The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why}`)
-    : "The whole floor fits.";
+// How much of its amps the whole floor would take, which is what tells two buildings that both run it apart
+const rest = ({ service: s, outside, mw: need }: Compared) => {
+  if (s.short_amps > 0)
+    return tight(`The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why}`);
+  const half = s.ifs[0] && s.ifs[0].share <= 0.994 ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
+  return tight(`The whole floor takes about ${amps(s.need_amps)} of them.${half}`);
+};
+
+// What the building is, and what stands outside it
+const stands = ({ building: b, supply, utility }: Compared) =>
+  tight(
+    [
+      `${b.height ? `${Math.round(b.height * 3.281)} feet to the roof` : "Roof height not mapped"}${b.use && `, marked ${b.use.toLowerCase()}`}.`,
+      supply && `The substation is ${supply.text}, ${miles(supply.mi)} ${supply.way}.`,
+      utility && `The utility is likely ${utility}.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 
 // The comparison as plain text, ready to paste into an email
 function sheet(facts: Start, kind: string, found: Compared[]) {
@@ -145,6 +180,8 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
           ? `, or ${percent(b.service.helped)} with roof solar and a battery`
           : ""),
       `${has(b)}. ${rest(b)}`,
+      stands(b),
+      `https://www.google.com/maps/@${b.lat},${b.lon},900m/data=!3m1!1e3`,
     ]),
     "",
     found.some((b) => !b.service.known)

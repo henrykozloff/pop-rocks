@@ -8,6 +8,9 @@ export function mw(v: number) {
   return `${a >= 20 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}\u00a0MW`;
 }
 
+export const mwh = (v: number) =>
+  v < 0.995 ? `${count(Math.round(v * 100) * 10)}\u00a0kWh` : `${v < 10 ? +v.toFixed(1) : Math.round(v)}\u00a0MWh`;
+
 export function money(d: number) {
   if (d >= 1e6) return `$${(d / 1e6).toFixed(1)}\u00a0million`;
   return `$${count(Math.round(d / 1000) * 1000)}`;

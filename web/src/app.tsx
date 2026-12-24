@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
-import type { Ask, Check, Fit, Found, Matches, Need, Place, Saved, Site, Skyline, Spot, Start } from "./api";
+import type { Ask, Check, Fit, Found, Match, Matches, Need, Place, Saved, Site, Skyline, Spot, Start } from "./api";
 import { count, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { BuildingReport } from "./panel/building";
@@ -46,7 +46,7 @@ const forget = async (ids: number[]) => {
   for (const id of ids) left = await api.forget(id);
   return left;
 };
-const USUAL = { amps: null, volts: null, space: null }; // nothing typed in yet
+const USUAL = { amps: null, volts: null, space: null, main: null }; // nothing typed in yet
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -181,6 +181,12 @@ export function App() {
       },
     );
   };
+  // A client's need comes along to the building, so the list and the page answer the same question
+  const openMatch = (b: Match) => {
+    if (page.view !== "find") return;
+    const { kind, sqft } = page.need;
+    openBuilding(b, { ...USUAL, kind, space: b.sqft > sqft * 1.02 ? sqft : null });
+  };
   // The same building with other automation or another service: the page stays, and only its numbers change
   const refit = (change: Partial<Fit>) => {
     if (page.view !== "building") return;
@@ -226,7 +232,7 @@ export function App() {
   };
   const openSaved = (s: Saved) =>
     s.building
-      ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space })
+      ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space, main: s.main })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
           { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
@@ -252,7 +258,7 @@ export function App() {
     building: openBuilding,
     site: (id) => {
       const match = page.view === "find" && page.matches.picks.find((b) => b.id === id);
-      if (match) return openBuilding(match);
+      if (match) return openMatch(match);
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
       else open({ id });
@@ -366,7 +372,7 @@ export function App() {
       page.view === "list"
         ? page.found.picks
         : page.view === "find"
-          ? page.matches.picks.map((b) => ({ ...b, level: b.all ? ("yes" as const) : ("maybe" as const) }))
+          ? page.matches.picks.map((b) => ({ ...b, level: RING[b.says] }))
           : page.view === "saved"
             ? saved
             : [];
@@ -432,6 +438,7 @@ export function App() {
           s.mw === site.mw &&
           !!s.building === !!site.building &&
           (s.amps ?? null) === (site.service?.known ? site.service.amps : null) &&
+          (s.main ?? null) === (site.service?.main?.known ? site.service.main.amps : null) &&
           (s.volts ?? 480) === (site.service?.volts ?? 480),
       ),
     [saved, site],
@@ -465,11 +472,12 @@ export function App() {
       amps: service?.known ? service.amps : null,
       volts: service && service.volts !== 480 ? service.volts : null,
       space: building?.space ?? null,
+      main: service?.main?.known ? service.main.amps : null,
     });
 
   return (
     <div className="app" data-view={view}>
-      <div className="stage" ref={host} />
+      <div className="scene" ref={host} />
       {!site && !noMap && close !== "far" && (
         <button className="wide" onClick={() => stage.current?.map.home()}>
           Whole country
@@ -543,7 +551,7 @@ export function App() {
             need={page.need}
             found={page.matches}
             onNeed={(change) => find({ ...page.need, ...change })}
-            onOpen={(at) => openBuilding(at)}
+            onOpen={openMatch}
             onLight={(id) => stage.current?.map.light(id)}
             backTo={page.from === "building" ? "Back to the building" : "Start over"}
             onBack={() => (page.from === "building" ? back() : goTo("start"))}
@@ -628,16 +636,29 @@ export function App() {
   );
 }
 
+// What the ring on the map says about a building in a search: it runs all of the need, it might, or it falls short
+const RING = { runs: "yes", just: "half", lease: "half", some: "short" } as const;
+
 // What the columns, dots and outlines mean
 function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; rings: boolean }) {
   if (!sky) return null;
+  if (rings)
+    return (
+      <div className="legend small">
+        <ul className="one">
+          <li className="ring yes">Runs all of it</li>
+          <li className="ring half">Might, if the amps or the lease allow</li>
+          <li className="ring short">Falls short</li>
+        </ul>
+      </div>
+    );
   const all = sky.floor.reduce((a, b) => a + b, 0) / 1000;
   const billion = (v: number) => `${v.toFixed(1)} billion sq ft`;
   return (
     <div className="legend">
       <ul className="one">
-        <li className="lit">Could run{near === "far" && `, ${billion(all * sky.share)}`}</li>
-        <li className="plain">Could not{near === "far" && `, ${billion(all * (1 - sky.share))}`}</li>
+        <li className="lit">Its power could run{near === "far" && `, ${billion(all * sky.share)}`}</li>
+        <li className="plain">It could not{near === "far" && `, ${billion(all * (1 - sky.share))}`}</li>
       </ul>
       {(near === "close" || near === "roofs") && (
         <ul>
@@ -646,9 +667,8 @@ function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; ri
         </ul>
       )}
       <p>
-        {rings && "Rings are the buildings on the list. "}
         {near === "far"
-          ? "A taller column means more industrial floor there. Click one to go down to its buildings."
+          ? "A taller column means more big-building floor there. Click one to go down to its buildings."
           : near !== "roofs"
             ? "Every dot is a building of 50,000 square feet or more. Click to go closer."
             : "These are the real outlines. Click a building to open it."}
