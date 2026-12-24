@@ -3,42 +3,35 @@
   "version": "1.3.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "prebuild": "node scripts/copy-worker.mjs",
-    "predev": "node scripts/copy-worker.mjs",
-    "package:mac": "npm run build && node scripts/package-mac.mjs",
-    "package:dmg": "npm run package:mac && node scripts/make-dmg.mjs",
-    "icons": "node scripts/make-icons.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:demo": "vite build --mode demo",
+    "check": "tsc --noEmit",
     "desktop": "npm run build && electron .",
-    "test": "node --import tsx --test --test-reporter=spec \"tests/**/*.test.ts\""
+    "icons": "node scripts/make-icons.mjs",
+    "package:mac": "npm run build && node scripts/package-mac.mjs",
+    "package:dmg": "npm run package:mac && node scripts/make-dmg.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.2",
-    "clsx": "^2.1.1",
-    "maplibre-gl": "^6.22.0",
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "tailwind-merge": "^3.7.3"
+    "@fontsource-variable/geist": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@electron/notarize": "^3.1.2",
     "@electron/packager": "^20.3.1",
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/geojson": "^7946.0.16",
-    "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
     "png2icons": "^2.0.1",
     "sharp": "^0.35.6",
-    "tailwindcss": "4.3.3",
-    "topojson-client": "^3.1.0",
-    "tsx": "^4.23.16",
-    "typescript": "^5"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   },
-  "description": "See whether the grid can power a site, anywhere in the lower 48 states",
-  "main": "electron/main.cjs"
+  "description": "Find land that can power an automated factory",
+  "main": "electron/main.cjs",
+  "type": "module"
 }

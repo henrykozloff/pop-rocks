@@ -1,0 +1,448 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import type { CaseName, Site } from "../api";
+import { GRID, NIGHT, STORE, SUN } from "../colors";
+import { mw as mwText } from "../format";
+import { arms, boxes, Flow, floor, roof, shared, type Box } from "./holo";
+import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
+
+// One factory on its real piece of land, drawn as light: the wires and substations that are really
+// there, the plan poprocks/layout.py made, and the hour by hour power poprocks/energy.py worked out.
+// One unit is a meter: x runs east, z runs south, y is up.
+
+export type Moment = { month: number; hour: number; solar: boolean; battery: boolean };
+export const caseOf = (m: { solar: boolean; battery: boolean }): CaseName => (m.solar && m.battery ? "both" : m.solar ? "solar" : m.battery ? "battery" : "grid");
+
+const LINE = "#9fd9c0"; // the drawing itself, a step quieter than the power running through it
+const LIFT = 30; // how far the roof floats above the walls, so you can see in
+const RISE = 1.4; // hills drawn a little taller than they are
+
+// What ESA WorldCover's codes look like at night
+const COVER: Record<number, [string, number]> = {
+  10: ["#1f9a63", 7], 20: ["#3d8f66", 2], 30: ["#2f7a56", 0], 40: ["#4a9c74", 0], 50: ["#b9cfc6", 4], 60: ["#6f8f80", 0], 80: ["#2f7fc9", -2], 90: ["#2a8f8a", 0], 95: ["#1f9a63", 4],
+};
+
+export const at = (day: number[], hour: number) => {
+  const h = Math.floor(hour) % 24;
+  return mix(day[h], day[(h + 1) % 24], hour - Math.floor(hour));
+};
+
+export class BlueprintView {
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(36, 1, 2, 40000);
+  controls: OrbitControls;
+  flight: Flight;
+  active = false;
+  private root = new THREE.Group();
+  private pins: Pins;
+  private site: Site | null = null;
+  private flows: { flow: Flow; mw: (m: Moment) => number }[] = [];
+  private ticks: ((m: Moment, dt: number) => void)[] = [];
+  private fat: LineMaterial[] = [];
+  private turn = 0;
+  private scan = 0;
+  private drift = true;
+  private moment: Moment = { month: 6, hour: 13, solar: true, battery: true };
+  private ground: ((x: number, z: number) => number) = () => 0;
+  private size = { w: 1, h: 1 };
+
+  constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
+    this.scene.background = new THREE.Color(NIGHT);
+    this.scene.add(this.root);
+    this.controls = new OrbitControls(this.camera, canvas);
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 60, maxDistance: 14000, maxPolarAngle: 1.5, enabled: false });
+    this.controls.addEventListener("start", () => {
+      this.drift = false;
+      this.flight.stop();
+    });
+    this.flight = new Flight(this);
+    this.pins = new Pins(overlay.appendChild(Object.assign(document.createElement("div"), { className: "plan-tags", hidden: true })));
+  }
+
+  set shown(on: boolean) {
+    this.active = this.controls.enabled = on;
+    this.pins.host.hidden = !on;
+  }
+
+  // ---------- drawing one site ----------
+
+  open(site: Site, arriving: boolean) {
+    this.close();
+    this.site = site;
+    const { layout: plan } = site;
+    this.ground = this.readGround(site);
+    const supply = this.supplyAt(site);
+    // Turn the building so its power yard faces the substation that would feed it
+    const facing = supply ? Math.atan2(-supply.x, -supply.z) : 0;
+    this.turn = Math.round(facing / (Math.PI / 2)) * 90;
+
+    const plant = new THREE.Group();
+    plant.rotation.y = (this.turn * Math.PI) / 180;
+    this.root.add(plant);
+    this.root.add(floor(3200, plan.bay, LINE));
+    this.addGround(site);
+    this.addWires(site);
+    this.addBuilding(site, plant);
+    this.addYard(site, plant);
+    this.addRoof(site, plant);
+    this.addFeeds(site, plant);
+    if (supply) this.addSupply(site, plant, supply);
+    this.addSun(site);
+    this.resize(this.size.w, this.size.h, this.left);
+
+    shared.uFocus.value = -1;
+    this.scan = calm() || !arriving ? 1 : 0;
+    this.drift = !calm();
+    if (arriving) {
+      pose(this, { x: 0, z: 0, far: 5200, tilt: 12, turn: this.turn - 30 });
+      this.look("plant", 2.8);
+    }
+  }
+
+  close() {
+    dispose(this.root);
+    this.root.clear();
+    this.pins.clear();
+    this.flows = [];
+    this.ticks = [];
+    this.fat = [];
+    this.site = null;
+  }
+
+  look(what: "plant" | "around", seconds = 1.6) {
+    if (!this.site) return;
+    const { length, width } = this.site.layout, s = this.supplyAt(this.site);
+    const free = (this.size.w - this.left) / this.size.h;
+    if (what === "plant") this.flight.go({ x: 0, z: 0, far: (length * 1.5 + width * 0.9 + 120) * Math.max(1, 1.25 / free), tilt: 58, turn: this.turn + 34 }, seconds);
+    else {
+      const out = Math.max(1100, s ? Math.hypot(s.x, s.z) : 0);
+      this.flight.go({ x: (s?.x ?? 0) / 2, z: (s?.z ?? 0) / 2, far: out * 2.5 * Math.max(1, 1.2 / free), tilt: 50, turn: this.turn + 34 }, seconds);
+    }
+  }
+
+  focus(system: string | null) {
+    shared.uFocus.value = system && this.site ? this.site.energy.systems.indexOf(system) : -1;
+  }
+
+  set(m: Moment) {
+    this.moment = m;
+  }
+
+  private supplyAt(site: Site) {
+    const s = site.supply;
+    if (!s) return null;
+    const m = 111_320;
+    return { x: (s.lon - site.lon) * m * Math.cos((site.lat * Math.PI) / 180), z: (site.lat - s.lat) * m };
+  }
+
+  private tag(kind: string, title: string, at: THREE.Vector3, detail = "") {
+    const el = document.createElement("div");
+    el.className = `tag ${kind}`;
+    const value = document.createElement("b");
+    value.textContent = detail;
+    el.append(Object.assign(document.createElement("span"), { textContent: title }), value);
+    this.pins.add(el, at);
+    return value;
+  }
+
+  private readGround(site: Site) {
+    const g = site.around.ground;
+    if (!g) return () => 0;
+    const half = g.size / 2, n = g.rows, clear = Math.max(site.layout.length, site.layout.width) * 0.85;
+    return (x: number, z: number) => {
+      const c = clamp((x + half) / g.size) * (n - 1), r = clamp((z + half) / g.size) * (n - 1);
+      const c0 = Math.min(Math.floor(c), n - 2), r0 = Math.min(Math.floor(r), n - 2), h = (i: number, j: number) => g.height[j * n + i];
+      const y = mix(mix(h(c0, r0), h(c0 + 1, r0), c - c0), mix(h(c0, r0 + 1), h(c0 + 1, r0 + 1), c - c0), r - r0);
+      // The pad itself is graded flat
+      return y * RISE * clamp((Math.hypot(x, z) - clear) / clear);
+    };
+  }
+
+  private addGround(site: Site) {
+    const g = site.around.ground;
+    if (!g) return;
+    const code = Uint8Array.from(atob(g.cover), (c) => c.charCodeAt(0)), step = g.size / g.cells, half = g.size / 2;
+    const { length, width } = site.layout, pad = Math.max(length, width) / 2 + 60;
+    const at: number[] = [], color: number[] = [], c = new THREE.Color();
+    for (let r = 0; r < g.cells; r++)
+      for (let k = 0; k < g.cells; k++) {
+        const x = (k + 0.5) * step - half, z = (r + 0.5) * step - half;
+        const look = COVER[code[r * g.cells + k]];
+        if (!look || (Math.abs(x) < pad && Math.abs(z) < pad)) continue;
+        c.set(look[0]);
+        at.push(x, this.ground(x, z) + look[1], z);
+        color.push(c.r, c.g, c.b);
+      }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    geo.setAttribute("tint", new THREE.Float32BufferAttribute(color, 3));
+    const u = { uPx: { value: 1 }, uNear: { value: 0 } };
+    const dots = new THREE.Points(geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u,
+      vertexShader: /* glsl */ `attribute vec3 tint; uniform float uPx, uNear; varying vec3 vTint; varying float vA;
+        void main() {
+          vec4 v = viewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * v;
+          float px = uPx * 9.0 / -v.z;
+          gl_PointSize = clamp(px, 1.6, 9.0);
+          float r = length(position.xz);
+          vA = clamp(px / 1.6, 0.25, 1.0) * (1.0 - smoothstep(1700.0, 2560.0, r)) * smoothstep(uNear - 500.0, uNear, 3400.0 - r);
+          vTint = tint;
+        }`,
+      fragmentShader: /* glsl */ `varying vec3 vTint; varying float vA;
+        void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vTint * vA * 0.75 * (1.0 - smoothstep(0.3, 0.5, d)), 1.0); }`,
+    }));
+    dots.frustumCulled = false;
+    this.root.add(dots);
+    this.ticks.push(() => {
+      u.uPx.value = (this.size.h * this.dpr) / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+      u.uNear.value = mix(4000, 0, clamp(this.scan * 2)); // spreads outward from the plant as it arrives
+    });
+  }
+
+  // Lines that stay the same width on screen
+  private strokes(seg: number[], color: string, width: number, opacity: number, dashed = false) {
+    if (!seg.length) return;
+    const material = new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthWrite: false, dashed, dashSize: 26, gapSize: 18, blending: THREE.AdditiveBlending });
+    const line = new LineSegments2(new LineSegmentsGeometry().setPositions(seg), material);
+    if (dashed) line.computeLineDistances();
+    line.frustumCulled = false;
+    this.fat.push(material);
+    this.root.add(line);
+    return line;
+  }
+
+  private drape(path: [number, number][], y: number) {
+    const out: number[] = [];
+    for (let i = 1; i < path.length; i++) {
+      const [ax, az] = path[i - 1], [bx, bz] = path[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 160));
+      for (let k = 0; k < n; k++)
+        for (const t of [k / n, (k + 1) / n]) {
+          const x = mix(ax, bx, t), z = mix(az, bz, t);
+          out.push(x, this.ground(x, z) + y, z);
+        }
+    }
+    return out;
+  }
+
+  // What is really there: transmission lines on their towers, substations, freeways and rail
+  private addWires(site: Site) {
+    const { lines, subs, highways, rail } = site.around;
+    const towers: number[] = [];
+    for (const [low, high, y, w, o] of [[-1, 100, 18, 1, 0.3], [100, 220, 26, 1.3, 0.5], [220, 345, 34, 1.6, 0.65], [345, 9999, 42, 2, 0.8]]) {
+      const mine = lines.filter((l) => l.kv >= low && l.kv < high);
+      this.strokes(mine.flatMap((l) => this.drape(l.path, y)), "#63d6a4", w, o);
+      for (const l of mine) {
+        let left = 0;
+        for (let i = 1; i < l.path.length; i++) {
+          const [ax, az] = l.path[i - 1], [bx, bz] = l.path[i], d = Math.hypot(bx - ax, bz - az);
+          for (; left < d; left += 280) {
+            const x = mix(ax, bx, left / d), z = mix(az, bz, left / d), g = this.ground(x, z), nx = (-(bz - az) / d) * y * 0.22, nz = ((bx - ax) / d) * y * 0.22;
+            towers.push(x, g, z, x, g + y, z, x - nx, g + y * 0.9, z - nz, x + nx, g + y * 0.9, z + nz);
+          }
+          left -= d;
+        }
+      }
+    }
+    this.strokes(towers, "#3f9c78", 1, 0.4);
+    this.strokes(highways.flatMap((p) => this.drape(p, 2)), "#d6e6de", 2.4, 0.3);
+    this.strokes(rail.flatMap((p) => this.drape(p, 2)), "#d6e6de", 1.4, 0.45, true);
+    this.root.add(boxes(subs.flatMap(({ at: [x, z], kv }): Box[] => {
+      const s = kv >= 220 ? 1.5 : 1, y = this.ground(x, z);
+      return [{ x, y, z, w: 90 * s, h: 5, d: 64 * s }, { x: x - 18 * s, y, z, w: 16, h: 16 * s, d: 12 }, { x: x + 18 * s, y, z, w: 16, h: 16 * s, d: 12 }];
+    }), "#63d6a4", { fill: 0.05, edge: 0.8 }));
+  }
+
+  private addBuilding(site: Site, plant: THREE.Group) {
+    const { length: L, width: W, height: H, bay, stages, docks } = site.layout;
+    const index = (s: string) => site.energy.systems.indexOf(s);
+    plant.add(boxes([{ x: 0, y: 0, z: 0, w: L, h: H, d: W }], LINE, { fill: 0.018, edge: 1, px: 1.7 }));
+    // Columns every other bay, walls between stages, and the stage floors
+    const seg: number[] = [];
+    for (let x = -L / 2; x <= L / 2 + 1; x += bay * 2) for (const z of [-W / 2, W / 2]) seg.push(x, 0, z, x, H, z);
+    for (const s of stages.slice(1)) seg.push(s.x0, 0.2, -W / 2, s.x0, 0.2, W / 2, s.x0, H, -W / 2, s.x0, H, W / 2);
+    const frame = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(seg, 3)),
+      new THREE.LineBasicMaterial({ color: LINE, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+    plant.add(frame);
+    this.ticks.push(() => (frame.visible = this.scan > 0.5));
+
+    for (const s of stages) {
+      const [w, h, d] = s.size, sys = index(s.system);
+      plant.add(boxes(s.at.map(([x, z]) => ({ x, y: 0, z, w, h: s.thing === "robots" ? 0.5 : h, d, system: sys })), LINE, { fill: s.thing === "robots" ? 0.03 : 0.07, edge: s.thing === "racks" ? 0.34 : 0.55, px: 0.9 }));
+      if (s.thing === "robots") plant.add(arms(s.at.slice(0, 170), sys, GRID));
+      this.tag("stage", s.name, this.local(plant, (s.x0 + s.x1) / 2, 0, W / 2 + 16));
+    }
+    const trucks = [...docks.in, ...docks.out].filter((_, i) => i % 3 !== 1).map(([x, z]) => ({ x, y: 0.8, z, w: 14, h: 3.2, d: 2.8 }));
+    plant.add(boxes(trucks, LINE, { fill: 0.05, edge: 0.5 }));
+  }
+
+  private local(plant: THREE.Group, x: number, y: number, z: number) {
+    plant.updateMatrixWorld();
+    return new THREE.Vector3(x, y, z).applyMatrix4(plant.matrixWorld);
+  }
+
+  private addYard(site: Site, plant: THREE.Group) {
+    const { substation: s, battery: b, chillers: c, hvac, height: H } = site.layout, { energy } = site, index = (n: string) => energy.systems.indexOf(n);
+    const gear: Box[] = [{ x: s.x, y: 0, z: s.z, w: s.w, h: 3, d: s.d }];
+    for (const dx of [-12, 0, 12]) gear.push({ x: s.x + dx, y: 0, z: s.z - 3, w: 6, h: 6.5, d: 7 }, { x: s.x + dx, y: 6.5, z: s.z - 3, w: 0.8, h: 5, d: 0.8 });
+    plant.add(boxes(gear, GRID, { fill: 0.06, edge: 0.9 }));
+    plant.add(boxes([-10.5, -3.5, 3.5, 10.5].map((dx) => ({ x: c.x + dx, y: 0, z: c.z, w: 5.5, h: 4.5, d: c.d - 4, system: index("cold") })), LINE, { fill: 0.05, edge: 0.7 }));
+    plant.add(boxes(hvac.map(([x, z]) => ({ x, y: H, z, w: 9, h: 3, d: 5, system: index("air") })), LINE, { fill: 0.05, edge: 0.6 }));
+
+    // The battery: containers that fill and drain through the day
+    const cans: Box[] = [];
+    for (let i = 0; i < 5; i++) for (const dz of [-7, 0, 7]) cans.push({ x: b.x - b.w / 2 + 4 + i * 8, y: 0, z: b.z + dz, w: 6.2, h: 4, d: 4.6 });
+    const shell = boxes(cans, STORE, { fill: 0.03, edge: 0.8 }), charge = boxes(cans.map((k) => ({ ...k, w: 5.6, d: 4 })), STORE, { fill: 0.55, edge: 0.3 });
+    plant.add(shell, charge);
+    const value = this.tag("store", "Battery", this.local(plant, b.x + b.w / 2 + 30, 6, b.z)), el = value.parentElement!;
+    const levels = { battery: this.levels(site, "battery"), both: this.levels(site, "both") };
+    this.ticks.push((m) => {
+      shell.visible = charge.visible = m.battery;
+      el.hidden = !m.battery;
+      if (!m.battery) return;
+      const name = m.solar ? "both" : "battery", flow = at(energy.cases[name].battery[m.month], m.hour);
+      (charge.material as THREE.ShaderMaterial).uniforms.uLevel.value = at(levels[name][m.month], m.hour);
+      value.textContent = Math.abs(flow) < 0.05 ? "Resting" : flow > 0 ? `Giving ${mwText(flow)}` : `Taking ${mwText(-flow)}`;
+    });
+    this.addFlow(plant, [[b.x, 3, b.z], [s.x, 3, s.z]], STORE, site.mw * 0.4, (m) => (m.battery ? at(energy.cases[caseOf(m)].battery[m.month], m.hour) : 0), 1.6, 26);
+  }
+
+  // How full the battery is at the start of each hour, from 0 to 1, for every month
+  private levels(site: Site, name: CaseName) {
+    return site.energy.cases[name].battery.map((day) => {
+      let level = 0;
+      const all = day.map((f) => {
+        const now = level;
+        level -= f > 0 ? f / 0.94 : f * 0.94;
+        return now;
+      });
+      const low = Math.min(...all), full = Math.max(site.energy.battery_mwh, Math.max(...all) - low, 0.001);
+      return all.map((v) => clamp((v - low) / full, 0.02, 1));
+    });
+  }
+
+  private addRoof(site: Site, plant: THREE.Group) {
+    const { length: L, width: W, height: H, solar, stages } = site.layout, { energy } = site, peak = Math.max(...energy.solar.flat(), 0.01);
+    const top = roof(L, W, solar.share, SUN), y = H + LIFT;
+    top.mesh.position.y = y;
+    plant.add(top.mesh);
+    const posts: number[] = [];
+    for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2]) posts.push(x, H, z, x, y, z);
+    const guide = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(posts, 3)),
+      new THREE.LineDashedMaterial({ color: SUN, dashSize: 3, gapSize: 3, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+    guide.computeLineDistances();
+    plant.add(guide);
+    const value = this.tag("sun", "Roof solar", this.local(plant, -L * 0.42, y + 6, W * 0.2)), el = value.parentElement!;
+    this.ticks.push((m) => {
+      const now = at(energy.solar[m.month], m.hour);
+      top.mesh.visible = guide.visible = m.solar;
+      el.hidden = !m.solar;
+      top.set(now / peak, 1);
+      value.textContent = now < 0.05 ? "Dark" : `Making ${mwText(now)}`;
+    });
+    for (const s of stages) {
+      const x = (s.x0 + s.x1) / 2;
+      this.addFlow(plant, [[x, y, 0], [x, H - 1.5, 0]], SUN, peak / stages.length, (m) => (m.solar ? at(energy.solar[m.month], m.hour) / stages.length : 0), 1.5, 14);
+    }
+  }
+
+  private addFeeds(site: Site, plant: THREE.Group) {
+    const { energy, layout, mw } = site;
+    for (const f of layout.feeds) {
+      const k = energy.systems.indexOf(f.system);
+      this.addFlow(plant, f.path, GRID, mw * 0.45, (m) => mix(energy.load[m.month][Math.floor(m.hour) % 24][k], energy.load[m.month][(Math.floor(m.hour) + 1) % 24][k], m.hour % 1) * f.share, 1, 34, k);
+    }
+  }
+
+  // The wire that would have to be built, from the substation that is really there to the plant's own yard
+  private addSupply(site: Site, plant: THREE.Group, s: { x: number; z: number }) {
+    const { substation: yard } = site.layout, end = this.local(plant, yard.x, 9, yard.z), path: THREE.Vector3[] = [];
+    const far = Math.hypot(s.x - end.x, s.z - end.z), n = Math.max(6, Math.ceil(far / 120));
+    for (let i = 0; i <= n; i++) {
+      const x = mix(s.x, end.x, i / n), z = mix(s.z, end.z, i / n);
+      path.push(new THREE.Vector3(x, Math.max(this.ground(x, z) + 14, i === n ? end.y : 0), z));
+    }
+    const flow = new Flow(path, GRID, site.mw * 0.9, { wide: 2.4, gap: 90 });
+    this.root.add(flow.mesh);
+    const now = (m: Moment) => at(site.energy.cases[caseOf(m)].grid[m.month], m.hour);
+    this.flows.push({ flow, mw: now });
+    const near = Math.min(0.5, 210 / Math.max(far, 1)), value = this.tag("grid", "From the grid", new THREE.Vector3(mix(end.x, s.x, near), 30, mix(end.z, s.z, near))), title = value.previousSibling as HTMLElement;
+    this.ticks.push((m) => {
+      const v = now(m);
+      title.textContent = v < -0.05 ? "Back to the grid" : "From the grid";
+      value.textContent = mwText(Math.abs(v));
+      flow.color(v < -0.05 ? SUN : GRID);
+    });
+    const y = this.ground(s.x, s.z);
+    this.root.add(boxes([{ x: s.x, y, z: s.z, w: 130, h: 8, d: 96 }], GRID, { fill: 0.03, edge: 1, px: 1.4 }));
+    this.tag("place", site.supply!.text, new THREE.Vector3(s.x, y + 34, s.z), `${site.supply!.mi.toFixed(1)} mi ${site.supply!.way}`);
+  }
+
+  private addFlow(plant: THREE.Group, path: number[][], color: string, full: number, mw: (m: Moment) => number, wide: number, gap: number, system = -2) {
+    const flow = new Flow(path.map(([x, y, z]) => new THREE.Vector3(x, y, z)), color, full, { wide, gap, system });
+    plant.add(flow.mesh);
+    this.flows.push({ flow, mw });
+  }
+
+  // The sun crosses from east to west over the plant, on the hours it is really up that month
+  private addSun(site: Site) {
+    const R = site.layout.length * 0.75 + 90, spot = (a: number) => new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R * 0.72 + 6, Math.sin(a) * R * 0.45);
+    const arc: number[] = [];
+    for (let i = 0; i < 60; i++) if (i % 2 === 0) arc.push(...spot((i / 60) * Math.PI).toArray(), ...spot(((i + 1) / 60) * Math.PI).toArray());
+    const path = this.strokes(arc, SUN, 1.2, 0.3)!;
+    const disc = new THREE.Sprite(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uColor: { value: new THREE.Color(SUN) } },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * 46.0; gl_Position = projectionMatrix * c; }`,
+      fragmentShader: /* glsl */ `varying vec2 vUv; uniform vec3 uColor; void main() { float d = length(vUv - 0.5) * 2.0; gl_FragColor = vec4(uColor * (smoothstep(0.34, 0.28, d) * 1.6 + 0.35 * pow(max(0.0, 1.0 - d), 2.0)), 1.0); }`,
+    }) as unknown as THREE.SpriteMaterial);
+    this.root.add(disc);
+    this.ticks.push((m) => {
+      const day = site.energy.solar[m.month], up = day.findIndex((v) => v > 0) - 0.5, down = 23 - [...day].reverse().findIndex((v) => v > 0) + 0.5, a = ((m.hour - up) / (down - up)) * Math.PI;
+      disc.visible = a > 0 && a < Math.PI && this.scan > 0.8;
+      path.visible = this.scan > 0.8;
+      if (disc.visible) disc.position.copy(spot(a));
+    });
+  }
+
+  // ---------- every frame ----------
+
+  private left = 0;
+  private dpr = 1;
+
+  resize(w: number, h: number, left: number, dpr = this.dpr) {
+    this.size = { w, h };
+    this.left = left;
+    this.dpr = dpr;
+    this.camera.aspect = w / h;
+    // The panel covers the left and the day chart the bottom, so the middle of the view moves up and right
+    this.camera.setViewOffset(w, h, -left / 2, left ? 105 : 40, w, h);
+    for (const m of this.fat) m.resolution.set(w, h);
+  }
+
+  step(dt: number) {
+    if (!this.active || !this.site) return false;
+    if (!this.flight.step(dt)) {
+      this.controls.autoRotate = this.drift;
+      this.controls.autoRotateSpeed = 0.35;
+      this.controls.update(dt);
+    }
+    this.scan = Math.min(1, this.scan + dt / 3.2);
+    const tall = this.site.layout.height + LIFT + 60;
+    shared.uScan.value = this.scan < 1 ? this.scan ** 1.6 * tall : 1e6;
+    if (!calm()) shared.uTime.value += dt;
+    for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : dt);
+    for (const t of this.ticks) t(this.moment, dt);
+    const far = this.camera.position.distanceTo(this.controls.target);
+    this.camera.near = Math.max(1, far / 120);
+    this.camera.far = far * 6 + 12000;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    this.pins.place(this.camera, this.size.w, this.size.h);
+    // Names crowd each other from far away
+    this.pins.host.classList.toggle("far", far > this.site.layout.length * 4.5);
+    return true;
+  }
+}
