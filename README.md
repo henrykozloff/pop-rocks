@@ -218,6 +218,7 @@ python scripts/data/fetch.py all          # grid, plants, prices, rail and the r
 python scripts/data/fetch_land.py         # land cover, terrain and buildings, about 15 GB
 python scripts/build_land.py              # finds open, flat land near substations
 python scripts/build_sites.py             # measures it and writes data/sites.db
+python scripts/build_sites.py --again     # only measures the same sites again, after a grid or zoning file changed
 python scripts/build_buildings.py         # outlines and addresses of big buildings, writes data/buildings.db
 python scripts/data/fetch_land.py streets # the streets around those buildings
 python scripts/build_streets.py           # writes data/app/streets.npz
