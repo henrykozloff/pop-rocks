@@ -38,7 +38,7 @@ The Pop Rocks code is under the [MIT License](LICENSE). The data and the package
 
 This site provides applications using data that has been modified for use from its original source, www.cityofchicago.org, the official website of the City of Chicago. The City of Chicago makes no claims as to the content, accuracy, timeliness, or completeness of any of the data provided at this site. The data provided at this site is subject to change at any time. It is understood that the data provided at this site is being used at one's own risk.
 
-**Yearly meter reports.** The California Energy Commission, New York City, Seattle, Denver, Philadelphia and Massachusetts. Two robot warehouses come from the City of Tallahassee's bond report and The Daily Herald.
+**Yearly meter reports.** The California Energy Commission, New York City, Seattle, Denver, Philadelphia and Massachusetts. California's file is free for public use with credit to the Energy Commission, and not for sale. Two robot warehouses come from the City of Tallahassee's bond report and The Daily Herald.
 
 **Listings and published studies.** Brokers' pages, Hines, EPRI, the utilities' own filings and the national labs are quoted in a few words, with a link to each page.
 

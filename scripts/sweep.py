@@ -23,7 +23,7 @@ from poprocks.plants import KINDS
 
 # A number that never got filled in, a hole between two words, or "1 miles"
 WRONG = re.compile(
-    r"\bnan\b|\binf\b|\bundefined\b|  |[{}]|\.\.| [,.](?:\s|$)|(?<![\d.,])[01] (?:miles|months|amps|services)\b"
+    r"\bnan\b|\binf\b|\bundefined\b|  |[{}]|(?<!\.)\.\.(?!\.)| [,.](?:\s|$)|(?<![\d.,])[01] (?:miles|months|amps|services)\b"
     r"|\d{4,} (?:amps|sq)"
 )
 MONTHS = None, None, "2027-02", "2027-10", "2028-06", "2029-12"

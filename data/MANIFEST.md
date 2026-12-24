@@ -293,6 +293,14 @@ https://www.energy.gov/eere/us-atlas-electric-distribution-system-hosting-capaci
 | Carolinas, Indiana, Florida | Duke Energy | Only transmission easements in North Carolina are public (`services3.arcgis.com/oX5r75R7mapdoI2F/.../DukeTransmission/FeatureServer/0`). No load or hosting capacity layer | Not useful for capacity | Gap |
 | Texas large loads | ERCOT | Large load requests are reported only as totals in ERCOT board and TAC slides (PDF), not by site | Generator queue is in `queues` | Gap |
 
+What the two we show say about reuse, read again on December 24, 2026:
+
+- SCE's DRPEP files are open to anyone without an account. Its notice says the numbers are for information only and may
+  not be complete. It names no license and no limit on passing them on.
+- Con Edison's hosting capacity page offers its map data through a REST API and as CSV exports. It names no license either.
+- Both are credited in `CREDITS.md`. If either one asks for its numbers to come out, `scripts/build_capacity.py` builds
+  the map without them.
+
 `ornl_catalog` in the script lists every capacity dataset ORNL's Open Energy Hub indexes, with
 links to each utility's own map. Most maps are ArcGIS apps: open the map, find its
 `.../FeatureServer/N` layer (the map's item details or the browser's network tab), add it to
