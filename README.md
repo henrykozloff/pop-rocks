@@ -8,11 +8,11 @@
 
 </div>
 
-<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a robot plant outside Kearney, Nebraska, with power flowing in from the grid, the roof and a battery"></p>
+<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a battery cell plant outside Aurora, Colorado, with power flowing in from the grid, the roof and a battery"></p>
 
 ## The problem
 
-Robots work day and night, so an automated factory is only as good as its power supply. Land usually gets picked first anyway. Then a utility needs [6 to 18 months to study a big new load, and 18 to 60 months if it has to extend a line](https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf). By the time anyone learns the site can't be powered, the site is already bought.
+Robots work day and night, so an automated factory is only as good as its power supply. Land usually gets picked first anyway. Then the utility has to study the load. One Midwest grid company, quoted by [Berkeley Lab](https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf), expects 6 to 18 months for that and 18 to 60 more if it has to extend a line. By the time anyone learns the site can't be powered, the site is already bought.
 
 Pop Rocks turns that around and starts with the power. Say what the factory makes and how big it is, and it checks 9,000 open, flat pieces of land across the country against the real wires around each one. Then it shows your factory running there, hour by hour, on that grid.
 
@@ -20,10 +20,11 @@ It is a personal project, built to show how far public data, Python and three.js
 
 ## What it does
 
-<p align="center"><img src="docs/map.jpg" alt="The map of the United States drawn as a field of dots that rise where the grid is strong, with the best sites ringed"></p>
+<p align="center"><img src="docs/map.jpg" alt="A map of the United States where every open site is a dot, greener where the grid can feed the plant, with the best ones ringed"></p>
 
-- **Ranks land by power.** Every site gets a score out of 100, a plain answer (Likely yes, Possibly or Unlikely) and the reason behind it. Search the whole country, a state, or around a town, ZIP code or pair of coordinates.
-- **Draws the blueprint.** Opening a site falls out of the daylight map into a hologram of the plant on its real ground, next to its real substations and lines. Power moves along each wire at the speed the simulation gives it.
+- **Answers while you size the plant.** Every site is a dot on the map. Drag the slider or type a different load and each one rises or falls as the grid around it stops being enough.
+- **Ranks land by power.** Every site gets a score out of 100, a plain answer (Likely yes, Possibly or Unlikely) and the reason behind it. Search the whole country, some states, or around a town, ZIP code or pair of coordinates.
+- **Draws the blueprint.** Opening a site falls out of the daylight map into a hologram of the plant on its real ground, next to its real substations and lines. Power moves along each wire at the speed the simulation gives it. Where the grid can't feed the plant, the floor stays dark.
 - **Runs the plant for a day.** Pick a month, play the day, and switch the roof solar or the battery off to see what the grid has to carry without them.
 - **Checks any spot.** Click anywhere on the map and it is measured on the spot, the same way as the listed sites.
 - **Tells you who to call.** Each report names the utility and the questions worth asking it, and copies out as plain text. Lists download as a CSV.
@@ -38,15 +39,15 @@ public data ──> Python build scripts ──> data/app, data/sites.db
                             three.js and React (web/) in the browser or the Mac app
 ```
 
-**The power it needs.** EIA's manufacturing survey gives the electricity and the floor space of each industry. Dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average, plus a fifth for the hottest day and motors starting up. A 1,000,000 square foot robot plant comes out at about 6 MW.
+**The power it needs.** Battery cell plants are sized from two real ones that have said what they need: Panasonic in De Soto, Kansas and BlueOval SK in Glendale, Kentucky. Together they come to 43 watts a square foot, so the 2,000,000 square foot plant the app opens with asks for 86 MW. Everything else comes from EIA's manufacturing survey, which has the electricity and the floor space of each industry. Dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average, plus a fifth for the hottest day and motors starting up. A 1,000,000 square foot robot plant comes out at about 6 MW.
 
-**Whether the grid can feed it.** Where a utility publishes its spare capacity, that number decides. Everywhere else a rule of thumb looks for a substation strong enough for the load and close enough to reach: 60 kV and up for 10 MW, 100 kV for 50 MW, 220 kV for 300 MW. Past that, nothing is ever a likely yes, because loads that big almost always need new transmission.
+**Whether the grid can feed it.** Where a utility publishes its spare capacity, that number decides. Everywhere else a rule of thumb looks for a substation strong enough for the load and close enough to reach: 60 kV and up for 10 MW, 100 kV for 50 MW, 220 kV for 300 MW. A closer 138 kV substation can still earn a Possibly. Past 300 MW, nothing is ever a likely yes, because loads that big almost always need new transmission.
 
-**The score.** Power counts for 35 points, land for 20, and power price, freight and track record for 15 each. The power part also asks whether the grid would still say yes if the plant grew to four times its size.
+**The score.** Power counts for 35 of the 100 points. Land, factory workers within 40 miles, and the power price count for 15 each. Freight and looking like factory land count for 10 each. The power part also asks whether there is a second substation to fall back on. If the land or the power fails outright, the score is cut in half, so nothing else can make up for it.
 
-**The 9,000 sites.** `scripts/build_land.py` walks the land around every substation in the lower 48 and looks for a square that satellites show as open, that the terrain shows as flat, and that isn't a park, base, airport or reservation. `scripts/build_sites.py` measures each one and keeps the picture of its ground for the blueprint.
+**The 9,000 sites.** `scripts/build_land.py` walks the land around every substation in the lower 48 and looks for a square that satellites show as open, that the terrain shows as flat, that isn't a park, base, airport or reservation, and that nobody has built on since. `scripts/build_sites.py` measures each one and keeps the picture of its ground for the blueprint. The building is then slid and turned on its own land until it is clear of the real lines, rail and roads.
 
-**The energy.** `poprocks/energy.py` runs 24 hours for each month of the year. Factory lines run flat out, and half of the building's heating and cooling follows the weather. Sun and temperature are NASA's hourly averages for that spot. The battery shaves the highest hours and fills the lowest ones, and every hour has to balance.
+**The energy.** `poprocks/energy.py` runs 24 hours for each month of the year. Factory lines run flat out, and the building's cooling follows the weather. Sun and temperature are NASA's hourly averages for that spot, moved to local clock time. The battery shaves the highest hours and fills the lowest ones, and every hour has to balance.
 
 ## What is published and what is worked out
 
@@ -56,14 +57,14 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 | --- | --- |
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
 | Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power a plant needs, from the EIA survey |
-| Each utility's average industrial price | Hourly load, roof solar and battery |
+| Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
 | Land cover, height, freeways, rail, pipelines, jobs and pay | The score, and which land counts as open and flat |
 
 It is a screen, not a utility study. A likely yes means the wires nearby are the kind that usually serve a load this size. Only the utility knows what is already promised to someone else. Pop Rocks doesn't know who owns a site or what they want for it, and its zoning and flood maps cover ten metro areas.
 
 ## Does the ranking hold up?
 
-The track record part is a model trained on where 2,400 real American factories stand (EPA's facility list) against land they passed over. Three kinds of model were tested the hard way, by hiding one region of the country at a time and scoring it blind.
+The "looks like factory land" part is a model trained on where 2,400 real American factories stand (EPA's facility list) against land they passed over. Three kinds of model were tested the hard way, by hiding one region of the country at a time and scoring it blind.
 
 | Model | AUC on hidden regions | Worst region |
 | --- | --- | --- |
@@ -74,7 +75,7 @@ The track record part is a model trained on where 2,400 real American factories 
 
 Asked for its ten best spots in each hidden region, 85 of 90 were real factories. Chance would get 22. What it leans on most is the distance to freight rail (44%), then the distance to a substation (28%). The rest is spread over ten smaller inputs, listed in `training/models/benchmark.json`.
 
-This says the model knows what factory land looks like. It doesn't say a given site is for sale or can be powered, which is why it is only 15 points of the score.
+This says the model knows what factory land looks like. It doesn't say a given site is for sale or can be powered, which is why it is only 10 points of the score.
 
 ## Run it
 

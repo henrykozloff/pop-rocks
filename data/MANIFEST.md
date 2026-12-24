@@ -55,8 +55,9 @@ same day. The section below lists what came down, what failed and what needs a f
 | Towns and ZIP codes | GeoNames (CC BY 4.0) | `scripts/build_towns.mjs` | `towns.json` (0.6 MB), `zips.json` (1.4 MB) | 16,298 towns of 1,000 people or more and 40,532 ZIP codes in the lower 48. Mail-only ZIP codes without a real location are left out |
 | Site model | Factories (EPA FRS) | `training/build_training.py`, `training/train.py` | `factory_model.json` | National, tested by holding out one Census division at a time. The data center and warehouse models are kept in `training/models/` |
 | Land grid | ESA WorldCover 2021, Terrain Tiles, Overture Maps | `scripts/build_land.py` | `land.npz` (9 MB) | Lower 48, half mile cells: share that is open, slope class, and whether it is protected |
-| National sites | The land grid, plus every grid layer above | `scripts/build_sites.py` | `../sites.db` (33 MB) | 9,000 sites in 47 states, each with the land cover and height of the 3.2 mile square around it |
+| National sites | The land grid, plus every grid layer above | `scripts/build_sites.py` | `../sites.db` (33 MB) | 9,000 sites in 48 states, each with the land cover and height of the 3.2 mile square around it |
 | Sun and air | NASA POWER hourly climatology | `scripts/build_climate.py` | `climate.json` (2.5 MB) | Lower 48, one point every degree or so, 12 months by 24 hours |
+| Clock hours | OpenStreetMap time zone borders | `scripts/build_zones.py` | `zones.json` (0.1 MB) | 3,108 counties. A county split between two zones gets one of them |
 | Map drawing | The layers above, in an equal area projection | `scripts/build_map.py` | `map/` (3.5 MB) | Lower 48 |
 
 ## National sources
@@ -96,8 +97,14 @@ All of these can be reached from the cloud without an account.
 | ESA WorldCover 10 m land cover, version 200. Read at 40 m from the overviews inside each file | `https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/` | Cloud optimized GeoTIFF, 3 degree tiles | 2021 | CC BY 4.0 |
 | Terrain Tiles, zoom 10, about 110 m a pixel | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/` (page: https://registry.opendata.aws/terrain-tiles/) | PNG tiles | USGS 3DEP and others | Public domain in the US |
 | Overture Maps land use and airports, areas of about 15 hectares and up | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=base/` | GeoParquet | December 16, 2026 release | ODbL |
+| Overture Maps buildings of about 5,000 square meters and up, to drop land that has been built on since 2021 | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=buildings/` | GeoParquet | December 16, 2026 release | ODbL |
+| Time zone borders from OpenStreetMap, inside the `timezonefinder` package | https://github.com/jannikmi/timezonefinder | Python package | 2026 | ODbL |
 | NASA POWER hourly climatology: sunlight on flat ground and air temperature | `s3://nasa-power` (page: https://power.larc.nasa.gov/) | Zarr | 2001 to 2020 averages | Public domain |
 | EIA Manufacturing Energy Consumption Survey: electricity by industry and end use (table 5.3) and floor space (table 9.1) | https://www.eia.gov/consumption/manufacturing/data/2022/ | Tables, typed into `poprocks/plants.py` | 2022 | Public domain |
+| BlueOval SK in Glendale, Kentucky: 260 MW from the state utility commission's order, 7.1 million square feet from the Department of Energy's environmental assessment | https://psc.ky.gov/PSCSCF/2023%20cases/2023-00123/20231218_PSC_ORDER.pdf and https://www.energy.gov/sites/default/files/2023-03/2023_03_02_LPO-BlueOvalSK_EAv6.0_signed.pdf | PDFs, typed into `poprocks/plants.py` | 2023 | Public record |
+| Panasonic Energy in De Soto, Kansas: 200 to 250 MW from Evergy's testimony, as the Kansas City Star reported it, 4.7 million square feet from Panasonic | https://www.yahoo.com/news/panasonic-plant-require-much-power-103000534.html and https://energy.na.panasonic.com/news/powering-progress-panasonics-new-ev-battery-facility | Web pages, typed into `poprocks/plants.py` | 2023 and 2025 | Quoted |
+| AEP Ohio's 500 MW for two Intel fabs, mentioned beside the chip plant estimate | https://www.aol.com/intel-aep-ohio-deal-reveals-100203213.html | Web page | | Quoted |
+| Energy by step in a battery cell line (Yuan and others, 2017), as tabled by Liu and others, 2021 | https://pmc.ncbi.nlm.nih.gov/articles/PMC8050716 | Table, typed into `poprocks/plants.py` | 2017 and 2021 | Open access, quoted |
 | Berkeley Lab, Speed to Power: how long utility studies and line extensions take (page 5, note 9) | https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf | PDF | June 2026 | Quoted |
 
 NLCD, the USGS land cover map, was the first choice but its server can't be reached from the cloud.

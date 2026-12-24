@@ -4,14 +4,16 @@
 
 ### A new app
 - Pop Rocks is now a site scout for automated factories. Say what the plant makes, how big it is and where, and it ranks 9,000 open, flat sites across the country by whether the grid around them can feed it
-- Opening a site falls out of the map into a holographic blueprint: the plant on its real ground beside its real substations and lines, with power moving through it hour by hour. Play the day, change the month, or switch the roof solar and the battery off to see what the grid has to carry
-- The map is drawn from scratch in three.js. Dots rise where the grid is strong, and zooming in brings up the real lines and substations
+- The map answers while you size the plant: every site is a dot that rises or falls as the grid around it stops being enough, with live counts beside it
+- Opening a site falls out of the map into a holographic blueprint: the plant on its real ground beside its real substations and lines, with power moving through it hour by hour. Where the grid can't feed it, the floor stays dark. Play the day, change the month, or switch the roof solar and the battery off to see what the grid has to carry
+- The map is drawn from scratch in three.js. The ground is greener where the grid is strong, and zooming in brings up the real lines and substations
 - A new logo and a new look in electric green and deep pine
 
 ### A new engine
 - The logic moved from the browser to Python: a FastAPI engine that runs on your computer, with the site list and your saved sites in SQLite
-- Plants are sized from EIA's 2022 manufacturing survey, by industry
+- Plants are sized from EIA's 2022 manufacturing survey, by industry. Battery cell plants are sized from what two real ones asked their utilities for
 - New data: land cover from ESA WorldCover, terrain from the USGS, land use from Overture Maps, and hourly sun and temperature from NASA POWER
+- Land that has been built on since the 2021 satellite pictures is left out, using Overture Maps buildings
 - Python tests cover the energy balance, the rules, the floor plans and the API, and every push also packages the Mac app and opens it
 
 ### Gone
