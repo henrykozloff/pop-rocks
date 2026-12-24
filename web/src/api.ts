@@ -71,6 +71,17 @@ export type Wait = {
   text: string;
   from: { name: string; url: string }[];
 };
+// What would be running the month a client has to open. `share` is what to count on, `maybe` how far it gets if what could
+// go either way is done in time too, and `ways` says which of them would be
+export type Day = {
+  by: string;
+  months: number; // from today
+  own: number;
+  share: number;
+  maybe: number;
+  ways: Partial<Record<Fix["id"], Level>>;
+  says: string;
+};
 type Helped = "grid" | "solar" | "battery" | "both";
 export type CaseName = Helped | `big ${Helped}`; // the big ones have the service that runs the whole floor
 export type Case = {
@@ -184,6 +195,7 @@ export type Site = {
   building?: { sqft: number; space: number | null; use: string; name: string; height: number | null };
   service?: Service;
   fixes?: Fix[];
+  day?: Day | null; // only when someone gave a date
   others?: { id: string; name: string; share: number; amps: number }[];
   sources: { short: string; as_of: string; name: string; url: string }[];
 };
@@ -292,6 +304,7 @@ export type Compared = {
   suite: string | null;
   service: Service;
   outside: { level: Level; label: string; why: string; wait: string }; // how long more power usually takes
+  day: Day | null;
 };
 // A saved building that a newer map no longer has
 export type Gone = { ids: number[]; name: string; gone: true };
@@ -318,9 +331,10 @@ export type Fit = {
   space: number | null;
   main: number | null;
   suite: string | null; // only a name, for telling two spaces in one building apart
+  by: string | null; // the month it has to be running, like 2027-10
 };
 // So many square feet of automation, somewhere: what a client has before there is a building
-export type Need = { kind: string; sqft: number; where: Place | null };
+export type Need = { kind: string; sqft: number; where: Place | null; by: string | null };
 export type Match = {
   id: number;
   name: string;
@@ -335,6 +349,7 @@ export type Match = {
   height: number | null; // meters to the roof
   factory: boolean; // built as one, so it likely has more power than a warehouse its size
   by: Service["by"];
+  day: Day | null;
   level: Level;
   label: string;
   why: string;
@@ -392,7 +407,7 @@ export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f, suite: null })}`);
-export const needQuery = (n: Need) => query({ kind: n.kind, need: n.sqft, ...whereQuery(n.where) });
+export const needQuery = (n: Need) => query({ kind: n.kind, need: n.sqft, by: n.by, ...whereQuery(n.where) });
 export const find = (n: Need) => get<Matches>(`api/find?${needQuery(n)}`);
 // Asks with everything someone typed on the building's page, so the two agree on how much of its floor runs
 export const easier = (s: Site, kind: string) => {
@@ -422,9 +437,10 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 export const read = (text: string) => get<Listing>("api/read", post({ text: text.slice(0, 40_000) }));
-export const rank = (text: string, kind: string) => get<Roster>("api/list", post({ text, kind }));
-export const rankCsv = async (text: string, kind: string) => {
-  const r = await fetch("api/list.csv", post({ text, kind })).catch(() => null);
+export const rank = (text: string, kind: string, by: string | null) =>
+  get<Roster>("api/list", post({ text, kind, by }));
+export const rankCsv = async (text: string, kind: string, by: string | null) => {
+  const r = await fetch("api/list.csv", post({ text, kind, by })).catch(() => null);
   if (!r?.ok) throw new Error("The spreadsheet couldn't be made. Try again in a moment.");
   return r.blob();
 };
@@ -435,6 +451,7 @@ export const rowsOf = async (file: File) =>
     ? get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file })
     : { text: await file.text(), sheet: "" };
 export const saved = () => get<Saved[]>("api/saved");
-export const compare = (kind: string) => get<(Compared | Gone)[]>(`api/compare?${query({ kind })}`);
+export const compare = (kind: string, by: string | null) =>
+  get<(Compared | Gone)[]>(`api/compare?${query({ kind, by })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });

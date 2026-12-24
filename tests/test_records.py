@@ -99,7 +99,9 @@ def test_a_building_starts_from_its_own_listing(web):  # noqa: F811
     spot, told = next((s, x) for s, x in SHOWN["listings"].items() if s not in SHOWN["permits"])
     said = web.get("/api/building", params={**at(spot), "kind": "food"}).json()
     s = said["service"]
-    assert s["by"] == "listing" and s["amps"] == pytest.approx(told["amps"], rel=0.01) and not s["ifs"] and not s["like"]
+    assert (
+        s["by"] == "listing" and s["amps"] == pytest.approx(told["amps"], rel=0.01) and not s["ifs"] and not s["like"]
+    )
     assert "Its listing says" in said["answer"]["why"]
     assert (
         told["words"].strip() in said["record"]["rows"][0]["detail"] and said["record"]["rows"][0]["url"] == told["url"]

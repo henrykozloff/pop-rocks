@@ -349,8 +349,9 @@ class Engine:
         need: int,
         states: tuple[str, ...] | None = None,
         near: tuple[float, float] | None = None,
+        by: tuple[str, float] | None = None,
     ) -> dict:
-        """Buildings for a client who wants to automate `need` square feet somewhere."""
+        """Buildings for a client who wants to automate `need` square feet somewhere, by a month if they gave one."""
         if kind not in KINDS:
             raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
         b, c = self.buildings, self._cells
@@ -360,9 +361,19 @@ class Engine:
         lent = c["cell"][ids], c["air"], c["cap"][ids] * size / b.sqft[ids]
         share, strain = energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
         found = shortlist.pick(b, ids, share, strain, c["filed"][ids], need, mw, self.atlas.grid_facts, wide=not near)
-        rows = b.get(p["id"] for p in found["picks"])
+        rows, days = b.get(p["id"] for p in found["picks"]), {}
+        if by:
+            # Among the ones that fall short today, whatever would be running that month decides
+            for p, r in zip(found["picks"], rows):
+                space = need if need < r["sqft"] else None
+                days[p["id"]] = self._powered(r, kind, space=space, by=by)["day"]
+            short = lambda p: p["says"] == shortlist.SOME
+            order = lambda p: (days[p["id"]]["share"], days[p["id"]]["maybe"]) if short(p) else (0, 0)
+            both = sorted(zip(found["picks"], rows), key=lambda v: (short(v[0]), *(-n for n in order(v[0]))))
+            found["picks"], rows = [p for p, _ in both], [r for _, r in both]
         return {
             "kind": kind,
+            "by": by and by[0],
             "need": need,
             "mw": mw,
             "checked": len(ids),
@@ -378,6 +389,7 @@ class Engine:
                     "label": power.LEVELS[p["level"]],
                     "factory": is_factory(r),
                     "by": (self._service(r)[1] or {"by": "size"})["by"],
+                    "day": days.get(p["id"]),
                 }
                 for p, r in zip(found["picks"], rows)
             ],
@@ -501,9 +513,10 @@ class Engine:
         volts: float,
         space: int | None,
         main: float | None,
+        by: tuple[str, float] | None,
     ) -> dict:
         """`space` is the part of the floor a tenant takes, when it isn't the whole building, and `main` the amps of
-        the whole building when they know them."""
+        the whole building when they know them. `by` is the month it has to be running."""
         row = self.buildings.get([building_id])[0]
         read = self._read(row, kind, mw, amps, volts, space, main, grown=True)
         facts, want, has, plan, running = (read[k] for k in ("facts", "plant", "has", "plan", "running"))
@@ -570,6 +583,7 @@ class Engine:
                     ],
                 },
             },
+            by,
         )
 
     @lru_cache(maxsize=64)
@@ -649,15 +663,15 @@ class Engine:
         )
 
     def building(
-        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None
+        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None, by=None
     ) -> dict:
         """The building at a spot, and how much automation its power can run."""
         row = self.buildings.at(lon, lat)
         if row is None:
             raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
-        return self._building(row["id"], *self._typed(row, kind, mw, amps, volts, space, main))
+        return self._building(row["id"], *self._typed(row, kind, mw, amps, volts, space, main), by)
 
-    def compare(self, saved: list[dict], kind: str) -> list[dict]:
+    def compare(self, saved: list[dict], kind: str, by: tuple[str, float] | None = None) -> list[dict]:
         """Every saved building under the same automation, the easiest to power first. The same space saved twice shows
         once, with the service someone typed in over the guess. One a newer map has lost comes last, as `gone`."""
         rows, gone = {}, []
@@ -668,17 +682,17 @@ class Engine:
             fit = {k: s[k] for k in ("amps", "volts", "space", "main")}
             spot = row["id"], s["space"], s["suite"]
             ids = [*(rows[spot]["ids"] if spot in rows else []), s["id"]]
-            rows[spot] = {**self._powered(row, kind, **fit), **fit, "suite": s["suite"], "ids": ids}
+            rows[spot] = {**self._powered(row, kind, **fit, by=by), **fit, "suite": s["suite"], "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
 
-    def _powered(self, row: dict, kind: str, amps=None, volts=None, space=None, main=None) -> dict:
+    def _powered(self, row: dict, kind: str, amps=None, volts=None, space=None, main=None, by=None) -> dict:
         """The numbers a list shows for one building, the same ones its own page has."""
         read = self._read(row, *self._typed(row, kind, None, amps, volts, space, main))
-        return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")))
+        return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")), by)
 
     # ---------- a broker's own list ----------
 
-    def roster(self, text: str, kind: str) -> dict:
+    def roster(self, text: str, kind: str, by: tuple[str, float] | None = None) -> dict:
         """Every building in a list someone pasted, found on the map where it can be, and ranked for one kind of
         automation. The list's own sizes and amps always win over a guess."""
         told, spots = roster.read(text), self._spots(text)
@@ -691,18 +705,19 @@ class Engine:
             fit, more = roster.terms(r, row, how)
             share_of = fit.pop("share_of")
             try:
-                got = self._powered(row, kind, **fit)
+                got = self._powered(row, kind, **fit, by=by)
             except NotCovered as e:
                 rows.append({**line, "how": "lost", "notes": [str(e)]})
                 continue
             if how == "town":  # its spot isn't known, so neither is the grid outside
-                got.update(outside=None, supply=None, utility=None)
+                got.update(outside=None, supply=None, utility=None, day=None)
             if r["unread"]:
                 more.insert(0, f'"{r["unread"]}" doesn\'t say how many amps there are now, so these are a guess.')
             rows.append({**line, "how": how, "notes": notes + more, "share_of": share_of, **got, **fit})
         found = sorted((r for r in rows if r["how"] != "lost"), key=easiest)
         return {
             "kind": kind,
+            "by": by and by[0],
             "head": told["head"],
             "left": told["left"],
             "guessed": told["guessed"],
@@ -772,7 +787,8 @@ class Engine:
 def easiest(r: dict) -> tuple:
     """The order a list of buildings goes in: how much of the floor runs, then how much room is left over. A guess
     gets less credit for room than a number someone has read off the switchgear."""
-    s, outside = r["service"], r["outside"]
+    s, outside, day = r["service"], r["outside"], r.get("day")
     if s["share"] >= service.ALL:
         return (0, -s["amps"] / max(s["need_amps"], 1) * (1 if s["known"] else shortlist.SNUG))
-    return (1, -round(s["share"], 2), -round(s["helped"], 2), -power.RANK[outside["level"]] if outside else 0)
+    then = (-round(day["share"], 2), -round(day["maybe"], 2)) if day else (-round(s["share"], 2), 0)
+    return (1, *then, -round(s["share"], 2), -round(s["helped"], 2), -power.RANK[outside["level"]] if outside else 0)

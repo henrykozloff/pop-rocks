@@ -38,7 +38,7 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "start" | "land" | "saved" }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
-  | { view: "ranked"; kind: string; text: string; roster: Roster | null }
+  | { view: "ranked"; kind: string; by: string | null; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
   | { view: "building"; fit: Fit; site: Site }
 );
@@ -81,6 +81,7 @@ export function App() {
   const [page, setPage] = useState<Page>({ view: "start" });
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
   const [kind, setKind] = useState("robotics"); // the automation, for every building
+  const [by, setBy] = useState<string | null>(null); // and the month it has to be running, once someone gives one
   const [heard, setHeard] = useState<Heard | null>(null); // amps in a listing whose building isn't found yet
   const [floor, setFloor] = useState(200_000); // square feet a client wants to automate
   const [sky, setSky] = useState<Skyline | null>(null);
@@ -102,7 +103,7 @@ export function App() {
     here = useRef(page);
   const turn = useRef(0); // the newest request wins
   // What the open building or search was last asked, even while the answer is still loading
-  const want = useRef<Fit>({ kind, ...USUAL }),
+  const want = useRef<Fit>({ kind, by, ...USUAL }),
     needed = useRef<Need | null>(null);
   const switches = useRef<Switches>(moment);
   switches.current = moment;
@@ -123,6 +124,7 @@ export function App() {
     if (next.view === "find") needed.current = next.need;
     const runs = next.view === "building" ? next.fit : next.view === "find" ? next.need : next;
     if ("kind" in runs) setKind(runs.kind);
+    if ("by" in runs) setBy(runs.by);
     setBusy("");
     setProblem("");
     setClicked(null);
@@ -133,7 +135,7 @@ export function App() {
     p.view === "building"
       ? toBuilding(p.site, p.fit)
       : p.view === "ranked"
-        ? `./?ranked&kind=${p.kind}`
+        ? `./?ranked&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
         : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
@@ -181,12 +183,12 @@ export function App() {
       );
     if (to.view === "ranked") {
       const text = remembered();
-      put({ view: "ranked", kind: to.kind, text, roster: null });
+      put({ view: "ranked", kind: to.kind, by: to.by, text, roster: null });
       if (!text) return;
       return run(
         READING.ranked,
-        () => api.rank(text, to.kind),
-        (roster) => put({ view: "ranked", kind: to.kind, text, roster }),
+        () => api.rank(text, to.kind, to.by),
+        (roster) => put({ view: "ranked", kind: to.kind, by: to.by, text, roster }),
       );
     }
     if (to.view === "find")
@@ -221,7 +223,7 @@ export function App() {
   };
   // A service that was typed in belongs to one building, so the next one starts from what is usual. Only the amps of
   // a listing whose building wasn't found go to the building that gets opened next, and the page says so until then
-  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { kind, ...USUAL, ...heard }) => {
+  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { kind, by, ...USUAL, ...heard }) => {
     stage.current?.map.light(null);
     run(
       READING.building,
@@ -235,10 +237,10 @@ export function App() {
   // A client's need comes along to the building, so the list and the page answer the same question
   const openMatch = (b: Match) => {
     if (page.view !== "find") return;
-    const { kind, sqft } = page.need,
+    const { kind, sqft, by } = page.need,
       space = b.sqft > sqft * 1.02 ? sqft : null,
       told = heard && (space ? { volts: heard.volts, main: heard.amps } : heard); // a listing names the whole service
-    openBuilding(b, { kind, ...USUAL, space, ...told });
+    openBuilding(b, { kind, by, ...USUAL, space, ...told });
   };
   // The same screen with other numbers on it
   const swap = (changed: Page, stay = true) => {
@@ -255,6 +257,7 @@ export function App() {
     if (page.view !== "building") return;
     const next = (want.current = { ...want.current, ...change });
     setKind(next.kind);
+    setBy(next.by);
     run(
       READING.building,
       () =>
@@ -270,6 +273,7 @@ export function App() {
     const was = page.view === "find" ? page : null;
     needed.current = need;
     setKind(need.kind);
+    setBy(need.by);
     setFloor(need.sqft);
     run(
       READING.find,
@@ -282,23 +286,25 @@ export function App() {
     );
   };
   // A broker's own list. It opens empty, or with the last one still typed in, and ranks on the same page
-  const rank = (text: string, kind: string) => {
+  const rank = (text: string, kind: string, by: string | null) => {
     const was = page.view === "ranked" ? page : null;
     setKind(kind);
+    setBy(by);
     remember(text);
     run(
       READING.ranked,
-      () => api.rank(text, kind),
+      () => api.rank(text, kind, by),
       (roster) => {
-        const next: Page = { view: "ranked", from: was?.from, kind, text, roster };
+        const next: Page = { view: "ranked", from: was?.from, kind, by, text, roster };
         if (was) swap(next, !!was.roster && was.text === text);
         else show(next);
       },
     );
   };
-  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind" | "suite">) =>
+  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind" | "by" | "suite">) =>
     openBuilding(r, {
       kind: page.view === "ranked" ? page.kind : kind,
+      by: page.view === "ranked" ? page.by : by,
       amps: r.amps,
       volts: r.volts,
       space: r.space,
@@ -307,7 +313,7 @@ export function App() {
     });
   const openSaved = (s: Saved) =>
     s.building
-      ? openBuilding(s, { kind, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
+      ? openBuilding(s, { kind, by, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
           { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
@@ -626,11 +632,11 @@ export function App() {
             onHeard={setHeard}
             onKind={setKind}
             onLook={look}
-            onBuilding={openBuilding}
-            onPlace={(where) => find({ kind, sqft: floor, where })}
+            onBuilding={(at, told) => openBuilding(at, told && { ...told, by })}
+            onPlace={(where) => find({ kind, by, sqft: floor, where })}
             onLand={() => goTo("land")}
             onList={(text) =>
-              text ? rank(text, kind) : show({ view: "ranked", kind, text: remembered(), roster: null })
+              text ? rank(text, kind, by) : show({ view: "ranked", kind, by, text: remembered(), roster: null })
             }
           />
         )}
@@ -639,6 +645,7 @@ export function App() {
             facts={facts}
             text={page.text}
             kind={page.kind}
+            by={page.by}
             found={page.roster}
             busy={busy === READING.ranked}
             problem={problem}
@@ -691,7 +698,9 @@ export function App() {
             facts={facts}
             rows={saved}
             kind={kind}
+            by={by}
             onKind={setKind}
+            onBy={setBy}
             onOpen={openSaved}
             onBuilding={openBuilding}
             onForget={(ids) => change(forget(ids))}
@@ -701,9 +710,10 @@ export function App() {
         {facts && page.view === "building" && (
           <BuildingReport
             onOpen={(at) => openBuilding(at)}
-            onFind={() => find({ kind: page.site.kind, sqft: page.site.sqft, where: near(page.site) })}
+            onFind={() => find({ kind: page.site.kind, by: page.fit.by, sqft: page.site.sqft, where: near(page.site) })}
             site={page.site}
             suite={suite}
+            by={page.fit.by}
             facts={facts}
             moment={shown}
             kept={!!kept}

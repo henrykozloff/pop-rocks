@@ -1,5 +1,7 @@
 """Asking for more power: the service to ask for, what it would run, and how long others have waited for it."""
 
+from datetime import date
+
 import numpy as np
 import pytest
 
@@ -40,14 +42,18 @@ def test_a_building_on_a_high_voltage_only_waits_for_what_it_adds():
 
 
 def test_a_worse_grid_never_waits_less():
-    starts = [waits.wait(name)["months"][0] for name in ("small", "middling", "service", "feed", "substation")]
-    assert starts == sorted(starts)
+    for utility in ("", *waits.CALIFORNIA):
+        runs = [waits.wait(name, utility)["months"] for name in ("small", "middling", "service", "feed", "substation")]
+        assert [r[0] for r in runs] == sorted(r[0] for r in runs)
+        assert [r[1] for r in runs] == sorted(r[1] for r in runs)
 
 
 def test_waits_read_like_people_say_them():
-    assert waits.wait("middling")["says"] == "15 to 35 weeks"
+    assert waits.wait("small")["says"] == "2 to 10 months"
+    assert waits.wait("middling")["says"] == "4 to 16 months"
     assert waits.wait("service")["says"] == "18 to 24 months or longer"
-    assert waits.wait("feed")["says"] == waits.wait("substation")["says"] == "3 to 5 years"
+    assert waits.wait("feed")["says"] == "2½ to 5 years"
+    assert waits.wait("substation")["says"] == "3 to 5 years"
     assert waits.roof(3, "Ohio")["says"] == "10 to 45 months"
 
 
@@ -57,14 +63,83 @@ def test_a_roof_uses_its_own_state_when_it_has_one():
     assert waits.roof(3, "Washington")["says"] == "10 to 45 months"  # too few big ones finished there
 
 
-def bought(kind="robotics", sqft=300_000, amps=1200, volts=480, state="Ohio", answer=None, main=None):
+def bought(kind="robotics", sqft=300_000, amps=1200, volts=480, state="Ohio", answer=None, main=None, utility=""):
     """The ways to more power that a building's page lists."""
     ask, cap = ask_mw(kind, sqft), service.mw_of(amps, volts)
     big = service.grown(energy.peak(kind, ask, AIR), volts)
     plan = energy.plan(kind, sqft, SUN, AIR, 9, ask, cap, None, big)
     answer = answer or {"level": "yes", "label": "Likely yes", "why": "A substation is close.", "builds": ""}
     has = {"amps": amps, "volts": volts, "known": True, "main": main}
-    return plan, {f["id"]: f for f in report.fixes(plan, has, answer, ask, state)}
+    facts = {"state": state, "utility": {"name": utility}}
+    return plan, {f["id"]: f for f in report.fixes(plan, has, answer, ask, facts)}
+
+
+def test_a_big_utility_in_california_goes_by_its_own_numbers():
+    page = bought(state="California", utility="PG&E (Pacific Gas & Electric)")[1]["service"]["wait"]
+    assert page["says"] == "10 to 24 months or longer" and [f["name"] for f in page["from"]] == ["PG&E", "EPRI"]
+    assert waits.wait("feed", "PG&E")["says"] == waits.wait("feed")["says"]  # it's the same published range everywhere
+
+
+# ---------- a must be running by date ----------
+
+TODAY = date(2026, 12, 24)
+
+
+def then(by, own=0.4, both=0.6, roof=(10, 45), bigger=(8, 24), level="yes", main=None):
+    plan = {"cases": {"grid": {"share": own}, "both": {"share": both}}}
+    ways = {"roof": roof and {"months": roof}, "service": {"months": bigger}}
+    return report.on_the_day(waits.when(by, TODAY), plan, {"main": main}, {"level": level}, ways)
+
+
+def test_the_months_left_run_to_the_first_of_the_month():
+    assert waits.left("2027-01", TODAY) == pytest.approx(0.24, abs=0.01)
+    assert waits.left("2027-12", TODAY) == pytest.approx(11.24, abs=0.01)
+    assert waits.left("2026-03", TODAY) == 0  # that has passed, so nothing more gets built
+    assert waits.spell("2027-10") == "October 2027"
+
+
+@pytest.mark.parametrize(
+    "by, ways, share, maybe, says",
+    [
+        ("2027-04", ("no", "no"), 0.4, 0.4, "Count on 40% in April 2027, since more power would likely come too late."),
+        (
+            "2027-10",
+            ("no", "maybe"),
+            0.4,
+            1,
+            "Count on 40% in October 2027, or all of it if a bigger service is done in time.",
+        ),
+        ("2029-01", ("maybe", "yes"), 1, 1, "Likely all of it in January 2029 with a bigger service."),
+    ],
+)
+def test_a_date_counts_only_on_what_others_got_done_by_then(by, ways, share, maybe, says):
+    got = then(by)
+    assert (got["ways"]["roof"], got["ways"]["service"]) == ways
+    assert (got["share"], got["maybe"], got["says"]) == (share, maybe, says)
+
+
+def test_a_grid_that_may_have_to_grow_is_never_counted_on():
+    got = then("2031-10", level="maybe", roof=None)
+    assert got["ways"] == {"service": "maybe"} and got["share"] == 0.4
+
+
+def test_a_date_changes_nothing_for_a_floor_that_already_runs():
+    got = then("2027-01", own=1, both=1)
+    assert got["share"] == 1 and not got["ways"] and got["says"] == "Nothing has to be built by January 2027."
+
+
+def test_a_tenant_can_get_there_through_the_lease():
+    got = then("2027-02", main={"share": 1.0})
+    assert (
+        got["share"] == 0.4 and got["says"] == "Count on 40% in February 2027, or all of it if the lease promises more."
+    )
+
+
+def test_more_time_never_means_less_floor():
+    for level in ("yes", "maybe", "no"):
+        days = [then(f"{2027 + q // 4}-{('01', '04', '07', '10')[q % 4]}", level=level) for q in range(24)]
+        for key in ("share", "maybe"):
+            assert [d[key] for d in days] == sorted(d[key] for d in days)
 
 
 def test_a_high_voltage_service_is_never_compared_with_one_at_480():

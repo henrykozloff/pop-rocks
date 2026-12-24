@@ -366,14 +366,15 @@ def asks(facts: dict, plan: dict, has: dict, mw: float) -> dict:
     return {**told, "label": power.LEVELS[told["level"]]}
 
 
-def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dict) -> dict:
-    """The numbers every list of buildings shows, and the building's own page starts from."""
+def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dict, by: tuple | None = None) -> dict:
+    """The numbers every list of buildings shows, and the building's own page starts from. `by` is the month it has to
+    be running and the months until then, when someone gave one."""
     share, sqft, factory = plan["cases"]["grid"]["share"], plant["sqft"], buildings.is_factory(row)
     need = service.amps_for(plan["need_mw"], has["volts"])
     supply = power.source(facts["grid"], plant["mw"])
     way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
     answer = asks(facts, plan, has, plant["mw"])
-    wait = waits.wait(way_to(plan, has, answer))["says"] if share < service.ALL else ""
+    ways = waited(plan, has, answer, facts)
     return {
         "name": buildings.title(row),
         "place": ", ".join(p for p in (row["city"], facts["state"]) if p),
@@ -408,8 +409,9 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
             "level": answer["level"],
             "label": answer["label"],
             "why": answer["why"],
-            "wait": wait,
+            "wait": ways["service"]["says"] if share < service.ALL else "",
         },
+        "day": by and on_the_day(by, plan, has, answer, ways),
         "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
         "utility": facts["utility"]["name"],
     }
@@ -429,10 +431,11 @@ def building(
     zoning: dict,
     flood: dict,
     drawing: dict,
+    by: tuple | None = None,
 ):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
     what someone typed in, what a city permit or its own meter says, or what a building its size usually gets."""
-    told = powered(row, facts, plant, has, ifs, plan)
+    told = powered(row, facts, plant, has, ifs, plan, by)
     kind, sqft, mw = plant["kind"], plant["sqft"], plant["mw"]
     util, volts, supply = facts["utility"], has["volts"], told["supply"]
     share, factory = told["service"]["share"], told["service"]["plant"]
@@ -484,7 +487,7 @@ def building(
         "score": round(100 * share),
         "parts": [],
         "closest": None,
-        "fixes": fixes(plan, has, answer, mw, facts["state"]),
+        "fixes": fixes(plan, has, answer, mw, facts),
         "others": sorted(others, key=lambda o: o["amps"]),
         "record": {"title": "On record for this building", "rows": told_by} if told_by else None,
         "groups": [
@@ -753,22 +756,74 @@ def bigger(has: dict, mw: float) -> str:
     return f"{close}Ask for {grown(mw, service.VOLTS)} at 480 volts, in place of the {now}."
 
 
-def fixes(plan: dict, has: dict, answer: dict, mw: float, state: str) -> list[dict]:
+def waited(plan: dict, has: dict, answer: dict, facts: dict) -> dict:
+    """How long others have waited for each way to more power, where that way brings any."""
+    own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
+    roof = both - own > 0.005 and waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], facts["state"])
+    return {"roof": roof or None, "service": waits.wait(way_to(plan, has, answer), facts["utility"]["name"])}
+
+
+# The ways to more power inside a sentence, the soonest first when two get as far
+WAYS = {
+    "lease": "more of the building's power in the lease",
+    "roof": "the roof and a battery",
+    "service": "a bigger service",
+}
+
+
+def on_the_day(by: tuple[str, float], plan: dict, has: dict, answer: dict, ways: dict) -> dict:
+    """What runs in the month a client has to open: on the service that is there, and on whatever others got done in that
+    much time. `share` is what to count on, and `maybe` is how far it gets if what could go either way is done too."""
+    own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
+    day, months = by
+    out = {"by": day, "months": months, "own": own}
+    if own >= service.ALL:
+        return {
+            **out,
+            "share": own,
+            "maybe": own,
+            "ways": {},
+            "says": f"Nothing has to be built by {waits.spell(day)}.",
+        }
+    main, reach = has.get("main"), {"roof": both, "service": 1.0}
+    sure = answer["level"] == "yes"
+    will = {"roof": waits.in_time(ways["roof"], months), "service": waits.in_time(ways["service"], months, sure)}
+    if main and main["share"] > own + 0.005:
+        will, reach = {"lease": "maybe", **will}, {**reach, "lease": main["share"]}
+    will = {k: v for k, v in will.items() if v}
+
+    def best(*ok: str) -> tuple[float, str]:
+        """How far the best of them gets, and which one that is."""
+        return max([(own, ""), *((reach[k], WAYS[k]) for k in will if will[k] in ok)], key=lambda way: way[0])
+
+    (share, how), (most, hope) = best("yes"), best("yes", "maybe")
+    when, more = waits.spell(day), most > share + 0.005
+    says = f"Likely {of_it(share)} in {when} with {how}" if how else f"Count on {of_it(share)} in {when}"
+    if more:
+        says += f", or {of_it(most)} if {'the lease promises more' if hope == WAYS['lease'] else f'{hope} {ARE[hope]} done in time'}"
+    elif not how:
+        says += ", since more power would likely come too late"
+    return {**out, "share": share, "maybe": most, "ways": will, "says": f"{says}."}
+
+
+ARE = {WAYS["roof"]: "are", WAYS["service"]: "is"}
+
+
+def fixes(plan: dict, has: dict, answer: dict, mw: float, facts: dict) -> list[dict]:
     """What would power the rest of the floor, and how far each way gets."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
     if own >= service.ALL:
         return []
-    helps, wait = roofed(plan, has, own, both), None
-    if both - own > 0.005:
-        wait = waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], state)
+    wait = waited(plan, has, answer, facts)
+    helps = roofed(plan, has, own, both)
     ways = [
-        {"id": "roof", "what": "Use the roof and a battery", "share": both, "text": helps, "wait": wait},
+        {"id": "roof", "what": "Use the roof and a battery", "share": both, "text": helps, "wait": wait["roof"]},
         {
             "id": "service",
             "what": "Get a bigger service",
             "share": 1,
             "text": f"{bigger(has, plan['need_mw'])}{leaner(plan, has)} Can the grid outside bring {power.fmt_mw(mw)}? {answer['label']}. {answer['why']}",
-            "wait": waits.wait(way_to(plan, has, answer)),
+            "wait": wait["service"],
         },
     ]
     return leased(plan, has, own) + ways

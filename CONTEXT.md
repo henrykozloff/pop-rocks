@@ -56,7 +56,9 @@ What each part of the engine decides:
 - `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 51 real quotes in
   `data/truth/services.csv`.
 - `waits.py`: how long more power takes, in months, from what others publish. A quote goes in only after it was read on
-  the page itself.
+  the page itself. A month a client has to be running by travels as `by`, with the months left (`waits.when`), and
+  `report.on_the_day` says what to count on then. Only the long end of a range counts as in time, and never where the
+  grid outside may have to grow.
 - `roster.py`: reads a broker's own list, as pasted rows, an email or an Excel file, and says what each row asks of its
   building. A column is told by its name and by what is in its cells, and no row is dropped without a word. `placing.py`
   finds the building: by its address in the town, ZIP code or state that was typed, never in another state, or by its street

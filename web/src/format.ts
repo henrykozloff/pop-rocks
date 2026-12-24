@@ -39,6 +39,17 @@ export const MONTHS = [
   "December",
 ];
 
+// 2027-10 as people write it, and the quarters someone could pick from: the next five years, on their first day
+export const spell = (by: string) => `${MONTHS[Number(by.slice(5)) - 1]} ${by.slice(0, 4)}`;
+export function quarters(by: string | null) {
+  const now = new Date(),
+    next = now.getFullYear() * 4 + Math.floor(now.getMonth() / 3) + 1;
+  const all = Array.from({ length: 20 }, (_, i) => next + i).map(
+    (q) => `${Math.floor(q / 4)}-${["01", "04", "07", "10"][q % 4]}`,
+  );
+  return by && !all.includes(by) ? [by, ...all].sort() : all; // a link can name any month
+}
+
 export const miles = (mi: number) =>
   mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;
 

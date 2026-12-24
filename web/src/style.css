@@ -898,6 +898,9 @@ input[type="range"]::-webkit-slider-thumb {
   width: 100%;
   text-align: right;
 }
+.then {
+  font-weight: 500;
+}
 .unsure {
   color: var(--ink-2);
   font-size: 13.5px;
@@ -956,6 +959,9 @@ input[type="range"]::-webkit-slider-thumb {
   margin: 16px 0 0;
   padding: 0 0 14px;
   border: 0;
+}
+.saved .ask + .ask {
+  margin-top: 0;
 }
 .saved .reach {
   margin: 6px 0 8px;
@@ -1121,6 +1127,14 @@ input[type="range"]::-webkit-slider-thumb {
   inset-block: 0;
   border-radius: 3px;
   background: var(--electric);
+}
+/* The day it has to be running */
+.waits u {
+  position: absolute;
+  inset-block: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--pine);
 }
 .waits small {
   grid-column: 1 / -1;

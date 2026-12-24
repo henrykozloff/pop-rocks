@@ -2,11 +2,12 @@
 
 import re
 import sys
+from datetime import date
 
 import pytest
 from sqlalchemy import select
 
-from poprocks import report, scout, shortlist
+from poprocks import report, scout, shortlist, waits
 from poprocks.buildings import buildings
 from poprocks.db import ROOT
 from poprocks.unfit import is_data_center
@@ -117,6 +118,18 @@ def test_all_of_it_means_the_same_in_the_list_and_on_the_page(engine, kind, need
     for pick in engine.find(kind, need, states)["picks"]:
         page = engine._powered(engine.buildings.get([pick["id"]])[0], kind, space=need)
         assert (pick["says"] in ("runs", "just")) == (page["service"]["share"] >= 0.995)
+
+
+def test_a_date_puts_the_ones_that_make_it_first(engine):
+    ask = "food", 200_000, None, (-117.65, 34.06)
+    usual, dated = engine.find(*ask), engine.find(*ask, waits.when("2029-10", date(2026, 12, 24)))
+    assert {p["id"] for p in usual["picks"]} == {p["id"] for p in dated["picks"]} and usual["by"] is None
+    short = [p["day"]["share"] for p in dated["picks"] if p["says"] == shortlist.SOME]
+    assert short == sorted(short, reverse=True)
+    for p in dated["picks"]:
+        space = 200_000 if p["sqft"] > 200_000 else None
+        page = engine.building(p["lon"], p["lat"], "food", space=space, by=waits.when("2029-10", date(2026, 12, 24)))
+        assert page["day"] == p["day"]
 
 
 def test_a_site_measured_to_its_limit_stays_for_a_bigger_plant(engine):

@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
 from sqlalchemy.exc import DatabaseError
 
-from poprocks import comps, db, plants, roster, rules, service
+from poprocks import comps, db, plants, roster, rules, service, waits
 from poprocks.atlas import APP_DATA
 from poprocks.buildings import BUILDINGS_DB
 from poprocks.engine import Engine, NotCovered
@@ -35,6 +35,8 @@ Sqft = Annotated[int, Field(gt=0, le=10**9)]
 Amps = Annotated[float, Field(gt=0, le=400_000, allow_inf_nan=False)]
 Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Space = Annotated[int, Field(ge=5000, le=plants.MAX_SQFT)]  # what a tenant would take of a building
+# The month it has to be running, like 2027-10, which goes on with the months until then
+Month = Annotated[str, Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$"), AfterValidator(waits.when)]
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 
@@ -60,6 +62,7 @@ class Pasted(BaseModel):
 
     text: Text = Field(max_length=roster.LONGEST)
     kind: Kind = plants.DEFAULT_INDOORS
+    by: Month | None = None
 
 
 class Typed(BaseModel):
@@ -219,6 +222,9 @@ def roster_csv(found: dict) -> str:
         ),
         "How long that usually takes": lambda r, s: r["outside"]["wait"] if r["outside"] else "",
         "Why": lambda r, s: r["outside"]["why"] if r["outside"] else "",
+        **(
+            {f"By {waits.spell(found['by'])}": lambda r, s: r["day"]["says"] if r["day"] else ""} if found["by"] else {}
+        ),
         "Found": lambda r, s: HOW[r["how"]],
         "Building on the map": lambda r, s: f"{r['name']}, {r['place']}" if r["how"] != "town" else "",
         "Square feet of roof": lambda r, s: r["building"]["sqft"] if r["how"] != "town" else "",
@@ -281,7 +287,8 @@ def as_csv(found: dict) -> str:
 def found_csv(found: dict) -> str:
     """The buildings for a client's need, the best first."""
     need, name = found["need"], plants.KINDS[found["kind"]]["name"]
-    out = [[*FOUND_CSV, "Automation", "Square feet to automate", "MW that takes"]]
+    then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
+    out = [[*FOUND_CSV, *then, "Automation", "Square feet to automate", "MW that takes"]]
     for i, p in enumerate(found["picks"], 1):
         all_of_it = p["says"] in ("runs", "just")
         shown = {
@@ -297,7 +304,8 @@ def found_csv(found: dict) -> str:
             "spare": "Not published" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
-        out.append([*(shown[k] for k in FOUND_CSV.values()), name, need, found["mw"]])
+        day = [p["day"]["says"]] if p["day"] else []
+        out.append([*(shown[k] for k in FOUND_CSV.values()), *day, name, need, found["mw"]])
     return to_csv(out)
 
 
@@ -388,18 +396,18 @@ def create(web: Path = WEB) -> FastAPI:
             raise HTTPException(404, "That site isn't on the list any more. Run the search again.")
 
     @app.get("/api/building")
-    def building(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ):
+    def building(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ, by: Month | None = None):
         """The building at a spot, and how much automation its power can run."""
-        return engine.building(lon, lat, plan.kind, plan.mw, **typed.model_dump())
+        return engine.building(lon, lat, plan.kind, plan.mw, **typed.model_dump(), by=by)
 
     @app.get("/api/find")
-    def find(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS):
+    def find(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
         """Buildings for a client who wants to automate `need` square feet in some states or around a town."""
-        return engine.find(kind, need, **where.ask)
+        return engine.find(kind, need, **where.ask, by=by)
 
     @app.get("/api/find.csv")
-    def find_csv(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS):
-        return download(found_csv(find(where, need, kind)), f"pop-rocks-buildings-{kind}-{need}.csv")
+    def find_csv(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
+        return download(found_csv(find(where, need, kind, by)), f"pop-rocks-buildings-{kind}-{need}.csv")
 
     @app.get("/api/easier")
     def easier(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ):
@@ -450,11 +458,13 @@ def create(web: Path = WEB) -> FastAPI:
     @app.post("/api/list")
     def ranked(pasted: Pasted):
         """Every building in a pasted list, found on the map where it can be and ranked. Nothing is kept here either."""
-        return engine.roster(pasted.text, pasted.kind)
+        return engine.roster(pasted.text, pasted.kind, pasted.by)
 
     @app.post("/api/list.csv")
     def ranked_csv(pasted: Pasted):
-        return download(roster_csv(engine.roster(pasted.text, pasted.kind)), f"pop-rocks-ranked-{pasted.kind}.csv")
+        return download(
+            roster_csv(engine.roster(pasted.text, pasted.kind, pasted.by)), f"pop-rocks-ranked-{pasted.kind}.csv"
+        )
 
     @app.get("/api/list/example")
     def example():
@@ -475,9 +485,9 @@ def create(web: Path = WEB) -> FastAPI:
         return saved.all()
 
     @app.get("/api/compare")
-    def compare(kind: Kind = plants.DEFAULT_INDOORS):
+    def compare(kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
         """The saved buildings side by side, all running the same thing."""
-        return engine.compare(saved.all(), kind)
+        return engine.compare(saved.all(), kind, by)
 
     @app.post("/api/saved")
     def save(row: Save):

@@ -1,11 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
-import type { Easier, Fit, Fix, Service, Site, Start } from "../api";
-import { count, isAll, mw, percent, tight } from "../format";
+import type { Day, Easier, Fit, Fix, Service, Site, Start } from "../api";
+import { count, isAll, mw, percent, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import {
   robots,
   Acts,
+  By,
   asText,
   Call,
   Facts,
@@ -26,6 +27,7 @@ const MADE = "Made with Pop Rocks from public building and grid data. Estimates,
 type Props = {
   site: Site;
   suite: string | null;
+  by: string | null; // the month it has to be running
   facts: Start;
   moment: Moment;
   kept: boolean;
@@ -46,6 +48,7 @@ type Props = {
 export function BuildingReport({
   site,
   suite,
+  by,
   facts,
   moment,
   kept,
@@ -112,12 +115,14 @@ export function BuildingReport({
           </select>
         </div>
         <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
+        <By by={by} onBy={(by) => onFit({ by })} />
         <h2>
           How much of {building.space ? "that space" : "the floor"}{" "}
           {on ? `it could run with ${on}` : "its power can run"}
           <strong>{percent(now)}</strong>
         </h2>
         <Reach service={service} now={now} on={on} />
+        {site.day && <p className="then">{site.day.says}</p>}
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {robots(site.kind) && <p>{robots(site.kind)}</p>}
@@ -153,7 +158,7 @@ export function BuildingReport({
           </dl>
         </section>
       )}
-      {site.fixes!.length > 0 && <Waits fixes={site.fixes!} />}
+      {site.fixes!.length > 0 && <Waits fixes={site.fixes!} day={site.day} />}
 
       {service.like.length > 1 && <Alike service={service} whole={!!building.space} />}
 
@@ -204,6 +209,7 @@ export function BuildingReport({
               "",
               ...(service.by === "typed" ? [] : [`An estimate. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
+              ...(site.day ? [site.day.says] : []),
               ...(robots(site.kind) ? [robots(site.kind)!] : []),
               ...site.fixes!.map(
                 (f) =>
@@ -221,11 +227,15 @@ export function BuildingReport({
 // How long each way to more power has taken others, on one line of years
 const YEARS = 5;
 const at = (months: number) => `${(100 * months) / 12 / YEARS}%`;
-function Waits({ fixes }: { fixes: Fix[] }) {
+const MAKES = { yes: "Likely in time", maybe: "Could go either way", no: "Likely too late" };
+function Waits({ fixes, day }: { fixes: Fix[]; day?: Day | null }) {
   return (
     <section className="card">
       <h2>How long that takes</h2>
-      <p>What others have published. Nobody publishes it for one building, so ask the utility for a date.</p>
+      <p>
+        What others have published. Nobody publishes it for one building, so ask the utility for a date.
+        {day && ` The dark line is ${spell(day.by)}.`}
+      </p>
       <ul className="waits">
         <li className="years" aria-hidden="true">
           {Array.from({ length: YEARS + 1 }, (_, i) => (
@@ -243,9 +253,15 @@ function Waits({ fixes }: { fixes: Fix[] }) {
                 {wait.months && (
                   <i>
                     <b style={{ left: at(wait.months[0]), width: at(wait.months[1] - wait.months[0]) }} />
+                    {day && <u style={{ left: at(Math.min(day.months, 12 * YEARS)) }} />}
                   </i>
                 )}
                 <small>
+                  {wait.months && day?.ways[id] && (
+                    <>
+                      <span className={`level ${day.ways[id]}`}>{MAKES[day.ways[id]]}</span>.{" "}
+                    </>
+                  )}
                   {wait.text}
                   {wait.from.length > 0 && " From "}
                   {wait.from.map((f, i) => (

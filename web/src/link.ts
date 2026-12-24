@@ -5,12 +5,13 @@ import type { Ask, Fit, Need, Place, Site, Spot } from "./api";
 // or ?find&kind=robotics&sqft=200000&in=Ontario, CA&near=-117.65,34.06&as=town
 // or ?ranked&kind=robotics, for the list this computer remembers
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
+// Those last three can have a month it must be running by, as &by=2027-10
 
 type Target =
   | { view: "list" | "site"; ask: Ask; spot: Spot }
   | { view: "find"; need: Need }
   | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
-  | { view: "ranked"; kind: string }
+  | { view: "ranked"; kind: string; by: string | null }
   | { view: "saved" }
   | { view: "land" };
 
@@ -28,6 +29,7 @@ export function toLink(view: string, ask?: Ask | Need, site?: Site) {
     q.set("kind", ask.kind);
     q.set("sqft", String(ask.sqft));
     if ("mw" in ask && ask.mw) q.set("mw", String(ask.mw));
+    if ("by" in ask && ask.by) q.set("by", ask.by);
     if (ask.where) {
       q.set("in", ask.where.label);
       if (ask.where.states) q.set("states", ask.where.states.join(","));
@@ -44,7 +46,8 @@ export function fromLink(search: string): Target | null {
   const q = new URLSearchParams(search);
   if (q.has("saved")) return { view: "saved" };
   if (q.has("land")) return { view: "land" };
-  if (q.has("ranked")) return { view: "ranked", kind: q.get("kind") ?? "robotics" };
+  const by = q.get("by")?.match(/^20\d\d-(0[1-9]|1[0-2])$/)?.[0] ?? null;
+  if (q.has("ranked")) return { view: "ranked", kind: q.get("kind") ?? "robotics", by };
   const kind = q.get("kind"),
     building = q.get("building"),
     sqft = Number(q.get("sqft"));
@@ -60,6 +63,7 @@ export function fromLink(search: string): Target | null {
         space: Number(q.get("space")) || null,
         main: Number(q.get("main")) || null,
         suite: q.get("suite"),
+        by,
       },
     };
   }
@@ -77,7 +81,7 @@ export function fromLink(search: string): Target | null {
         states: q.get("states")?.split(","),
       }
     : null;
-  if (q.has("find")) return { view: "find", need: { kind, sqft, where } };
+  if (q.has("find")) return { view: "find", need: { kind, sqft, where, by } };
   const at = q.get("at"),
     spot: Spot = { id: Number(q.get("site")) || null };
   if (at) [spot.lon, spot.lat] = split(at);

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import type { Fit, Row, Service, Site } from "../api";
-import { count, MONTHS, money, mw, percent, tight } from "../format";
+import { count, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
 // The pieces both reports are made of: the one about open land and the one about a building.
@@ -307,6 +307,24 @@ export const typed = (text: string) => {
   const bare = text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq(uare|\.)? ?(ft|feet)\.?)$/i, "");
   return Number(bare.replace(/k$/i, "") || NaN) * (/k$/i.test(bare) ? 1000 : 1);
 };
+
+// The month a client has to open, wherever that is asked
+export function By({ by, onBy }: { by: string | null; onBy: (by: string | null) => void }) {
+  const id = useId();
+  return (
+    <div className="ask">
+      <label htmlFor={id}>Must be running by</label>
+      <select id={id} value={by ?? ""} onChange={(e) => onBy(e.target.value || null)}>
+        <option value="">No date</option>
+        {quarters(by).map((q) => (
+          <option key={q} value={q}>
+            {spell(q)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 // One box for square feet, wherever they are asked. What it can't take stays in the box, with the reason under it
 type SqftProps = { label: string; sqft: number; least: number; most: number; onSet: (sqft: number) => void };

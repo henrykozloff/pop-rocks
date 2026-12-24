@@ -1,8 +1,8 @@
 import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
-import { count, miles, mw, tight } from "../format";
-import { robots, Sqft, Waiting, type Heard } from "./parts";
+import { count, isAll, miles, mw, spell, tight } from "../format";
+import { By, robots, Sqft, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -56,6 +56,7 @@ export function Finder(p: Props) {
           most={facts.max_sqft}
           onSet={(sqft) => onNeed({ sqft })}
         />
+        <By by={need.by} onBy={(by) => onNeed({ by })} />
         <p role="status">{told(found, need)}</p>
         {found.split && (
           <p>
@@ -85,7 +86,8 @@ export function Finder(p: Props) {
                 {[b.known_as, b.place].filter(Boolean).join(", ")}
                 {(b.known_as || b.place) && ". "}
                 <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>
-                {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {stands(b)} {more(b)}
+                {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {then(b)}
+                {stands(b)} {more(b)}
               </span>
             </button>
           </li>
@@ -125,6 +127,10 @@ const SAYS: Record<Match["says"], (b: Match) => string> = {
   some: (b) => `Likely runs ${about(b.runs)}`,
 };
 
+// By the date, for one that would need more power first
+const then = ({ day, says }: Match) =>
+  day && (says === "some" || (says === "lease" && day.share > day.own + 0.005)) ? `${day.says} ` : "";
+
 // What a broker rules one out on before the drive: how tall it is, and what it is now
 function stands(b: Match) {
   const tall = b.height ? `${Math.round(b.height * 3.281)} feet to the roof` : "Roof height not mapped",
@@ -156,7 +162,19 @@ function told(f: Matches, need: Need) {
   const lease = f.lease
     ? ` ${f.does ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
     : "";
-  return tight(`${start}. ${runs}${filed}${taken}${lease}`);
+  return tight(`${start}. ${runs}${filed}${taken}${lease}${byThen(f.picks, need.by)}`);
+}
+// How many of the ones in the list make a date, counting the ones that would get more power first
+function byThen(picks: Match[], by: string | null) {
+  const days = picks.flatMap((p) => p.day ?? []);
+  if (!by || !days.length) return "";
+  const will = days.filter((d) => isAll(d.share)).length,
+    might = days.filter((d) => isAll(d.maybe)).length - will;
+  const start = ` By ${spell(by)}`;
+  if (!will && !might) return `${start}, none of those below would likely have the power for all of it.`;
+  return will
+    ? `${start}, ${will === days.length ? `all ${will}` : `${count(will)} of the ${days.length}`} below would likely run all of it${might ? `, and ${count(might)} more might` : ""}.`
+    : `${start}, ${count(might)} of the ${days.length} below might run all of it, if more power is done in time.`;
 }
 const all = (n: number, of: number) => (n === of ? (n === 1 ? "it" : "every one") : count(n));
 

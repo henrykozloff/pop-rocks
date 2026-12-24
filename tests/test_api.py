@@ -389,3 +389,19 @@ def test_a_pasted_list_is_ranked_and_comes_back_as_a_spreadsheet(web):
     assert len(out) == len(text.splitlines()) and len({len(r) for r in out}) == 1
     assert web.post("/api/sheet", content=b"hello").status_code == 422
     assert web.post("/api/list", json={"text": text, "kind": "nonsense"}).status_code == 422
+
+
+def test_a_date_goes_along_with_every_question(web):
+    here, by = {"lon": -117.56905, "lat": 34.03236}, "2099-10"
+    page = web.get("/api/building", params={**here, "kind": "robotics", "by": by}).json()
+    assert page["day"]["by"] == by and "October 2099" in page["day"]["says"]
+    assert web.get("/api/building", params={**here, "kind": "robotics"}).json()["day"] is None
+    ask = {"text": "3800 E Philadelphia St, Ontario, CA\n2500 N Plaza Dr, Visalia, CA, 632,234 SF", "kind": "robotics"}
+    listed = web.post("/api/list", json={**ask, "by": by}).json()
+    assert listed["by"] == by and all(r["day"]["share"] == 1 for r in listed["rows"])
+    assert "By October 2099" in web.post("/api/list.csv", json={**ask, "by": by}).text
+    assert "By " not in web.post("/api/list.csv", json=ask).text.splitlines()[0]
+    need = {"need": 200_000, "kind": "food", "lon": -117.65, "lat": 34.06}
+    assert "By October 2099" in web.get("/api/find.csv", params={**need, "by": by}).text
+    for wrong in ("2027-13", "2027", "soon", "1999-01"):
+        assert web.get("/api/find", params={**need, "by": wrong}).status_code == 422

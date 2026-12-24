@@ -14,7 +14,7 @@ type Props = {
   onHeard: (h: Heard | null) => void;
   onKind: (kind: string) => void;
   onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
-  onBuilding: (at: { lon: number; lat: number }, fit?: Fit) => void;
+  onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by">) => void;
   onPlace: (p: Place) => void;
   onLand: () => void;
   onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
@@ -22,7 +22,14 @@ type Props = {
 
 // A warehouse whose power falls short, for someone who only wants to see what this does
 const EXAMPLE = { lon: -117.28062, lat: 33.90403 };
-const PLAIN = (kind: string): Fit => ({ kind, amps: null, volts: null, space: null, main: null, suite: null });
+const PLAIN = (kind: string): Omit<Fit, "by"> => ({
+  kind,
+  amps: null,
+  volts: null,
+  space: null,
+  main: null,
+  suite: null,
+});
 
 // What to ask when a listing could mean more than one building
 const WHICH: Record<Exclude<Listing["by"], "list">, string> = {

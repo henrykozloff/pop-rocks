@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
-import { count, isAll, miles, mw, percent, tight } from "../format";
-import { Copy, holds, Reach } from "./parts";
+import { count, isAll, miles, mw, percent, spell, tight } from "../format";
+import { By, Copy, holds, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -10,14 +10,16 @@ type Props = {
   facts: Start;
   rows: Saved[];
   kind: string;
+  by: string | null;
   onKind: (kind: string) => void;
+  onBy: (by: string | null) => void;
   onOpen: (s: Saved) => void;
   onBuilding: (at: { lon: number; lat: number }, fit: Fit) => void;
   onForget: (ids: number[]) => void;
   onLight: (id: number | null) => void;
 };
 
-export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onForget, onLight }: Props) {
+export function SavedSites({ facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onLight }: Props) {
   const land = rows.filter((s) => !s.building);
   const [all, setAll] = useState<(Compared | Gone)[]>([]);
   const found = all.filter((b): b is Compared => !("gone" in b)),
@@ -27,12 +29,12 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
   useEffect(() => {
     let live = true;
     if (buildings)
-      api.compare(kind).then(
+      api.compare(kind, by).then(
         (f) => live && (setAll(f), setProblem("")),
         (e) => live && setProblem(e.message),
       );
     return () => void (live = false);
-  }, [kind, buildings]);
+  }, [kind, by, buildings]);
 
   const point = (id: number) => ({
     onPointerEnter: () => onLight(id),
@@ -51,7 +53,7 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
       {facts.trouble && <p className="problem">{facts.trouble}</p>}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
-        <Versus facts={facts} kind={kind} onKind={onKind} text={() => sheet(facts, kind, found)}>
+        <Versus facts={facts} kind={kind} by={by} onKind={onKind} onBy={onBy} text={() => sheet(facts, kind, found)}>
           {problem && <p className="problem">{problem}</p>}
           <ol>
             {found.map((b) => (
@@ -60,7 +62,7 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
                   className="pick"
                   onClick={() => {
                     const { amps, volts, space, main, suite } = b;
-                    onBuilding(b, { kind, amps, volts, space, main, suite });
+                    onBuilding(b, { kind, by, amps, volts, space, main, suite });
                   }}
                   {...point(b.ids[0])}
                 >
@@ -118,8 +120,11 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
 }
 
 // Every saved building gets the same job, so the bars can be read against each other
-type VersusProps = Pick<Props, "facts" | "kind" | "onKind"> & { text: () => string; children: React.ReactNode };
-function Versus({ facts, kind, onKind, text, children }: VersusProps) {
+type VersusProps = Pick<Props, "facts" | "kind" | "by" | "onKind" | "onBy"> & {
+  text: () => string;
+  children: React.ReactNode;
+};
+function Versus({ facts, kind, by, onKind, onBy, text, children }: VersusProps) {
   const id = useId();
   return (
     <>
@@ -134,6 +139,7 @@ function Versus({ facts, kind, onKind, text, children }: VersusProps) {
           ))}
         </select>
       </div>
+      <By by={by} onBy={onBy} />
       {children}
       <Copy text={text} />
     </>
@@ -155,8 +161,13 @@ const IT = {
 };
 
 // The same few facts for every building in the same order, so an eye can run down them
-const pairs = ({ service: s, building: b, outside, supply }: Compared) =>
+const pairs = ({ service: s, building: b, outside, supply, day }: Compared) =>
   [
+    day &&
+      !isAll(day.own) && [
+        `By ${spell(day.by)}`,
+        `${percent(day.share)}${day.maybe > day.share + 0.005 ? `, or ${percent(day.maybe).toLowerCase()} at best` : ""}`,
+      ],
     [IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
     ["The whole floor takes", `${amps(s.need_amps)} amps`],
     s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
@@ -207,7 +218,7 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
         (b.service.helped > b.service.share + 0.005
           ? `, or ${percent(b.service.helped)} with roof solar and a battery`
           : ""),
-      `${has(b)}. ${rest(b)}`,
+      `${has(b)}. ${rest(b)}${b.day ? ` ${b.day.says}` : ""}`,
       stands(b),
       `https://www.google.com/maps/@${b.lat},${b.lon},900m/data=!3m1!1e3`,
     ]),

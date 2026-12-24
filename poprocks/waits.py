@@ -6,6 +6,7 @@ sends people to the utility for the date."""
 from __future__ import annotations
 
 import math
+from datetime import date
 
 from poprocks import power, service
 
@@ -14,23 +15,41 @@ EPRI = "https://restservice.epri.com/publicdownload/000000003002030647/0/Product
 GRID = (
     "https://www.nationalgridus.com/media/pdfs/your-account/cm10810-ma-electric-connections-project-durations-chart.pdf"
 )
-PGE = "https://docs.cpuc.ca.gov/PublishedDocs/Efile/G000/M562/K082/562082274.PDF"
+PGE = "https://docs.cpuc.ca.gov/PublishedDocs/Efile/G000/M621/K646/621646142.PDF"
+SCE = "https://docs.cpuc.ca.gov/PublishedDocs/Efile/G000/M604/K030/604030059.PDF"
+SDGE = "https://docs.cpuc.ca.gov/PublishedDocs/Efile/G000/M621/K013/621013150.PDF"
 NLR = "https://docs.nlr.gov/docs/fy26osti/96783.pdf"
 
-# What National Grid's own chart leaves out, in its footing
-ITS_PART = "That is its own part of the work. It leaves out rights of way, and your paperwork, payment and inspections."
+# Days from the application to power on, as California's big utilities file them with the state: on average, for a new
+# service line alone and for one that needs more of the utility's line in the street too. Every kind of customer is in
+# there. Two of them count working days, and the state takes 4.8 of those to a week.
+DAY = 12 / 365.25  # in months
+WORKDAY = DAY * 7 / 4.8
+CALIFORNIA = {
+    "PG&E": (307 * DAY, 439 * DAY, "June 2026", PGE),
+    "Southern California Edison": (171 * WORKDAY, 338 * WORKDAY, "December 2025", SCE),
+    "SDG&E": (99 * WORKDAY, 298 * WORKDAY, "June 2026", SDGE),
+}
+QUICK, SLOW = min(low for low, *_ in CALIFORNIA.values()), max(high for _, high, *_ in CALIFORNIA.values())
+ALONE = max(low for low, *_ in CALIFORNIA.values())  # the slowest of them for a service line alone
+
+# National Grid's chart is for its own part of the work, as its footing says
+ITS_PART = "That leaves out rights of way, and your paperwork, payment and inspections."
+THE_THREE = (("PG&E", PGE), ("SCE", SCE), ("SDG&E", SDGE))
 WAITS = {
     "small": {
-        "months": (2.3, 4.4),
-        "says": "10 to 19 weeks",
-        "text": f"National Grid in Massachusetts averages that for a service under 200 kW. {ITS_PART}",
-        "from": (("National Grid", GRID),),
+        "months": (2.3, ALONE),
+        "says": f"2 to {ALONE:.0f} months",
+        "text": f"National Grid in Massachusetts averages 10 to 19 weeks for its own part of a service under 200 kW. {ITS_PART} "
+        f"California's big utilities count all of it, and average {QUICK:.0f} to {ALONE:.0f} months for a new service line.",
+        "from": (("National Grid", GRID), *THE_THREE),
     },
     "middling": {
-        "months": (3.5, 8),
-        "says": "15 to 35 weeks",
-        "text": f"National Grid in Massachusetts averages that for a service of 200 kW or more. {ITS_PART}",
-        "from": (("National Grid", GRID),),
+        "months": (3.5, SLOW),
+        "says": f"4 to {SLOW:.0f} months",
+        "text": f"National Grid in Massachusetts averages 15 to 35 weeks for its own part of a service of 200 kW or more. {ITS_PART} "
+        f"California's big utilities count all of it, and average {QUICK:.0f} to {SLOW:.0f} months.",
+        "from": (("National Grid", GRID), *THE_THREE),
     },
     "service": {
         "months": (18, 24),
@@ -40,18 +59,18 @@ WAITS = {
         "from": (("EPRI", EPRI), ("National Grid", GRID)),
     },
     "feed": {
-        "months": (36, 60),
-        "says": "3 to 5 years",
-        "text": "PG&E took a little over three years on average to finish a new or upgraded circuit, and EPRI says three to five "
-        "years is not uncommon once lines or substations have to grow.",
+        "months": (942 * DAY, 60),
+        "says": "2½ to 5 years",
+        "text": "PG&E averages a little over two and a half years to finish a new or upgraded circuit, and EPRI says three to "
+        "five years is not uncommon once lines or substations have to grow.",
         "from": (("PG&E", PGE), ("EPRI", EPRI)),
     },
     "substation": {
         "months": (36, 60),
         "says": "3 to 5 years",
-        "text": "A national lab says utilities often take that long to plan and build stronger lines or a substation. National "
-        "Grid averages a year and a half to three and a half years for its own part.",
-        "from": (("National Laboratory of the Rockies", NLR), ("National Grid", GRID)),
+        "text": "A national lab says utilities often take that long to plan and build stronger lines or a substation. PG&E "
+        "averages three and a half years to upgrade one.",
+        "from": (("National Laboratory of the Rockies", NLR), ("PG&E", PGE)),
     },
 }
 # Months from asking the utility to switching on, for the middle project finished from 2020 to 2024: the lab's five states
@@ -77,8 +96,25 @@ def path(need_mw: float, more_mw: float, volts: float, builds: str) -> str:
     return "small" if size < 0.2 else "middling" if size < 1 else "service"
 
 
-def wait(name: str) -> dict:
+def wait(name: str, utility: str = "") -> dict:
+    """How long one of those takes. California's big utilities publish their own averages, so there theirs come first."""
     w = WAITS[name]
+    own = next((k for k in CALIFORNIA if utility.startswith(k)), None)
+    if own and name in ("small", "middling", "service"):
+        low, high, when, url = CALIFORNIA[own]
+        big = name == "service"
+        text = (
+            f"{own} averages {low:.0f} months from the application to power on for a new service line, and {high:.0f} when "
+            f"its line in the street has to grow too. That is through {when}, with every kind of customer in it."
+        )
+        if big:
+            text += " EPRI says utilities typically quote 18 to 24 months or longer for a megawatt and up."
+        w = {
+            "months": (low, 24 if big else high),
+            "says": f"{low:.0f} to {24 if big else high:.0f} months{' or longer' if big else ''}",
+            "text": text,
+            "from": ((own, url), *((("EPRI", EPRI),) if big else ())),
+        }
     return {**w, "months": list(w["months"]), "from": [{"name": n, "url": u} for n, u in w["from"]]}
 
 
@@ -112,3 +148,35 @@ def roof(mw: float, state: str) -> dict:
         "text": f"{text} Ask whether one that never sends power out can go faster.",
         "from": [{"name": "Berkeley Lab", "url": LBNL}],
     }
+
+
+# ---------- by a date ----------
+
+MONTHS = "January February March April May June July August September October November December".split()
+
+
+def spell(by: str) -> str:
+    """2027-10 as people write it."""
+    year, month = by.split("-")
+    return f"{MONTHS[int(month) - 1]} {year}"
+
+
+def left(by: str, today: date | None = None) -> float:
+    """Months from today to the first day of a month."""
+    today = today or date.today()
+    year, month = map(int, by.split("-"))
+    return max(0.0, 12 * (year - today.year) + month - today.month - (today.day - 1) / 30.44)
+
+
+def when(by: str, today: date | None = None) -> tuple[str, float]:
+    """A month somebody has to be running by, with how long that leaves. Together they name one answer."""
+    return by, round(left(by, today), 1)
+
+
+def in_time(wait: dict | None, months: float, sure: bool = True) -> str | None:
+    """Whether what took others `wait` would be done in so many months: yes, maybe or no. It is only a yes when even the
+    long end of it fits, and never when the grid outside may have to grow for it, which is what `sure` says."""
+    if not wait or not wait["months"]:
+        return None
+    first, last = wait["months"]
+    return "no" if months < first else "yes" if sure and months >= last else "maybe"

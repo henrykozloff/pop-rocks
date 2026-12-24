@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ranked, Roster, Start } from "../api";
-import { count, isAll, percent, tight } from "../format";
-import { holds, Reach, robots } from "./parts";
+import { count, isAll, percent, spell, tight } from "../format";
+import { By, holds, Reach, robots } from "./parts";
 
 // The last list stays on this computer, so a reload or tomorrow morning finds it again
 const KEEP = "pop-rocks-list";
@@ -19,10 +19,11 @@ type Props = {
   facts: Start;
   text: string;
   kind: string;
+  by: string | null;
   found: Roster | null; // nothing until there is a list to rank
   busy: boolean;
   problem: string;
-  onRank: (text: string, kind: string) => void;
+  onRank: (text: string, kind: string, by: string | null) => void;
   onOpen: (r: Answered) => void;
   onLight: (id: number | null) => void;
   onBack: () => void;
@@ -61,7 +62,7 @@ export function RankedList(p: Props) {
   );
 }
 
-function Paste({ facts, text: was, kind, found, busy, problem: failed, onRank }: Props) {
+function Paste({ facts, text: was, kind, by, found, busy, problem: failed, onRank }: Props) {
   const [text, setText] = useState(() => kept() || was);
   const [want, setWant] = useState(kind);
   const [said, setSaid] = useState(""); // which sheet of a workbook this came from
@@ -83,7 +84,7 @@ function Paste({ facts, text: was, kind, found, busy, problem: failed, onRank }:
       (e) => put(e.text),
       (e) => setWrong(e.message),
     );
-  const go = () => (text.trim() ? (setFresh(false), onRank(text, want)) : setWrong("Paste some addresses first."));
+  const go = () => (text.trim() ? (setFresh(false), onRank(text, want, by)) : setWrong("Paste some addresses first."));
   const problem = wrong || failed || (found && !busy && !fresh && !found.rows.some(isAnswered) && none(found));
   return (
     <form
@@ -157,6 +158,7 @@ function Ranking({
   facts,
   text,
   kind,
+  by,
   found,
   problem,
   onRank,
@@ -177,7 +179,7 @@ function Ranking({
     setWrong("");
     try {
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(await api.rankCsv(text, kind));
+      link.href = URL.createObjectURL(await api.rankCsv(text, kind, by));
       link.download = `pop-rocks-ranked-${kind}.csv`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
@@ -195,7 +197,7 @@ function Ranking({
   return (
     <>
       <h1 className="title" tabIndex={-1}>
-        {one ? called(answered[0]) : "Your list, the easiest to power first"}
+        {one ? called(answered[0]) : `Your list, ${by ? `by what runs in ${spell(by)}` : "the easiest to power first"}`}
       </h1>
       <p className="lead" role="status">
         {told(answered, found)}
@@ -214,8 +216,9 @@ function Ranking({
       </p>
       <div className="ask">
         <label htmlFor={id}>Automation to run</label>
-        <Kinds id={id} facts={facts} kind={kind} onKind={(k) => onRank(text, k)} />
+        <Kinds id={id} facts={facts} kind={kind} onKind={(k) => onRank(text, k, by)} />
       </div>
+      <By by={by} onBy={(b) => onRank(text, kind, b)} />
       {(problem || wrong) && (
         <p className="problem" role="alert">
           {problem || wrong}
@@ -284,7 +287,9 @@ function Row({ row: r }: { row: Answered }) {
         {b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft)} sq ft in {r.place}
         {runsAll(r) ? <br /> : <Reach service={s} />}
         {tight(power(r))}
-        {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]} That usually takes ${r.outside.wait}.`}
+        {s.short_amps > 0 &&
+          r.outside &&
+          ` ${BRINGS[r.outside.level]} ${r.day ? r.day.says : `That usually takes ${r.outside.wait}.`}`}
         {r.notes.map((n, i) => (
           <span className={i || r.how === "address" ? "note" : "note check"} key={n}>
             {n}
