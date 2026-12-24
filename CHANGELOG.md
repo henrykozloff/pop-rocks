@@ -8,6 +8,10 @@
 - When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby would be easier to power
 - The map is drawn from scratch in three.js: a skyline of the country's industrial floor from far away, a dot for every building closer in, and real walls at street level
 - Paste a broker's listing into the address box and it finds the building and uses the amps the listing gives
+- Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
+- Every answer that rests on a guess says what half or twice as many amps would mean
+- The report prints as a page for a client, with the blueprint on top
+- An address the map doesn't have leads to the closest numbers on the same street
 - Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client
 - Nine kinds of automation, with robot warehouses and cold storage joining the seven kinds of factory
 - With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant

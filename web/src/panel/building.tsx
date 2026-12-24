@@ -18,6 +18,7 @@ type Props = {
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
   onFit: (f: Fit) => void;
   onOpen: (at: { lon: number; lat: number }) => void;
+  onPrint: () => void;
 };
 
 // One real building: how much of its floor could run, what would power the rest, and who can say for sure.
@@ -34,6 +35,7 @@ export function BuildingReport({
   onMoment,
   onFit,
   onOpen,
+  onPrint,
 }: Props) {
   const service = site.service!,
     building = site.building!,
@@ -42,6 +44,7 @@ export function BuildingReport({
     kind: site.kind,
     amps: service.known ? service.amps : null,
     volts: service.volts === 480 ? null : service.volts,
+    space: building.space,
   };
   const helped = moment.solar && moment.battery;
   return (
@@ -53,12 +56,17 @@ export function BuildingReport({
       <p className="lead">
         {building.name && `${building.name}. `}
         {count(building.sqft)} square feet{building.use && `, marked ${building.use.toLowerCase()}`}, in {site.place}.{" "}
-        <From site={site} />
+        <From site={site} /> or{" "}
+        <button className="link" onClick={onPrint}>
+          print this page
+        </button>
       </p>
+
+      <img className="paper" alt="" />
 
       <section className={`card answer ${site.answer.level}`}>
         <div className="ask">
-          <label htmlFor={kind}>Automation to run</label>
+          <label htmlFor={kind}>Automation</label>
           <select id={kind} value={site.kind} onChange={(e) => onFit({ ...fit, kind: e.target.value })}>
             {facts.plants.map((p) => (
               <option key={p.id} value={p.id}>
@@ -67,11 +75,18 @@ export function BuildingReport({
             ))}
           </select>
         </div>
+        <Space whole={building.sqft} fit={fit} onFit={onFit} />
         <h2>
-          How much of the floor its power can run
+          How much of {building.space ? "that space" : "the floor"} its power can run
           <strong>{service.says}</strong>
         </h2>
         <Reach service={service} />
+        {service.ifs.length > 0 && (
+          <p className="unsure">
+            This rests on a guess of its amps. Half as many would make it {service.ifs[0].says}, and twice as many{" "}
+            {service.ifs[1].says}.
+          </p>
+        )}
         <p>{tight(site.answer.why)}</p>
         <Amps service={service} fit={fit} onFit={onFit} />
       </section>
@@ -101,19 +116,23 @@ export function BuildingReport({
 
       <section className="card">
         <h2>What else it could run</h2>
+        <p>With the amps {building.space ? "that space" : "the whole floor"} would need for each.</p>
         <ul className="bars pickable">
           {site.others!.map((o) => (
             <li key={o.id}>
               <button aria-pressed={o.id === site.kind} onClick={() => onFit({ ...fit, kind: o.id })}>
-                <span>{o.name}</span>
+                <span>
+                  {o.name}{" "}
+                  <small>
+                    {count(Math.round(o.amps / (o.amps < 1000 ? 10 : 100)) * (o.amps < 1000 ? 10 : 100))} amps
+                  </small>
+                </span>
                 <span>{percent(o.share)}</span>
-                <i>
-                  <b style={{ width: `${o.share * 100}%` }} />
-                </i>
-                <small>
-                  The whole floor takes about{" "}
-                  {count(Math.round(o.amps / (o.amps < 1000 ? 10 : 100)) * (o.amps < 1000 ? 10 : 100))} amps
-                </small>
+                {o.share <= 0.994 && (
+                  <i>
+                    <b style={{ width: `${o.share * 100}%` }} />
+                  </i>
+                )}
               </button>
             </li>
           ))}
@@ -138,9 +157,15 @@ export function BuildingReport({
             site,
             moment,
             [
-              `${site.name}, ${site.place} (${site.lat.toFixed(5)}, ${site.lon.toFixed(5)})`,
-              `${count(building.sqft)} square feet, checked for ${site.kind_name.toLowerCase()}`,
+              `${site.name}, ${site.place}`,
+              `https://www.google.com/maps/@${site.lat},${site.lon},900m/data=!3m1!1e3`,
+              `${building.space ? `${count(building.space)} of its ` : ""}${count(building.sqft)} square feet, checked for ${site.kind_name.toLowerCase()}`,
               "",
+              ...(service.known
+                ? []
+                : [
+                    `An estimate. The building's real amps aren't public, so this starts from what is usual for its size. Half as many would make it ${service.ifs[0].says}, and twice as many ${service.ifs[1].says}.`,
+                  ]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...site.fixes!.map((f) => `${f.what}: ${percent(f.share)}. ${f.text}`),
             ],
@@ -193,6 +218,35 @@ function Nearby({ site, onOpen }: { site: Site; onOpen: Props["onOpen"] }) {
   );
 }
 
+// A tenant may only want one end of it. Empty means the whole building
+function Space({ whole, fit, onFit }: { whole: number; fit: Fit; onFit: (f: Fit) => void }) {
+  const now = count(fit.space ?? whole);
+  const [text, setText] = useState(now);
+  const id = useId();
+  useEffect(() => setText(now), [now]);
+  const set = () => {
+    const sqft = Math.round(Number(text.replaceAll(",", "")));
+    if (!(sqft >= 5000)) return setText(now);
+    const space = sqft >= whole ? null : sqft;
+    if (space === fit.space) return setText(now);
+    onFit({ ...fit, space, amps: null }); // amps typed for one space say nothing about another
+  };
+  return (
+    <form className="ask" onSubmit={(e) => (e.preventDefault(), set())}>
+      <label htmlFor={id}>Square feet to use</label>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={set}
+        onFocus={(e) => e.target.select()}
+      />
+    </form>
+  );
+}
+
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in
 function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: Fit) => void }) {
   const [text, setText] = useState(String(service.amps));
@@ -239,8 +293,8 @@ function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: 
       ) : (
         <small>
           {service.plant
-            ? "A guess from its size, and likely low. Factories are often wired for several times what a warehouse gets, and no public record says how much. The number is on the main switchgear, so type the real one when you have it."
-            : "A guess from its size, because no public record lists this. The number is on the main switchgear, so type the real one when you have it."}
+            ? "Likely low, because factories are often wired for several times what a warehouse gets. No public record says how much, so type the number off the main switchgear when you have it."
+            : "No public record lists this. The number is on the main switchgear, so type the real one when you have it."}
         </small>
       )}
     </form>

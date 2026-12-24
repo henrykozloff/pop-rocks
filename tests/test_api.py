@@ -5,6 +5,7 @@ import io
 import json
 
 import pytest
+import shapely
 from fastapi.testclient import TestClient
 
 from poprocks.api import create
@@ -76,6 +77,33 @@ def test_saving_and_forgetting(web):
     kept = web.post("/api/saved", json=row).json()
     assert (kept[0]["name"], kept[0]["own_mw"]) == ("Test field", True)
     assert web.delete(f"/api/saved/{kept[0]['id']}").json() == []
+
+
+def test_a_tenant_can_take_part_of_a_building(web):
+    """Their share of the amps comes with them, and the rest of the building stands beside them in the drawing."""
+    at = {"lon": -117.28062, "lat": 33.90403, "kind": "robotics"}
+    whole = web.get("/api/building", params=at).json()
+    part = web.get("/api/building", params={**at, "space": 100_000}).json()
+    assert part["sqft"] == 100_000 and part["building"]["sqft"] == whole["building"]["sqft"] == 581_500
+    assert part["service"]["amps"] == round(whole["service"]["amps"] * 100_000 / 581_500 / 100) * 100
+    floor = lambda b: shapely.Polygon(b["layout"]["outline"]).area * 10.7639
+    assert floor(part) == pytest.approx(100_000, rel=0.03)
+    assert len(part["around"]["buildings"]) >= 1 and "that power" in " ".join(part["call"]["ask"])
+    too_big = web.get("/api/building", params={**at, "space": 5_000_000}).json()
+    assert too_big["building"]["space"] is None and too_big["service"] == whole["service"]
+
+
+def test_the_guess_says_how_unsure_it_is(web):
+    at = {"lon": -117.28062, "lat": 33.90403, "kind": "robotics"}
+    s = web.get("/api/building", params=at).json()["service"]
+    low, high = s["ifs"]
+    assert (low["amps"], high["amps"]) == (s["amps"] / 2, s["amps"] * 2) and low["share"] < s["share"] < high["share"]
+    assert web.get("/api/building", params={**at, "amps": 4000}).json()["service"]["ifs"] == []
+
+
+def test_a_wrong_number_leads_to_the_closest_one(web):
+    found = web.get("/api/search", params={"q": "4120 E Mission Blvd, Ontario, CA"}).json()
+    assert found[0]["label"].startswith("4100 E Mission") and found[0]["sub"].startswith("Closest number")
 
 
 def test_saved_buildings_side_by_side(web):

@@ -87,6 +87,7 @@ class Serving:
                 "sure": False,
                 "others": [],
                 "cents": self.averages.get(state),
+                "state_cents": self.averages.get(state),
                 "own_price": False,
             }
         p = self.props[best]
@@ -105,5 +106,6 @@ class Serving:
             "sure": sure or len(votes) == 1,
             "others": others,
             "cents": cents,
+            "state_cents": self.averages.get(state),
             "own_price": own,
         }

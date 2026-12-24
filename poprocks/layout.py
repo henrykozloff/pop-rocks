@@ -228,6 +228,19 @@ def square_up(outline: shapely.Polygon) -> tuple[shapely.Polygon, float]:
     return spin(outline, -turn), turn
 
 
+def bay(outline: shapely.Polygon, part: float) -> shapely.Polygon:
+    """One end of a building, for a tenant who takes only `part` of its floor."""
+    shape, turn = square_up(outline)
+    x0, z0, x1, z1 = shape.bounds
+    low, high = x0, x1
+    for _ in range(30):
+        x = (low + high) / 2
+        low, high = (x, high) if shape.intersection(shapely.box(x0, z0, x, z1)).area < part * shape.area else (low, x)
+    piece = shape.intersection(shapely.box(x0, z0, high, z1))
+    biggest = max(getattr(piece, "geoms", [piece]), key=lambda g: g.area)
+    return spin(shapely.Polygon(biggest.exterior), turn)
+
+
 def spin(shape, turn: float):
     """Turns a shape around the middle the way three.js turns a group about its y axis."""
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
@@ -314,6 +327,8 @@ def fit(
                 "at": ok,
                 "wall": runs(shape, a) if stages else [],
                 "front": (runs(shape, (a + b) / 2) or [[z0, z1]])[-1][1],
+                # The name stands clear of every wall near it
+                "clear": max((runs(shape, x) or [[z0, z0]])[-1][1] for x in np.linspace(a - 14, b + 14, 9)),
             }
         )
 

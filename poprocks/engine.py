@@ -339,44 +339,66 @@ class Engine:
         )
 
     @lru_cache(maxsize=64)
-    def _building(self, building_id: int, kind: str, mw: float | None, amps: float | None, volts: float) -> dict:
+    def _building(
+        self, building_id: int, kind: str, mw: float | None, amps: float | None, volts: float, space: int | None
+    ) -> dict:
+        """`space` is the part of the floor a tenant takes, when it isn't the whole building."""
         row = self.buildings.get([building_id])[0]
-        lon, lat, sqft = row["lon"], row["lat"], row["sqft"]
+        lon, lat, sqft = row["lon"], row["lat"], space or row["sqft"]
         want = {"kind": kind, "sqft": sqft, "mw": mw or ask_mw(kind, sqft), "own_mw": bool(mw)}
         facts = self.atlas.facts(lon, lat)
         if facts["county_key"] is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
-        has = {"amps": amps or service.usual_amps(sqft), "volts": volts, "known": bool(amps)}
+        usual = service.usual_amps(sqft, row["sqft"])
+        has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual}
         cap = service.mw_of(has["amps"], has["volts"])
+        running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))
+        # Real services run from about half the guess to twice it, so say what either would mean
+        ifs = [] if amps else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
         plan = energy.plan(kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap)
         others = [
             {
                 "id": k,
                 "name": KINDS[k]["name"],
-                "share": energy.running(k, sqft, sun, air, ask_mw(k, sqft), cap),
+                "share": running(k, has["amps"]),
                 "amps": round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts)),
             }
             for k in KINDS
         ]
+
+        # A tenant's end of the building becomes the middle of the drawing, and the rest of it stands beside them
+        walls = self.buildings.outline(row, lon, lat)
+        if space:
+            walls = layout.bay(walls, space / row["sqft"])
+            lon, lat = Local(lon, lat).back(walls.centroid.x, walls.centroid.y)
+            walls = shapely.transform(walls, lambda p: p - shapely.get_coordinates(walls.centroid))
         near = self.buildings.get(i for i in self.buildings.near(lon, lat, NEIGHBORS_M)[:260] if i != building_id)
         outlines = [self.buildings.outline(r, lon, lat) for r in near]
         surround = around(self.atlas, lon, lat)
         supply = power.source(facts["grid"], want["mw"])
         drawing, turn = layout.fit(
             kind,
-            self.buildings.outline(row, lon, lat),
+            walls,
             row["height"] or USUAL_HEIGHT,
             [o for o in outlines if o.distance(shapely.Point(0, 0)) < 400],
             Local(lon, lat).xz(supply["lon"], supply["lat"]) if supply else None,
             want["mw"],
             plan["battery_mwh"],
         )
+        if space:
+            near, outlines = (
+                [row, *near],
+                [self.buildings.outline(row, lon, lat).difference(walls.buffer(0.5)), *outlines],
+            )
+            outlines[0] = max(getattr(outlines[0], "geoms", [outlines[0]]), key=lambda g: g.area)
+            outlines[0] = shapely.Polygon(outlines[0].exterior)
         return report.building(
             row,
             facts,
             want,
             has,
+            ifs,
             plan,
             others,
             rules.zoning(lon, lat, facts["state"]),
@@ -439,14 +461,19 @@ class Engine:
             for (r, _), other in zip(found[:4], b.get(i for _, i in found[:4]))
         ]
 
-    def building(self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None) -> dict:
+    def building(self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None) -> dict:
         """The building at a spot, and how much automation its power can run."""
         row = self.buildings.at(lon, lat)
         if row is None:
             raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
         want = plant(kind or DEFAULT_INDOORS, None, mw)
         return self._building(
-            row["id"], want["kind"], want["mw"] if mw else None, amps and float(amps), float(volts or service.VOLTS)
+            row["id"],
+            want["kind"],
+            want["mw"] if mw else None,
+            amps and float(amps),
+            float(volts or service.VOLTS),
+            space if space and space < row["sqft"] else None,
         )
 
     def compare(self, saved: list[dict], kind: str) -> list[dict]:
@@ -455,15 +482,16 @@ class Engine:
         rows = {}
         for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"]), s["id"])):
             try:
-                b = self.building(s["lon"], s["lat"], kind, None, s["amps"], s["volts"])
+                b = self.building(s["lon"], s["lat"], kind, None, s["amps"], s["volts"], s["space"])
             except NotCovered:  # a newer map can lose a building
                 continue
             at = (b["lon"], b["lat"])
             rows[at] = {
-                **{k: b[k] for k in ("name", "place", "lon", "lat", "sqft", "mw", "service", "outside")},
+                **{k: b[k] for k in ("name", "place", "lon", "lat", "sqft", "mw", "service", "outside", "building")},
                 "ids": [*(rows[at]["ids"] if at in rows else []), s["id"]],
                 "amps": s["amps"],
                 "volts": s["volts"],
+                "space": s["space"],
             }
         return sorted(
             rows.values(),

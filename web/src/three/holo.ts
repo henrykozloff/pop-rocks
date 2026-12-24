@@ -242,7 +242,7 @@ export function floor(size: number, bay: number, color: string) {
       }
       void main() {
         float r = length(vAt) / (uSize * 0.5);
-        gl_FragColor = vec4(uColor * (grid(uBay) * 0.045 + grid(uBay * 10.0) * 0.09) * pow(max(0.0, 1.0 - r), 1.4), 1.0);
+        gl_FragColor = vec4(uColor * (grid(uBay) * 0.026 + grid(uBay * 10.0) * 0.05) * pow(max(0.0, 1.0 - r), 1.4), 1.0);
       }`,
     }),
   );

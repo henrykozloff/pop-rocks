@@ -50,13 +50,13 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
               <li key={b.ids[0]}>
                 <button
                   className="pick"
-                  onClick={() => onBuilding(b, { kind, amps: b.amps, volts: b.volts })}
+                  onClick={() => onBuilding(b, { kind, amps: b.amps, volts: b.volts, space: b.space })}
                   {...point(b.ids[0])}
                 >
                   <span className="name">{b.name}</span>
                   <span className="score">{b.service.says}</span>
                   <span className="more">
-                    {count(b.sqft)} sq ft in {b.place}
+                    {size(b)} in {b.place}
                     <Reach service={b.service} />
                     {has(b)}. {rest(b)}
                   </span>
@@ -118,6 +118,9 @@ function Versus({ facts, kind, onKind, text, children }: VersusProps) {
   );
 }
 
+const size = ({ building: b }: Compared) =>
+  b.space ? `${count(b.space)} of ${count(b.sqft)} sq ft` : `${count(b.sqft)} sq ft`;
+
 const has = ({ service: s }: Compared) =>
   tight(
     `${s.known ? "Has" : s.plant ? "Built as a factory, so likely has more than" : "Likely has"} ${count(s.amps)} amps at ${count(s.volts)} volts`,
@@ -136,7 +139,7 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
     ...found.flatMap((b, i) => [
       "",
       `${i + 1}. ${b.name}, ${b.place}`,
-      `${count(b.sqft)} square feet`,
+      size(b).replaceAll("sq ft", "square feet"),
       `Its power can run: ${b.service.says} of the floor`.replace("All of", "all of").replace("None of", "none of") +
         (b.service.helped > b.service.share + 0.005
           ? `, or ${percent(b.service.helped)} with roof solar and a battery`

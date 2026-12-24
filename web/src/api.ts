@@ -91,6 +91,7 @@ export type Stage = {
   at: [number, number][];
   wall?: [number, number][];
   front?: number;
+  clear?: number; // past every wall near this stage, for its name
 };
 export type Feed = { system: string; share: number; to: string; path: [number, number, number][] };
 export type Yard = { x: number; z: number; w: number; d: number };
@@ -148,7 +149,7 @@ export type Site = {
   spot: { x: number; z: number; turn: number; lon: number; lat: number; crosses: string[] };
   // Only for a building that already stands
   place?: string;
-  building?: { sqft: number; use: string; name: string; height: number | null };
+  building?: { sqft: number; space: number | null; use: string; name: string; height: number | null };
   service?: Service;
   fixes?: { what: string; share: number; text: string }[];
   others?: { id: string; name: string; share: number; amps: number }[];
@@ -160,9 +161,9 @@ export type Service = {
   volts: number;
   known: boolean;
   usual: number;
+  ifs: { amps: number; share: number; says: string }[]; // the answer at half the guess, and at twice it
   need_amps: number;
   short_amps: number;
-  ask_for: string;
   cap_mw: number;
   share: number;
   helped: number; // with a roof of solar and a battery
@@ -218,6 +219,7 @@ export type Saved = {
   building: boolean | null;
   amps: number | null;
   volts: number | null;
+  space: number | null;
 };
 
 // What a pasted listing says: its power, the words that came from, and the buildings it could mean
@@ -238,8 +240,10 @@ export type Compared = {
   lat: number;
   sqft: number;
   mw: number;
+  building: { sqft: number; space: number | null };
   amps: number | null;
   volts: number | null;
+  space: number | null;
   service: Service;
   outside: { level: Level; label: string; why: string };
 };
@@ -247,7 +251,7 @@ export type Compared = {
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
 // The automation to try in a building, and its service when someone knows it
-export type Fit = { kind: string; amps: number | null; volts: number | null };
+export type Fit = { kind: string; amps: number | null; volts: number | null; space: number | null };
 export type Spot = { id?: number | null; lon?: number; lat?: number };
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {

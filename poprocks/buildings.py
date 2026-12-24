@@ -158,6 +158,8 @@ class Buildings:
             # The last word may still be half typed, and a ZIP or town can be missing from the map
             score = lambda r: matches(words[1:], key(f"{r['address']} {r['city']} {r['state']} {r['zip']}").split()[1:])
             found = [(s, r) for r in found if (s := score(r))]
+            if not found:
+                return self._next_door(int(re.match(r"\d+", words[0])[0]), words[1:], score)
         else:
             start = " ".join(words)
             found = [
@@ -167,13 +169,27 @@ class Buildings:
         found.sort(key=lambda f: (-f[0], -f[1]["sqft"]))
         return [as_place(r) for _, r in found[:limit]]
 
+    def _next_door(self, number: int, street: list[str], score) -> list[dict]:
+        """No building with that number, so the closest ones on the same street. A suite or a side door often has a
+        number of its own."""
+        words = [w for w in street if len(w) > 2 and w not in SHORT.values()]
+        if len(street) < 2 or not words:
+            return []
+        found = [
+            (abs(int(m[0]) - number), r)
+            for r in self._rows(select(buildings).where(buildings.c.address.ilike(f"%{words[0]}%")))
+            if score(r) == 1 and (m := re.match(r"\d+", r["number"] or ""))
+        ]
+        found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
+        return [as_place(r, "Closest number, ") for _, r in found[:3]]
 
-def as_place(r: dict) -> dict:
+
+def as_place(r: dict, sub: str = "") -> dict:
     """A building the way the search box lists it."""
     return {
         "kind": "building",
         "label": ", ".join(p for p in (title(r), r["city"], r["state"]) if p),
-        "sub": f"{r['sqft']:,} sq ft",
+        "sub": f"{sub}{r['sqft']:,} sq ft",
         "sqft": r["sqft"],
         "lon": r["lon"],
         "lat": r["lat"],

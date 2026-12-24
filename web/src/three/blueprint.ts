@@ -121,7 +121,9 @@ export class BlueprintView {
     const plant = new THREE.Group();
     plant.rotation.y = (this.turn * Math.PI) / 180;
     this.root.add(plant);
-    this.root.add(floor(3200, site.layout.bay, LINE));
+    const grid = floor(3200, site.layout.bay, LINE);
+    grid.rotation.z = (this.turn * Math.PI) / 180; // squared up with the walls
+    this.root.add(grid);
     this.addGround(site);
     this.addWires(site);
     this.addBuilding(site, plant);
@@ -492,7 +494,11 @@ export class BlueprintView {
       );
       if (s.thing === "robots" && !this.dead) plant.add(arms(spots.slice(0, 170), sys, GRID));
       this.far.push(...spots.map((p) => p.far));
-      const name = this.tag("stage", s.name, this.local(plant, (s.x0 + s.x1) / 2, 0, (s.front ?? W / 2) + 14));
+      const mid = (s.x0 + s.x1) / 2,
+        wall = s.front ?? W / 2,
+        end = (s.clear ?? wall) + 14;
+      const name = this.tag("stage", s.name, this.local(plant, mid, 0, end));
+      this.strokes([mid, 0, wall, mid, 0, end - 3], "#c5ebda", 1, 0.35, false, plant);
       this.lit.push({ el: name.parentElement!, far: spots.map((p) => p.far) });
       lanes.push(...this.aisles(s, away));
     }
@@ -531,12 +537,14 @@ export class BlueprintView {
   private addNeighbors(site: Site) {
     const seg: number[] = [],
       tint: number[] = [];
-    for (const { height, at } of site.around.buildings ?? []) {
+    // When a tenant takes one end, the rest of the building comes first on the list and stands out more
+    for (const [k, { height, at }] of (site.around.buildings ?? []).entries()) {
       const n = at.length / 2;
       let x = 0,
         z = 0;
       for (let i = 0; i < n; i++) ((x += at[2 * i] / n), (z += at[2 * i + 1] / n));
-      const dim = 0.34 * (1 - clamp((Math.hypot(x, z) - 250) / 1100, 0, 0.8));
+      const dim =
+        (k === 0 && site.building?.space ? 0.75 : 0.34) * (1 - clamp((Math.hypot(x, z) - 250) / 1100, 0, 0.8));
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n,
           [ax, az, bx, bz] = [at[2 * i], at[2 * i + 1], at[2 * j], at[2 * j + 1]];
@@ -632,7 +640,7 @@ export class BlueprintView {
         { fill: 0.55, edge: 0.3 },
       );
     plant.add(shell, charge);
-    const value = this.tag("store", "Battery", this.local(plant, b.x + b.w / 2 + 30, 6, b.z)),
+    const value = this.tag("store", "Battery", this.local(plant, b.x, 6, b.z)),
       el = value.parentElement!;
     const levels = { battery: this.levels(site, "battery"), both: this.levels(site, "both") };
     this.ticks.push((m) => {
@@ -908,8 +916,8 @@ export class BlueprintView {
         up = day.findIndex((v) => v > 0) - 0.5,
         down = 23 - [...day].reverse().findIndex((v) => v > 0) + 0.5,
         a = ((m.hour - up) / (down - up)) * Math.PI;
-      disc.visible = a > 0 && a < Math.PI && this.scan > 0.8;
-      path.visible = this.scan > 0.8;
+      path.visible = m.solar && this.scan > 0.8; // no panels, no sun to follow
+      disc.visible = path.visible && a > 0 && a < Math.PI;
       if (disc.visible) disc.position.copy(spot(a));
     });
   }

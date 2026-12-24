@@ -13,8 +13,9 @@ type Target =
 const pair = (lon: number, lat: number) => `${lon},${lat}`;
 const split = (s: string) => s.split(",").map(Number) as [number, number];
 
-export function toBuilding({ lon, lat }: { lon: number; lat: number }, { kind, amps, volts }: Fit) {
-  return `./?building=${pair(lon, lat)}&kind=${kind}${amps ? `&amps=${amps}` : ""}${volts ? `&volts=${volts}` : ""}`;
+export function toBuilding({ lon, lat }: { lon: number; lat: number }, { kind, ...rest }: Fit) {
+  const set = Object.entries(rest).filter(([, v]) => v);
+  return `./?building=${pair(lon, lat)}&kind=${kind}${set.map(([k, v]) => `&${k}=${v}`).join("")}`;
 }
 
 export function toLink(view: string, ask?: Ask, site?: Site) {
@@ -47,7 +48,12 @@ export function fromLink(search: string): Target | null {
     return {
       view: "building",
       at: { lon, lat },
-      fit: { kind, amps: Number(q.get("amps")) || null, volts: Number(q.get("volts")) || null },
+      fit: {
+        kind,
+        amps: Number(q.get("amps")) || null,
+        volts: Number(q.get("volts")) || null,
+        space: Number(q.get("space")) || null,
+      },
     };
   }
   if (!kind || !sqft || !(q.has("list") || q.has("site"))) return null;

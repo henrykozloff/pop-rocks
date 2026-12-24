@@ -116,15 +116,14 @@ export function Deck({
           m.map((g, h) => Math.max(0, g) + Math.max(0, c.battery[i][h]) + (sun ? energy.solar[i][h] : 0)),
         ),
       );
-    const top =
-      Math.max(
-        tall(energy.cases.both, true),
-        tall(energy.cases.solar, true),
-        tall(energy.cases.battery, false),
-        energy.peak_mw,
-        (energy.cap_mw ?? 0) < 2 * energy.peak_mw ? (energy.cap_mw ?? 0) : 0, // far off the top it would only squash the rest
-      ) * 1.06;
-    return { hours, top };
+    const brought = Math.max(
+      tall(energy.cases.both, true),
+      tall(energy.cases.solar, true),
+      tall(energy.cases.battery, false),
+      (energy.cap_mw ?? 0) < 2 * energy.peak_mw ? (energy.cap_mw ?? 0) : 0, // far off the top it would only squash the rest
+    );
+    // A need far past what comes in runs off the top, so the part that does come in stays readable
+    return { hours, top: Math.min(Math.max(brought, energy.peak_mw), brought * 1.3) * 1.06 };
   }, [energy, day, moment.month, moment.solar]);
 
   const y = (v: number) => H - (v / top) * H,
@@ -213,7 +212,17 @@ export function Deck({
             ),
           )}
         </span>
-        {short && <span className="key unmet">Not powered</span>}
+        {short && (
+          <span className="key unmet">
+            All of it would take{" "}
+            {mw(
+              at(
+                hours.map((h) => h.need),
+                moment.hour,
+              ),
+            )}
+          </span>
+        )}
       </div>
       <svg
         ref={chart}
@@ -249,8 +258,8 @@ export function Deck({
                   className="unmet"
                   x={i * bar + GAP / 2 + 0.5}
                   width={bar - GAP - 1}
-                  y={y(h.need)}
-                  height={Math.max(0, Math.min(y(h.load), c) - y(h.need) - 2)}
+                  y={Math.max(0, y(h.need))}
+                  height={Math.max(0, Math.min(y(h.load), c) - Math.max(0, y(h.need)) - 2)}
                 />
               )}
               <rect className="grid" x={i * bar + GAP / 2} width={bar - GAP} y={a} height={H - a} />

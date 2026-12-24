@@ -78,6 +78,7 @@ saved = Table(
     Column("building", Boolean),
     Column("amps", Float),
     Column("volts", Float),
+    Column("space", Integer),  # the square feet a tenant would take, when it isn't the whole building
 )
 
 

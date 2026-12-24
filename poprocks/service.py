@@ -17,8 +17,9 @@ STEADY = 0.8  # the electrical code keeps a load that runs for hours to 80% of w
 FACTOR = 0.9  # power factor: motors and drives pull a little more current than the work they do
 SIZES = (200, 400, 600, 800, 1000, 1200, 1600, 2000, 2500, 3000, 4000)  # what switchgear is sold in
 # Hines on what warehouses were built with: under 300,000 square feet 2,000 amps, under 500,000 typically 3,000,
-# and only bigger ones 4,000. Its smallest spaces get less: Enertiv says 200 to 400 amps for an ordinary bay.
-USUAL = ((100_000, 1200), (300_000, 2000), (500_000, 3000), (math.inf, 4000))
+# and only bigger ones 4,000. Each of those is put in the middle of its band, so a building a little past a line
+# doesn't look a lot better than one just short of it. (square feet, amps)
+USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000))
 
 
 def mw_of(amps: float, volts: float = VOLTS) -> float:
@@ -30,13 +31,16 @@ def amps_for(mw: float, volts: float = VOLTS) -> float:
     return mw / mw_of(1, volts)
 
 
-def usual_amps(sqft: float) -> int:
-    return next(amps for below, amps in USUAL if sqft < below)
-
-
 def usual_all(sqft: np.ndarray) -> np.ndarray:
-    """`usual_amps` for a whole list of buildings."""
-    return np.array([amps for _, amps in USUAL])[np.searchsorted([below for below, _ in USUAL], sqft, side="right")]
+    """What buildings of these sizes usually have, in amps, to the nearest hundred."""
+    return np.round(np.interp(sqft, *zip(*USUAL)) / 100) * 100
+
+
+def usual_amps(sqft: float, whole: float | None = None) -> int:
+    """The same for one building, or for a tenant who takes only part of the `whole`: their share of its amps."""
+    if whole and sqft < whole:
+        return max(100, round(usual_amps(whole) * sqft / whole / 100) * 100)
+    return int(usual_all(np.array([sqft]))[0])
 
 
 def order(amps: float) -> tuple[int, int]:

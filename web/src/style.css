@@ -55,9 +55,16 @@ ol {
   list-style: none;
   padding: 0;
 }
-a {
+a,
+.link {
   color: var(--deep);
   text-underline-offset: 3px;
+}
+.link {
+  text-decoration: underline;
+}
+.paper {
+  display: none;
 }
 [hidden] {
   display: none !important;
@@ -124,10 +131,8 @@ a {
   font-weight: 500;
   color: #20382e;
   margin: -8px 0 0 7px;
-  text-shadow:
-    0 0 3px #fff,
-    0 0 3px #fff,
-    0 0 7px #fff;
+  paint-order: stroke;
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.92);
 }
 .map-names .town::before {
   content: "";
@@ -321,7 +326,7 @@ a {
   transition: opacity 0.6s;
 }
 .tag.stage.off {
-  opacity: 0.42;
+  opacity: 0.62;
 }
 .plan-tags:not(.far) .far-only {
   visibility: hidden !important;
@@ -739,7 +744,7 @@ input[type="range"]::-webkit-slider-thumb {
 .amps label {
   font-weight: 500;
 }
-.ask select,
+.ask :is(input, select),
 .amps :is(input, select) {
   padding: 6px 10px;
   border: 1px solid rgb(11 107 69 / 0.4);
@@ -753,6 +758,19 @@ input[type="range"]::-webkit-slider-thumb {
   background: #fff
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%230b6b45' stroke-width='1.6'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E")
     right 11px center no-repeat;
+}
+.ask:has(+ .ask) {
+  margin-bottom: 10px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.ask input {
+  width: 110px;
+  text-align: right;
+}
+.unsure {
+  color: var(--ink-2);
+  font-size: 13.5px;
 }
 .answer .ask + h2 strong {
   font-size: 58px;
@@ -826,7 +844,7 @@ input[type="range"]::-webkit-slider-thumb {
 .nearby small {
   grid-column: 1 / -1;
 }
-.pickable li {
+.bars.pickable li {
   display: block;
   padding: 0;
 }
@@ -980,6 +998,20 @@ blockquote {
 
 /* ---------- on top of the drawing ---------- */
 
+.wide {
+  position: absolute;
+  left: calc(var(--panel) + 34px);
+  top: 18px;
+  padding: 7px 13px;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 0.94);
+  box-shadow: 0 2px 10px rgb(11 31 23 / 0.1);
+  font-size: 14px;
+  color: var(--deep);
+}
+.wide:hover {
+  background: #fff;
+}
 .legend {
   position: absolute;
   right: 16px;
@@ -1187,7 +1219,7 @@ blockquote {
 .deck svg {
   display: block;
   width: 100%;
-  height: 78px;
+  height: 92px;
   cursor: ew-resize;
   touch-action: none;
 }
@@ -1200,22 +1232,18 @@ blockquote {
 .deck rect.sun {
   fill: var(--sun);
 }
-.deck .unmet {
-  fill: none;
-  stroke: rgb(159 217 192 / 0.4);
-  stroke-dasharray: 2 3;
-  vector-effect: non-scaling-stroke;
+.deck rect.unmet {
+  fill: rgb(159 217 192 / 0.09);
 }
 .deck .cap {
   stroke: #ffffff;
-  stroke-opacity: 0.75;
-  stroke-width: 1.3;
+  stroke-opacity: 0.55;
+  stroke-width: 1.1;
   stroke-dasharray: 7 5;
   vector-effect: non-scaling-stroke;
 }
 .key.unmet::before {
-  background: none;
-  border: 1px dashed rgb(159 217 192 / 0.7);
+  background: rgb(159 217 192 / 0.25);
 }
 .deck .use {
   fill: none;
@@ -1304,6 +1332,47 @@ blockquote {
   }
 }
 @media (max-width: 600px) {
+  /* The answer is what people came for, so everything above it packs tight */
+  .top {
+    margin-bottom: 14px;
+  }
+  .site .back {
+    position: absolute;
+    top: 24px;
+    right: 110px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  .title {
+    font-size: 24px;
+    margin-bottom: 4px;
+  }
+  .site .lead {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .site .answer {
+    padding-top: 12px;
+  }
+  .answer .ask + h2 strong {
+    font-size: 48px;
+  }
+  .ask:has(+ .ask) {
+    margin-bottom: 6px;
+  }
+  .acts {
+    position: static;
+  }
+  .start .go {
+    position: sticky;
+    bottom: -22px;
+    padding-bottom: 14px;
+  }
+  .wide {
+    left: 10px;
+    top: 48px;
+  }
   .field select {
     width: 184px;
   }
@@ -1363,6 +1432,52 @@ blockquote {
     appearance: none;
     padding: 0;
     font-size: 13px;
+  }
+}
+/* On paper: the picture of the blueprint, then the report from top to bottom */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body,
+  .app,
+  .panel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .stage,
+  .deck,
+  .legend,
+  .acts,
+  .back,
+  .link,
+  .quiet,
+  .working,
+  .fact .text,
+  .amps .text {
+    display: none;
+  }
+  .paper {
+    display: block;
+    width: 100%;
+    max-height: 72mm;
+    object-fit: cover;
+    border-radius: 12px;
+    margin-bottom: 12px;
+  }
+  .panel {
+    zoom: 0.8;
+  }
+  .card,
+  .fact {
+    break-inside: avoid;
   }
 }
 @media (prefers-reduced-motion: reduce) {

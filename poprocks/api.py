@@ -28,6 +28,7 @@ MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]
 Sqft = Annotated[int, Field(gt=0, le=10**9)]
 Amps = Annotated[float, Field(ge=50, le=100_000, allow_inf_nan=False)]
 Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
+Space = Annotated[int, Field(ge=5000, le=plants.MAX_SQFT)]  # what a tenant would take of a building
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 
@@ -49,6 +50,7 @@ class Save(BaseModel):
     building: bool = False  # one that already stands, and not open land
     amps: Amps | None = None  # its service, when someone typed it in
     volts: Volts | None = None
+    space: Space | None = None
 
 
 class Plan(BaseModel):
@@ -187,9 +189,16 @@ def create(web: Path = WEB) -> FastAPI:
             raise HTTPException(404, "That site isn't on the list any more. Run the search again.")
 
     @app.get("/api/building")
-    def building(lon: Lon, lat: Lat, plan: PlanQ, amps: Amps | None = None, volts: Volts | None = None):
+    def building(
+        lon: Lon,
+        lat: Lat,
+        plan: PlanQ,
+        amps: Amps | None = None,
+        volts: Volts | None = None,
+        space: Space | None = None,
+    ):
         """The building at a spot, and how much automation its power can run."""
-        return engine.building(lon, lat, plan.kind, plan.mw, amps, volts)
+        return engine.building(lon, lat, plan.kind, plan.mw, amps, volts, space)
 
     @app.get("/api/easier")
     def easier(lon: Lon, lat: Lat, plan: PlanQ):

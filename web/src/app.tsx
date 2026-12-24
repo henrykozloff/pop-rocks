@@ -42,6 +42,7 @@ const forget = async (ids: number[]) => {
   for (const id of ids) left = await api.forget(id);
   return left;
 };
+const USUAL = { amps: null, volts: null, space: null }; // nothing typed in yet
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -50,7 +51,7 @@ export function App() {
   const [facts, setFacts] = useState<Start | null>(null);
   const [page, setPage] = useState<Page>({ view: "start" });
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
-  const [fit, setFit] = useState<Fit>({ kind: "robotics", amps: null, volts: null });
+  const [fit, setFit] = useState<Fit>({ kind: "robotics", ...USUAL });
   const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -122,10 +123,7 @@ export function App() {
       return run(
         READING.building,
         () => api.building(to.at, to.fit),
-        (site) => (
-          setFit({ kind: to.fit.kind, amps: null, volts: null }),
-          put({ view: "building", fit: to.fit, site })
-        ),
+        (site) => (setFit({ kind: to.fit.kind, ...USUAL }), put({ view: "building", fit: to.fit, site })),
       );
     const { ask, spot } = to;
     if (to.view === "list")
@@ -161,7 +159,7 @@ export function App() {
       () => api.building(at, with_),
       (site) => {
         setMoment((m) => ({ ...m, solar: false, battery: false }));
-        setFit({ kind: with_.kind, amps: null, volts: null });
+        setFit({ kind: with_.kind, ...USUAL });
         show({ view: "building", fit: with_, site });
       },
     );
@@ -186,7 +184,7 @@ export function App() {
   };
   const openSaved = (s: Saved) =>
     s.building
-      ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts })
+      ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
           { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
@@ -198,7 +196,7 @@ export function App() {
       (found) => show({ view: "list", ask: a, found }),
     );
   const goTo = (view: "start" | "land" | "saved") =>
-    page.view === view ? undefined : page.from === view ? history.back() : show({ view });
+    page.view === view ? stage.current?.map.home() : page.from === view ? history.back() : show({ view });
   const back = () => (page.from ? history.back() : show({ view: "start" }));
   // The map keeps one set of handlers for good, so it always calls the newest of these
   const act = useRef({
@@ -236,7 +234,8 @@ export function App() {
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).matches("input, select")) return;
-      if (here.current.view !== "start") act.current.back();
+      if (here.current.view === "start") stage.current?.map.home();
+      else act.current.back();
     };
     try {
       s = stage.current = new Stage(host.current!, {
@@ -388,6 +387,15 @@ export function App() {
     setSaving(true);
     work.then(setSaved, (e) => setProblem(e.message)).finally(() => setSaving(false));
   };
+  // The page a client gets: the blueprint as a picture, then the whole report
+  const toPaper = async () => {
+    const paper = panel.current?.querySelector<HTMLImageElement>(".paper");
+    if (paper && stage.current) {
+      paper.src = stage.current.picture();
+      await paper.decode().catch(() => {});
+    }
+    print();
+  };
   const keep = () => {
     if (!site) return;
     const { name, lon, lat, id, kind, sqft, mw, own_mw, score, answer } = site;
@@ -400,6 +408,7 @@ export function App() {
             building: !!site.building,
             amps: site.service?.known ? site.service.amps : null,
             volts: site.service && site.service.volts !== 480 ? site.service.volts : null,
+            space: site.building?.space ?? null,
           }),
     );
   };
@@ -407,6 +416,11 @@ export function App() {
   return (
     <div className="app" data-view={view}>
       <div className="stage" ref={host} />
+      {!site && !noMap && close !== "far" && (
+        <button className="wide" onClick={() => stage.current?.map.home()}>
+          Whole country
+        </button>
+      )}
       <main className="panel" ref={panel} aria-busy={!!busy}>
         <header className="top">
           <button className="brand" onClick={() => goTo("start")} aria-label="Pop Rocks, start over">
@@ -495,6 +509,7 @@ export function App() {
             onFocus={(s) => stage.current?.plan.focus(s)}
             onMoment={setMoment}
             onFit={refit}
+            onPrint={toPaper}
           />
         )}
         {facts && page.view === "site" && site && (

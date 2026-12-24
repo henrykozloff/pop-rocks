@@ -273,6 +273,26 @@ export class FloorLayer {
 
   // ---------- pointing at it ----------
 
+  // Where the buildings are, for a click that missed them: a busy square of the country, or just the next building
+  closest(p: THREE.Vector3, across: number): { x: number; z: number } | null {
+    const { sky, dots } = this;
+    let best: { x: number; z: number } | null = null,
+      least = Infinity;
+    if (across > 860 && sky)
+      sky.floor.forEach((floor, i) => {
+        const [x, z] = [sky.at[2 * i], -sky.at[2 * i + 1]],
+          far = Math.hypot(x - p.x, z - p.z) / Math.sqrt(floor + 0.1);
+        if (sky.count[i] >= 10 && far < least) [best, least] = [{ x, z }, far];
+      });
+    else if (dots)
+      for (let i = 0; i < dots.n; i++) {
+        const [x, z] = [dots.at[3 * i], dots.at[3 * i + 2]],
+          far = Math.hypot(x - p.x, z - p.z);
+        if (far < least) [best, least] = [{ x, z }, far];
+      }
+    return best;
+  }
+
   pick(ray: THREE.Ray, ground: THREE.Vector3 | null, across: number): Hit | null {
     if (!this.root.visible) return null;
     if (this.town && ground && across < 16) {

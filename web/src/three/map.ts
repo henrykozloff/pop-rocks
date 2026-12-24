@@ -516,14 +516,25 @@ export class MapView {
       return [((v.x + 1) / 2) * this.size.w, ((1 - v.y) / 2) * this.size.h];
     };
     for (const at of this.markers.spots()) taken.push([...(spot(at) as [number, number]), 34]);
-    for (const l of this.labels) {
-      if (l.pop < least || show.size > 44) break;
-      const [x, y] = spot(l.at);
-      if (v.z > 1 || x < this.size.left + 8 || x > this.size.w || y < 0 || y > this.size.h) continue;
-      if (taken.some(([a, b, w]) => Math.abs(a - x) < (w + l.w) / 2 + 6 && Math.abs(b - y) < 20)) continue;
-      taken.push([x, y, l.w]);
+    const put = (l: (typeof this.labels)[number]) => {
       show.add(l.el);
       if (!l.el.isConnected) this.names.add(l.el, l.at);
+    };
+    for (const l of this.labels) {
+      if (l.pop < least || show.size >= (this.floor.shown && across > 40 ? 18 : 40)) break;
+      const [x, y] = spot(l.at);
+      if (v.z > 1 || x < this.size.left + 8 || x + l.w > this.size.w || y < 0 || y > this.size.h) continue;
+      if (taken.some(([a, b, w]) => Math.abs(a - x) < (w + l.w) / 2 + 6 && Math.abs(b - y) < 20)) continue;
+      taken.push([x, y, l.w]);
+      put(l);
+    }
+    // Out in the country the next town is named however small it is, so nobody gets lost
+    if (!show.size && this.labels.length) {
+      const seen = this.labels.filter((l) => {
+        const [x, y] = spot(l.at);
+        return x > this.size.left + 8 && x + l.w < this.size.w && y > 0 && y < this.size.h;
+      });
+      if (seen.length) put(seen[0]);
     }
     for (const l of this.labels) if (l.el.isConnected && !show.has(l.el)) this.names.remove(l.el);
   }
@@ -713,7 +724,8 @@ export class MapView {
       if (this.across() < ROOFS) return;
       // Too far up to tell buildings apart, so a click goes closer
       if (hit && this.across() < 60) return this.events.onBuilding(unproject(hit.x, -hit.z));
-      return this.approach(hit ?? p, this.across() > 860 ? 90 : 9);
+      const to = hit ?? this.floor.closest(p, this.across()); // empty ground leads to the nearest buildings
+      return this.approach(to ?? p, this.across() > 860 ? 90 : 9);
     }
     const site = this.siteAt(p),
       { lon, lat } = unproject(p.x, -p.z);
