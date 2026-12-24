@@ -159,7 +159,8 @@ export class Pins {
 
   taken: Spot[] = []; // where the text is on screen now
 
-  place(camera: THREE.Camera, width: number, height: number) {
+  // What stands on the floor is left out below `bottom`, where something else covers the view
+  place(camera: THREE.Camera, width: number, height: number, bottom = height) {
     const taken = (this.taken = [] as Spot[]);
     // The ones that can't move go first, so the others make room for them
     const order = this.lift.size
@@ -190,7 +191,10 @@ export class Pins {
             box.y = hit.y + hit.h + 1;
           }
         el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${(box.y - el.offsetTop).toFixed(1)}px)`;
-        if (this.lift.size && !el.hidden) taken.push(box);
+        if (this.lift.size && !el.hidden) {
+          if (box.y + box.h > bottom) el.style.visibility = "hidden";
+          else taken.push(box);
+        }
         continue;
       }
       const w = el.offsetWidth + 6,
@@ -200,11 +204,11 @@ export class Pins {
       const top = y > 0 ? 8 : -1e6,
         over = y - h - FLOAT;
       const box = { el, x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(over, top), w, h };
-      for (let tries = 0; tries < taken.length; tries++) {
-        const hit = taken.find((b) => meets(box, b));
-        if (!hit) break;
-        box.y = hit.y - box.h >= top ? hit.y - box.h : hit.y + hit.h;
-      }
+      // Right over its point, or else the closest free place above or below another tag
+      const free = [box.y, ...taken.flatMap((b) => [b.y - h, b.y + b.h])]
+        .filter((y) => y >= top && !taken.some((b) => meets({ ...box, y }, b)))
+        .sort((a, b) => Math.abs(a - over) - Math.abs(b - over));
+      box.y = free[0] ?? box.y;
       taken.push(box);
       const now = mix(was, box.y - over, 0.25);
       this.lift.set(el, now);

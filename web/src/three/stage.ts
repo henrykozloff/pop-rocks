@@ -96,7 +96,7 @@ export class Stage {
     renderer.setSize(w, h, false);
     composer.setPixelRatio(sharp);
     composer.setSize(w, h);
-    const undo = plan.still(w, h, words.length ? 90 : 20, sharp);
+    const undo = plan.still(w, h, words.length ? 90 : 70, sharp);
     composer.render(0);
     const to = Object.assign(document.createElement("canvas"), { width: w * sharp, height: h * sharp }),
       pen = to.getContext("2d")!;

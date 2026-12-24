@@ -371,6 +371,9 @@ a,
 .tag.stage small {
   display: none;
 }
+.tight .tag.stage:not(.picked) b {
+  display: none;
+}
 .tag.stage.picked {
   z-index: 1;
   color: #fff;

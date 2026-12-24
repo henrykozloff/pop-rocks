@@ -584,7 +584,7 @@ export function App() {
   const toPaper = async () => {
     const paper = panel.current?.querySelector<HTMLImageElement>(".paper");
     if (paper && stage.current) {
-      paper.src = stage.current.picture(1200, 400);
+      paper.src = stage.current.picture(1200, 440);
       await paper.decode().catch(() => {});
     }
     // On paper nothing can be opened, so the sources are

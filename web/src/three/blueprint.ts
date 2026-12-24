@@ -1503,7 +1503,8 @@ export class BlueprintView {
     this.camera.far = far * 6 + 12000;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
-    this.pins.place(this.camera, this.size.w, this.size.h);
+    this.pins.host.classList.toggle("tight", this.size.h - this.below < 420); // room for the names alone
+    this.pins.place(this.camera, this.size.w, this.size.h, this.size.h - this.below);
     if (out < 1) this.makeRoom(dt);
     // Names crowd each other from far away
     this.pins.host.classList.toggle("early", this.scan < 0.7); // nothing on the floor is running yet
