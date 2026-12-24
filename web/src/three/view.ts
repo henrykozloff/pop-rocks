@@ -118,6 +118,7 @@ export class Flight {
 const FLOAT = 16; // pixels between a tag and its point, less the space tags keep between them. The rest is in the style
 
 type Spot = { el: HTMLElement; x: number; y: number; w: number; h: number };
+const meets = (a: Spot, b: Spot) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 // Text pinned to points in the scene. Plain HTML, so it stays sharp and can be read aloud.
 // Ones added with `spread` slide up out of each other's way. `inside` keeps one from hanging over the edge.
@@ -179,9 +180,16 @@ export class Pins {
           shift = clamp(x, this.inside.left + half / 2 + 8, width - half / 2 - 8) - x;
           el.style.setProperty("--shift", `${shift.toFixed(1)}px`);
         }
-        el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${y.toFixed(1)}px)`;
-        if (this.lift.size && !el.hidden)
-          taken.push({ el, x: x + el.offsetLeft, y: y + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+        // One that would cover another hangs a little lower instead
+        const box = { el, x: x + el.offsetLeft, y: y + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+        if (this.lift.size)
+          for (let tries = 0; tries < taken.length; tries++) {
+            const hit = taken.find((b) => meets(box, b));
+            if (!hit) break;
+            box.y = hit.y + hit.h + 1;
+          }
+        el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${(box.y - el.offsetTop).toFixed(1)}px)`;
+        if (this.lift.size && !el.hidden) taken.push(box);
         continue;
       }
       const w = el.offsetWidth + 6,
@@ -192,9 +200,7 @@ export class Pins {
         over = y - h - FLOAT;
       const box = { el, x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(over, top), w, h };
       for (let tries = 0; tries < taken.length; tries++) {
-        const hit = taken.find(
-          (b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h,
-        );
+        const hit = taken.find((b) => meets(box, b));
         if (!hit) break;
         box.y = hit.y - box.h >= top ? hit.y - box.h : hit.y + hit.h;
       }

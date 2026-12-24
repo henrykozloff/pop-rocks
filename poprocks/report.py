@@ -731,7 +731,9 @@ def holds(has: dict) -> str:
         return "has"
     if has.get("main"):
         return "likely has"
-    return {"permit": "has on its permit", "meter": "has at the least"}.get(has["by"], "likely has")
+    return {"permit": "has on its permit", "listing": "is listed with", "meter": "has at the least"}.get(
+        has["by"], "likely has"
+    )
 
 
 def bigger(has: dict, mw: float) -> str:
