@@ -298,8 +298,8 @@ What the two we show say about reuse, read again on December 24, 2026:
 - SCE's DRPEP files are open to anyone without an account. Its notice says the numbers are for information only and may
   not be complete. It names no license and no limit on passing them on.
 - Con Edison's hosting capacity page offers its map data through a REST API and as CSV exports. It names no license either.
-- Both are credited in `CREDITS.md`. If either one asks for its numbers to come out, `scripts/build_capacity.py` builds
-  the map without them.
+- Both are credited in `CREDITS.md`. If either one asks for its numbers to come out, delete its
+  `data/clean/load_capacity_*.csv` and its raw file, then run `scripts/build_capacity.py` to build the map without them.
 
 `ornl_catalog` in the script lists every capacity dataset ORNL's Open Energy Hub indexes, with
 links to each utility's own map. Most maps are ArcGIS apps: open the map, find its
