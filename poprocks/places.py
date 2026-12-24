@@ -8,9 +8,21 @@ from pathlib import Path
 
 import numpy as np
 
+from poprocks import names
 from poprocks.atlas import APP_DATA
 
 SAME = ((r"\bsaint\b", "st"), (r"\bfort\b", "ft"), (r"\bmount\b", "mt"))
+
+REGIONS = {
+    "Southeast": ["AL", "FL", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"],
+    "Midwest": ["IA", "IL", "IN", "MI", "MN", "MO", "OH", "WI"],
+    "Great Plains": ["KS", "ND", "NE", "OK", "SD"],
+    "Northeast": ["CT", "DE", "MA", "MD", "ME", "NH", "NJ", "NY", "PA", "RI", "VT"],
+    "Southwest": ["AZ", "NM", "NV", "OK", "TX"],
+    "Gulf Coast": ["AL", "FL", "LA", "MS", "TX"],
+    "Mountain West": ["CO", "ID", "MT", "NV", "UT", "WY"],
+    "West Coast": ["CA", "OR", "WA"],
+}
 
 
 def plain(text: str) -> str:
@@ -59,8 +71,10 @@ class Places:
             return [{"kind": "zip", "label": k, "sub": self.zips[k][0], "lon": self.zips[k][1], "lat": self.zips[k][2]} for k in hits]
         if len(q) < 2:
             return []
-        out = [{"kind": "state", "label": s["name"], "sub": "State", "state": s["id"], "box": s["box"], "lon": (s["box"][0] + s["box"][2]) / 2, "lat": (s["box"][1] + s["box"][3]) / 2}
-               for s in self.states if s["id"].lower() == q or (len(q) > 2 and plain(s["name"]).startswith(q))]
+        if several := self._states_in(query):
+            return [self._area("states", " and ".join(", ".join(s["name"] for s in several).rsplit(", ", 1)), "States", several)]
+        out = [self._area("region", name, f"{len(ids)} states", [s for s in self.states if s["id"] in ids]) for name, ids in REGIONS.items() if len(q) > 2 and plain(name).startswith(q)]
+        out += [self._area("state", s["name"], "State", [s]) for s in self.states if s["id"].lower() == q or (len(q) > 2 and plain(s["name"]).startswith(q))]
         name, state = self._split_state(q)
         county = name.removesuffix(" county").removesuffix(" parish")
         if county == name:
@@ -74,9 +88,21 @@ class Places:
                     found.append((weight * (pop + 1), {"kind": "town", "label": f"{label}, {st}", "sub": f"{pop:,} people", "lon": lon, "lat": lat}))
             out += [f for _, f in sorted(found, key=lambda f: -f[0])[:limit]]
         if len(county) > 2:
-            out += [{"kind": "county", "label": f"{label} {'Parish' if st == 'LA' else 'County'}, {st}", "sub": "County", "lon": lon, "lat": lat}
+            out += [{"kind": "county", "label": names.county(f"{label}|{st}"), "sub": "County", "lon": lon, "lat": lat}
                     for key, label, st, lon, lat in self.counties if key.startswith(county) and (not state or st == state)][:limit if county != name else 2]
         return out[:limit]
+
+    @staticmethod
+    def _area(kind: str, label: str, sub: str, states: list[dict]) -> dict:
+        boxes = np.array([s["box"] for s in states])
+        west, south, east, north = *boxes[:, :2].min(0), *boxes[:, 2:].max(0)
+        return {"kind": kind, "label": label, "sub": sub, "states": [s["id"] for s in states], "lon": float(west + east) / 2, "lat": float(south + north) / 2}
+
+    def _states_in(self, query: str) -> list[dict]:
+        """"OH, IN and Kentucky" is three states. One word that isn't a state and it's something else."""
+        words = [plain(w) for w in re.split(r",|;|/|&|\band\b|\bor\b", query) if w.strip()]
+        found = [next((s for s in self.states if w in (s["id"].lower(), plain(s["name"]))), None) for w in words]
+        return found if len(found) > 1 and all(found) else []
 
     def _split_state(self, q: str) -> tuple[str, str | None]:
         """"ashburn va" and "ashburn virginia" are both Ashburn in Virginia."""

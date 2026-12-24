@@ -3,8 +3,9 @@
   cover   ESA WorldCover 2021, read at 40 m from its built in overviews    (CC BY 4.0)
   height  Terrain Tiles on AWS, zoom 10, whole meters
   use     Overture Maps land use and airports over about 15 hectares       (ODbL)
+  buildings  the box around every Overture building over about 5,000 square meters  (ODbL)
 
-Usage (from the repo root):  python scripts/data/fetch_land.py            all three
+Usage (from the repo root):  python scripts/data/fetch_land.py            all of them
                              python scripts/data/fetch_land.py cover      just one
 """
 from __future__ import annotations
@@ -118,7 +119,37 @@ def fetch_use():
         print(f"{name}: {rows.num_rows} areas")
 
 
-STEPS = {"cover": fetch_cover, "height": fetch_height, "use": fetch_use}
+def fetch_buildings():
+    """The box around every building over about 5,000 square meters, to tell which open land has been built on."""
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    import pyarrow.fs as fs
+
+    (OUT / "ov").mkdir(parents=True, exist_ok=True)
+    s3 = fs.S3FileSystem(anonymous=True, region="us-west-2", proxy_options=os.environ.get("HTTPS_PROXY"))
+    edge = lambda name: pc.field("bbox", name)
+    here = (edge("xmin") > -125) & (edge("xmax") < -66.5) & (edge("ymin") > 24.3) & (edge("ymax") < 49.5)
+    big = ((edge("xmax") - edge("xmin")) * (edge("ymax") - edge("ymin"))) > 5e-7
+    edges = {k: edge(k) for k in ("xmin", "ymin", "xmax", "ymax")}
+
+    def read(group):
+        for attempt in range(4):
+            try:
+                t = group.to_table(columns=edges, filter=here & big)
+                return np.stack([t[k].to_numpy() for k in edges], 1).astype("f4")
+            except OSError:
+                time.sleep(1 + attempt)
+        raise SystemExit("Overture stopped answering. Run this step again.")
+
+    files = ds.dataset(f"{OVERTURE}/theme=buildings/type=building/", filesystem=s3).get_fragments(filter=here)
+    with ThreadPoolExecutor(12) as pool:
+        groups = [g for f in pool.map(lambda f: f.split_by_row_group(filter=here), files) for g in f]
+        boxes = np.concatenate(list(pool.map(read, groups)))
+    np.save(OUT / "ov" / "buildings.npy", boxes)
+    print(f"buildings: {len(boxes)} big ones")
+
+
+STEPS = {"cover": fetch_cover, "height": fetch_height, "use": fetch_use, "buildings": fetch_buildings}
 if __name__ == "__main__":
     for step in sys.argv[1:] or STEPS:
         STEPS[step]()

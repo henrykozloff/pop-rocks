@@ -6,12 +6,14 @@ import io
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from poprocks import db, plants
 from poprocks.atlas import APP_DATA
@@ -19,18 +21,60 @@ from poprocks.engine import Engine, NotCovered
 from poprocks.sources import WAIT
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
+Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
+Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
+MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]
+Sqft = Annotated[int, Field(gt=0, le=10**9)]
+Id = Annotated[int, Field(gt=0, lt=2**53)]      # what a browser can count to
 
 
 class Save(BaseModel):
-    name: str
-    lon: float
-    lat: float
-    site: int | None = None
-    kind: str
-    sqft: int
-    mw: float
-    score: int
-    level: str
+    name: str = Field(max_length=200)
+    lon: Lon
+    lat: Lat
+    site: Id | None = None
+    kind: str = Field(max_length=40)
+    sqft: Sqft
+    mw: MW
+    own_mw: bool = False
+    score: int = Field(ge=0, le=100)
+    level: str = Field(max_length=10)
+
+
+class Plan(BaseModel):
+    """What to build. Every question the app asks carries one."""
+    kind: str | None = None
+    sqft: Sqft | None = None
+    mw: MW | None = None
+
+
+class Where(BaseModel):
+    """Some states ("OH,IN"), a circle around a spot, or neither for the whole country."""
+    states: str | None = Field(None, max_length=200)
+    lon: Lon | None = None
+    lat: Lat | None = None
+
+    @property
+    def ask(self) -> dict:
+        return {"states": tuple(self.states.upper().split(",")) if self.states else None,
+                "near": (self.lon, self.lat) if self.lon is not None and self.lat is not None else None}
+
+
+PlanQ, WhereQ = Annotated[Plan, Depends()], Annotated[Where, Depends()]
+CSV = {"Rank": "rank", "Place": "name", "County": "county", "Latitude": "lat", "Longitude": "lon", "Score": "score", "Can the grid feed it (estimated)": "label", "Why": "why",
+       "Supply voltage (kV)": "supply_kv", "Miles to supply": "supply_mi", "Power price (cents per kWh)": "cents", "Open acres": "acres", "Factory jobs within a drive": "people",
+       "Freeway miles": "highway_mi", "Rail miles": "rail_mi", "Flood": "flood", "Zoning": "zoning"}
+
+
+def as_csv(found: dict) -> str:
+    out = io.StringIO()
+    w = csv.writer(out)
+    parts = [p["name"] for p in found["picks"][0]["parts"]] if found["picks"] else []
+    w.writerow([*CSV, *(f"{p} (0 to 100)" for p in parts), "Plant", "Square feet", "MW asked for"])
+    for i, p in enumerate(found["picks"], 1):
+        shown = {**p, "rank": i, "acres": f"{p['acres']:.0f}{' or more' if p['acres'] >= 350 else ''}", "supply_kv": p["supply_kv"] or "Not mapped", "flood": p["flood"] or "", "zoning": p["zoning"] or ""}
+        w.writerow([*(shown[k] for k in CSV.values()), *(q["value"] for q in p["parts"]), plants.KINDS[found["kind"]]["name"], found["sqft"], found["mw"]])
+    return out.getvalue()
 
 
 def create(web: Path = WEB) -> FastAPI:
@@ -43,37 +87,50 @@ def create(web: Path = WEB) -> FastAPI:
 
     app = FastAPI(title="Pop Rocks", lifespan=life)
     app.add_middleware(GZipMiddleware, minimum_size=2000)
+    # Only this computer may ask, so a web page can't reach in under another name
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.exception_handler(ValueError)
+    def not_understood(_request: Request, e: ValueError):
+        return JSONResponse({"detail": str(e)}, 404 if isinstance(e, NotCovered) else 422)
 
     @app.get("/api/start")
     def start():
-        """What the first screen needs: the problem, the kinds of plant, the states."""
-        return {"wait": WAIT, "plants": plants.catalog(), "default": plants.DEFAULT, "min_sqft": plants.MIN_SQFT, "max_sqft": plants.MAX_SQFT,
-                "systems": plants.SYSTEMS, "sites": len(engine.sites), "states": [{"id": s["id"], "name": s["name"]} for s in sorted(engine.places.states, key=lambda s: s["name"])]}
+        """What the first screen needs: the problem and the kinds of plant."""
+        return {"wait": WAIT, "plants": plants.catalog(), "default": plants.DEFAULT, "min_sqft": plants.MIN_SQFT, "max_sqft": plants.MAX_SQFT, "sites": len(engine.sites)}
+
+    @app.get("/api/sites")
+    def sites():
+        return engine.spots()
+
+    @app.get("/api/check")
+    def check(plan: PlanQ, where: WhereQ):
+        return engine.check(plan.kind, plan.sqft, plan.mw, **where.ask)
 
     @app.get("/api/scout")
-    def scout(kind: str | None = None, sqft: int | None = None, mw: float | None = None, state: str | None = None, lon: float | None = None, lat: float | None = None):
-        return engine.scout(kind, sqft, mw, state, (lon, lat) if lon is not None and lat is not None else None)
+    def scout(plan: PlanQ, where: WhereQ):
+        return engine.scout(plan.kind, plan.sqft, plan.mw, **where.ask)
 
     @app.get("/api/scout.csv")
-    def scout_csv(kind: str | None = None, sqft: int | None = None, mw: float | None = None, state: str | None = None, lon: float | None = None, lat: float | None = None):
-        found = scout(kind, sqft, mw, state, lon, lat)
-        out = io.StringIO()
-        w = csv.writer(out)
-        w.writerow(["Rank", "Place", "County", "Latitude", "Longitude", "Score", "Can the grid feed it", "Why", "Power asked for (MW)", "Open acres", "Power price (cents per kWh)", "Miles to supply", "Supply voltage (kV)"])
-        for i, p in enumerate(found["picks"], 1):
-            w.writerow([i, p["name"], p["county"], p["lat"], p["lon"], p["score"], p["label"], p["why"], found["mw"], p["acres"], p["cents"], p["supply_mi"], p["supply_kv"]])
-        return Response(out.getvalue(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="pop-rocks-sites.csv"'})
+    def scout_csv(plan: PlanQ, where: WhereQ):
+        found = scout(plan, where)
+        name = f"pop-rocks-{found['kind']}-{found['mw']:g}-mw{'-' + where.states.lower().replace(',', '-') if where.states else ''}.csv"
+        return Response(as_csv(found), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/site")
-    def site(id: int | None = None, lon: float | None = None, lat: float | None = None, kind: str | None = None, sqft: int | None = None, mw: float | None = None):
+    def site(plan: PlanQ, id: Id | None = None, lon: Lon | None = None, lat: Lat | None = None):
         if id is None and (lon is None or lat is None):
             raise HTTPException(422, "Give a site id, or a longitude and latitude.")
         try:
-            return engine.site(kind, sqft, mw, id, lon, lat)
+            return engine.site(plan.kind, plan.sqft, plan.mw, id, lon, lat)
         except KeyError:
             raise HTTPException(404, "That site isn't on the list any more. Run the search again.")
-        except NotCovered as e:
-            raise HTTPException(404, str(e))
+
+    @app.get("/api/place")
+    def place(lon: Lon, lat: Lat):
+        """What to call a spot someone clicked, in the same words the report will use."""
+        county = engine.atlas.county(lon, lat)
+        return {"name": engine.atlas.place(lon, lat, county[-2:]) if county else None}
 
     @app.get("/api/search")
     def search(q: str = Query("", max_length=120)):
@@ -89,7 +146,7 @@ def create(web: Path = WEB) -> FastAPI:
         return saved.all()
 
     @app.delete("/api/saved/{saved_id}")
-    def forget(saved_id: int):
+    def forget(saved_id: Id):
         saved.remove(saved_id)
         return saved.all()
 

@@ -11,9 +11,8 @@ industry in a county when it has only a few employers; those values stay null an
 so. The US numbers come from the same files.
 
 Counties are keyed the way the app names them ("Name|ST" from data/app/counties.json),
-matched on the name without its suffix, as scripts/build_queue.py does. Where a Virginia city
-and county (or Baltimore, St. Louis) share a name, the app's county map can't tell them apart,
-so the one with more jobs is kept. Connecticut now reports by planning region, which doesn't
+matched on the name without its suffix, as scripts/build_queue.py does. Six cities share a name
+with the county beside them and get their own key ("Baltimore city|MD"). Connecticut now reports by planning region, which doesn't
 match the county map, so its counties have no row.
 
 Usage (from the repo root):  python scripts/build_labor.py
@@ -39,6 +38,10 @@ STATES = {
     "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT",
     "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY",
 }
+
+# Cities that stand apart from a county of the same name, by FIPS code
+CITIES = {"24510": "Baltimore city|MD", "29510": "St. Louis city|MO", "51760": "Richmond city|VA",
+          "51620": "Franklin city|VA", "51770": "Roanoke city|VA", "51600": "Fairfax city|VA"}
 
 
 def num(v, kind=float):
@@ -68,7 +71,7 @@ def main():
         if not m or m.group(2) not in STATES:
             continue  # Alaska, Hawaii, Puerto Rico and statewide rows
         st = STATES[m.group(2)]
-        key = names.get(f"{norm(m.group(1))}|{st}")
+        key = CITIES.get(fips) or names.get(f"{norm(m.group(1))}|{st}")
         if not key:
             unmatched.append(titles[fips])
             continue
@@ -80,8 +83,6 @@ def main():
                get("warehousing", "jobs", int), get("warehousing", "avg_weekly_wage", int), get("warehousing", "location_quotient"),
                get("trucking", "jobs", int), get("trucking", "avg_weekly_wage", int), get("trucking", "location_quotient"),
                get("all", "jobs", int), get("all", "avg_weekly_wage", int)]
-        if key in counties and (counties[key][-2] or 0) >= (row[-2] or 0):
-            continue  # a same-named city and county: keep the bigger one
         counties[key] = row
 
     out = {

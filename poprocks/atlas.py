@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from poprocks.names import railroad
+from poprocks import names
 from poprocks.serving import Serving
 
 APP_DATA = Path(__file__).resolve().parents[1] / "data" / "app"
@@ -22,7 +22,8 @@ MI_PER_DEG = 69.0
 CAP_MI = 60.0
 GEN_MI = 25                      # how far out power plants count
 KV_STEPS = (60, 100, 220, 345)   # voltages that matter for the power answer (poprocks/power.py)
-DEFAULT_PRICE = 8.0              # cents, used when no utility territory covers a site
+BACKBONE_KV = 220                # from here up it is the grid's backbone. A plant under about 50 MW can't plug straight in
+WORK_MI = 40                     # how far people drive to a factory job
 
 FEATURES = [
     "sub_mi",      # miles to the nearest substation
@@ -152,6 +153,8 @@ class Atlas:
         subs = read("substations")
         self.sub_xy = np.asarray(subs["xy"], dtype=float).reshape(-1, 2) / 1e4
         self.sub_kv = np.asarray(subs["kv"], dtype=float)
+        # The lowest voltage a substation steps down to, where the map says. Unknown ones count as zero
+        self.sub_low = np.asarray(subs["minKv"], dtype=float)
         self.sub_name, self.sub_op, self.sub_est = subs["name"], subs["op"], np.asarray(subs["est"])
 
         plants = read("plants")["features"]
@@ -181,8 +184,9 @@ class Atlas:
         from shapely.strtree import STRtree
         self._point = points
         counties = read("counties")["features"]
-        self.county_tree = STRtree([shape(f["geometry"]) for f in counties])
-        self.county_keys = [f"{f['properties']['name']}|{f['properties']['state']}" for f in counties]
+        shapes = [shape(f["geometry"]) for f in counties]
+        self.county_tree = STRtree(shapes)
+        self.county_keys = _county_keys(counties, shapes)
         self.urban_tree = STRtree([shape(f["geometry"]).buffer(0) for f in read("urban")["features"]])
         q = read("queue")
         self.queue_mw = {k: v[q["fields"].index("mw")] for k, v in q["counties"].items()}
@@ -228,9 +232,9 @@ class Atlas:
         return {"mi": h.mi, "kv": float(self.line_kv[ids[h.i]]), "lon": h.lon, "lat": h.lat} if h.mi <= CAP_MI else None
 
     def price(self, lon: float, lat: float, county: str | None) -> float:
-        """Price of the utility that most likely serves the site."""
+        """What industry pays here, in cents. Outside every state it falls back to the middle of the state averages."""
         cents = self.serving.price(lon, lat, county[-2:] if county else None)
-        return float(cents) if cents is not None else DEFAULT_PRICE
+        return float(cents) if cents is not None else float(np.median(list(self.serving.averages.values())))
 
     def _subs(self, lon, lat):
         return miles_between(lon, lat, self.sub_xy[:, 0], self.sub_xy[:, 1])
@@ -260,32 +264,55 @@ class Atlas:
 
     def _sub(self, i: int, mi: float) -> dict:
         lon, lat = self.sub_xy[i]
-        return {"mi": round(float(mi), 2), "kv": max(float(self.sub_kv[i]), 0), "lon": float(lon), "lat": float(lat),
+        return {"mi": round(float(mi), 2), "kv": max(float(self.sub_kv[i]), 0), "low": max(float(self.sub_low[i]), 0), "lon": float(lon), "lat": float(lat),
                 "name": self.sub_name[i], "op": self.sub_op[i], "est": bool(self.sub_est[i])}
 
     def grid_facts(self, lon: float, lat: float) -> dict:
-        """What the power answer needs: the closest substation at each voltage and the closest big lines."""
+        """What the power answer needs: the closest substation at each step of voltage, a second one that
+        could back it up, and the closest big lines.
+
+        The steps under 220 kV only count substations that also run at a voltage a mid sized plant can use."""
         sd = self._subs(lon, lat)
         near = np.nonzero(sd <= 5)[0]
-        subs = {}
+        subs, second = {}, {}
         for step in KV_STEPS:
-            ids = near[self.sub_kv[near] >= step]
-            subs[str(step)] = self._sub(k := ids[sd[ids].argmin()], sd[k]) if len(ids) else None
-        i = int(sd.argmin())
+            fit = self.sub_kv[near] >= step
+            if step < BACKBONE_KV:
+                fit &= self.sub_low[near] < BACKBONE_KV
+            ids = near[fit]
+            ids = ids[np.argsort(sd[ids])]
+            subs[str(step)] = self._sub(ids[0], sd[ids[0]]) if len(ids) else None
+            # Mapped twice or side by side is still one source, so the backup has to stand well apart
+            apart = [i for i in ids[1:] if miles_between(*self.sub_xy[ids[0]], *self.sub_xy[i]) > 0.5]
+            second[str(step)] = self._sub(apart[0], sd[apart[0]]) if apart else None
+        local = np.where(self.sub_low < BACKBONE_KV, sd, np.inf)
+        i = int(local.argmin())
         subs["any"] = self._sub(i, sd[i]) if sd[i] <= 40 else None
+        second["any"] = second["60"]
         pd = miles_between(lon, lat, self.plant_xy[:, 0], self.plant_xy[:, 1]) <= GEN_MI
-        return {"subs": subs, "line220": self.big_line(220, lon, lat), "line345": self.big_line(345, lon, lat),
+        return {"subs": subs, "second": second, "line220": self.big_line(220, lon, lat), "line345": self.big_line(345, lon, lat),
                 "gen_mw": float(self.plant_mw[pd].sum()), "gen_n": int(pd.sum()), "spare": self.spare(lon, lat)}
+
+    def workers(self, lon: float, lat: float) -> int:
+        """Factory jobs in every county whose middle is an ordinary drive away. BLS hides a few small counties, so it can run low."""
+        w = self._work
+        return int(w["jobs"][miles_between(lon, lat, w["lon"], w["lat"]) <= WORK_MI].sum())
+
+    @cached_property
+    def _work(self):
+        middle = [g.representative_point() for g in self.county_tree.geometries]
+        k = self.labor["fields"].index("mfg_jobs")
+        jobs = [(self.labor["counties"].get(key) or [0] * 20)[k] or 0 for key in self.county_keys]
+        return {"lon": np.array([p.x for p in middle]), "lat": np.array([p.y for p in middle]), "jobs": np.array(jobs)}
 
     def spare(self, lon: float, lat: float) -> dict | None:
         """The most spare capacity a utility publishes within half a mile. None where nobody publishes it."""
         c = self.capacity
         mi = np.hypot((c["x"] - lon) * math.cos(math.radians(lat)), c["y"] - lat) * MI_PER_DEG
-        near = np.nonzero(mi <= 1)[0]
+        near = np.nonzero(mi <= 0.5)[0]
         if not len(near):
             return None
-        half = near[mi[near] <= 0.5]
-        k = half[c["mw"][half].argmax()] if len(half) else near[mi[near].argmin()]
+        k = near[c["mw"][near].argmax()]
         u = c["utilities"][c["u"][k]]
         return {"mw": float(c["mw"][k]), "utility": u["id"], "source": u["source"], "url": u["url"]}
 
@@ -322,24 +349,26 @@ class Atlas:
         name = self._hw_name[hw.i]
         return {
             "lon": round(lon, 5), "lat": round(lat, 5), "place": self.place(lon, lat, state), "state": state,
-            "county": county_text(county),
+            "county": names.county(county), "county_key": county,
             "grid": self.grid_facts(lon, lat),
             "coming_mw": float(self.plan_mw[plans].sum()),
             "highway": {"mi": hw.mi, "name": "" if name == "Unnamed freeway" else name},
-            "rail": {"mi": rl.mi, "owner": railroad(self._rail_names[owner]), "kind": self._rail_kinds.get(kind, "track")},
+            "rail": {"mi": rl.mi, "owner": names.railroad(self._rail_names[owner]), "kind": self._rail_kinds.get(kind, "track")},
             "gas": {"mi": gs.mi, "operator": gas_names[gs.i]} if gs.mi <= CAP_MI else None,
             "city": {"mi": float(cd[city]), "name": self.city_name[city]},
             "utility": self.serving.describe(lon, lat, state),
             "queue_mw": self.queue_mw.get(county or "", 0),
-            "labor": {"jobs": jobs.get("mfg_jobs"), "wage": jobs.get("mfg_wage"), "us_wage": self.labor["us"]["manufacturing"]["wage"]},
+            "labor": {"jobs": jobs.get("mfg_jobs"), "wage": jobs.get("mfg_wage"), "us_wage": self.labor["us"]["manufacturing"]["wage"], "near": self.workers(lon, lat)},
         }
 
 
-def county_text(key: str | None) -> str | None:
-    if not key:
-        return None
-    name, state = key.split("|")
-    return f"{name} {'Parish' if state == 'LA' else 'County'}, {state}"
+def _county_keys(counties: list[dict], shapes: list) -> list[str]:
+    """"Dallas|TX". Where a city stands apart from the county of the same name, the small one is the city."""
+    keys = [f"{f['properties']['name']}|{f['properties']['state']}" for f in counties]
+    for i, key in enumerate(keys):
+        if any(k == key and shapes[j].area > shapes[i].area for j, k in enumerate(keys) if j != i):
+            keys[i] = key.replace("|", " city|")
+    return keys
 
 
 def rule_score(f: dict) -> float:

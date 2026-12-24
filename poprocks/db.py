@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import JSON, Column, DateTime, Float, Integer, LargeBinary, MetaData, String, Table, create_engine, delete, event, insert, select
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, LargeBinary, MetaData, String, Table, create_engine, delete, event, insert, inspect, select, text
 
 ROOT = Path(__file__).resolve().parents[1]
 SITES_DB = ROOT / "data" / "sites.db"
@@ -18,15 +18,17 @@ SITES_DB = ROOT / "data" / "sites.db"
 national = MetaData()
 sites = Table(
     "sites", national,
-    Column("id", Integer, primary_key=True),
+    Column("id", Integer, primary_key=True),       # made from the coordinates, so it survives a rebuild
     Column("name", String), Column("state", String, index=True), Column("county", String),
     Column("lon", Float), Column("lat", Float),
     Column("acres", Float),            # the clear square of open land found there
     Column("slope", Float),            # percent
-    Column("cover", String),           # what grows there now
+    Column("cover", String),           # what grew there in 2021
     Column("industrial_mi", Float),    # to land already used for industry
     Column("cents", Float),            # industrial power price
     Column("highway_mi", Float), Column("rail_mi", Float),
+    Column("people", Integer),         # factory jobs in the counties within a drive
+    Column("flood", String), Column("zoning", String),     # set only where a map says it's a problem
     Column("record", Integer),         # share of nearby land it beats in the site model
     Column("grid", JSON),              # what poprocks/power.py reads
     Column("ground", LargeBinary),     # land cover and height around it, for the blueprint
@@ -38,7 +40,7 @@ saved = Table(
     Column("id", Integer, primary_key=True),
     Column("saved_at", DateTime(timezone=True)),
     Column("name", String), Column("lon", Float), Column("lat", Float), Column("site", Integer),
-    Column("kind", String), Column("sqft", Integer), Column("mw", Float), Column("score", Integer), Column("level", String),
+    Column("kind", String), Column("sqft", Integer), Column("mw", Float), Column("own_mw", Boolean), Column("score", Integer), Column("level", String),
 )
 
 
@@ -60,6 +62,10 @@ def open_db(path: Path, tables: MetaData):
     return engine
 
 
+def site_id(lon: float, lat: float) -> int:
+    return round(lat * 1000) * 1_000_000 + round(-lon * 1000)
+
+
 def load_sites(path: Path = SITES_DB) -> list[dict]:
     """Every site without its ground picture, which is only read when one is opened."""
     if not path.exists():
@@ -77,6 +83,12 @@ def load_ground(site_id: int, path: Path = SITES_DB) -> bytes | None:
 class Saved:
     def __init__(self):
         self.engine = open_db(own_folder() / "saved.db", personal)
+        # A list from before a column was added gets it now
+        have = {c["name"] for c in inspect(self.engine).get_columns("saved")}
+        with self.engine.begin() as conn:
+            for c in saved.columns:
+                if c.name not in have:
+                    conn.execute(text(f'ALTER TABLE saved ADD COLUMN "{c.name}" {c.type.compile(self.engine.dialect)}'))
 
     def all(self) -> list[dict]:
         with self.engine.connect() as conn:

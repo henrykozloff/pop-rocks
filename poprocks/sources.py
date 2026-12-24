@@ -21,13 +21,17 @@ SOURCES = {
     "rail": _s("BTS/FRA", "Oct 2026", "BTS/FRA North American Rail Network", "https://geodata.bts.gov/"),
     "gas": _s("EIA", "2020", "EIA natural gas pipelines, hosted by USDOT", "https://www.eia.gov/naturalgas/data.php"),
     "labor": _s("BLS QCEW", "2026 Q2", "BLS Quarterly Census of Employment and Wages", "https://www.bls.gov/cew/"),
+    "clock": _s("OpenStreetMap", "2026", "OpenStreetMap time zone borders, through timezonefinder", "https://github.com/jannikmi/timezonefinder"),
+    "buildings": _s("Overture Maps", "Dec 2026", "Overture Maps buildings", "https://overturemaps.org/"),
+    "cells": _s("Battery plants", "2023", "Kentucky PSC order for BlueOval SK, 260 MW, and Evergy testimony on Panasonic, 200 to 250 MW", "https://psc.ky.gov/PSCSCF/2023%20cases/2023-00123/20231218_PSC_ORDER.pdf"),
+    "cell_split": _s("Yuan and others", "2017", "Energy by step in a battery cell line measured at Johnson Controls, as tabled by Liu and others, 2021", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8050716"),
     "towns": _s("GeoNames", "2020 copy", "GeoNames towns of 1,000 people or more", "https://www.geonames.org/"),
     "flood": _s("FEMA", "Dec 2026", "FEMA National Flood Hazard Layer, 100 year zones", "https://msc.fema.gov/portal/search"),
 }
 
-# The problem the whole app is about, in Berkeley Lab's own numbers
+# The problem the whole app is about. The numbers are one grid company's, as Berkeley Lab quotes them
 WAIT = {
-    "study": "6 to 18 months", "line": "18 to 60 months",
+    "study": "6 to 18 months", "line": "18 to 60",
     **_s("Berkeley Lab", "June 2026", "Berkeley Lab, Speed to Power, page 5, note 9, citing American Transmission Company",
          "https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf"),
 }

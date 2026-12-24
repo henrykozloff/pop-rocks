@@ -143,7 +143,7 @@ def check(local):
         if len(here) < 2:
             continue
         tested += 1
-        pick, sure = s.pick(lon, lat, here, skip_mi=1)
+        pick, sure, _ = s.pick(lon, lat, here, skip_mi=1)
         right += pick in owners
         old += min(here, key=lambda i: s.props[i]["area"]) in owners
         by_sure[sure][0] += pick in owners

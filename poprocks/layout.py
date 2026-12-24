@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from poprocks.energy import PANEL, ROOF_SHARE
 from poprocks.plants import KINDS, SQM_PER_SQFT
 
@@ -38,6 +40,39 @@ def footprint(sqft: float) -> tuple[int, int]:
     area = sqft * SQM_PER_SQFT
     width = snap(math.sqrt(area / RATIO))
     return snap(area / width), width
+
+
+def crossings(paths: list, x: np.ndarray, z: np.ndarray, half_x: float, half_z: float) -> np.ndarray:
+    """For a building tried at many spots at once: does any of these paths run through it?"""
+    seg = [(a, b) for p in paths for a, b in zip(p[:-1], p[1:])]
+    if not seg:
+        return np.zeros(len(x), bool)
+    a, b = (np.array([s[i] for s in seg], float).T[:, None, :] for i in (0, 1))     # x and z, one column a segment
+    enter, leave = np.zeros((len(x), len(seg))), np.ones((len(x), len(seg)))
+    for start, end, mid, half in ((a[0], b[0], x, half_x), (a[1], b[1], z, half_z)):
+        run = np.where(end == start, 1e-9, end - start)
+        t0, t1 = (mid[:, None] - half - start) / run, (mid[:, None] + half - start) / run
+        enter, leave = np.maximum(enter, np.minimum(t0, t1)), np.minimum(leave, np.maximum(t0, t1))
+    return (enter < leave).any(1)
+
+
+def place(kind_plan: dict, around: dict, side: float, supply: tuple[float, float] | None) -> dict:
+    """Slides the building inside its square of open land until it is clear of the wires, rail and roads that
+    really run there, and turns its power yard to face the substation. Says what it still crosses, if anything."""
+    turn = round(math.atan2(-supply[0], -supply[1]) / (math.pi / 2)) * 90 if supply else 0
+    best = None
+    for extra in (0, 90):
+        long, deep = kind_plan["length"] / 2 + 25, kind_plan["width"] / 2 + YARD + 15
+        half_x, half_z = (long, deep) if (turn + extra) % 180 == 0 else (deep, long)
+        steps = lambda half: np.linspace(-1, 1, 21) * max(side / 2 - half, 0)
+        x, z = (g.ravel() for g in np.meshgrid(steps(half_x), steps(half_z)))
+        hits = {name: crossings(paths, x, z, half_x, half_z) for name, paths in (
+            ("a freeway", around["highways"]), ("a rail line", around["rail"]), ("a power line", [w["path"] for w in around["lines"]]))}
+        cost = sum(5000 * h for h in hits.values()) + np.hypot(x, z) + extra * 5
+        i = int(cost.argmin())
+        if best is None or cost[i] < best[0]:
+            best = (cost[i], {"x": float(x[i]), "z": float(z[i]), "turn": (turn + extra) % 360, "crosses": [n for n, h in hits.items() if h[i]]})
+    return best[1]
 
 
 def fill(kind: str, x0: float, x1: float, depth: float, budget: int) -> list[list[float]]:
@@ -78,6 +113,7 @@ def plan(kind: str, sqft: float) -> dict:
     # Where the power goes. Each path carries one system's share, so the drawing can size its flow by the hour
     feeds = [{"system": s["system"], "share": s["share"], "to": s["name"],
               "path": [[0, 6, yard_z], [0, bus_y, bus_z], [mid := round((s["x0"] + s["x1"]) / 2, 1), bus_y, bus_z], [mid, bus_y, round(-back - 8, 1)]]} for s in stages]
+    # A system no stage runs on still has to go somewhere
     if "cold" not in on_floor:
         feeds.append({"system": "cold", "share": 1, "to": "Chillers", "path": [[0, 4, yard_z], [chillers["x"], 4, yard_z]]})
     if "process" not in on_floor:
@@ -88,9 +124,10 @@ def plan(kind: str, sqft: float) -> dict:
     feeds.append({"system": "building", "share": 1, "to": "Lights and controls",
                   "path": [[0, 6, yard_z], [0, bus_y - 2, bus_z], [round(-length / 2 + 6, 1), bus_y - 2, bus_z], [round(-length / 2 + 6, 1), bus_y - 2, round(-back - 6, 1)]]})
 
+    feeds = [f for f in feeds if k["shares"][f["system"]] > 0]
     docks = max(4, min(28, round(sqft / 25_000)))
     dock = lambda side: [[round(side * (length / 2 + 9), 1), round(-width / 2 + 10 + (width - 20) * (i + 0.5) / docks, 1)] for i in range(docks)]
     return {"length": length, "width": width, "height": height, "bay": BAY, "stages": stages, "feeds": feeds,
-            "substation": substation, "battery": battery, "chillers": chillers, "hvac": hvac,
+            "substation": substation, "battery": battery, "chillers": chillers if k["shares"]["cold"] > 0 else None, "hvac": hvac,
             "docks": {"in": dock(-1), "out": dock(1)},
-            "solar": {"share": ROOF_SHARE, "panel": PANEL}, "machines": sum(len(s["at"]) for s in stages)}
+            "solar": {"share": ROOF_SHARE, "panel": PANEL}}

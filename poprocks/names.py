@@ -133,8 +133,27 @@ SPELLED_OUT = [(r"'S\b", "'s"), (r"\bE M C\b", "EMC"), (r"\bUt Dt\b", "Utility D
                (r"\bDte\b", "DTE"), (r"\bMidamerican\b", "MidAmerican"), (r"\bNorthwestern Energy\b", "NorthWestern Energy")]
 
 # Reporting marks of the railroads that own the most track. Others show their mark.
-RAILROADS = {
+RAILROADS = {"UP": "Union Pacific", "BNSF": "BNSF", "CSXT": "CSX", "NS": "Norfolk Southern", "CN": "Canadian National", "CPKC": "CPKC", "AMTK": "Amtrak"}
+
+# Virginia's cities stand apart from its counties, and so do these three
+CITIES = {
+    "MD": {"Baltimore city"}, "MO": {"St. Louis city"}, "NV": {"Carson City"},
+    "VA": {"Richmond city", "Franklin city", "Roanoke city", "Fairfax city", "Alexandria", "Bristol", "Buena Vista", "Charlottesville", "Chesapeake",
+           "Colonial Heights", "Covington", "Danville", "Emporia", "Falls Church", "Fredericksburg", "Galax", "Hampton", "Harrisonburg", "Hopewell",
+           "Lexington", "Lynchburg", "Manassas", "Manassas Park", "Martinsville", "Newport News", "Norfolk", "Norton", "Petersburg", "Poquoson",
+           "Portsmouth", "Radford", "Salem", "Staunton", "Suffolk", "Virginia Beach", "Waynesboro", "Williamsburg", "Winchester"},
 }
+
+
+def county(key: str | None) -> str | None:
+    """"Dallas|TX" to "Dallas County, TX"."""
+    if not key:
+        return None
+    name, state = key.split("|")
+    if state == "DC":
+        return "Washington, DC"
+    kind = "" if name in CITIES.get(state, ()) else " Parish" if state == "LA" else " County"
+    return f"{name}{kind}, {state}"
 
 
 def tidy(name: str) -> str:

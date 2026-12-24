@@ -1,7 +1,8 @@
 """Builds data/sites.db: a national list of open land near the grid that could hold a factory.
 
-Takes the pads scripts/build_land.py found next to substations, measures each one the way the app
-does (power, price, roads, rail, the site model), and keeps the best of every neighborhood.
+Takes the pads scripts/build_land.py found next to substations, drops the ones somebody has built on
+since the satellite passed, measures the rest the way the app does (power, price, workers, roads,
+rail, the site model), and keeps the best of every neighborhood.
 
 Usage (from the repo root):  python scripts/build_sites.py
 """
@@ -18,8 +19,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from build_land import LAND, M_PER_DEG, PX, STEP, TILE, merc, slope_grid, tile_name  # noqa: E402
-from poprocks import db, ground, power, scout  # noqa: E402
-from poprocks.atlas import Atlas, county_text  # noqa: E402
+from poprocks import db, ground, names, power, rules, scout  # noqa: E402
+from poprocks.atlas import Atlas  # noqa: E402
 from poprocks.model import SiteModel  # noqa: E402
 
 M_PER_MI = 1609.34
@@ -27,7 +28,7 @@ APART_MI = 2.5                 # one site to a neighborhood
 KEEP = 9000
 COVER = {20: "scrub", 30: "grassland", 40: "cropland", 60: "bare ground"}
 # Typical asks the shortlist has to be good at: MW and square feet
-TYPICAL = ((3, 400_000), (8, 600_000), (30, 1_500_000))
+TYPICAL = ((4, 400_000), (20, 1_000_000), (86, 2_000_000), (170, 4_000_000))
 
 _atlas: Atlas | None = None
 
@@ -43,10 +44,24 @@ def _measure(p):
     if county is None:
         return None
     g = _atlas.grid_facts(lon, lat)
-    slim = lambda s, *keys: None if s is None else {k: round(s[k], 2) for k in ("mi", "kv")} | {k: s[k] for k in keys}
-    g = {"subs": {k: slim(s) for k, s in g["subs"].items()}, "line220": slim(g["line220"]), "line345": slim(g["line345"]),
+    slim = lambda s: s and {k: round(s[k], 2) for k in ("mi", "kv")}
+    g = {"subs": {k: slim(s) for k, s in g["subs"].items()}, "second": {k: slim(s) for k, s in g["second"].items()}, "line220": slim(g["line220"]), "line345": slim(g["line345"]),
          "gen_mw": round(g["gen_mw"]), "spare": g["spare"] and {k: g["spare"][k] for k in ("mw", "utility")}}
-    return county, _atlas.place(lon, lat, county[-2:]), g, _atlas.features(lon, lat)
+    flood, zoning = rules.flood(lon, lat), rules.zoning(lon, lat, county[-2:])
+    bad = lambda r: r["verdict"] if r["known"] and not r["good"] else None
+    return county, _atlas.place(lon, lat, county[-2:]), g, _atlas.features(lon, lat), _atlas.workers(lon, lat), bad(flood), bad(zoning)
+
+
+def built_on(rows: list[dict], boxes: np.ndarray) -> np.ndarray:
+    """Which pads have a big building on them. The satellite picture is from 2021, and factories went up since."""
+    from shapely import STRtree, box
+    tree = STRtree(box(*boxes.T.astype(float)))
+    half = np.array([r["side"] / 2 for r in rows]) / M_PER_DEG
+    lon, lat = np.array([r["lon"] for r in rows]), np.array([r["lat"] for r in rows])
+    hx = half / np.cos(np.radians(lat))
+    hit = np.zeros(len(rows), bool)
+    hit[np.unique(tree.query(box(lon - hx, lat - half, lon + hx, lat + half))[0])] = True
+    return hit
 
 
 def apart(rows: list[dict], order, miles: float, keep: int) -> list[dict]:
@@ -102,28 +117,31 @@ def main():
     pads = np.load(LAND / "pads.npz")["pads"]
     rows = [{"lon": float(p["lon"]), "lat": float(p["lat"]), "side": int(p["side"]), "slope": float(p["slope"]),
              "industrial_mi": float(p["industrial_m"]) / M_PER_MI, "cover": COVER.get(int(p["cover"]), "open land")} for p in pads]
+    taken = built_on(rows, np.load(LAND / "ov" / "buildings.npy"))
+    print(f"{len(rows)} pads, {taken.sum()} of them built on since")
+    rows = [r for r, t in zip(rows, taken) if not t]
     # Substations sit in clusters, so many pads are the same field. Biggest and flattest first.
     rows = apart(rows, sorted(range(len(rows)), key=lambda i: (-rows[i]["side"], rows[i]["slope"])), 1.0, len(rows))
     t = time.time()
-    print(f"{len(pads)} pads, {len(rows)} different places. Measuring each one...", flush=True)
+    print(f"{len(rows)} different places. Measuring each one...", flush=True)
     with ProcessPoolExecutor(4, initializer=_start) as pool:
         found = list(pool.map(_measure, [(r["lon"], r["lat"]) for r in rows], chunksize=100))
     print(f"  {time.time() - t:.0f} s", flush=True)
-    rows = [{**r, "found": f} for r, f in zip(rows, found) if f]
+    rows = [{**r, "found": f} for r, f in zip(rows, found) if f and f[5] != "Floodway"]
     record = SiteModel().percentile([r["found"][3] for r in rows])
     for r, pct in zip(rows, record):
-        county, name, grid, f = r.pop("found")
-        r.update(name=name, county=county_text(county), state=county[-2:], grid=grid, record=int(pct), acres=round(r.pop("side") ** 2 / 4046.86),
+        county, name, grid, f, people, flood, zoning = r.pop("found")
+        r.update(name=name, county=names.county(county), people=people, flood=flood, zoning=zoning, state=county[-2:], grid=grid, record=int(pct), acres=round(r.pop("side") ** 2 / 4046.86),
                  cents=round(f["price"], 2), highway_mi=round(f["hwy_mi"], 2), rail_mi=round(f["rail_mi"], 2),
                  slope=round(r["slope"], 2), industrial_mi=round(r["industrial_mi"], 2), lon=round(r["lon"], 5), lat=round(r["lat"], 5))
         typical = [scout.score(r, mw, sqft) for mw, sqft in TYPICAL]
         r["rank"] = sum(s["score"] + 20 * power.RANK[s["answer"]["level"]] for s in typical)
     kept = apart(rows, sorted(range(len(rows)), key=lambda i: -rows[i]["rank"]), APART_MI, KEEP)
     read = ground_reader()
-    for i, r in enumerate(sorted(kept, key=lambda r: (r["lat"] // TILE, r["lon"] // TILE))):
+    for r in sorted(kept, key=lambda r: (r["lat"] // TILE, r["lon"] // TILE)):
         r.pop("rank")
         r["ground"] = read(r["lon"], r["lat"])
-        r["id"] = i + 1
+        r["id"] = db.site_id(r["lon"], r["lat"])
     db.SITES_DB.unlink(missing_ok=True)
     engine = db.open_db(db.SITES_DB, db.national)
     with engine.begin() as conn:

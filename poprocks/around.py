@@ -6,7 +6,6 @@ import math
 
 import numpy as np
 
-from poprocks import ground
 from poprocks.atlas import Atlas
 
 M_PER_DEG = 111_320.0
@@ -21,6 +20,9 @@ class Local:
 
     def xz(self, lon, lat) -> list[int]:
         return [round((lon - self.lon) * self.mx), round((self.lat - lat) * M_PER_DEG)]
+
+    def back(self, x: float, z: float) -> tuple[float, float]:
+        return self.lon + x / self.mx, self.lat - z / M_PER_DEG
 
     def path(self, pts: np.ndarray) -> np.ndarray:
         return np.column_stack([(pts[:, 0] - self.lon) * self.mx, (self.lat - pts[:, 1]) * M_PER_DEG])
@@ -51,7 +53,7 @@ def clip(path: np.ndarray, half: float) -> list[list[list[int]]]:
     return pieces + ([now] if len(now) > 1 else [])
 
 
-def around(atlas: Atlas, lon: float, lat: float, picture: bytes | None) -> dict:
+def around(atlas: Atlas, lon: float, lat: float) -> dict:
     at = Local(lon, lat)
     dx, dy = HALF / at.mx, HALF / M_PER_DEG
     box = (lon - dx, lat - dy, lon + dx, lat + dy)
@@ -63,6 +65,5 @@ def around(atlas: Atlas, lon: float, lat: float, picture: bytes | None) -> dict:
         "half": HALF, "lines": lines, "subs": subs,
         "highways": [p for i in atlas.highways.within(*box) for p in pieces(atlas.highways, i)],
         "rail": [p for i in atlas.rail.within(*box) for p in pieces(atlas.rail, i)],
-        "ground": ground.for_web(picture),
     }
 

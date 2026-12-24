@@ -1,9 +1,10 @@
 """A plant's energy over a typical day of each month, hour by hour: what it uses, what its roof
 makes, what a battery moves, and what is left for the grid to bring.
 
-The load is the plant's running load (poprocks/plants.py), split by system the way the EIA survey
-splits it. Everything runs flat out around the clock except the building air, half of which follows
-the weather outside. The sun and the air come from NASA POWER (poprocks/climate.py).
+The load is the plant's running load (poprocks/plants.py), split by system. Everything runs flat out
+around the clock except the building air, which works harder as it gets hot outside. Heating isn't
+counted, because US plants mostly heat with gas. The sun and the air come from NASA POWER
+(poprocks/climate.py).
 """
 from __future__ import annotations
 
@@ -16,30 +17,30 @@ from poprocks.plants import KINDS, MARGIN, SQM_PER_SQFT, SYSTEMS, tidy
 # Roof solar, with the standard assumptions NREL's PVWatts uses for a flat commercial roof
 ROOF_SHARE = 0.6          # of the roof that panels can cover, after walkways, air handlers and skylights
 PANEL = 0.2               # of the sunlight a panel turns into power
-LOSSES = 0.8              # of that which reaches the building, after heat, dust, wiring and the inverter
+LOSSES = 0.83             # of that which reaches the building, after dust, wiring and the inverter
+HEAT_LOSS = 0.004         # lost for every degree a panel runs past 25 C
+PANEL_RISE = 0.03         # degrees a panel sits above the air for every watt a square meter of sun
 # The battery
 BATTERY_HOURS = 4         # it holds this many hours of the plant's running load
 ROUND_TRIP = 0.88         # of what goes in that comes back out
-COMFORT_C = 18            # the outside air that needs no heating or cooling
+COOL_FROM, COOL_FULL = 12, 37   # outside air in C: where cooling starts, and where it runs flat out
+COOL_PULL = 0.8           # how much more the building air takes at its hardest than with no cooling at all
 DAYS = np.array([31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
 def loads(kind: str, mw: float, air: np.ndarray) -> np.ndarray:
-    """MW by month, hour and system. Building air runs at its survey share over the year: half is fans
-    that never stop, half follows how far the outside air is from comfortable."""
+    """MW by month, hour and system. Over the year the building air averages its share of the load."""
     share = KINDS[kind]["shares"]
     out = np.stack([np.full((12, 24), mw * share[s]) for s in SYSTEMS], -1)
-    pull = np.abs(air - COMFORT_C)
-    pull = pull / max(float((pull.mean(1) * DAYS).sum() / DAYS.sum()), 0.1)
-    k = list(SYSTEMS).index("air")
-    out[..., k] = mw * share["air"] * (0.5 + 0.5 * pull)
+    pull = 1 + COOL_PULL * np.clip((air - COOL_FROM) / (COOL_FULL - COOL_FROM), 0, 1)
+    out[..., list(SYSTEMS).index("air")] = mw * share["air"] * pull / float((pull.mean(1) * DAYS).sum() / DAYS.sum())
     return out
 
 
-def solar_mw(sqft: float, sun: np.ndarray) -> np.ndarray:
-    panels = sqft * SQM_PER_SQFT * ROOF_SHARE
-    return panels * sun * PANEL * LOSSES / 1e6
+def solar_mw(sqft: float, sun: np.ndarray, air: np.ndarray) -> np.ndarray:
+    hot = np.maximum(air + PANEL_RISE * sun - 25, 0)
+    return sqft * SQM_PER_SQFT * ROOF_SHARE * sun * PANEL * LOSSES * (1 - HEAT_LOSS * hot) / 1e6
 
 
 def battery(net: np.ndarray, size: float) -> np.ndarray:
@@ -72,7 +73,7 @@ def plan(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float 
     mw = ask / MARGIN
     load = loads(kind, mw, air)
     total = load.sum(-1)
-    roof = solar_mw(sqft, sun)
+    roof = solar_mw(sqft, sun, air)
     size = tidy(mw * BATTERY_HOURS)
     year = lambda a: float((a.sum(1) * DAYS).sum())
     cases = {}
@@ -83,13 +84,13 @@ def plan(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float 
         bought, sold = year(np.maximum(grid, 0)), year(np.maximum(-grid, 0))
         cases[name] = {
             "grid": _round(grid), "battery": _round(flow),
-            "peak_mw": tidy(grid.max()), "bought_mwh": round(bought), "sold_mwh": round(sold),
+            "peak_mw": tidy(grid.max()), "peak_month": MONTHS[int(grid.max(1).argmax())], "bought_mwh": round(bought), "sold_mwh": round(sold),
             "own_share": round(100 * (1 - bought / year(total))),
             "cost": round(bought * 1000 * cents / 100) if cents else None,
         }
     return {
-        "mw": tidy(mw), "ask_mw": ask, "peak_mw": tidy(total.max()), "peak_month": MONTHS[int(total.max(1).argmax())],
-        "systems": list(SYSTEMS), "load": _round(load), "solar": _round(roof), "air": np.round(air).astype(int).tolist(),
+        "mw": tidy(mw), "ask_mw": ask, "peak_mw": tidy(total.max()),
+        "systems": list(SYSTEMS), "names": KINDS[kind]["systems"], "load": _round(load), "solar": _round(roof), "air": np.round(air).astype(int).tolist(),
         "solar_mwp": tidy(sqft * SQM_PER_SQFT * ROOF_SHARE * PANEL / 1000), "battery_mwh": size, "battery_mw": tidy(size / BATTERY_HOURS),
         "used_mwh": round(year(total)), "cases": cases,
     }
