@@ -135,7 +135,7 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
     solar: "roof solar",
     battery: "the battery",
     both: "roof solar and the battery",
-  }[name];
+  }[caseOf({ ...moment, bigger: false }) as "grid"];
   return (
     <section className="card">
       <h2>{site.building ? "What the whole floor would draw" : "What the plant would draw"}</h2>
@@ -221,7 +221,15 @@ export const ROBOTS =
 
 // What the building runs on its own, and striped, what a roof of solar and a battery could add. `now` is how far it
 // gets with the switches under the blueprint as they stand, so the bar fills along with the floor
-export function Reach({ service: { share, helped }, now = share }: { service: Service; now?: number }) {
+export function Reach({
+  service: { share, helped },
+  now = share,
+  bigger,
+}: {
+  service: Service;
+  now?: number;
+  bigger?: boolean;
+}) {
   const more = helped > share + 0.005,
     added = Math.max(0, now - share);
   return (
@@ -232,10 +240,10 @@ export function Reach({ service: { share, helped }, now = share }: { service: Se
     >
       <i>
         <b style={{ width: `${share * 100}%` }} />
-        {more && <b className="sun" style={{ width: `${added * 100}%` }} />}
-        {more && <b className="more" style={{ width: `${(helped - share - added) * 100}%` }} />}
+        {added > 0 && <b className={bigger ? "new" : "sun"} style={{ width: `${added * 100}%` }} />}
+        {more && <b className="more" style={{ width: `${Math.max(0, helped - share - added) * 100}%` }} />}
       </i>
-      {more && (
+      {(more || added > 0.005) && (
         <small>
           {added > 0.005
             ? `${percent(share)} on its own service, and the rest from what is switched on under the blueprint`

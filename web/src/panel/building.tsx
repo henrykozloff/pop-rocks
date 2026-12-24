@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
-import type { Easier, Fit, Service, Site, Start } from "../api";
+import type { Easier, Fit, Fix, Service, Site, Start } from "../api";
 import { count, mw, percent, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import { ROBOTS, Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources, typed } from "./parts";
@@ -86,7 +86,7 @@ export function BuildingReport({
           How much of {building.space ? "that space" : "the floor"} its power can run
           <strong>{percent(now)}</strong>
         </h2>
-        <Reach service={service} now={now} />
+        <Reach service={service} now={now} bigger={moment.bigger} />
         {service.ifs.length > 0 && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(site.answer.why)}</p>
         {site.kind === "warehouse" && <p>{ROBOTS}</p>}
@@ -97,24 +97,31 @@ export function BuildingReport({
         <section className="card">
           <h2>What would power the rest</h2>
           <dl>
-            {site.fixes!.map((f, i) => (
-              <div className="fact" key={f.what}>
-                <dt>{f.what}</dt>
-                <dd>{percent(f.share)}</dd>
-                <p>{tight(f.text)}</p>
-                {i === 0 && f.share > service.share + 0.005 && (
-                  <button
-                    className="text"
-                    onClick={() => onMoment((m) => ({ ...m, solar: !helped, battery: !helped }))}
-                  >
-                    {helped ? "Take them off the blueprint" : "Show it on the blueprint"}
-                  </button>
-                )}
-              </div>
-            ))}
+            {site.fixes!.map((f, i) => {
+              const roof = i === 0,
+                on = roof ? helped : moment.bigger;
+              return (
+                <div className="fact" key={f.what}>
+                  <dt>{f.what}</dt>
+                  <dd>{percent(f.share)}</dd>
+                  <p>{tight(f.text)}</p>
+                  {(!roof || f.share > service.share + 0.005) && (
+                    <button
+                      className="text"
+                      onClick={() =>
+                        onMoment((m) => (roof ? { ...m, solar: !on, battery: !on } : { ...m, bigger: !on }))
+                      }
+                    >
+                      {on ? `Take ${roof ? "them" : "it"} off the blueprint` : "Show it on the blueprint"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </dl>
         </section>
       )}
+      {site.fixes!.length > 0 && <Waits fixes={site.fixes!} />}
 
       {service.like.length > 1 && <Alike service={service} whole={!!building.space} />}
 
@@ -170,13 +177,61 @@ export function BuildingReport({
                 : [`An estimate, because the building's real amps aren't public. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...(site.kind === "warehouse" ? [ROBOTS] : []),
-              ...site.fixes!.map((f) => `${f.what}: ${percent(f.share)}. ${f.text}`),
+              ...site.fixes!.map(
+                (f) => `${f.what}: ${percent(f.share)}. ${f.text} Usually ${f.wait.says}. ${f.wait.text}`,
+              ),
             ],
             "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
           )
         }
       />
     </article>
+  );
+}
+
+// How long each way to more power has taken others, on one line of years
+const YEARS = 5;
+function Waits({ fixes }: { fixes: Fix[] }) {
+  return (
+    <section className="card">
+      <h2>How long that takes</h2>
+      <p>
+        From asking for it to having it, as published by those who have done it. Nobody publishes it for one building.
+      </p>
+      <ul className="waits">
+        {fixes.map(({ what, wait: { months, says, text, from } }) => (
+          <li key={what}>
+            <span>{what}</span>
+            <span>{says}</span>
+            <i>
+              <b
+                style={{
+                  left: `${(100 * months[0]) / 12 / YEARS}%`,
+                  width: `${(100 * (months[1] - months[0])) / 12 / YEARS}%`,
+                }}
+              />
+            </i>
+            <small>
+              {text} From{" "}
+              {from.map((f, i) => (
+                <span key={f.name}>
+                  {i > 0 && " and "}
+                  <a href={f.url} target="_blank" rel="noreferrer">
+                    {f.name}
+                  </a>
+                </span>
+              ))}
+              .
+            </small>
+          </li>
+        ))}
+        <li className="years" aria-hidden="true">
+          {["Today", ...Array.from({ length: YEARS }, (_, i) => (i ? i + 1 : "1 year"))].map((y) => (
+            <span key={y}>{y}</span>
+          ))}
+        </li>
+      </ul>
+    </section>
   );
 }
 

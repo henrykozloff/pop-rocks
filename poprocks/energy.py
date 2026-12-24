@@ -136,11 +136,13 @@ def plan(
     ask: float,
     cap: float | None = None,
     dull: np.ndarray | None = None,
+    big: float | None = None,
 ) -> dict:
     """The whole year for four versions of the site: with and without solar, with and without a battery.
     `ask` is the MW asked of the utility, which leaves the plant's running load some room. `cap` is the most
     the building's service can carry, if there is one. Then only as much of the floor runs as fits under it, and on
-    a cloudy day too: `dull` is the share of a typical day's sun that is left on one, by month."""
+    a cloudy day too: `dull` is the share of a typical day's sun that is left on one, by month. `big` is what the
+    service that runs the whole floor would carry, and gives the same four versions once more."""
     mw = ask / MARGIN
     load = loads(kind, mw, air)
     plain, floor = split(kind, mw, air, sqft)
@@ -148,7 +150,7 @@ def plan(
     roof = solar_mw(sqft, sun, air)
     size = tidy(mw * BATTERY_HOURS)
     low = roof if dull is None else roof * np.asarray(dull)[:, None]
-    fits = lambda sun, store: service.share(plain, floor, sun, cap, store, store / BATTERY_HOURS, ROUND_TRIP)
+    fits = lambda sun, store, cap=cap: service.share(plain, floor, sun, cap, store, store / BATTERY_HOURS, ROUND_TRIP)
     if cap is not None:
         # The smallest battery that gets as far as the biggest one worth looking at
         far = fits(low, size)
@@ -156,20 +158,28 @@ def plan(
     starved = cap is not None and float(plain.max()) > cap  # too small even for a plain warehouse
     year = lambda a: float((a.sum(1) * DAYS).sum())
     cases = {}
-    for name, has_sun, has_battery in (("grid", 0, 0), ("solar", 1, 0), ("battery", 0, 1), ("both", 1, 1)):
+    help_ = (("grid", 0, 0), ("solar", 1, 0), ("battery", 0, 1), ("both", 1, 1))
+    versions = [(name, *on, cap) for name, *on in help_]
+    if big is not None:
+        versions += [(f"big {name}", *on, big) for name, *on in help_]
+    # The smallest service sold that runs the whole floor once the roof and the battery help
+    lean = None
+    if cap is not None and big is not None:
+        lean = next((a for a in service.SIZES if (c := service.mw_of(a)) > cap and fits(low, size, c) > 0.994), None)
+    for name, has_sun, has_battery, cap_ in versions:
         run = 1.0
-        if cap is not None:
-            run = fits(low * has_sun, size * has_battery)
+        if cap_ is not None:
+            run = fits(low * has_sun, size * has_battery, cap_)
         total = plain + floor * run
-        dim = starved and run == 0
+        dim = starved and cap_ == cap and run == 0
         if dim:  # it can't draw more than the service brings, and there is nothing left to charge a battery with
-            total = np.minimum(total, cap)
+            total = np.minimum(total, cap_)
         net = total - roof * has_sun
         flow = battery(net, size) if has_battery and size and not dim else np.zeros((12, 24))
         grid = net - flow
         wasted = np.zeros((12, 24))
-        if cap is not None:  # sun the service can't send back out goes to waste
-            wasted = np.maximum(-cap - grid, 0)
+        if cap_ is not None:  # sun the service can't send back out goes to waste
+            wasted = np.maximum(-cap_ - grid, 0)
             grid = grid + wasted
         bought, sold = year(np.maximum(grid, 0)), year(np.maximum(-grid, 0))
         cases[name] = {
@@ -191,6 +201,8 @@ def plan(
         "peak_mw": tidy(everything.max()),
         "need_mw": float(everything.max()),
         "cap_mw": cap,
+        "big_mw": big,
+        "lean_amps": lean,
         "starved": starved,
         "systems": list(SYSTEMS),
         "names": KINDS[kind]["systems"],

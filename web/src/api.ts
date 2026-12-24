@@ -52,7 +52,11 @@ export type Found = {
 };
 
 export type Row = { label: string; value: string; detail: string; source: string; flag: boolean };
-export type CaseName = "grid" | "solar" | "battery" | "both";
+// One way to power the rest of the floor, and how long others have waited for it
+export type Fix = { what: string; share: number; text: string; wait: Wait };
+export type Wait = { months: [number, number]; says: string; text: string; from: { name: string; url: string }[] };
+type Helped = "grid" | "solar" | "battery" | "both";
+export type CaseName = Helped | `big ${Helped}`; // the big ones have the service that runs the whole floor
 export type Case = {
   share: number; // of the floor that can run on what the building's service carries
   load: number[][];
@@ -73,6 +77,8 @@ export type Energy = {
   need_mw: number;
   starved: boolean; // its service is too small even for plain storage
   cap_mw: number | null; // the most its service can carry
+  big_mw: number | null; // and the service that would run the whole floor, when this one falls short
+  lean_amps: number | null; // the smallest one that would do with the roof and the battery
   systems: string[];
   names: Record<string, string>;
   load: number[][][];
@@ -156,7 +162,7 @@ export type Site = {
   place?: string;
   building?: { sqft: number; space: number | null; use: string; name: string; height: number | null };
   service?: Service;
-  fixes?: { what: string; share: number; text: string }[];
+  fixes?: Fix[];
   others?: { id: string; name: string; share: number; amps: number }[];
   sources: { short: string; as_of: string; name: string; url: string }[];
 };
@@ -178,6 +184,7 @@ export type Service = {
   plant: boolean; // it was built as a factory
   like: { address: string; place: string; sqft: number; amps: number; url: string }[]; // real ones about this size
   tested: { good: number; of: number }; // how many real ones have between half the guess and twice it
+  grown?: string | null; // the service that would run the whole floor, when this one falls short
 };
 // The country's industrial floor by the square, in million square feet, and how much of it could run
 export type Skyline = {

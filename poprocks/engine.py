@@ -424,8 +424,9 @@ class Engine:
         """What share of each building's floor could run, 0 to 255, in the order `dots` answers in."""
         return np.round(255 * self._shares(kind)).astype("u1").tobytes()
 
-    def _read(self, row, kind, mw=None, amps=None, volts=service.VOLTS, space=None, main=None) -> dict:
-        """The power side of a building, without its drawing: what it has, what the floor takes and how far that goes."""
+    def _read(self, row, kind, mw=None, amps=None, volts=service.VOLTS, space=None, main=None, grown=False) -> dict:
+        """The power side of a building, without its drawing: what it has, what the floor takes and how far that goes.
+        `grown` works out the bigger service too, which only a building's own page shows."""
         lon, lat, sqft = row["lon"], row["lat"], space or row["sqft"]
         want = {"kind": kind, "sqft": sqft, "mw": mw or ask_mw(kind, sqft), "own_mw": bool(mw)}
         facts = self._facts(lon, lat)
@@ -446,8 +447,10 @@ class Engine:
             has["main"] = {"amps": whole, "known": bool(main), "share": most}
         # Real services run from about half the guess to twice it, so say what either would mean
         ifs = [] if amps or main else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
+        peak = energy.peak(kind, want["mw"], air)
+        big = service.grown(peak, volts) if grown and peak > cap else None
         plan = energy.plan(
-            kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat)
+            kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat), big
         )
         need = lambda k: round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts))
         return {"facts": facts, "plant": want, "has": has, "ifs": ifs, "plan": plan, "running": running, "need": need}
@@ -470,7 +473,7 @@ class Engine:
         """`space` is the part of the floor a tenant takes, when it isn't the whole building, and `main` the amps of
         the whole building when they know them."""
         row = self.buildings.get([building_id])[0]
-        read = self._read(row, kind, mw, amps, volts, space, main)
+        read = self._read(row, kind, mw, amps, volts, space, main, grown=True)
         facts, want, has, plan, running = (read[k] for k in ("facts", "plant", "has", "plan", "running"))
         lon, lat, sqft = row["lon"], row["lat"], want["sqft"]
         others = [

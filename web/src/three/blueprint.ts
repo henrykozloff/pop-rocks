@@ -25,9 +25,12 @@ const within = (p: THREE.Vector3, wall: number[]) => {
   return inside;
 };
 
-export type Moment = { month: number; hour: number; solar: boolean; battery: boolean };
-export const caseOf = (m: { solar: boolean; battery: boolean }): CaseName =>
-  m.solar && m.battery ? "both" : m.solar ? "solar" : m.battery ? "battery" : "grid";
+// The time on the clock, and what is switched on. `bigger` is the service that would run the whole floor
+export type Moment = { month: number; hour: number; solar: boolean; battery: boolean; bigger: boolean };
+export const caseOf = (m: Pick<Moment, "solar" | "battery" | "bigger">): CaseName => {
+  const name = m.solar && m.battery ? "both" : m.solar ? "solar" : m.battery ? "battery" : "grid";
+  return m.bigger ? `big ${name}` : name;
+};
 
 const LINE = "#9fd9c0"; // the drawing itself, a step quieter than the power running through it
 const DARK = "#54705f"; // the same drawing with no power
@@ -72,7 +75,7 @@ export class BlueprintView {
   private rest = 0; // the pause before the camera moves in on the plant
   private scan = 0;
   private drift = true;
-  private moment: Moment = { month: 6, hour: 13, solar: true, battery: true };
+  private moment: Moment = { month: 6, hour: 13, solar: true, battery: true, bigger: false };
   private ground: (x: number, z: number) => number = () => 0;
   private size = { w: 1, h: 1 };
   private lift = LIFT;
@@ -818,6 +821,7 @@ export class BlueprintView {
     );
 
     if (this.dead) return;
+    if (s.pads && energy.big_mw) this.addGrown(site, plant, energy.cap_mw!, s.pads);
 
     // The battery: containers that fill and drain through the day
     const cans: Box[] = [];
@@ -840,14 +844,15 @@ export class BlueprintView {
     plant.add(shell, charge);
     const value = this.tag("store", "Battery", this.local(plant, b.x, 6, b.z)),
       el = value.parentElement!;
-    const levels = { battery: this.levels(site, "battery"), both: this.levels(site, "both") };
+    const levels = new Map<CaseName, number[][]>();
     this.ticks.push((m) => {
       shell.visible = charge.visible = m.battery;
       el.hidden = !m.battery;
       if (!m.battery) return;
-      const name = m.solar ? "both" : "battery",
+      const name = caseOf(m),
         flow = at(energy.cases[name].battery[m.month], m.hour);
-      (charge.material as THREE.ShaderMaterial).uniforms.uLevel.value = at(levels[name][m.month], m.hour);
+      if (!levels.has(name)) levels.set(name, this.levels(site, name));
+      (charge.material as THREE.ShaderMaterial).uniforms.uLevel.value = at(levels.get(name)![m.month], m.hour);
       value.textContent =
         Math.abs(flow) < site.mw * 0.002 ? "Resting" : flow > 0 ? `Giving ${mwText(flow)}` : `Taking ${mwText(-flow)}`;
     });
@@ -863,6 +868,27 @@ export class BlueprintView {
       1.6,
       26,
     );
+  }
+
+  // The new service: the transformers it adds to the ones that are there today light up when it is switched on
+  private addGrown(site: Site, plant: THREE.Group, cap: number, pads: number) {
+    const { substation: s } = site.layout,
+      today = clamp(Math.ceil(cap / 2.5), 1, pads),
+      first = Math.min(today, pads - 1);
+    const spots = Array.from({ length: pads - first }, (_, i) => s.x - s.w / 2 + 6 + (first + i) * 8);
+    const gear = boxes(
+      spots.map((x) => ({ x, y: 0.4, z: s.z, w: 4.4, h: 3.4, d: 4.4 })),
+      GRID,
+      { fill: 0.5, edge: 1 },
+    );
+    plant.add(gear);
+    const value = this.tag("grown", "New service", this.local(plant, spots.at(-1)!, 6, s.z)),
+      el = value.parentElement!;
+    value.textContent = site.service!.grown!;
+    this.ticks.push((m) => {
+      gear.visible = m.bigger;
+      el.hidden = !m.bigger;
+    });
   }
 
   // How full the battery is at the start of each hour, from 0 to 1, for every month

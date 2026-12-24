@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from poprocks import buildings, comps, energy, power, scout, service
+from poprocks import buildings, comps, energy, power, scout, service, waits
 from poprocks.plants import KINDS, acres_needed, sized_by, why as why_mw
 from poprocks.sources import SOURCES, tag
 
@@ -427,6 +427,7 @@ def building(
             **told["service"],
             "like": comps.like(row["sqft"], factory),
             "tested": comps.tested(factory),
+            "grown": plan["big_mw"] and grown(plan["need_mw"], volts),
         },
         "answer": {
             "level": "yes" if share > 0.994 else "maybe" if share >= 0.3 else "no",
@@ -439,7 +440,7 @@ def building(
         "score": round(100 * share),
         "parts": [],
         "closest": None,
-        "fixes": fixes(plan, has, answer, mw),
+        "fixes": fixes(plan, has, answer, mw, facts["state"]),
         "others": sorted(others, key=lambda o: o["amps"]),
         "groups": [
             {"title": "The grid outside", "rows": outside_rows(facts, mw, supply, supply and supply["way"], answer)},
@@ -522,6 +523,14 @@ def usually(has: dict, row: dict, volts: float) -> str:
     return f"{told}. An even share of that for your space is about {amps_(has['amps'])}." if main else f"{told}."
 
 
+def grown(mw: float, volts: float) -> str:
+    """The name of that service, short enough for a switch."""
+    if volts > 600:
+        return f"{math.ceil(service.amps_for(mw, volts)):,} amps"
+    n, size = service.order(service.amps_for(mw))
+    return "its own feed" if n > service.MANY else f"{size:,} amps" if n == 1 else f"{n} of {size:,} amps"
+
+
 def bigger(has: dict, mw: float) -> str:
     """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
     n, size = service.order(service.amps_for(mw))
@@ -529,7 +538,7 @@ def bigger(has: dict, mw: float) -> str:
     if has["volts"] > 600:
         need = service.amps_for(mw, has["volts"])
         return f"Ask the utility to raise the {now} to about {math.ceil(need):,}. The transformers after it may need to grow too."
-    if n > 3:
+    if n > service.MANY:
         return f"A load this big usually gets its own feed at a higher voltage, with its own transformers. That is instead of the {now}."
     gap = service.amps_for(mw, has["volts"]) - has["amps"]
     close = (
@@ -541,7 +550,7 @@ def bigger(has: dict, mw: float) -> str:
     return f"{close}Ask for {asked}, in place of the {now}."
 
 
-def fixes(plan: dict, has: dict, answer: dict, mw: float) -> list[dict]:
+def fixes(plan: dict, has: dict, answer: dict, mw: float, state: str) -> list[dict]:
     """What would power the rest of the floor, and how far each way gets."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
     if own > 0.994:
@@ -566,13 +575,22 @@ def fixes(plan: dict, has: dict, answer: dict, mw: float) -> list[dict]:
             "what": "Use the roof and a battery",
             "share": both,
             "text": f"{solar} of solar and a {battery} battery {helps}",
+            "wait": waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], state),
         },
         {
             "what": "Get a bigger service",
             "share": 1,
-            "text": f"{bigger(has, plan['need_mw'])} Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
+            "text": f"{bigger(has, plan['need_mw'])}{leaner(plan)} Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
+            "wait": waits.wait(waits.path(plan["need_mw"], has["volts"], answer["level"])),
         },
     ]
+
+
+def leaner(plan: dict) -> str:
+    """A roof and a battery can also make the new service a smaller one."""
+    lean = plan["lean_amps"]
+    n, size = service.order(service.amps_for(plan["need_mw"]))
+    return f" With the roof and battery, {lean:,} amps would do." if lean and lean < n * size else ""
 
 
 def outside_rows(facts: dict, mw: float, supply, way, answer) -> list[dict]:

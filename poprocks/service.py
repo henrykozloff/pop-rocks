@@ -18,6 +18,7 @@ VOLTS = 480
 STEADY = 0.8  # the electrical code keeps a load that runs for hours to 80% of what a breaker is rated for
 FACTOR = 0.9  # power factor: motors and drives pull a little more current than the work they do
 SIZES = (200, 400, 600, 800, 1000, 1200, 1600, 2000, 2500, 3000, 4000)  # what switchgear is sold in
+MANY = 3  # past this many of the biggest, a building gets its own feed at a higher voltage instead
 # Hines on what warehouses were built with: under 300,000 square feet 2,000 amps, under 500,000 typically 3,000,
 # and only bigger ones 4,000. Each of those is put in the middle of its band, so a building a little past a line
 # doesn't look a lot better than one just short of it. Past 600,000 square feet nobody publishes a rule. Listings of
@@ -62,6 +63,13 @@ def order(amps: float) -> tuple[int, int]:
     if amps <= SIZES[-1]:
         return 1, next(s for s in SIZES if s >= amps)
     return math.ceil(amps / SIZES[-1]), SIZES[-1]
+
+
+def grown(need: float, volts: float = VOLTS) -> float:
+    """What the service to ask for would carry, in MW, for a floor whose hardest hour takes `need`."""
+    n, size = order(amps_for(need))
+    # Past a few big services, or on a high voltage already, the utility builds a feed to fit the load
+    return need / STEADY if n > MANY or volts > 600 else mw_of(n * size)
 
 
 def share(plain: np.ndarray, floor: np.ndarray, sun: np.ndarray, cap: float, store: float, rate: float, keep: float):

@@ -323,7 +323,7 @@ a,
 .tag b:empty {
   display: none;
 }
-.tag.grid {
+.tag:is(.grid, .grown) {
   border-color: #4df5a5;
 }
 .tag.sun {
@@ -381,8 +381,7 @@ a,
   opacity: 0 !important;
 }
 .far .tag:is(.stage, .overhead),
-.far .tag.store,
-.far .tag.sun {
+.far .tag:is(.store, .sun, .grown) {
   visibility: hidden !important;
 }
 
@@ -893,6 +892,9 @@ input[type="range"]::-webkit-slider-thumb {
 .reach .sun {
   background: var(--sun, #ffc04d);
 }
+.reach .new {
+  background: color-mix(in srgb, var(--electric) 62%, var(--pine));
+}
 .reach .more {
   background: repeating-linear-gradient(115deg, var(--electric) 0 2px, transparent 2px 6px);
 }
@@ -1057,6 +1059,40 @@ input[type="range"]::-webkit-slider-thumb {
   line-height: 1.4;
   color: var(--ink-2);
   display: block;
+}
+/* Years run left to right, and each bar sits between the shortest and the longest wait */
+.waits {
+  margin-top: 10px;
+}
+.waits li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 9px 0;
+}
+.waits i {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), var(--hair) calc(20% - 1px) 20%), var(--page);
+}
+.waits b {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 3px;
+  background: var(--electric);
+}
+.waits small {
+  grid-column: 1 / -1;
+}
+.waits .years {
+  display: flex;
+  justify-content: space-between;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 12px;
 }
 .fact {
   display: grid;
@@ -1269,7 +1305,7 @@ blockquote {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: 8px;
 }
 .deck-top button {
   padding: 6px 12px;
@@ -1287,7 +1323,7 @@ blockquote {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  min-width: 190px;
+  min-width: 158px;
   font-size: 21px;
   letter-spacing: -0.02em;
   color: #fff;
@@ -1315,6 +1351,9 @@ blockquote {
 .deck small {
   font-size: inherit;
   color: inherit;
+}
+.short {
+  display: none;
 }
 .toggle i {
   width: 28px;
@@ -1588,12 +1627,29 @@ blockquote {
     margin-bottom: 8px;
   }
   .deck-top button {
-    padding: 6px 8px;
-    font-size: 12.5px;
+    padding: 6px 7px;
+    font-size: 12px;
     white-space: nowrap;
   }
   .deck .toggle {
-    gap: 6px;
+    gap: 5px;
+  }
+  .toggle .long {
+    display: none;
+  }
+  .toggle .short {
+    display: inline;
+  }
+  .toggle i {
+    width: 22px;
+    height: 14px;
+  }
+  .toggle i::after {
+    width: 10px;
+    height: 10px;
+  }
+  .toggle[aria-checked="true"] i::after {
+    transform: translateX(8px);
   }
   .clock {
     flex: 1;

@@ -86,7 +86,7 @@ export function App() {
   const [close, setClose] = useState<Near>("far");
   const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
-  const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: false, battery: false });
+  const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: false, battery: false, bigger: false });
   const host = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -191,7 +191,7 @@ export function App() {
   }, [land, run]);
 
   const open = (spot: Spot, with_: Ask = ask) => {
-    if (page.view !== "site") setMoment((m) => ({ ...m, solar: true, battery: true }));
+    if (page.view !== "site") setMoment((m) => ({ ...m, solar: true, battery: true, bigger: false }));
     setClicked(null);
     stage.current?.map.light(null);
     run(
@@ -208,7 +208,7 @@ export function App() {
       READING.building,
       () => api.building(at, with_),
       (site) => {
-        setMoment((m) => ({ ...m, solar: false, battery: false }));
+        setMoment((m) => ({ ...m, solar: false, battery: false, bigger: false }));
         setFit({ kind: with_.kind, ...USUAL });
         show({ view: "building", fit: with_, site, suite });
       },
@@ -464,10 +464,11 @@ export function App() {
 
   useEffect(() => void stage.current?.map.follow(clicked ? card.current : null, clicked ?? undefined), [clicked]);
   // A plant with no power has no use for a roof full of panels either, so its chart shows the bare need
-  const shown = useMemo(
-    () => (page.view === "site" && isDark(page.site) ? { ...moment, solar: false, battery: false } : moment),
-    [page, moment],
-  );
+  const shown = useMemo(() => {
+    if (page.view === "site" && isDark(page.site)) return { ...moment, solar: false, battery: false, bigger: false };
+    // Nor does a floor its own service already runs need a bigger one
+    return page.view === "building" && page.site.energy.big_mw ? moment : { ...moment, bigger: false };
+  }, [page, moment]);
   useEffect(() => void stage.current?.plan.set(shown), [shown]);
 
   // A new screen starts at its heading, or where it was left
@@ -651,7 +652,7 @@ export function App() {
             site={page.site}
             suite={page.suite}
             facts={facts}
-            moment={moment}
+            moment={shown}
             kept={!!kept}
             saving={saving}
             backTo={BACK[page.from ?? "start"]}

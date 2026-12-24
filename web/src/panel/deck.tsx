@@ -13,6 +13,14 @@ const W = 720,
 function story(site: Site, name: ReturnType<typeof caseOf>) {
   if (isDark(site))
     return "The grid here can't feed this plant, so the floor stays dark. The chart shows what it would need.";
+  if (site.building && name.startsWith("big")) {
+    const { cases } = site.energy,
+      now = cases[name];
+    const runs = `A new service${site.service!.grown === "its own feed" ? ", with its own feed," : ` of ${site.service!.grown}`} would run all of the floor, day and night.`;
+    if (name === "big grid") return runs;
+    if (name === "big battery") return `${runs} It would do that without the battery too.`;
+    return `${runs} The roof would make ${now.own_share}% of what it uses.`;
+  }
   if (site.building) {
     const { cases } = site.energy,
       [own, sun, both] = [cases.grid.share, cases.solar.share, cases.both.share].map(percent);
@@ -92,7 +100,8 @@ export function Deck({
 }) {
   const { energy } = site,
     name = caseOf(moment),
-    day = energy.cases[name];
+    day = energy.cases[name],
+    cap = moment.bigger ? energy.big_mw : energy.cap_mw; // the most its service can bring in
   const [playing, setPlaying] = useState(false);
   const [near, setNear] = useState(true);
   const chart = useRef<SVGSVGElement>(null);
@@ -134,11 +143,12 @@ export function Deck({
       tall(energy.cases.both, true),
       tall(energy.cases.solar, true),
       tall(energy.cases.battery, false),
-      (energy.cap_mw ?? 0) < 2 * energy.peak_mw ? (energy.cap_mw ?? 0) : 0, // far off the top it would only squash the rest
+      tall(day, moment.solar),
+      (cap ?? 0) < 2 * energy.peak_mw ? (cap ?? 0) : 0, // far off the top it would only squash the rest
     );
     // A need far past what comes in runs off the top, so the part that does come in stays readable
     return { hours, top: Math.min(Math.max(brought, energy.peak_mw), brought * 1.3) * 1.06 };
-  }, [energy, day, moment.month, moment.solar]);
+  }, [energy, day, cap, moment.month, moment.solar]);
 
   const y = (v: number) => H - (v / top) * H,
     bar = W / 24;
@@ -177,9 +187,9 @@ export function Deck({
             ))}
           </select>
         </p>
-        <button onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play the day"}</button>
+        <button onClick={() => setPlaying(!playing)}>{playing ? "Pause" : "Play"}</button>
         <button className="look" onClick={() => (onLook(near ? "around" : "plant"), setNear(!near))}>
-          {near ? "See what is around it" : site.building ? "Back to the building" : "Back to the plant"}
+          {near ? "Look around" : site.building ? "Back to the building" : "Back to the plant"}
         </button>
         <span className="push" />
         {!dead && (
@@ -187,6 +197,7 @@ export function Deck({
             <Toggle
               on={moment.solar}
               label="Roof solar"
+              short="Solar"
               size={mw(energy.solar_mwp)}
               onChange={(solar) => onMoment((m) => ({ ...m, solar }))}
             />
@@ -196,6 +207,15 @@ export function Deck({
               size={mwh(energy.battery_mwh)}
               onChange={(battery) => onMoment((m) => ({ ...m, battery }))}
             />
+            {site.service?.grown && (
+              <Toggle
+                on={moment.bigger}
+                label="New service"
+                short="Service"
+                size={site.service.grown}
+                onChange={(bigger) => onMoment((m) => ({ ...m, bigger }))}
+              />
+            )}
           </>
         )}
       </div>
@@ -283,9 +303,7 @@ export function Deck({
           );
         })}
         <path className="use" d={line} />
-        {energy.cap_mw !== null && energy.cap_mw < top && (
-          <line className="cap" x1={0} x2={W} y1={y(energy.cap_mw)} y2={y(energy.cap_mw)} />
-        )}
+        {cap !== null && cap < top && <line className="cap" x1={0} x2={W} y1={y(cap)} y2={y(cap)} />}
         <line className="head" x1={(moment.hour / 24) * W} x2={(moment.hour / 24) * W} y1={0} y2={H} />
       </svg>
       <div className="deck-axis" aria-hidden="true">
@@ -303,19 +321,28 @@ export function Deck({
 function Toggle({
   on,
   label,
+  short = label,
   size,
   onChange,
 }: {
   on: boolean;
   label: string;
+  short?: string; // on a phone
   size: string;
   onChange: (on: boolean) => void;
 }) {
   return (
-    <button className="toggle" role="switch" aria-checked={on} onClick={() => onChange(!on)}>
+    <button
+      className="toggle"
+      role="switch"
+      aria-label={`${label}, ${size}`}
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+    >
       <i />
       <span>
-        {label}
+        <span className="long">{label}</span>
+        <span className="short">{short}</span>
         <small>, {size}</small>
       </span>
     </button>
