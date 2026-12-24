@@ -4,50 +4,51 @@
 
 # Pop Rocks
 
-**Find land that can power an automated factory.**
+**How much automation can this building power?**
 
 </div>
 
-<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a battery cell plant outside Aurora, Colorado, with power flowing in from the grid, the roof and a battery"></p>
+<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a real warehouse in Corona, California, lit as far as its power reaches, with solar on the roof and a battery beside it"></p>
 
 ## The problem
 
-Robots work day and night, so an automated factory is only as good as its power supply. Land usually gets picked first anyway. Then the utility has to study the load. One Midwest grid company, quoted by [Berkeley Lab](https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf), expects 6 to 18 months for that and 18 to 60 more if it has to extend a line. By the time anyone learns the site can't be powered, the site is already bought.
+Most warehouses were wired for lights and forklifts. Robots, test benches and ovens need far more, and a listing rarely says whether the building can carry them. Finding out usually means calling the landlord, then an electrician, then the utility, often after the lease is already on the table.
 
-Pop Rocks turns that around and starts with the power. Say what the factory makes and how big it is, and it checks 9,000 open, flat pieces of land across the country against the real wires around each one. Then it shows your factory running there, hour by hour, on that grid.
+Pop Rocks gives a first answer in seconds. Type an address or click a building on the map, pick what you want to run inside, and it shows how much of the floor the building's power can run. If it falls short, it shows what would power the rest.
 
 It is a personal project, built to show how far public data, Python and three.js can go on a real problem in real estate and robotics.
 
 ## What it does
 
-<p align="center"><img src="docs/map.jpg" alt="A map of the United States where every open site is a dot, greener where the grid can feed the plant, with the best ones ringed"></p>
+<p align="center"><img src="docs/map.jpg" alt="A map of the United States with a column for every square of industrial floor, green for the share that could run robots as it stands"></p>
 
-- **Answers while you size the plant.** Every site is a dot on the map. Drag the slider or type a different load and each one rises or falls as the grid around it stops being enough.
-- **Ranks land by power.** Every site gets a score out of 100, a plain answer (Likely yes, Possibly or Unlikely) and the reason behind it. Search the whole country, some states, or around a town, ZIP code or pair of coordinates.
-- **Draws the blueprint.** Opening a site falls out of the daylight map into a hologram of the plant on its real ground, next to its real substations and lines. Power moves along each wire at the speed the simulation gives it. Where the grid can't feed the plant, the floor stays dark.
-- **Runs the plant for a day.** Pick a month, play the day, and switch the roof solar or the battery off to see what the grid has to carry without them.
-- **Checks any spot.** Click anywhere on the map and it is measured on the spot, the same way as the listed sites.
-- **Tells you who to call.** Each report names the utility and the questions worth asking it, and copies out as plain text. Lists download as a CSV.
+- **Starts from a real building.** The map holds 228,627 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
+- **Answers in share of the floor.** Nine kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
+- **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out.
+- **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
+- **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give.
+- **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text.
+- **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
 
 ## How it works
 
 ```
-public data ──> Python build scripts ──> data/app, data/sites.db
+public data ──> Python build scripts ──> data/app, data/buildings.db, data/sites.db
                                               │
                             FastAPI engine (poprocks/) on your computer
                                               │  JSON
                             three.js and React (web/) in the browser or the Mac app
 ```
 
-**The power it needs.** Battery cell plants are sized from two real ones that have said what they need: Panasonic in De Soto, Kansas and BlueOval SK in Glendale, Kentucky. Together they come to 39 watts a square foot, so the 2,000,000 square foot plant the app opens with asks for 77 MW. Everything else comes from EIA's manufacturing survey, which has the electricity and the floor space of each industry. Dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average, plus a fifth for the hottest day and motors starting up. A 1,000,000 square foot robot plant comes out at about 6 MW.
+**What the building has.** No public record lists a building's electrical service, so the app starts from what is usual for its size (1,200 amps under 100,000 square feet, 2,000 under 300,000, 3,000 under 500,000 and 4,000 above, mostly from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with). It says so on the screen, and anyone who knows the real number types it in. A service carries 80% of its rating around the clock.
 
-**Whether the grid can feed it.** Where a utility publishes its spare capacity, that number decides for loads up to 10 MW, and a bigger load gets a likely yes when the number covers it. Everywhere else a rule of thumb looks for a substation strong enough for the load and close enough to reach: 60 kV and up for 10 MW, 100 kV for 50 MW, 220 kV for 300 MW. A closer 138 kV substation can still earn a Possibly. Past 300 MW, nothing is ever a likely yes, because loads that big almost always need new transmission. The six long direct current lines, such as the Pacific Intertie, don't count, since a plant can't tap one.
+**What the automation takes.** For factories, EIA's manufacturing survey has the electricity and the floor space of each industry, and dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average. Battery cells come from what two real plants asked for. Warehouses come from EIA's survey of commercial buildings. Nobody publishes robot warehouses apart from ordinary ones, so those are planned from the busiest quarter of distribution centers.
 
-**The score.** Power counts for 35 of the 100 points. Land, factory workers within 40 miles, and the power price count for 15 each. Freight and looking like factory land count for 10 each. The power part also asks whether there is a second substation to fall back on. If the land or the power fails outright, the score is cut in half, so nothing else can make up for it.
+**The share of the floor.** The part that isn't automated goes on as a plain warehouse and still takes some power. What is left runs the automation. The answer is the biggest share that stays under the service in every hour of every month, with the building's cooling following the local weather. With solar and a battery, every day has to balance.
 
-**The 9,000 sites.** `scripts/build_land.py` walks the land around every mapped substation of 60 kV and up in the lower 48 and looks for a square that satellites show as open, that the terrain shows as flat, that isn't a park, base, airport or reservation, and that nobody has built on since. `scripts/build_sites.py` measures each one and keeps the picture of its ground for the blueprint. The building is then slid and turned on its own land until it is clear of the real lines, rail and roads.
+**Whether the grid outside can bring more.** Where a utility publishes its spare capacity, that number decides for loads up to 10 MW. Everywhere else a rule of thumb looks for a substation strong enough and close enough: 60 kV and up for 10 MW, 100 kV for 50 MW, 220 kV for 300 MW. Past 300 MW, nothing is ever a likely yes.
 
-**The energy.** `poprocks/energy.py` runs 24 hours for each month of the year. Factory lines run flat out, and the building's cooling follows the weather. Sun and temperature are NASA's hourly averages for that spot, moved to local clock time. The battery shaves the highest hours and fills the lowest ones, and every hour has to balance.
+**The open land.** `scripts/build_land.py` looks around every mapped substation in the lower 48 for a square that satellites show as open and flat, that isn't a park, base or reservation, and that nobody has built on since. Each site is scored on power (35 of 100 points), land, workers and price (15 each), freight and looking like factory land (10 each).
 
 ## What is published and what is worked out
 
@@ -55,14 +56,26 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 
 | Published by someone else | Worked out by Pop Rocks |
 | --- | --- |
+| Building outlines, heights and addresses | The service a building likely has, until you type the real one |
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
-| Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power a plant needs, from the EIA survey |
+| Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power the automation needs, from the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
 | Land cover, height, freeways, rail, pipelines, jobs and pay | The score, and which land counts as open and flat |
 
 It is a screen, not a utility study. A likely yes means the wires nearby are the kind that usually serve a load this size. Only the utility knows what is already promised to someone else. Pop Rocks doesn't know who owns a site or what they want for it, and its zoning and flood maps cover ten metro areas.
 
-## Does the ranking hold up?
+## Does the guess at a building's power hold up?
+
+`python scripts/benchmark.py` checks it against 11 real listings that say what the building has (`data/truth/services.csv`, each with its source).
+
+| | Buildings | The guess against what it really has |
+| --- | --- | --- |
+| Warehouses | 6 | Two exactly right, two within 20% and two at double or more. The middle one is 10% high |
+| Factories | 5 | Two within 25%. The other three have four to seven times the guess |
+
+So it is a fair starting point for a warehouse and a poor one for an old factory, which is why the app says a factory's guess is likely low. Eleven buildings is a small sample, and the factories were advertised for their heavy power. The fix is always the same: read the number off the switchgear and type it in.
+
+## Does the land ranking hold up?
 
 The "looks like factory land" part is a model trained on where 2,400 real American factories stand (EPA's facility list) against land they passed over. Three kinds of model were tested the hard way, by hiding one region of the country at a time and scoring it blind.
 
@@ -140,9 +153,10 @@ The app ships with its data, so this is only for refreshing it. [data/MANIFEST.m
 ```bash
 pip install -r scripts/data/requirements.txt
 python scripts/data/fetch.py --list       # grid, plants, prices, rail and the rest
-python scripts/data/fetch_land.py         # land cover, terrain and land use, about 14 GB
+python scripts/data/fetch_land.py         # land cover, terrain, buildings and addresses, about 15 GB
 python scripts/build_land.py              # finds open, flat land near substations
 python scripts/build_sites.py             # measures it and writes data/sites.db
+python scripts/build_buildings.py         # outlines and addresses of big buildings, writes data/buildings.db
 python scripts/build_map.py               # packs the map for three.js
 ```
 
@@ -152,7 +166,7 @@ The site model is trained in `training/`: `build_training.py` measures the real 
 
 | Folder | What's in it |
 | --- | --- |
-| `poprocks/` | The engine. Start with `power.py` (can the grid feed it), `energy.py` (the day) and `scout.py` (the ranking) |
+| `poprocks/` | The engine. Start with `service.py` (what a building's service can run), `energy.py` (the day), `power.py` (can the grid bring more) and `scout.py` (the open land) |
 | `web/src/three/` | The map, the blueprint and the move between them |
 | `web/src/panel/` | The side panel and the controls under the blueprint |
 | `scripts/` | Downloads, data builds and Mac packaging |
@@ -162,11 +176,11 @@ The site model is trained in `training/`: `build_training.py` measures the real 
 
 ## Data
 
-Substations are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and land use is from [Overture Maps](https://overturemaps.org/) (both ODbL). Transmission lines are HIFLD's. Power plants, prices and the manufacturing survey are EIA's. Land cover is [ESA WorldCover 2021](https://esa-worldcover.org/) (CC BY 4.0), terrain is from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on USGS data, and sun and temperature are [NASA POWER](https://power.larc.nasa.gov/)'s. Queues come from Berkeley Lab, rail, freeways and pipelines from the US Department of Transportation, jobs from BLS, flood zones from FEMA, and towns from GeoNames (CC BY 4.0). Spare capacity is from Southern California Edison, Con Edison, National Grid and Rhode Island Energy.
+Substations are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and buildings, addresses and land use are from [Overture Maps](https://overturemaps.org/) (both ODbL). Transmission lines are HIFLD's. Power plants, prices and the energy surveys are EIA's. Land cover is [ESA WorldCover 2021](https://esa-worldcover.org/) (CC BY 4.0), terrain is from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on USGS data, and sun and temperature are [NASA POWER](https://power.larc.nasa.gov/)'s. Queues come from Berkeley Lab, rail, freeways and pipelines from the US Department of Transportation, jobs from BLS, flood zones from FEMA, and towns from GeoNames (CC BY 4.0). Spare capacity is from Southern California Edison, Con Edison, National Grid and Rhode Island Energy.
 
 ## Why "Pop Rocks"?
 
-The candy crackles when it hits your tongue. A good site does the same when it hits power.
+The candy crackles when it hits your tongue. A good building does the same when it hits power.
 
 ## License
 

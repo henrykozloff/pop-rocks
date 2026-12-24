@@ -31,7 +31,7 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },
-  "description": "Find land that can power an automated factory",
+  "description": "See how much automation a building can power",
   "main": "electron/main.cjs",
   "type": "module"
 }
