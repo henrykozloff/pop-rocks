@@ -41,7 +41,8 @@ def get(url, dest=None, data=None, tries=4):
         return dest
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, data=data, headers=UA)
+            # EIA turns away names it doesn't know, and answers Python's own
+            req = urllib.request.Request(url, data=data, headers={} if "://www.eia.gov/" in url else UA)
             with urllib.request.urlopen(req, timeout=300) as r:
                 body = r.read()
                 # Some ArcGIS servers (NOAA) gzip their answers even when not asked to.
@@ -686,7 +687,7 @@ def parcels():
 
 
 def meters():
-    """Metered electricity of real warehouses and factories: California, four cities and DOE's visits to plants."""
+    """Metered electricity of real warehouses and factories: California, four cities, DOE plant visits, EIA's survey."""
     d = RAW / "meters"
     # California, buildings of 50,000 square feet and up. The state posts a new file each year.
     get(
@@ -723,6 +724,19 @@ def meters():
         "?format=csv&spatialRefId=3857&where=1%3D1",
         d / "philadelphia_2024.csv",
     )
+    # EIA's survey of commercial buildings (CBECS). The newest says what warehouses use. Only the ones from 1986 to 1995
+    # say what the highest peak of the year was, and two of those keep a building's size in a file of its own.
+    eia = "https://www.eia.gov/consumption/commercial/data"
+    for name, url in {
+        "survey_2018.csv": f"{eia}/2018/xls/cbecs2018_final_public.csv",
+        "survey_1995.exe": f"{eia}/archive/pdf/c951621t.exe",  # a zip that opens itself on Windows
+        "survey_1992.zip": f"{eia}/1992/xls/c921115t.zip",
+        "survey_1989.csv": f"{eia}/previous/1989/data-files/FILE8.csv",
+        "survey_1989_sizes.csv": f"{eia}/previous/1989/data-files/FILE1.csv",
+        "survey_1986.csv": f"{eia}/previous/1986/data-files/cb86f08.csv",
+        "survey_1986_sizes.csv": f"{eia}/previous/1986/data-files/cb86f01.csv",
+    }.items():
+        get(url, d / name)
 
 
 # ---------- zoning ----------

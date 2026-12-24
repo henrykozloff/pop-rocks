@@ -1,10 +1,12 @@
-"""Builds two small files of real, metered electricity from what scripts/data/fetch.py meters downloads.
+"""Builds three small files of real, metered electricity from what scripts/data/fetch.py meters downloads.
 
 data/clean/metered_buildings.csv  warehouses and factories of 50,000 square feet and up in California and four cities,
                                   from the reports their owners file, one row a building. `building` is its id in
                                   data/buildings.db when it can be told which roof it is.
 data/clean/metered_plants.csv     factories and warehouses across the country, from the visits engineers make for the
                                   Department of Energy. No names or addresses, but most say what peak they are billed for.
+data/clean/metered_survey.csv     the warehouses in the Energy Information Administration's survey of buildings. No places
+                                  either. 2018 is the newest, and 1986 to 1995 say what the highest peak of the year was.
 
 A meter says what a building draws. It doesn't say how big its electrical service is.
 
@@ -48,6 +50,7 @@ SAME = 0.10  # how far the size on the map can be from the size on the report, w
 NEAR = 0.25  # miles from the report's coordinates that a roof told by its street and size may stand
 
 COLUMNS = "building,source,source_id,address,city,state,zip,lon,lat,type,sqft,year,kwh,solar_kwh,kwh_sqft,peak_kw"
+SURVEY_COLUMNS = "year,building,type,sqft,kwh,kwh_sqft,peak_kw"
 PLANT_COLUMNS = "visit,year,state,naics,makes,sqft,hours,kwh,kwh_sqft,peak_kw"
 
 
@@ -285,6 +288,69 @@ def plants():
         }
 
 
+# ---------- the survey of buildings ----------
+
+
+def survey_files():
+    """The rows of each survey, under the names the newest one uses."""
+    lines = lambda name: csv.DictReader((RAW / name).open(), skipinitialspace=True)
+    member = lambda name, inside: io.TextIOWrapper(zipfile.ZipFile(RAW / name).open(inside), "latin-1")
+    kinds = {"9": "Distribution center", "10": "Warehouse", "20": "Cold storage"}
+    for r in lines("survey_2018.csv"):
+        yield {
+            "year": 2018,
+            "building": r["PUBID"],
+            "type": kinds.get(r["PBAPLUS"]),
+            "sqft": r["SQFT"],
+            "kwh": r["ELCNS"] if r["ZELCNS"] == "0" else 0,  # anything else was filled in by the survey
+        }
+
+    # The four older ones end their names in the survey's number, and have their own codes for a warehouse and for a
+    # peak that was reported. The one from 1992 has no names, only places in a line.
+    spots = {"BLDGID": (0, 5), "SQFT": (10, 19), "PBA": (26, 28), "ELCNS": (53, 65), "PEAK": (95, 101)}
+    spots |= {"ZELCNS": (166, 167), "ZPEAK": (174, 175)}
+    old = {
+        1995: (csv.DictReader(member("survey_1995.exe", "CE95F16T.TXT")), "6", "05", "0"),
+        1992: (
+            ({f"{k}5": line[a:b] for k, (a, b) in spots.items()} for line in member("survey_1992.zip", "CE92F12T.TXT")),
+            "5",
+            "05",
+            "2",
+        ),
+        1989: (lines("survey_1989.csv"), "4", "12", "2"),
+        1986: (lines("survey_1986.csv"), "3", "12", "2"),
+    }
+    for year, (rows, n, plain, reported) in old.items():
+        sizes = {}
+        if year < 1990:
+            sizes = {r[f"BLDGID{n}"].strip(): r[f"SQFT{n}"] for r in lines(f"survey_{year}_sizes.csv")}
+        for r in rows:
+            r = {(k or "").strip().removesuffix(n): (v or "").strip() for k, v in r.items() if isinstance(v, str)}
+            if "PBA" not in r:  # the 1995 file ends in a line that only says it's over
+                continue
+            yield {
+                "year": year,
+                "building": r["BLDGID"],
+                "type": {plain: "Warehouse", "11": "Cold storage"}.get(r["PBA"].zfill(2)),
+                "sqft": sizes.get(r["BLDGID"]) or r.get("SQFT"),
+                "kwh": r["ELCNS"] if r["ZELCNS"] == "0" else 0,
+                "peak_kw": r["PEAK"] if r["ZPEAK"] == reported else 0,
+            }
+
+
+def survey():
+    for r in survey_files():
+        sqft, kwh = number(r["sqft"]), number(r["kwh"])
+        if r["type"] and believable(r["type"], sqft, kwh):
+            yield {
+                **r,
+                "sqft": sqft,
+                "kwh": kwh,
+                "kwh_sqft": kwh / sqft,
+                "peak_kw": true_peak(number(r.get("peak_kw")), kwh),
+            }
+
+
 def write(path: Path, columns: str, rows: list[dict]):
     whole = {"sqft", "kwh", "solar_kwh", "peak_kw", "hours"}
     with path.open("w", newline="") as f:
@@ -305,6 +371,7 @@ def main():
     write(CLEAN / "metered_buildings.csv", COLUMNS, rows)
     print(f"  {sum('building' in r for r in rows):,} matched to a building in the app")
     write(CLEAN / "metered_plants.csv", PLANT_COLUMNS, list(plants()))
+    write(CLEAN / "metered_survey.csv", SURVEY_COLUMNS, list(survey()))
 
 
 if __name__ == "__main__":

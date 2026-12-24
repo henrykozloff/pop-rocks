@@ -55,6 +55,6 @@ def test_the_files_hold_what_they_say(engine):
     at = [(engine.buildings.lon[i], engine.buildings.lat[i]) for i in (int(r["building"]) for r in placed)]
     miles = sorted(miles_between(float(r["lon"]), float(r["lat"]), *spot) for r, spot in zip(placed, at))
     assert miles[int(len(miles) * 0.95)] < 0.2  # the rest have the right address, and coordinates that are off
-    for r in buildings + rows("metered_plants"):
+    for r in buildings + rows("metered_plants") + rows("metered_survey"):
         assert float(r["kwh_sqft"]) == pytest.approx(int(r["kwh"]) / int(r["sqft"]), abs=0.02)
         assert not r["peak_kw"] or int(r["peak_kw"]) >= int(r["kwh"]) / 8760 * 0.98 - 1
