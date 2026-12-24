@@ -1,5 +1,5 @@
-"""Ranks sites for one factory: can the grid feed it, is there room, what will power cost, can trucks
-and trains reach it, and does the place look like where factories already work."""
+"""Ranks sites for one factory: can the grid feed it, is there room, who could work there, what will
+power cost, can trucks and trains reach it, and does the place look like where factories already are."""
 from __future__ import annotations
 
 import math
@@ -8,8 +8,13 @@ from poprocks import power
 from poprocks.atlas import miles_between
 from poprocks.plants import acres_needed
 
-WEIGHTS = {"power": 35, "land": 20, "price": 15, "freight": 15, "record": 15}
-PART_NAMES = {"power": "Power", "land": "Land", "price": "Power price", "freight": "Freight", "record": "Track record"}
+WEIGHTS = {"power": 35, "land": 15, "people": 15, "price": 15, "freight": 10, "record": 10}
+PART_NAMES = {"power": "Power", "land": "Land", "people": "Factory workers nearby", "price": "Power price",
+              "freight": "Freight", "record": "Looks like factory land"}
+ENOUGH = 0.95            # of the acres a plant wants is close enough to count as room for it
+BROKEN = 0.15            # below this the land or the power fails, and nothing else makes up for it
+PICKS = 24
+SLOPE = {"Flat": 1, "Gentle slopes": 0.8, "Rolling": 0.4, "Steep": 0.1}
 
 
 def ramp(value: float, best: float, worst: float) -> float:
@@ -18,47 +23,60 @@ def ramp(value: float, best: float, worst: float) -> float:
 
 
 def score(site: dict, mw: float, sqft: float) -> dict:
-    """0 to 100 in five parts, plus the power answer behind the biggest one."""
+    """0 to 100 in six parts, plus the power answer behind the biggest one."""
     grid = site["grid"]
     answer = power.answer(grid, mw)
     sub = power.supply(grid, mw)
-    close = ramp(sub["mi"], 0.5, 5) if sub else 0
-    # Room to grow: would the grid here still say yes to four times as much?
-    grow = {"yes": 1, "maybe": 0.5, "no": 0}[power.answer(grid, 4 * mw)["level"]]
     parts = {
-        "power": {"yes": 0.6 + 0.2 * close + 0.2 * grow, "maybe": 0.3 + 0.15 * close, "no": 0}[answer["level"]],
+        "power": power_value(grid, mw, answer["level"], sub),
         "land": land_value(site, sqft),
-        "price": ramp(site["cents"] or 10, 5, 16),
+        "people": ramp(math.log10(max(site["people"], 1)), math.log10(60_000), math.log10(3_000)),
+        "price": ramp(site["cents"], 5, 16) if site["cents"] else 0.5,
         "freight": 0.6 * ramp(site["highway_mi"], 1, 25) + 0.4 * ramp(site["rail_mi"], 0.25, 10),
         "record": site["record"] / 100,
     }
     total = sum(WEIGHTS[k] * v for k, v in parts.items())
+    if min(parts["power"], parts["land"]) < BROKEN:
+        total /= 2
     return {"score": round(total), "answer": answer, "supply_mi": sub["mi"] if sub else None, "supply_kv": sub["kv"] if sub else None,
             "parts": [{"id": k, "name": PART_NAMES[k], "value": round(100 * v)} for k, v in parts.items()]}
 
 
+def power_value(grid: dict, mw: float, level: str, sub: dict | None) -> float:
+    close = ramp(sub["mi"], 0.5, 5) if sub else 0
+    if level == "no":
+        return 0
+    if level == "maybe":
+        return 0.3 + 0.15 * close
+    # A second substation can keep the plant running when the first one trips
+    twice, backup = power.answer(grid, 2 * mw)["level"] == "yes", power.backup(grid, mw)
+    return 0.6 + 0.2 * close + 0.1 * twice + 0.1 * bool(backup)
+
+
 def land_value(site: dict, sqft: float) -> float:
     if site.get("acres"):
-        return 0.45 * ramp(site["slope"], 0, 3) + 0.3 * ramp(site["industrial_mi"], 0.25, 5) + 0.25 * ramp(site["acres"] / acres_needed(sqft), 3, 0.8)
+        value = 0.45 * ramp(site["slope"], 0, 3) + 0.3 * ramp(site["industrial_mi"], 0.25, 5) + 0.25 * ramp(site["acres"] / acres_needed(sqft), 3, 0.8)
+        return value * (0.4 if site["flood"] else 1) * (0.6 if site["zoning"] else 1)
     # A spot nobody measured a clear square for: how open and flat the half mile around it is
     land = site["land"]
-    return 0 if land["protected"] or land["water"] else land["open"] * {"Flat": 1, "Gentle slopes": 0.8, "Rolling": 0.4, "Steep": 0.1}[land["steep"]]
+    return 0 if land["protected"] or land["water"] else land["open"] * SLOPE[land["steep"]]
 
 
 def fits(site: dict, sqft: float) -> bool:
-    return site["acres"] >= 0.95 * acres_needed(sqft)
+    return site["acres"] >= ENOUGH * acres_needed(sqft)
 
 
-def rank(sites: list[dict], mw: float, sqft: float, state: str | None = None, near: tuple[float, float] | None = None,
-         reach_mi: float = 60, keep: int = 24) -> dict:
-    """The best sites in the country, a state, or a circle around a town, spread out so the list isn't one county."""
-    pool = [s for s in sites if state is None or s["state"] == state]
+def rank(sites: list[dict], mw: float, sqft: float, states: list[str] | None = None, near: tuple[float, float] | None = None,
+         reach_mi: float = 60, keep: int = PICKS) -> dict:
+    """The best sites in the country, some states, or a circle around a town, spread out so the list isn't one county."""
+    pool = [s for s in sites if not states or s["state"] in states]
     if near:
         pool = [s for s in pool if miles_between(near[0], near[1], s["lon"], s["lat"]) <= reach_mi]
     room = [s for s in pool if fits(s, sqft)]
     rated = [{**s, **score(s, mw, sqft)} for s in room]
     powered = [s for s in rated if s["answer"]["level"] != "no"]
-    gap, per_state = (6, keep) if near else (15, keep) if state else (70, 2)
+    # Miles between two picks, and how many one state can have
+    gap, per_state = (6, keep) if near else (15, keep) if states and len(states) == 1 else (40, 5) if states else (70, 2)
     picks, counts = [], {}
     for s in sorted(powered, key=lambda s: (-power.RANK[s["answer"]["level"]], -s["score"])):
         if counts.get(s["state"], 0) >= per_state or any(miles_between(p["lon"], p["lat"], s["lon"], s["lat"]) < gap for p in picks):
@@ -67,7 +85,6 @@ def rank(sites: list[dict], mw: float, sqft: float, state: str | None = None, ne
         picks.append(s)
         if len(picks) == keep:
             break
-    picks.sort(key=lambda s: (-power.RANK[s["answer"]["level"]], -s["score"]))
     return {"checked": len(pool), "room": len(room), "powered": sum(s["answer"]["level"] == "yes" for s in rated), "picks": picks}
 
 
