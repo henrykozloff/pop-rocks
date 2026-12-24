@@ -17,7 +17,7 @@ from poprocks import service
 from poprocks.plants import KINDS, MARGIN, SQM_PER_SQFT, STORAGE_WATTS, SYSTEMS, run_watts, tidy
 
 # Roof solar, with the standard assumptions NREL's PVWatts uses for a flat commercial roof
-ROOF_SHARE = 0.6  # of the roof that panels can cover, after walkways, air handlers and skylights
+ROOF_SHARE = 0.46  # of a big roof ends up under panels: 66% of it suits them, and they fill 70% of that (NREL, 2016)
 PANEL = 0.2  # of the sunlight a panel turns into power
 LOSSES = 0.83  # of that which reaches the building, after dust, wiring and the inverter
 HEAT_LOSS = 0.004  # lost for every degree a panel runs past 25 C
@@ -138,12 +138,14 @@ def plan(
     cap: float | None = None,
     dull: np.ndarray | None = None,
     big: float | None = None,
+    hourly: bool = True,
 ) -> dict:
     """The whole year for four versions of the site: with and without solar, with and without a battery.
     `ask` is the MW asked of the utility, which leaves the plant's running load some room. `cap` is the most
     the building's service can carry, if there is one. Then only as much of the floor runs as fits under it, and on
     a cloudy day too: `dull` is the share of a typical day's sun that is left on one, by month. `big` is what the
-    service that runs the whole floor would carry, and gives the same four versions once more."""
+    service that runs the whole floor would carry, and gives the same four versions once more. A list of buildings
+    only shows shares, so it leaves out the battery's hour by hour work with `hourly`."""
     mw = ask / MARGIN
     load = loads(kind, mw, air)
     plain, floor = split(kind, mw, air, sqft)
@@ -180,7 +182,7 @@ def plan(
         if dim:  # it can't draw more than the service and the roof bring, with nothing left to charge a battery
             total = np.minimum(total, cap_ + roof * has_sun)
         net = total - roof * has_sun
-        flow = battery(net, size) if has_battery and size and not dim else np.zeros((12, 24))
+        flow = battery(net, size) if hourly and has_battery and size and not dim else np.zeros((12, 24))
         grid = net - flow
         if cap_ is not None:  # sun the service can't send back out goes to waste
             grid = np.maximum(grid, -cap_)

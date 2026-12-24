@@ -130,7 +130,7 @@ def test_a_usual_service_always_carries_a_plain_warehouse():
 
 def test_nothing_passes_through_more_than_the_service_carries():
     """Not in, and not back out when the roof makes more than the floor uses. That sun is counted as wasted."""
-    for amps in (100, 800, 3000):
+    for amps in (100, 800, 2000):
         cap = service.mw_of(amps)
         got = energy.plan("robotics", 500_000, SUN, AIR, 9, ask_mw("robotics", 500_000), cap)
         for case in got["cases"].values():

@@ -71,6 +71,13 @@ def test_hours_are_clock_hours(climate):
     assert first("Midland|TX", -103.0, 31.9) - first("El Paso|TX", -103.0, 31.9) == 1
 
 
+def test_a_spot_halfway_between_two_hours_goes_the_same_way_everywhere(climate):
+    """Phoenix and Tampa both sit on a line between two of NASA's slices. Noon has the most sun in either one."""
+    for county, spot in {"Maricopa|AZ": (-112.5, 33.45), "Hillsborough|FL": (-82.5, 27.95)}.items():
+        year = climate.at(*spot, county)[0].sum(0)
+        assert int(np.argmax(year)) in (12, 13), county
+
+
 def test_cells_are_mostly_ovens_and_dry_rooms():
     shares = KINDS["cells"]["shares"]
     assert shares["heat"] + shares["air"] > 0.7

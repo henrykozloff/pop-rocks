@@ -6,6 +6,7 @@ clock on the wall, so `at` moves every month over to it, daylight saving include
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from functools import cached_property
 from pathlib import Path
@@ -49,7 +50,7 @@ class Climate:
     def at(self, lon: float, lat: float, county: str | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Sunlight on flat ground (W a square meter) and air temperature (C), 12 months by 24 hours of clock time."""
         g, (r, c) = self.grid, self._cell(lon, lat)
-        slice_ = round((g["lon0"] + c) / 15)
+        slice_ = math.floor((g["lon0"] + c) / 15 + 0.5)  # round() sends a tie to the even hour, which NASA doesn't
         zone = self.zones.get(county or "")
         ahead = [
             round(datetime(2026, m, 15, 12, tzinfo=ZoneInfo(zone)).utcoffset().total_seconds() / 3600) - slice_
