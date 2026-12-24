@@ -82,7 +82,7 @@ export function SiteReport({
         {closest && !closest.within && (
           <>
             <p>
-              The closest site that could take it is {miles(closest.mi)} {closest.way}, {closest.name}.
+              The closest site that could take it is {closest.name}, {miles(closest.mi)} {closest.way}.
             </p>
             <button className="solid small" onClick={() => onOpen(closest.id)}>
               Open that one

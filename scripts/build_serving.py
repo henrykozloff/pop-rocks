@@ -21,7 +21,7 @@ Usage (from the repo root):
                                              that spot, and compares the answer with its owner
 """
 
-import csv, json, math, re, sys
+import csv, json, re, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 

@@ -11,7 +11,7 @@ the download; they are stored as 1e-5 degree integers, delta encoded, like the z
 Usage (from the repo root):  python scripts/build_flood.py
 """
 
-import json, re
+import json
 from pathlib import Path
 
 from shapely.geometry import shape

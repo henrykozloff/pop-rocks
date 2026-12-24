@@ -28,7 +28,7 @@ Output is compact: points on a ~300 m grid, one per circuit, keeping the highest
 Usage (from the repo root):  python3 scripts/build_capacity.py
 """
 
-import glob, json, math, os
+import glob, json, math
 from pathlib import Path
 
 import pandas as pd
