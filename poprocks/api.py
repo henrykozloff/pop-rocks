@@ -222,9 +222,7 @@ def roster_csv(found: dict) -> str:
         ),
         "How long that usually takes": lambda r, s: r["outside"]["wait"] if r["outside"] else "",
         "Why": lambda r, s: r["outside"]["why"] if r["outside"] else "",
-        **(
-            {f"By {waits.spell(found['by'])}": lambda r, s: r["day"]["says"] if r["day"] else ""} if found["by"] else {}
-        ),
+        **({f"By {waits.spell(found['by'])}": lambda r, s: by_then(r["day"])} if found["by"] else {}),
         "Found": lambda r, s: HOW[r["how"]],
         "Building on the map": lambda r, s: f"{r['name']}, {r['place']}" if r["how"] != "town" else "",
         "Square feet of roof": lambda r, s: r["building"]["sqft"] if r["how"] != "town" else "",
@@ -243,6 +241,11 @@ def roster_csv(found: dict) -> str:
     left_out = {**rest, "Notes": "Left out, because it has no address."}.values()
     out += [[*[*cells, *[""] * wide][:wide], *left_out] for cells in found["aside"]]
     return to_csv(out)
+
+
+def by_then(day: dict) -> str:
+    """What would run by the client's date, and when the utility has to hear about it."""
+    return f"{day['says']} {day['ask']}".strip()
 
 
 def whose(r: dict, s: dict) -> str:
@@ -304,7 +307,7 @@ def found_csv(found: dict) -> str:
             "spare": "Not published" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
-        day = [p["day"]["says"]] if p["day"] else []
+        day = [by_then(p["day"])] if p["day"] else []
         out.append([*(shown[k] for k in FOUND_CSV.values()), *day, name, need, found["mw"]])
     return to_csv(out)
 
@@ -323,7 +326,10 @@ def open_engine() -> Engine:
 
 
 OUT_OF_RANGE = "One of those numbers is out of range. Try another."
-BROKE = "Something went wrong inside Pop Rocks. Try again, and if it keeps happening, quit the app and open it again."
+BROKE = (
+    "Something went wrong inside Pop Rocks. Try again, and if it keeps happening, quit the app and open it again. What "
+    f"happened is written down in {db.LOG}."
+)
 
 
 def create(web: Path = WEB) -> FastAPI:

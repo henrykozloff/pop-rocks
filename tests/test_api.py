@@ -9,6 +9,7 @@ import shapely
 from fastapi.testclient import TestClient
 
 from poprocks.api import create
+from poprocks.engine import Engine
 
 
 @pytest.fixture(scope="module")
@@ -405,3 +406,58 @@ def test_a_date_goes_along_with_every_question(web):
     assert "By October 2099" in web.get("/api/find.csv", params={**need, "by": by}).text
     for wrong in ("2027-13", "2027", "soon", "1999-01"):
         assert web.get("/api/find", params={**need, "by": wrong}).status_code == 422
+
+
+# ---------- the odd ones ----------
+
+NOBODY = "2085 Talleyrand Ave, Jacksonville, FL"  # the map doesn't know who serves it, like 565 others
+
+
+@pytest.mark.parametrize("by", [None, "2028-04"])
+def test_a_building_no_utility_is_mapped_for_still_gets_an_answer(web, by):
+    date = {"by": by} if by else {}
+    page = web.get("/api/building", params={"lon": -81.6226, "lat": 30.34808, "kind": "robotics", **date})
+    assert page.status_code == 200 and page.json()["call"]["utility"] is None
+    text = f"3800 E Philadelphia St, Ontario, CA\n{NOBODY}"
+    rows = web.post("/api/list", json={"text": text, "kind": "robotics", **date}).json()["rows"]
+    assert [r["how"] for r in rows] == ["address", "address"]
+    around = {"lon": -110.96, "lat": 31.40, "need": 100_000, "kind": "robotics"}  # Nogales
+    assert web.get("/api/find", params={**around, **date}).json()["picks"]
+
+
+def test_every_state_answers_with_its_own_waits(web, engine):
+    """One building from each, on a service too small for it."""
+    seen = {}
+    b = engine.buildings
+    for state in sorted(set(b.state.tolist())):
+        i = int((b.state == state).nonzero()[0][0])
+        at = {"lon": round(float(b.lon[i]), 5), "lat": round(float(b.lat[i]), 5)}
+        page = web.get("/api/building", params={**at, "kind": "robotics", "amps": 600, "by": "2029-10"})
+        assert page.status_code == 200, state
+        seen[state] = {f["id"]: f["wait"] for f in page.json()["fixes"]}
+    assert len(seen) >= 48
+    for code, name in (("NY", "New York"), ("AZ", "Arizona"), ("MA", "Massachusetts")):
+        assert name in seen[code]["roof"]["says"]
+
+
+def test_one_broken_building_never_takes_the_list_down(web, monkeypatch):
+    fine = Engine._powered
+
+    def breaks(self, row, *a, **k):
+        if row["address"].startswith("2085"):
+            raise RuntimeError("something nobody thought of")
+        return fine(self, row, *a, **k)
+
+    monkeypatch.setattr(Engine, "_powered", breaks)
+    text = f"3800 E Philadelphia St, Ontario, CA\n{NOBODY}"
+    rows = web.post("/api/list", json={"text": text, "kind": "robotics"}).json()["rows"]
+    assert [r["how"] for r in rows] == ["address", "lost"] and rows[1]["notes"]
+
+
+def test_a_row_that_is_not_on_the_map_gets_a_date_too(web):
+    text = "99999 Nowhere Rd, Ontario, CA, 400,000 SF"
+    ask = {"text": text, "kind": "robotics", "by": "2032-10"}
+    [row] = web.post("/api/list", json=ask).json()["rows"]
+    assert row["how"] == "town" and row["outside"] is None
+    assert row["day"]["ways"]["service"] == "maybe" and "wasn't checked" in row["day"]["says"]
+    assert "wasn't checked" in web.post("/api/list.csv", json=ask).text

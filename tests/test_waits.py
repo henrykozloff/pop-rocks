@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 
 from poprocks import energy, power, report, service, waits
+from poprocks.names import STATES
 from poprocks.plants import ask_mw
 
+TODAY = date(2026, 12, 24)
 SUN = np.tile(np.clip(np.sin(np.linspace(-np.pi / 2, 1.5 * np.pi, 24)), 0, None) * 800, (12, 1))
 AIR = np.tile(20.0 + 8 * np.sin(np.linspace(-np.pi / 2, 1.5 * np.pi, 24)), (12, 1))
 
@@ -43,27 +45,62 @@ def test_a_building_on_a_high_voltage_only_waits_for_what_it_adds():
 
 def test_a_worse_grid_never_waits_less():
     for utility in ("", *waits.CALIFORNIA):
-        runs = [waits.wait(name, utility)["months"] for name in ("small", "middling", "service", "feed", "substation")]
-        assert [r[0] for r in runs] == sorted(r[0] for r in runs)
-        assert [r[1] for r in runs] == sorted(r[1] for r in runs)
+        runs = [waits.wait(name, utility) for name in ("small", "middling", "service", "feed", "substation")]
+        for ends in ([w["months"][1] for w in runs], [w["window"][0] for w in runs]):
+            assert ends == sorted(ends)
+        likely = [w["window"][1] or 999 for w in runs]  # some never get there
+        assert likely == sorted(likely)
 
 
 def test_waits_read_like_people_say_them():
     assert waits.wait("small")["says"] == "2 to 10 months"
     assert waits.wait("middling")["says"] == "4 to 16 months"
     assert waits.wait("service")["says"] == "18 to 24 months or longer"
-    assert waits.wait("feed")["says"] == "2½ to 5 years"
+    assert waits.wait("feed")["says"] == "16 months to 5 years"
     assert waits.wait("substation")["says"] == "3 to 5 years"
-    assert waits.roof(3, "Ohio")["says"] == "10 to 45 months"
+    assert waits.roof(3, "OH")["says"] == "10 to 45 months"
 
 
 def test_a_roof_uses_its_own_state_when_it_has_one():
-    assert "18 in Massachusetts" in waits.roof(0.4, "Ohio")["text"]
-    assert waits.roof(3, "New York")["says"] == "About 45 months in New York"
-    assert waits.roof(3, "Washington")["says"] == "10 to 45 months"  # too few big ones finished there
+    assert "18 in Massachusetts" in waits.roof(0.4, "OH")["text"]
+    assert waits.roof(3, "NY")["says"] == "About 45 months in New York"
+    assert waits.roof(3, "WA")["says"] == "10 to 45 months"  # too few big ones finished there
+    assert set(waits.ROOF) <= set(STATES)
 
 
-def bought(kind="robotics", sqft=300_000, amps=1200, volts=480, state="Ohio", answer=None, main=None, utility=""):
+def test_likely_takes_half_as_much_time_again():
+    """The long end is an average, or what a utility quotes, so reaching it is no better than a coin toss."""
+    for name in ("small", "middling", "service"):
+        for utility in ("", *waits.CALIFORNIA):
+            w = waits.wait(name, utility)
+            last = w["months"][1]
+            assert [waits.in_time(w, m) for m in (last, 1.5 * last)] == ["maybe", "yes"]
+    assert waits.in_time(waits.wait("feed"), 60) == waits.in_time(waits.wait("substation"), 60) == "maybe"
+
+
+def test_the_middle_project_never_makes_a_date_likely():
+    for state in (*waits.ROOF, "OH"):
+        for mw in (0.5, 3):
+            assert waits.in_time(waits.roof(mw, state), 60) == "maybe"
+    assert waits.in_time(waits.roof(3, "NY"), 16) == "no"  # half of them took 45 months there
+
+
+def test_a_megawatt_never_goes_by_the_wait_for_a_service_line_alone():
+    for utility in waits.CALIFORNIA:
+        assert waits.wait("service", utility)["months"][0] >= 14
+
+
+def test_a_spot_nobody_serves_on_the_map_still_has_a_wait():
+    assert waits.wait("service", None) == waits.wait("service")
+
+
+@pytest.mark.parametrize("by, takes, says", [("2028-10", 18, "April 2027"), ("2028-10", 14.2, "July 2027")])
+def test_when_the_utility_has_to_hear_about_it(by, takes, says):
+    assert waits.ask_by(waits.when(by, TODAY), takes) == says
+    assert waits.ask_by(waits.when(by, TODAY), 21.2) == ""  # this month
+
+
+def bought(kind="robotics", sqft=300_000, amps=1200, volts=480, state="OH", answer=None, main=None, utility=""):
     """The ways to more power that a building's page lists."""
     ask, cap = ask_mw(kind, sqft), service.mw_of(amps, volts)
     big = service.grown(energy.peak(kind, ask, AIR), volts)
@@ -75,20 +112,19 @@ def bought(kind="robotics", sqft=300_000, amps=1200, volts=480, state="Ohio", an
 
 
 def test_a_big_utility_in_california_goes_by_its_own_numbers():
-    page = bought(state="California", utility="PG&E (Pacific Gas & Electric)")[1]["service"]["wait"]
-    assert page["says"] == "10 to 24 months or longer" and [f["name"] for f in page["from"]] == ["PG&E", "EPRI"]
+    page = bought(state="CA", utility="PG&E (Pacific Gas & Electric)")[1]["service"]["wait"]
+    assert page["says"] == "14 to 24 months or longer" and [f["name"] for f in page["from"]] == ["PG&E", "EPRI"]
     assert waits.wait("feed", "PG&E")["says"] == waits.wait("feed")["says"]  # it's the same published range everywhere
 
 
 # ---------- a must be running by date ----------
 
-TODAY = date(2026, 12, 24)
 
-
-def then(by, own=0.4, both=0.6, roof=(10, 45), bigger=(8, 24), level="yes", main=None):
-    plan = {"cases": {"grid": {"share": own}, "both": {"share": both}}}
-    ways = {"roof": roof and {"months": roof}, "service": {"months": bigger}}
-    return report.on_the_day(waits.when(by, TODAY), plan, {"main": main}, {"level": level}, ways)
+def then(by, own=0.4, both=0.6, roof=(10, None), bigger=(8, 24), level="yes", main=None, known=True, takes=1.0):
+    plan = {"cases": {"grid": {"share": own}, "both": {"share": both}}, "need_mw": takes, "cap_mw": 2.0}
+    ways = {"roof": roof and {"window": roof}, "service": {"window": bigger}}
+    has = {"main": main, "known": known, "by": "typed" if known else "size"}
+    return report.on_the_day(waits.when(by, TODAY), plan, has, {"level": level}, ways)
 
 
 def test_the_months_left_run_to_the_first_of_the_month():
@@ -101,7 +137,13 @@ def test_the_months_left_run_to_the_first_of_the_month():
 @pytest.mark.parametrize(
     "by, ways, share, maybe, says",
     [
-        ("2027-04", ("no", "no"), 0.4, 0.4, "Count on 40% in April 2027, since more power would likely come too late."),
+        (
+            "2027-04",
+            ("no", "no"),
+            0.4,
+            0.4,
+            "Count on 40% in April 2027, since more power usually takes longer than that.",
+        ),
         (
             "2027-10",
             ("no", "maybe"),
@@ -123,9 +165,33 @@ def test_a_grid_that_may_have_to_grow_is_never_counted_on():
     assert got["ways"] == {"service": "maybe"} and got["share"] == 0.4
 
 
-def test_a_date_changes_nothing_for_a_floor_that_already_runs():
-    got = then("2027-01", own=1, both=1)
-    assert got["share"] == 1 and not got["ways"] and got["says"] == "Nothing has to be built by January 2027."
+@pytest.mark.parametrize(
+    "known, takes, says",
+    [
+        (True, 1.0, "It has the power already, so January 2027 doesn't wait on the utility."),
+        (False, 1.0, "It likely has the power already, so January 2027 doesn't wait on the utility."),
+        (True, 1.9, "It has the power already, but only just, so January 2027 doesn't wait on the utility."),
+        (
+            False,
+            1.7,
+            "It likely has the power already, but only just, so get the real amps before promising January 2027.",
+        ),
+    ],
+)
+def test_a_date_changes_nothing_for_a_floor_that_already_runs(known, takes, says):
+    got = then("2027-01", own=1, both=1, known=known, takes=takes)
+    assert got["share"] == 1 and not got["ways"] and not got["ask"] and got["says"] == says
+
+
+def test_a_guess_is_never_something_to_count_on():
+    assert then("2027-04", known=False)["says"].startswith("Likely 40%")
+
+
+def test_a_date_says_when_the_utility_has_to_be_asked():
+    assert then("2027-10")["ask"] == "Ask the utility soon. After February 2027 it would likely come too late."
+    assert then("2029-01")["ask"] == "That counts on asking the utility by January 2027."
+    assert then("2027-04")["ask"] == ""  # too late either way
+    assert then("2027-02", main={"share": 1.0})["ask"] == ""  # that one is up to the landlord
 
 
 def test_a_tenant_can_get_there_through_the_lease():

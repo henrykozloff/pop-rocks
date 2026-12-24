@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import threading
@@ -12,7 +13,7 @@ import shapely
 
 from poprocks import db, energy, ground, layout, listing, power, report, roster, rules, scout, service, shortlist
 from poprocks.albers import project
-from poprocks.around import Local, around
+from poprocks.around import M_PER_MI, Local, around
 from poprocks.atlas import Atlas, miles_between
 from poprocks.buildings import Buildings, as_place, is_factory, key, title
 from poprocks.climate import Climate
@@ -25,13 +26,15 @@ from poprocks.records import Records
 from poprocks.streets import Streets
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, STORAGE_WATTS, ask_mw
 
+log = logging.getLogger("poprocks")
 MAX_MW = 2000
 NEAR_MI = 60  # how far "near Dallas" reaches
 NEIGHBORS_M = 1100  # how far out the blueprint draws the big buildings next door
 USUAL_HEIGHT = 9.8  # meters, 32 feet clear: what Pop Rocks draws when the map has no height
 CELL_KM = 24  # the map's squares of industrial floor
-AWAY_MI, LOOK_AT, M_PER_MI = 15, 60, 1609.34  # how far to look for an easier building, and at how many
+AWAY_MI, LOOK_AT = 15, 60  # how far to look for an easier building, and at how many
 FIND_MI = 15  # how far "in Ontario, CA" reaches when looking for buildings
+ROOMY = 1.02  # a building this much bigger than the need has a part left over. web/src/app.tsx has the same number
 FEW = 5  # with fewer buildings than this for a need, it helps to know how it would split
 REGION_MI = 150  # buildings closer together than this are one market
 NEAR_TOWN_M = 16_000  # how far from the middle of town a listed building may stand
@@ -309,10 +312,15 @@ class Engine:
         numbered = query.strip()[:1].isdigit()
         if buildings or places:
             return (buildings + places if numbered and buildings else places + buildings)[:7]
+        if on_street := self.placing.on_street(query):
+            return [*on_street, *self.places.town_in(query)]  # its town too, for when it is none of them
         meant = self._meant(query)
+        if meant and (found := self.placing.search(meant)):
+            return found
+        if meant and (found := self.placing.on_street(meant)):
+            return [*found, *self.places.town_in(meant)]
         return (
-            (self.placing.search(meant) if meant else [])
-            or ([] if numbered else self.places.spelled(query))
+            ([] if numbered else self.places.spelled(query))
             or self.places.town_in(query)
             or (self.places.town_in(meant) if meant else [])
             or self._state_in(query)
@@ -357,20 +365,18 @@ class Engine:
         b, c = self.buildings, self._cells
         mw, ids = ask_mw(kind, need), shortlist.inside(b, states, near, FIND_MI)
         # A client in part of a bigger building gets an even share of its service
-        size = np.minimum(b.sqft[ids], need)
+        size = np.where(b.sqft[ids] > ROOMY * need, need, b.sqft[ids])
         lent = c["cell"][ids], c["air"], c["cap"][ids] * size / b.sqft[ids]
         share, strain = energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
         found = shortlist.pick(b, ids, share, strain, c["filed"][ids], need, mw, self.atlas.grid_facts, wide=not near)
-        rows, days = b.get(p["id"] for p in found["picks"]), {}
+        picks, days = found["picks"], {}
         if by:
-            # Among the ones that fall short today, whatever would be running that month decides
-            for p, r in zip(found["picks"], rows):
-                space = need if need < r["sqft"] else None
-                days[p["id"]] = self._powered(r, kind, space=space, by=by)["day"]
-            short = lambda p: p["says"] == shortlist.SOME
-            order = lambda p: (days[p["id"]]["share"], days[p["id"]]["maybe"]) if short(p) else (0, 0)
-            both = sorted(zip(found["picks"], rows), key=lambda v: (short(v[0]), *(-n for n in order(v[0]))))
-            found["picks"], rows = [p for p, _ in both], [r for _, r in both]
+            for p, r in zip(picks, b.get(p["id"] for p in picks)):
+                if got := self._tried(r, kind, space=need if r["sqft"] > ROOMY * need else None, by=by):
+                    days[p["id"]] = got["day"]
+            picks = shortlist.dated([p for p in picks if p["id"] in days], days, need)
+        picks = picks[: shortlist.PICKS]
+        rows = b.get(p["id"] for p in picks)
         return {
             "kind": kind,
             "by": by and by[0],
@@ -381,7 +387,7 @@ class Engine:
             "split": None if found["free"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
             "picks": [
                 {
-                    **p,
+                    **{k: v for k, v in p.items() if k != "poor"},
                     **{k: r[k] for k in ("lon", "lat", "sqft", "use", "height")},
                     "name": title(r),
                     "known_as": r["name"] if r["address"] else "",
@@ -391,7 +397,7 @@ class Engine:
                     "by": (self._service(r)[1] or {"by": "size"})["by"],
                     "day": days.get(p["id"]),
                 }
-                for p, r in zip(found["picks"], rows)
+                for p, r in zip(picks, rows)
             ],
         }
 
@@ -520,7 +526,7 @@ class Engine:
         row = self.buildings.get([building_id])[0]
         read = self._read(row, kind, mw, amps, volts, space, main, grown=True)
         facts, want, has, plan, running = (read[k] for k in ("facts", "plant", "has", "plan", "running"))
-        lon, lat, sqft = row["lon"], row["lat"], want["sqft"]
+        lon, lat = row["lon"], row["lat"]
         others = [
             {
                 "id": k,
@@ -676,19 +682,31 @@ class Engine:
         once, with the service someone typed in over the guess. One a newer map has lost comes last, as `gone`."""
         rows, gone = {}, []
         for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"] or s["main"]), s["id"])):
-            if (row := self.buildings.at(s["lon"], s["lat"])) is None:
+            fit, row = {k: s[k] for k in ("amps", "volts", "space", "main")}, self.buildings.at(s["lon"], s["lat"])
+            if (got := row and self._tried(row, kind, **fit, by=by)) is None:
                 gone.append({"ids": [s["id"]], "name": s["name"], "gone": True})
                 continue
-            fit = {k: s[k] for k in ("amps", "volts", "space", "main")}
             spot = row["id"], s["space"], s["suite"]
             ids = [*(rows[spot]["ids"] if spot in rows else []), s["id"]]
-            rows[spot] = {**self._powered(row, kind, **fit, by=by), **fit, "suite": s["suite"], "ids": ids}
+            rows[spot] = {**got, **fit, "suite": s["suite"], "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
 
-    def _powered(self, row: dict, kind: str, amps=None, volts=None, space=None, main=None, by=None) -> dict:
+    def _powered(
+        self, row: dict, kind: str, amps=None, volts=None, space=None, main=None, by=None, placed=True
+    ) -> dict:
         """The numbers a list shows for one building, the same ones its own page has."""
         read = self._read(row, *self._typed(row, kind, None, amps, volts, space, main))
-        return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")), by)
+        return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")), by, placed)
+
+    def _tried(self, row: dict, kind: str, **fit) -> dict | None:
+        """The same for one of many. Whatever goes wrong with it goes to the log, and the others still get an answer."""
+        try:
+            return self._powered(row, kind, **fit)
+        except NotCovered:
+            return None
+        except Exception:
+            log.exception("No answer for the building at %s, %s", row["lon"], row["lat"])
+            return None
 
     # ---------- a broker's own list ----------
 
@@ -704,13 +722,11 @@ class Engine:
                 continue
             fit, more = roster.terms(r, row, how)
             share_of = fit.pop("share_of")
-            try:
-                got = self._powered(row, kind, **fit, by=by)
-            except NotCovered as e:
-                rows.append({**line, "how": "lost", "notes": [str(e)]})
+            if (got := self._tried(row, kind, **fit, by=by, placed=how != "town")) is None:
+                rows.append({**line, "how": "lost", "notes": ["Pop Rocks has no answer for this spot."]})
                 continue
-            if how == "town":  # its spot isn't known, so neither is the grid outside
-                got.update(outside=None, supply=None, utility=None, day=None)
+            if how == "town" and by and got["day"]["needs"] == "service":
+                got["day"]["says"] += " The grid outside wasn't checked."
             if r["unread"]:
                 more.insert(0, f'"{r["unread"]}" doesn\'t say how many amps there are now, so these are a guess.')
             rows.append({**line, "how": how, "notes": notes + more, "share_of": share_of, **got, **fit})

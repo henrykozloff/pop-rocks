@@ -305,6 +305,19 @@ KINDS = {
         building=4_880 + 1_971 + 335 + 1_546,
     ),
 }
+# What goes on inside each one, for someone who was only told "a robotics company"
+ABOUT = {
+    "warehouse": "Robots store and fetch goods on one level, and people pack and ship them.",
+    "fulfillment": "Robots store and fetch goods on two to four levels under one roof, the way Amazon does it.",
+    "coldstore": "Robots store and fetch frozen goods, with freezers that hardly rest.",
+    "cells": "Makes battery cells, in ovens and dry rooms that never stop.",
+    "chips": "Makes computer chips in clean rooms.",
+    "electronics": "Puts circuit boards and devices together with robots.",
+    "robotics": "A factory that builds robots or other machines day and night, from cutting the parts to painting them.",
+    "vehicles": "Stamps, welds, paints and assembles vehicles or their parts.",
+    "metal": "Stamps and machines metal parts, and finishes them with robots.",
+    "food": "Cooks and packs food, with a cold store at both ends.",
+}
 DEFAULT = {"kind": "cells", "sqft": 2_000_000}
 DEFAULT_INDOORS = "robotics"  # what a building that already stands is tried with first
 MIN_SQFT, MAX_SQFT = 50_000, 8_500_000  # up to the biggest battery plant there is
@@ -362,6 +375,7 @@ def catalog() -> list[dict]:
             "id": i,
             "name": k["name"],
             "one": k["one"],
+            "about": ABOUT[i],
             "watts": round(ask_watts(i), 3),
             "lighter": bool(k["plants"]),
             "height_m": k["height_m"],

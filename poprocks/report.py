@@ -366,15 +366,23 @@ def asks(facts: dict, plan: dict, has: dict, mw: float) -> dict:
     return {**told, "label": power.LEVELS[told["level"]]}
 
 
-def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dict, by: tuple | None = None) -> dict:
+# For a building that isn't on the map, so nobody can say what the grid outside is like
+UNKNOWN = {"level": "", "builds": ""}
+
+
+def powered(
+    row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dict, by: tuple | None = None, placed: bool = True
+) -> dict:
     """The numbers every list of buildings shows, and the building's own page starts from. `by` is the month it has to
-    be running and the months until then, when someone gave one."""
+    be running and the months until then, when someone gave one. `placed` is whether it stands where the map says, and
+    not just somewhere in that town."""
     share, sqft, factory = plan["cases"]["grid"]["share"], plant["sqft"], buildings.is_factory(row)
     need = service.amps_for(plan["need_mw"], has["volts"])
-    supply = power.source(facts["grid"], plant["mw"])
+    supply = power.source(facts["grid"], plant["mw"]) if placed else None
     way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
-    answer = asks(facts, plan, has, plant["mw"])
-    ways = waited(plan, has, answer, facts)
+    answer = asks(facts, plan, has, plant["mw"]) if placed else UNKNOWN
+    utility = facts["utility"]["name"] if placed else None
+    ways = waited(plan, has, answer, facts["state"], utility)
     return {
         "name": buildings.title(row),
         "place": ", ".join(p for p in (row["city"], facts["state"]) if p),
@@ -410,10 +418,12 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
             "label": answer["label"],
             "why": answer["why"],
             "wait": ways["service"]["says"] if share < service.ALL else "",
-        },
+        }
+        if placed
+        else None,
         "day": by and on_the_day(by, plan, has, answer, ways),
         "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
-        "utility": facts["utility"]["name"],
+        "utility": utility,
     }
 
 
@@ -444,11 +454,11 @@ def building(
     answer = asks(facts, plan, has, mw)
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
-    sure = has["known"] or has["by"] in ("permit", "listing")
+    sure = firm(has)
     one, told_by = KINDS[kind]["one"], recorded(permits, meter, listing, row, kind)
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
     why = f"{known} {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need, has['amps'])}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
-    tight = share >= service.ALL and need > (0.9 if sure else 0.8) * has["amps"]
+    tight = share >= service.ALL and snug(plan, has)
     if plan["starved"]:
         why = f"{known} That looks too small even for the lights and forklifts of {floor}, so check the number or look for a second service."
     elif tight:
@@ -756,11 +766,21 @@ def bigger(has: dict, mw: float) -> str:
     return f"{close}Ask for {grown(mw, service.VOLTS)} at 480 volts, in place of the {now}."
 
 
-def waited(plan: dict, has: dict, answer: dict, facts: dict) -> dict:
+def firm(has: dict) -> bool:
+    """Whether the amps are somebody's own number, and not a guess."""
+    return has["known"] or has["by"] in ("permit", "listing")
+
+
+def snug(plan: dict, has: dict) -> bool:
+    """Whether a floor that runs only just fits its service. A guess needs more room to spare than a real number."""
+    return plan["need_mw"] > (0.9 if firm(has) else 0.8) * plan["cap_mw"]
+
+
+def waited(plan: dict, has: dict, answer: dict, state: str, utility: str | None) -> dict:
     """How long others have waited for each way to more power, where that way brings any."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
-    roof = both - own > 0.005 and waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], facts["state"])
-    return {"roof": roof or None, "service": waits.wait(way_to(plan, has, answer), facts["utility"]["name"])}
+    roof = both - own > 0.005 and waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], state)
+    return {"roof": roof or None, "service": waits.wait(way_to(plan, has, answer), utility)}
 
 
 # The ways to more power inside a sentence, the soonest first when two get as far
@@ -773,40 +793,58 @@ WAYS = {
 
 def on_the_day(by: tuple[str, float], plan: dict, has: dict, answer: dict, ways: dict) -> dict:
     """What runs in the month a client has to open: on the service that is there, and on whatever others got done in that
-    much time. `share` is what to count on, and `maybe` is how far it gets if what could go either way is done too."""
+    much time. `share` is what to count on, and `maybe` is how far it gets if what could go either way is done too, which
+    `needs` names. `ask` says when the utility has to hear about it."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
     day, months = by
+    when, sure = waits.spell(day), firm(has)
     out = {"by": day, "months": months, "own": own}
     if own >= service.ALL:
-        return {
-            **out,
-            "share": own,
-            "maybe": own,
-            "ways": {},
-            "says": f"Nothing has to be built by {waits.spell(day)}.",
-        }
+        has_it = f"It {'has' if sure else 'likely has'} the power already"
+        waits_on = f"{when} doesn't wait on the utility"
+        if snug(plan, has):
+            says = f"{has_it}, but only just, so " + (
+                waits_on if sure else f"get the real amps before promising {when}"
+            )
+        else:
+            says = f"{has_it}, so {waits_on}"
+        return {**out, "share": own, "maybe": own, "ways": {}, "needs": "", "says": f"{says}.", "ask": ""}
     main, reach = has.get("main"), {"roof": both, "service": 1.0}
-    sure = answer["level"] == "yes"
-    will = {"roof": waits.in_time(ways["roof"], months), "service": waits.in_time(ways["service"], months, sure)}
+    will = {
+        "roof": waits.in_time(ways["roof"], months),
+        "service": waits.in_time(ways["service"], months, answer["level"] == "yes"),
+    }
     if main and main["share"] > own + 0.005:
         will, reach = {"lease": "maybe", **will}, {**reach, "lease": main["share"]}
     will = {k: v for k, v in will.items() if v}
 
     def best(*ok: str) -> tuple[float, str]:
         """How far the best of them gets, and which one that is."""
-        return max([(own, ""), *((reach[k], WAYS[k]) for k in will if will[k] in ok)], key=lambda way: way[0])
+        return max([(own, ""), *((reach[k], k) for k in will if will[k] in ok)], key=lambda way: way[0])
 
     (share, how), (most, hope) = best("yes"), best("yes", "maybe")
-    when, more = waits.spell(day), most > share + 0.005
-    says = f"Likely {of_it(share)} in {when} with {how}" if how else f"Count on {of_it(share)} in {when}"
-    if more:
-        says += f", or {of_it(most)} if {'the lease promises more' if hope == WAYS['lease'] else f'{hope} {ARE[hope]} done in time'}"
-    elif not how:
-        says += ", since more power would likely come too late"
-    return {**out, "share": share, "maybe": most, "ways": will, "says": f"{says}."}
+    says = (
+        f"{'Count on' if sure and not how else 'Likely'} {of_it(share)} in {when}{f' with {WAYS[how]}' if how else ''}"
+    )
+    needs = hope if most > share + 0.005 else how
+    if needs == how and not how:
+        says += ", since more power usually takes longer than that"
+    elif needs != how:
+        says += f", or {of_it(most)} if {'the lease promises more' if needs == 'lease' else f'{WAYS[needs]} {ARE[needs]} done in time'}"
+    ask = ""
+    if needs and needs != "lease":
+        first, likely = ways[needs]["window"]
+        last = waits.ask_by(by, likely if needs == how else first)
+        if needs == how:
+            ask = f"That counts on asking the utility {f'by {last}' if last else 'this month'}."
+        elif last:
+            ask = f"Ask the utility soon. After {last} it would likely come too late."
+        else:
+            ask = "Ask the utility this month, or it would likely come too late."
+    return {**out, "share": share, "maybe": most, "ways": will, "needs": needs, "says": f"{says}.", "ask": ask}
 
 
-ARE = {WAYS["roof"]: "are", WAYS["service"]: "is"}
+ARE = {"roof": "are", "service": "is"}
 
 
 def fixes(plan: dict, has: dict, answer: dict, mw: float, facts: dict) -> list[dict]:
@@ -814,7 +852,7 @@ def fixes(plan: dict, has: dict, answer: dict, mw: float, facts: dict) -> list[d
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
     if own >= service.ALL:
         return []
-    wait = waited(plan, has, answer, facts)
+    wait = waited(plan, has, answer, facts["state"], facts["utility"]["name"])
     helps = roofed(plan, has, own, both)
     ways = [
         {"id": "roof", "what": "Use the roof and a battery", "share": both, "text": helps, "wait": wait["roof"]},

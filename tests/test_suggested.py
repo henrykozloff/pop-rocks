@@ -120,16 +120,29 @@ def test_all_of_it_means_the_same_in_the_list_and_on_the_page(engine, kind, need
         assert (pick["says"] in ("runs", "just")) == (page["service"]["share"] >= 0.995)
 
 
-def test_a_date_puts_the_ones_that_make_it_first(engine):
-    ask = "food", 200_000, None, (-117.65, 34.06)
-    usual, dated = engine.find(*ask), engine.find(*ask, waits.when("2029-10", date(2026, 12, 24)))
-    assert {p["id"] for p in usual["picks"]} == {p["id"] for p in dated["picks"]} and usual["by"] is None
-    short = [p["day"]["share"] for p in dated["picks"] if p["says"] == shortlist.SOME]
-    assert short == sorted(short, reverse=True)
-    for p in dated["picks"]:
-        space = 200_000 if p["sqft"] > 200_000 else None
-        page = engine.building(p["lon"], p["lat"], "food", space=space, by=waits.when("2029-10", date(2026, 12, 24)))
-        assert page["day"] == p["day"]
+DAY = waits.when("2029-10", date(2026, 12, 24))
+
+
+@pytest.mark.parametrize("kind, need, near", [("food", 200_000, (-117.65, 34.06)), ("food", 400_000, (-93.6, 41.6))])
+def test_a_date_puts_the_ones_that_make_it_first(engine, kind, need, near):
+    dated = engine.find(kind, need, None, near, DAY)["picks"]
+    whole = [p["says"] in ("runs", "just") for p in dated]
+    assert whole == sorted(whole, reverse=True)
+    b, poor, floor = engine.buildings, [], []
+    for p in dated[sum(whole) :]:
+        poor.append((b.factory[p["id"]] and b.named[p["id"]]) or b.height[p["id"]] < shortlist.LOW or b.shop[p["id"]])
+        floor.append(round(p["day"]["share"] * min(p["sqft"], need), -4))
+    assert poor == sorted(poor)  # a low roof or somebody's plant comes after the rest, with a date too
+    for group in (True, False):
+        those = [f for f, is_poor in zip(floor, poor) if is_poor == group]
+        assert those == sorted(those, reverse=True)
+
+
+def test_a_list_and_the_page_it_opens_say_the_same_about_a_date(engine):
+    for kind, need, near in ("coldstore", 500_000, (-84.39, 33.75)), ("vehicles", 250_000, (-83.0, 39.96)):
+        for p in engine.find(kind, need, None, near, DAY)["picks"]:
+            space = need if p["sqft"] > need * 1.02 else None  # the same rule as openMatch in web/src/app.tsx
+            assert engine.building(p["lon"], p["lat"], kind, space=space, by=DAY)["day"] == p["day"]
 
 
 def test_a_site_measured_to_its_limit_stays_for_a_bigger_plant(engine):

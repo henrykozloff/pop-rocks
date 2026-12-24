@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from poprocks import power, service
+from poprocks.around import M_PER_MI
 from poprocks.atlas import miles_between
 
 PICKS = 24
@@ -26,7 +27,7 @@ RUNS, JUST, LEASE, SOME = "runs", "just", "lease", "some"  # the four answers, b
 def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, reach_mi: float) -> np.ndarray:
     """The ids of the buildings worth suggesting in some states, around a spot, or everywhere."""
     if near:
-        ids = b.near(*near, reach_mi * 1609.34)
+        ids = b.near(*near, reach_mi * M_PER_MI)
         ids = ids[miles_between(*near, b.lon[ids], b.lat[ids]) <= reach_mi]
     else:
         ids = np.nonzero(np.isin(b.state, states))[0] if states else np.arange(len(b))
@@ -34,7 +35,7 @@ def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, 
 
 
 def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_at, wide: bool):
-    """The best of `ids` for `need` square feet. `share` is how much of the client's floor each one likely runs, and
+    """The best of `ids` for `need` square feet, best first, and more of them than a list shows. `share` is how much of the client's floor each one likely runs, and
     `strain` how much of its part of the service that floor would take. `filed` says which ones go by a permit or a
     meter instead of a guess. All of them are in the same order."""
     size = b.sqft[ids]
@@ -71,8 +72,10 @@ def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_
         rated.append(
             {
                 "id": int(ids[i]),
+                "sqft": int(size[i]),
                 "runs": float(runs[i]),
                 "says": (RUNS, JUST, LEASE, SOME)[says[i]],
+                "poor": bool(poor[i]),
                 "level": told["level"],
                 "why": told["why"],
                 "spare": spare,
@@ -90,5 +93,18 @@ def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_
         "just": int((says == 1).sum()),
         "lease": int((says == 2).sum()),
         "free": int(((says < 2) & ~working).sum()),  # the ones that aren't clearly someone's working plant
-        "picks": rated[:PICKS],
+        "picks": rated,
     }
+
+
+def dated(picks: list[dict], days: dict[int, dict], need: float) -> list[dict]:
+    """The same buildings for a client with a date. The ones that run it today stay on top, and the rest go by the square
+    feet that would be running then. A poor fit still comes after the others."""
+
+    def order(p: dict) -> tuple:
+        if p["says"] in (RUNS, JUST):
+            return (0,)
+        floor, day = min(p["sqft"], need), days[p["id"]]
+        return (1, p["poor"], -round(day["share"] * floor, -4), -round(day["maybe"] * floor, -4))
+
+    return sorted(picks, key=order)  # which leaves a tie in the order it came
