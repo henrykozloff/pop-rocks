@@ -169,6 +169,8 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
         It runs at about {mw(energy.mw)}
         {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest hours`}. Asking
         the utility for {mw(site.mw)} leaves room for motors starting up.
+        {!site.building &&
+          ` Those are its busy hours. Over a whole year, the quiet ones included, it averages about ${mw(energy.used_mwh / 8760)}.`}
       </p>
       {!site.building && now.own_share > 0 && (
         <p>
@@ -177,7 +179,7 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
           doesn't lower what to ask for.
         </p>
       )}
-      <h3>Where it goes, on average in {MONTHS[moment.month]}</h3>
+      <h3>Where it goes on a busy {MONTHS[moment.month]} day</h3>
       <ul className="bars focus" onPointerLeave={() => onFocus(null)}>
         {average.map((s) => (
           <li

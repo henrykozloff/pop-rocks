@@ -416,7 +416,7 @@ def powered(
             "helped": plan["cases"]["both"]["share"],
             "says": percent(share),
             "source": rests_on(has, row),
-            "note": to_type(has, factory, filed=False),
+            "note": to_type(has, factory),
             "plant": factory,
         },
         "outside": {
@@ -485,7 +485,9 @@ def building(
         "kind_name": KINDS[kind]["name"],
         "service": {
             **told["service"],
-            "note": to_type(has, factory, filed=bool(permits)),
+            "note": to_type(
+                has, factory, "The permits further down don't" if permits else "Its meter doesn't" if meter else ""
+            ),
             "like": comps.like(row["sqft"], factory, but=records.spot(row["lon"], row["lat"]))
             if has["by"] in ("size", "typed", "share")
             else [],
@@ -587,8 +589,8 @@ def rests_on(has: dict, row: dict) -> str:
     return MAKERS if buildings.is_factory(row) else HOSTS if row["sqft"] >= 200_000 else SCALED
 
 
-def to_type(has: dict, factory: bool, filed: bool) -> str:
-    """What to do about the amps box, right under it. `filed` when there are permits, but none for the whole building."""
+def to_type(has: dict, factory: bool, silent: str = "") -> str:
+    """What to do about the amps box, right under it. `silent` names a record that leaves the building's amps out."""
     if has["by"] == "typed":
         return ""
     if has["by"] == "share":
@@ -600,8 +602,8 @@ def to_type(has: dict, factory: bool, filed: bool) -> str:
         return f"From {rests_on(has, {})}. What is there today {nameplate}."
     if has["by"] == "meter":
         return f"About what its meter points to. The real number {nameplate}."
-    if filed:
-        return f"The permits further down don't say what the whole building has. The real number {nameplate}."
+    if silent:
+        return f"{silent} say what the whole building has. The real number {nameplate}."
     if factory:
         return f"This is an average, and factories vary a lot. We found no public record of the real number, but it {nameplate}."
     return f"We found no public record of this one. The real number {nameplate}."
@@ -627,7 +629,9 @@ def usually(has: dict, row: dict, volts: float) -> str:
     elif has["by"] == "permit":
         told = on_permit(has["record"], whole, volts)
     elif has["by"] == "listing":
-        told = f"Its listing says this building has {amps_(whole)}{f' at {volts:,.0f} volts' if volts != service.VOLTS else ''}"
+        told = f"Its listing says this building has {amps_(has['record']['amps'])}"
+        if volts != service.VOLTS:
+            told += f" at {service.VOLTS} volts. That is {amps_(whole)} at {volts:,.0f} volts"
     elif has["by"] == "meter":
         m = has["record"]
         told = f"The {million(m['kwh'])} kWh on record for {m['year']} usually takes a service of about {amps_(whole)}"
@@ -698,14 +702,14 @@ def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, k
             )
         )
     if meter:
-        mean = meter["kwh"] / records.HOURS
+        mean, foot = meter["kwh"] / records.HOURS, meter["kwh"] / meter["sqft"]
         plant = ask_mw(kind, meter["sqft"]) / MARGIN / KINDS[kind]["swing"] * 1000
         more = f" The report counts {meter['sqft']:,} square feet, so it takes in more than this outline."
         rows.append(
             row(
                 f"What its meter counted in {meter['year']}",
                 f"{million(meter['kwh'])} kWh",
-                f"That is about {mean:,.0f} kW around the clock, or {meter['kwh'] / meter['sqft']:,.0f} kWh a square foot. "
+                f"That is about {mean:,.0f} kW around the clock, or {foot:,.{int(foot < 10)}f} kWh a square foot. "
                 f"{KINDS[kind]['one'].capitalize()} on that much floor would average about {plant:,.0f} kW."
                 + (more if meter["sqft"] > 1.1 * r["sqft"] else ""),
                 meter["to"].get("said") or f"Reported by the owner to {meter['to']['name']}",
@@ -759,7 +763,7 @@ def holds(has: dict) -> str:
         return "has"
     if has.get("main"):
         return "likely has"
-    return {"permit": "has on its permit", "listing": "is listed with"}.get(has["by"], "likely has")
+    return {"permit": "has by its permit", "listing": "has by its listing"}.get(has["by"], "likely has")
 
 
 def stated(has: dict) -> float:

@@ -128,3 +128,29 @@ def test_the_map_the_list_and_the_page_agree(web, engine):  # noqa: F811
         i = b.middles[tuple(map(float, spot.split(",")))]
         page = web.get("/api/building", params={**at(spot), "kind": "robotics"}).json()["service"]["share"]
         assert page == pytest.approx(float(share[i]), abs=0.02), spot
+
+
+def test_a_listing_is_quoted_in_its_own_amps(web):  # noqa: F811
+    spot, told = next((s, x) for s, x in SHOWN["listings"].items() if s not in SHOWN["permits"])
+    page = web.get("/api/building", params={**at(spot), "kind": "food", "volts": 208}).json()
+    theirs, here = f"{told['amps']:,.0f} amps at 480 volts", f"{page['service']['amps']:,.0f} amps at 208 volts"
+    assert f"Its listing says this building has {theirs}. That is {here}" in page["answer"]["why"]
+    assert not any("listed with" in f["text"] for f in page["fixes"])
+
+
+def test_a_meter_on_file_is_not_called_no_record(web, engine):  # noqa: F811
+    spot = next(
+        s
+        for s in SHOWN["meters"]
+        if s not in SHOWN["permits"]
+        and s not in SHOWN["listings"]
+        and engine._service(engine.buildings.at(*map(float, s.split(","))))[1] is None
+    )
+    page = web.get("/api/building", params=at(spot)).json()
+    assert page["service"]["by"] == "size" and page["service"]["note"].startswith("Its meter doesn't say")
+    assert " 0 kWh a square foot" not in str(page["record"]["rows"])
+
+
+def test_no_names_of_people_in_the_words():
+    words = " ".join(p["words"] for its in SHOWN["permits"].values() for p in its)
+    assert not any(n in words for n in ("INSPECTED", "Inspected by", "Pope", "Kenefick", "@gmail"))

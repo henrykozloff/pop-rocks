@@ -1235,10 +1235,15 @@ export class BlueprintView {
       title.textContent = back ? "Back to the street" : "From the street";
       value.textContent = mwText(Math.abs(v));
       used.textContent = `${percent(Math.abs(part))} of what ${m.bigger ? grown : count(amps) + " amps"} can carry`;
-      made.hidden = back;
+      made.hidden = back || this.tight;
       flow.color(back ? SUN : GRID);
       dial.set(clamp(part, -1, 1), back ? SUN : GRID);
     });
+  }
+
+  // A small window has room for the numbers only
+  private get tight() {
+    return this.size.w - this.left < 760 || this.size.h - this.below < 560;
   }
 
   // What this part of the grid makes its power from, under what comes in
@@ -1302,7 +1307,7 @@ export class BlueprintView {
         back = v < -site.mw * 0.002;
       title.textContent = (back ? "Back to the grid" : "From the grid") + wire;
       value.textContent = mwText(Math.abs(v));
-      made.hidden = back;
+      made.hidden = back || this.tight;
       flow.color(back ? SUN : GRID);
     });
   }

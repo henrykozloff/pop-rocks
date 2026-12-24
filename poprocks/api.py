@@ -172,6 +172,13 @@ FROM = {
     "size": "Guessed from its size",
 }
 
+# The same for a tenant, who gets a part of what the whole building has
+PART = {
+    "permit": "the amps on a city permit",
+    "listing": "the amps on its listing",
+    "meter": "the amps its meter points to",
+}
+
 SAYS = {
     "runs": "Likely",
     "just": "Only just",
@@ -254,7 +261,9 @@ def whose(r: dict, s: dict) -> str:
     """Who says how many amps there are."""
     if whole := r["share_of"] or (s["main"] and s["main"]["known"] and s["main"]["amps"]):
         return f"Even share of the {whole:,.0f} amps in your list"
-    return FROM["typed" if s["known"] else "size" if s["main"] else s["by"]]
+    if s["main"] and s["by"] in PART:
+        return f"Even share of {PART[s['by']]}"
+    return FROM["typed" if s["known"] else s["by"]]
 
 
 def aerial(at: dict) -> str:

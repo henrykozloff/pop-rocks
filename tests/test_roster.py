@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from poprocks import comps, listing, roster
-from poprocks.api import roster_csv
+from poprocks.api import roster_csv, whose
+from poprocks.places import abroad
 from poprocks.placing import core, halves
 
 REAL = list(csv.DictReader(open(Path(__file__).parents[1] / "data" / "truth" / "services.csv")))
@@ -759,3 +760,105 @@ def test_row_numbers_are_not_house_numbers(engine, mark):
     {mark}3 1301 Morse Ave, Elk Grove Village, IL"""
     assert [r["how"] for r in engine.roster(text, "robotics")["rows"]] == ["address"] * 3
     assert roster.street("8080 5 Mile Rd, Detroit, MI") == "8080 5 Mile Rd"
+
+
+def rows_of(*lines: str) -> list[tuple]:
+    """The start of each row's street with its size and amps."""
+    return [((r["street"] or "").split(",")[0], r["sqft"], r["amps"]) for r in roster.read("\n".join(lines))["rows"]]
+
+
+def test_a_named_building_among_addresses_keeps_its_own_numbers():
+    first, last = "3800 E Philadelphia St, Ontario, CA", "2500 N Plaza Dr, Visalia, CA"
+    got = rows_of(first, "Gateway Center, Fontana, CA, 60,000 SF, 6,000 amps", last)
+    assert got == [
+        ("3800 E Philadelphia St", None, None),
+        ("", 60000, 6000),
+        ("2500 N Plaza Dr", None, None),
+    ]
+    got = rows_of(f"{first}, 249,700 SF", "Gateway Center, Fontana, CA, 6,000 amps", f"{last}, 632,234 SF")
+    assert got == [
+        ("3800 E Philadelphia St", 249700, None),
+        ("", None, 6000),
+        ("2500 N Plaza Dr", 632234, None),
+    ]
+
+
+@pytest.mark.parametrize("name", ["Gateway Building 3", "The Property at Fontana", "Slover Ave Industrial Building"])
+def test_a_name_with_building_in_it_is_no_table_header(name):
+    lines = [
+        "3800 E Philadelphia St, Ontario, CA, 249,700 SF",
+        f"{name}, Fontana, CA, 60,000 SF",
+        "2500 N Plaza Dr, Visalia, CA, 632,234 SF",
+        "400 Maple Street, Commerce, TX, 306,300 SF",
+    ]
+    assert [r[1] for r in rows_of(*lines)] == [249700, 60000, 632234, 306300]
+    assert [r[1] for r in rows_of(lines[1], lines[0], *lines[2:])] == [60000, 249700, 632234, 306300]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        # The rest of the address, a line about it, a name over it and a name under it all stay with the address
+        (
+            "4000 Airport Rd",
+            "Memphis, TN, 200,000 SF, 2,000 amps",
+            "5000 Main St",
+            "Dallas, TX, 100,000 SF, 1,000 amps",
+        ),
+        (
+            "4000 Airport Rd, Irving, TX",
+            "200,000 SF, near Dallas, TX, 2,000 amps",
+            "5000 Main St, Dallas, TX",
+            "100,000 SF, 1,000 amps",
+        ),
+        (
+            "4000 AIRPORT RD, MEMPHIS, TN",
+            "200,000 SF AVAILABLE IN MAY, 2,000 AMPS",
+            "5000 MAIN ST, DALLAS, TX",
+            "100,000 SF, 1,000 AMPS",
+        ),
+        (
+            "Airport Center, Memphis, TN, 200,000 SF, 2,000 amps",
+            "4000 Airport Rd",
+            "Gateway, Dallas, TX, 100,000 SF, 1,000 amps",
+            "5000 Main St",
+        ),
+        (
+            "4000 Airport Rd",
+            "Airport Center, Memphis, TN, 200,000 SF, 2,000 amps",
+            "5000 Main St",
+            "Gateway, Dallas, TX, 100,000 SF, 1,000 amps",
+        ),
+    ],
+)
+def test_two_lines_about_one_building(lines):
+    assert [r[1:] for r in rows_of(*lines)] == [(200000, 2000), (100000, 1000)]
+
+
+def test_an_address_over_the_table_is_a_row_too():
+    text = "3800 E Philadelphia St, Ontario, CA, 249,700 SF\nAddress,City,State,SF\n2500 N Plaza Dr,Visalia,CA,632234\n400 Maple St,Commerce,TX,306300"
+    assert [(r["street"], r["sqft"]) for r in roster.read(text)["rows"]] == [
+        ("3800 E Philadelphia St", 249700),
+        ("2500 N Plaza Dr", 632234),
+        ("400 Maple St", 306300),
+    ]
+
+
+def test_a_province_in_the_state_column_is_not_a_town_of_ours():
+    head = "Address|City|State|SF"
+    towns = lambda row: table(head, row, "2500 N Plaza Dr|Visalia|CA|632,234")["rows"][0]["towns"][0]
+    assert abroad(towns("50 King St|Hamilton|ON|100,000")) and abroad(towns("50 King St|Hamilton|Ontario|100,000"))
+    assert towns("3800 E Philadelphia St|Ontario|CA|249,700") == "Ontario CA"
+
+
+def test_a_greeting_or_on_site_parking_loses_nothing(engine):
+    text = "Hi,\n\nSee our Dallas, TX openings below:\n4441 Logistics Drive - 194,700 SF, on-site parking\n4747 Leston Avenue - 193,800 SF, hi-bay"
+    found = engine.roster(text, "robotics")["rows"]
+    assert len(found) == 2 and all(r["how"] in ("address", "street") and r["place"] == "Dallas, TX" for r in found)
+
+
+def test_a_tenants_row_names_the_record_its_share_comes_from():
+    row = {"share_of": None}
+    says = lambda by: whose(row, {"known": False, "main": {"known": False, "amps": 4000}, "by": by})
+    assert says("permit") == "Even share of the amps on a city permit"
+    assert says("size") == "Guessed from its size"
