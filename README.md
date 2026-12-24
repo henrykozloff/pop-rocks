@@ -28,7 +28,8 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and the floor they add lights up in amber, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Says how long that takes.** A line of years shows how long a roof with a battery, or a bigger service, has taken others, from what utilities and national labs publish. Flip on the new service and the whole blueprint lights up, new transformers included.
 - **Works back from a date.** Say which month the client has to be running, and every answer says what to count on by then, and the last month it still makes sense to ask the utility for more. Searches, pasted lists and the saved comparison all rank by it.
-- **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 4,344 show what their meter counted in a year, with a link to the record.
+- **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 4,348 show what their meter counted in a year. Each one names the record and links to where the city or state publishes them.
+- **Says what the power is made from.** Gas, solar, water or the atom: each report shows what the power plants in that part of the grid ran on over the newest full year EPA has added up, and the blueprint says it on the line coming in from the street.
 - **Checks its guess in front of you.** Beside its own guess, each building shows four real listings closest in size, with the amps they state and a link to each page.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
 - **Finds buildings for a need.** Type a town or a state instead of an address, then how many square feet your client wants to automate. It lists the 24 best fits, each with its roof height, its use and whether it likely runs all of the need, only just would, or would if the lease promises more than an even share of the power. The map rings say the same. When no single building could do it, it says how many smaller ones would. The list downloads as a spreadsheet.
@@ -54,7 +55,7 @@ public data ──> Python build scripts ──> data/app, data/buildings.db, da
 
 **What the automation takes.** An automated plant never stops, so five kinds of factory are planned from 521 real ones that hardly do. Engineers visited them for the Department of Energy and wrote down the peak on their power bills. A bigger plant takes less for each square foot, and the plan follows that. Robot warehouses come from the public meters of nine real ones, counted by the floor and by the roof, since most have robots on several levels. Battery cells come from what two real plants asked for, chips from EIA's manufacturing survey, and cold stores and plain warehouses from EIA's survey of commercial buildings.
 
-**The share of the floor.** The part that isn't automated goes on as a plain warehouse and still takes some power. What is left runs the automation. The answer is the biggest share that stays under the service in every hour of a typical day in each month, with the building's cooling following the local weather. Solar and a battery only count for what they would do on a dull day, one of the three darkest in a usual month, taken from NASA's daily sunlight since 2001.
+**The share of the floor.** The part that isn't automated goes on as a plain warehouse and still takes some power. What is left runs the automation. The answer is the biggest share that stays under the service in every hour of a typical day in each month, with the building's cooling following the local weather. Solar and a battery only count for what they would do on a dull day, one of the three darkest in a usual month, taken from NASA's daily sunlight since 2001. Panels cover a bit under half of the roof, which is what the National Renewable Energy Laboratory found a big building has room for.
 
 **Whether the grid outside can bring more.** Where a utility publishes its spare capacity, that number decides for loads up to 10 MW. Everywhere else a rule of thumb looks for a substation strong enough and close enough: 60 kV and up for 10 MW, 100 kV for 50 MW, 220 kV for 300 MW. Past 300 MW, nothing is ever a likely yes.
 
@@ -71,9 +72,9 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 | Published by someone else | Worked out by Pop Rocks |
 | --- | --- |
 | Building outlines, heights and addresses | The service a building likely has, until a permit, its meter or you say what it really is |
-| The service on 307 buildings' city permits, and a year on the meter of 4,344 | How much a service has to carry to let that much through |
+| The service on 307 buildings' city permits, and a year on the meter of 4,348 | How much a service has to carry to let that much through |
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
-| Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power the automation needs, from real meters, power bills and the EIA surveys |
+| Spare capacity in two utility areas (Southern California Edison and Con Edison) | The power the automation needs, from real meters, power bills and the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
 | Land cover, height, freeways, rail, pipelines, jobs and pay | The score, and which land counts as open and flat |
 
@@ -90,7 +91,7 @@ It is a screen, not a utility study. A likely yes means the wires nearby are the
 
 So it is a fair starting point for a warehouse and a loose one for a factory, which is why the app shows what half and twice as many amps would mean. Only the step at a million square feet was set with these listings in view. They also lean toward buildings that have something to brag about, because a listing with weak power tends not to mention it. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
 
-**Some buildings don't need the guess.** When someone puts in a new electrical service, the city's permit often says how big it is. Pop Rocks read the permits of 26 cities and two counties, and found 511 of its buildings in them. For 307 the permit covers the whole building, so the app starts from that number, names the permit and links to it. Each one was read twice, separately, and only kept where both readings agree. Another 4,344 buildings have a year on the meter that their owner had to report. The app shows it, and when a meter proves the guess too small, the guess goes up.
+**Some buildings don't need the guess.** When someone puts in a new electrical service, the city's permit often says how big it is. Pop Rocks read the permits of 26 cities and two counties, and found 511 of its buildings in them. For 307 the permit covers the whole building, so the app starts from that number, names the permit and links to the city's file of them. Each one was read twice, separately, and only kept where both readings agree. Another 4,348 buildings have a year on the meter, nearly all because their owner had to report it. The app shows it, and when a meter says the guess is too small, the guess goes up.
 
 The permits are also a second test of the guess. The middle one has 1.67 times what Pop Rocks would have guessed, and 62% fall between half and twice. Part of that is who files a permit: people who want more power, and only services of 600 amps and up were looked for. So a building with no record may well have more than the guess says, and seldom less. For the 23 buildings with both, a year on the meter always fits through the service on the permit.
 
@@ -142,7 +143,18 @@ Asked for its ten best spots in each hidden region, 85 of 90 were real factories
 
 This says the model knows what factory land looks like. It doesn't say a given site is for sale or can be powered, which is why it is only 10 points of the score.
 
-## Run it
+## Get it
+
+| Your Mac | Download |
+| --- | --- |
+| Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
+| Intel chip | [PopRocks-mac-x64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
+
+Open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
+
+Everything stays on your computer. There is no account and no API key, and it works offline.
+
+## Run it from the code
 
 You need Python 3.11 or newer and Node 22.12 or newer.
 
@@ -155,15 +167,11 @@ npm install && npm run build
 python -m poprocks --open
 ```
 
-Everything stays on your computer. There is no account and no API key, and it works offline.
-
 To change the web app, keep `python -m poprocks` running and start `npm run dev` beside it. The tests run with `pip install -r requirements-dev.txt` and `python -m pytest`, and `python scripts/sweep.py` opens a thousand random buildings to look for anything that breaks.
 
 ### The Mac app
 
-`npm run desktop` opens it in its own window. `npm run package:dmg` packs everything into a .dmg that needs neither Python nor Node. It builds for the kind of chip it runs on, and the app needs macOS 14 or later.
-
-The [download on the releases page](https://github.com/hkozloff4/pop-rocks/releases) is still version 1.3, the older power map. This version hasn't been released yet.
+`npm run desktop` opens it in its own window. `npm run package:dmg` packs everything into a .dmg that needs neither Python nor Node. It builds for the kind of chip it runs on.
 
 An app you build yourself isn't registered with Apple, so the first time you open it your Mac says it can't verify it. To open it:
 
@@ -178,7 +186,7 @@ If it opens and something goes wrong later, it writes down what happened in `~/L
 
 ### Signed releases
 
-The Release workflow signs the Mac app with an Apple Developer ID and has Apple notarize it, so it opens with a double click and no Open Anyway step. It needs five repository secrets, added under **Settings > Secrets and variables > Actions**. Without them the workflow still builds the app, just unsigned, and says so in the run.
+The Release workflow signs the Mac app with an Apple Developer ID and has Apple notarize it, so it opens with a double click and no Open Anyway step. It needs five repository secrets, added under **Settings > Secrets and variables > Actions**. Without them it stops and says which are missing.
 
 | Secret | What goes in it |
 | --- | --- |
@@ -196,7 +204,7 @@ To make them, on a Mac with a paid [Apple Developer Program](https://developer.a
 4. At [account.apple.com](https://account.apple.com), go to **Sign-In and Security > App-Specific Passwords** and generate one for `APPLE_APP_PASSWORD`.
 5. Find the Team ID under **Membership details** on your [developer account](https://developer.apple.com/account) page.
 
-Raise the version in `package.json`, then run Release from the Actions tab with a matching tag. It won't replace a release that is already out. Notarizing takes a few extra minutes per file while Apple checks the app.
+Raise the version in `package.json` and give it a part of its own in `CHANGELOG.md`, then run Release from the Actions tab with a matching tag. It builds for both kinds of chip, opens each app straight from its .dmg to see that it works, and leaves the files on a draft that nobody else can see. Look it over and press **Publish release**. It won't replace a release that is already out. Notarizing takes a few extra minutes per file while Apple checks the app.
 
 To sign a build on your own Mac instead, keep the certificate in your keychain and set the `APPLE_` secrets from the table as environment variables before `npm run package:dmg`.
 
@@ -214,6 +222,7 @@ python scripts/build_buildings.py         # outlines and addresses of big buildi
 python scripts/data/fetch_land.py streets # the streets around those buildings
 python scripts/build_streets.py           # writes data/app/streets.npz
 python scripts/build_records.py           # city permits and meters, writes data/app/records.json
+python scripts/build_mix.py               # what each part of the grid makes its power from, writes data/app/mix.json
 python scripts/build_map.py               # packs the map for three.js
 ```
 
@@ -233,7 +242,7 @@ The site model is trained in `training/`: `build_training.py` measures the real 
 
 ## Data
 
-Substations are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and buildings, streets, addresses and land use are from [Overture Maps](https://overturemaps.org/) (both ODbL). Transmission lines are HIFLD's. Power plants, prices and the energy surveys are EIA's. Land cover is [ESA WorldCover 2021](https://esa-worldcover.org/) (CC BY 4.0), terrain is from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on USGS data, and sun and temperature are [NASA POWER](https://power.larc.nasa.gov/)'s. Queues come from Berkeley Lab, rail, freeways and pipelines from the US Department of Transportation, jobs from BLS, flood zones from FEMA, and towns from GeoNames (CC BY 4.0). Spare capacity is from Southern California Edison, Con Edison, National Grid and Rhode Island Energy.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org/). Power plants, prices and the energy surveys are EIA's, the lines are HIFLD's, the grid's yearly mix is EPA's, and sun and temperature are NASA's. [CREDITS.md](CREDITS.md) thanks everyone else and says what each of them asks for. [data/MANIFEST.md](data/MANIFEST.md) lists every file with its address and date.
 
 ## Why "Pop Rocks"?
 
@@ -241,4 +250,4 @@ The candy crackles when it hits your tongue. A good building does the same when 
 
 ## License
 
-MIT
+The code is MIT. The data keeps its publishers' terms, listed in [CREDITS.md](CREDITS.md).

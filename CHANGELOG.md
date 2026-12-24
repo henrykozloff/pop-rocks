@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (December 2026)
 
 ### A new app
 - Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 219,145 big American buildings, pick what to run in it, and see the share of the floor its power can carry
@@ -17,7 +17,8 @@
 - Every answer that rests on a guess says what half or twice as many amps would mean
 - See how long a bigger service, or a roof with a battery, has taken others, and light the whole floor on the new service in the blueprint
 - Pick the month a client has to be running, see what to count on by then and by which month to ask the utility. Searches, lists and saved buildings rank by it
-- 307 buildings start from the service on their own city permit and 20 from the one on their own listing instead of a guess, and 4,344 show what their meter counted in a year. Each links to the record
+- 307 buildings start from the service on their own city permit and 20 from the one on their own listing instead of a guess, and 4,348 show what their meter counted in a year. Each names the record and links to where it is published
+- See what the local grid makes its power from, gas, solar, water, wind, coal or nuclear, on the page and on the line coming into the blueprint
 - Four real listings closest in size sit beside every guess, with their stated amps and a link
 - Take a roof of solar and a battery for what they do on a dull day, and see the number, the bar and the lit floor move together
 - The blueprint gives the building's size, what each stage draws, where the power stops, and how far half or twice the amps would reach
@@ -44,6 +45,7 @@
 ### Gone
 - The six everyday uses, the CSV upload, water systems, brownfields, ports and the county parcel lists. They belonged to the older, broader map
 - Sites saved in 1.3 don't carry over
+- Spare capacity from National Grid and Rhode Island Energy, whose terms don't let anyone pass it on. Southern California Edison's and Con Edison's stay
 - The Mac app needs macOS 14 or later
 
 ## 1.3.0 (December 2026)
@@ -67,10 +69,10 @@
 - Substations now come from OpenStreetMap, with names, owners and voltages. Where OpenStreetMap has none within a mile, the old estimate from line ends stays and is marked as estimated
 - Spare capacity for Con Edison (New York City, Westchester), National Grid (upstate New York and Massachusetts) and Rhode Island Energy joins SCE, all in one schema in MW. Where no utility publishes it, the site report says so
 - Every site report names the utility that serves it, its 2025 industrial power price (EIA-861) and the county's interconnection queue (Berkeley Lab)
-- Zoning for the ten Atoms markets: the district under a site and whether it likely allows a warehouse, depot, factory or heavy plant, plus an industrial zoning layer on the map. Houston and Texas outside cities are called out as unzoned. Best spots skip land zoned against the building
+- Zoning for ten metro areas: the district under a site and whether it likely allows a warehouse, depot, factory or heavy plant, plus an industrial zoning layer on the map. Houston and Texas outside cities are called out as unzoned. Best spots skip land zoned against the building
 - Utility service areas as a map layer
 - Freight rail on the map and in the site report: the nearest line, who owns it, which railroads can run on it, and the nearest rail to truck terminal (BTS/FRA)
-- FEMA 100 year flood zones for the ten Atoms markets, on the map and in the site report, with floodways called out
+- FEMA 100 year flood zones for the same ten, on the map and in the site report, with floodways called out
 - The water system that serves each site (EPA service areas for the lower 48), and EPA brownfields within 1 and 3 miles, with a brownfields map layer
 - Zoning for unincorporated LA County
 - Freight rail distance is a new input to all three site models
@@ -93,7 +95,7 @@ The first full version of Pop Rocks.
 - Five building types (Kitchen, Warehouse, Fleet depot, Factory and Heavy plant), each with the grid it needs
 - **Find the best spots in view** tests about 100 points in the current view and pins the top five
 - Address search through the US Census Bureau Geocoder, plus city and county search
-- Ten preset markets where Atoms has offices or announced work
+- Ten preset markets
 
 ### Judging a site
 - A site report with what the grid can support, the scores, a written description of the land and a chat box under it

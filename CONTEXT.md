@@ -1,7 +1,7 @@
 # Context for whoever works on Pop Rocks next
 
-Read this first, then `data/MANIFEST.md`. This file says what Pop Rocks is, how it is built, what the owner
-wants it to look like, and what to do next.
+Read this first, then `data/MANIFEST.md`. This file says what Pop Rocks is, how it is built, how it should
+look, and what is still missing.
 
 ## What it is
 
@@ -9,14 +9,11 @@ Pop Rocks answers one question about a real building: how much automation can it
 You type an address or click a building on the map, pick what to run in it, and a hologram of the building rises on its true
 outline and lights up as far as its power reaches. The older search for open land is still there behind a quiet link.
 
-It is a portfolio project: Henry's words are "a personal project to show im technical" and "a real estate x ai/robotics
-buildout tool". It should be impressive to look at and poke at, and still do something useful. It is not for one company
-any more (it began as a demo for the site team at Atoms).
+It is a personal project that shows what public data, Python and three.js can do on a real problem. It should be impressive to
+look at and poke at, and still do something useful.
 
 The problem, in one breath: warehouses were wired for lights and forklifts, listings rarely say what a building can carry,
-and by the time an electrician finds out the lease is on the table. Henry said "you need to decide the goal of this software
-and it has to be something useful" and "youll always have an ever changing goal so refinement continues" (December 23, 2026),
-so the purpose is ours to keep sharpening. Don't ask him to settle it.
+and by the time an electrician finds out the lease is on the table.
 
 ## How it is built
 
@@ -51,6 +48,7 @@ What each part of the engine decides:
   Energy visits), at 200,000 square feet, less for each one in a bigger plant. Robot warehouses use the meters of nine real ones,
   battery cells the loads two real plants asked for, chips EIA's manufacturing survey, cold stores its commercial one. All times
   1.2 to ask the utility for. `scripts/benchmark_meters.py` prints the plan against the meters.
+- `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
 - `scout.py`: the score. Power 35, land 15, workers 15, price 15, freight 10, looks like factory land 10. Cut in half when the
@@ -81,30 +79,25 @@ What each part of the engine decides:
   Run it before a release.
 - Site ids are made from the coordinates, so a saved site means the same field after the list is rebuilt.
 
-## The owner's design rules (keep to them)
+## How it should look
 
-- No icons, no tabs, no double filters, no bubbles, no "1 2 3" steps. One scrolling side panel.
-- It should not look obviously AI made. Keep it simple.
-- Colors: electric green and deep pine (Henry, December 23, 2026, "green and energy related"). Pine ink `#0B1F17`, green
-  `#16C479`, glow `#4DF5A5`, green text `#0B6B45`, page `#F3F8F5`, night `#05130D`. Power has one color per source
-  everywhere: grid green, battery blue, sun amber.
-- The look he pointed to is https://useagave.com: pale page, dotted US map, ringed markers, white rounded cards.
-- The map stays central ("the map visual i think was still a winner?").
+- One scrolling side panel. No icons, no tabs, no double filters, no bubbles and no numbered steps.
+- Colors: electric green and deep pine. Pine ink `#0B1F17`, green `#16C479`, glow `#4DF5A5`, green text `#0B6B45`, page
+  `#F3F8F5`, night `#05130D`. Power has one color per source everywhere: grid green, battery blue, sun amber.
+- A pale page with a dotted US map, ringed markers and white rounded cards. The map stays central.
 - The blueprint is a hologram of power in and out, not a realistic building. Light means power: what has none is gray pencil,
   what the roof or the battery adds wears their color, and a line's cross section grows with the megawatts in it. The wires
   come from `one_line` in `layout.py`, so nothing is drawn twice.
-- The logo is Block P, his pick. `brand/logo.svg` is the source: change it, then run `npm run icons`. Keep it flat.
-- The name stays Pop Rocks for now.
-- No underwriting feature. Don't bring it back or suggest it.
-- No local AI for now. It may come back later.
+- The logo is a flat Block P. `brand/logo.svg` is the source: change it, then run `npm run icons`.
+- No underwriting feature, and no local AI for now.
 - Writing: plain words, no em dashes, no middle dots as separators, no lists of three.
 
 ## Working rules
 
-- Commit as hkozloff4, with no co-author lines. Small, clear commits.
-- He likes changes pushed to main, once he has said yes. Don't cut a release unless he asks. The public download is still 1.3.
-- Only public data from the publisher's own site, logged in `data/MANIFEST.md`. Never invent a number, and say so in the app
-  when something isn't covered.
+- Small, clear commits. The tests and the packaged Mac app both have to pass on GitHub before anything goes to main.
+- Only public data from the publisher's own site, except the power lines, logged in `data/MANIFEST.md`. Read a publisher's
+  terms before its data goes in, and add what it asks for to `CREDITS.md`, which the app shows too. Never invent a number,
+  and say so in the app when something isn't covered.
 
 ## Known gaps
 
@@ -114,7 +107,9 @@ What each part of the engine decides:
   its town. Most are called by the street they stand on. Their town is a neighbor's (right 94 times in 100) or, with none
   within 3 km, the closest ZIP code's (75 in 100).
 - The two robot warehouse loads rest on nine buildings, eight of them Amazon's. Nothing public says which buildings are for lease.
-- Spare capacity is published for five utility areas only. PG&E and SDG&E need free accounts the owner has to make.
+- Spare capacity covers Southern California Edison and Con Edison only. National Grid and Rhode Island Energy publish theirs, but
+  their terms forbid passing it on without written permission. PG&E and SDG&E need free accounts.
+- What the grid runs on is a yearly mix for one of 22 regions, from 2023, the newest EPA has. It says nothing about one hour.
 - Zoning and flood maps cover ten metro areas (`data/markets.json`). The zoning readings in `data/zoning_districts.csv`
   are all `verified=no`, and the app says so.
 - Land cover is from 2021. `build_sites.py` drops land with a big building on it since (Overture, December 2026), but a site
