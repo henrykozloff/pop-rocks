@@ -3,6 +3,7 @@ import * as api from "./api";
 import type {
   Ask,
   Check,
+  Compared,
   Fit,
   Found,
   Match,
@@ -88,6 +89,7 @@ export function App() {
   const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
+  const [beside, setBeside] = useState<Compared[]>([]); // the saved buildings, all running the same thing
   const [saving, setSaving] = useState(false);
   const [clicked, setClicked] = useState<Clicked | null>(null);
   const [busy, setBusy] = useState("");
@@ -444,6 +446,7 @@ export function App() {
   const { view } = page;
 
   // The map shows buildings, unless someone is looking for open land
+  const compared = page.view === "saved" && saved.some((s) => s.building);
   const ranked = page.view === "ranked" && !!page.roster?.rows.some((r) => r.how !== "lost");
   const onLand = view === "land" || view === "list" || view === "site";
   useEffect(() => stage.current?.map.show(onLand ? "land" : "floor"), [onLand]);
@@ -494,7 +497,10 @@ export function App() {
                   : [],
               )
             : page.view === "saved"
-              ? saved
+              ? saved.map((s) => {
+                  const b = beside.find((b) => b.ids.includes(s.id));
+                  return b ? { ...s, level: ringOf(b.service.share) } : s;
+                })
               : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
@@ -504,7 +510,7 @@ export function App() {
     else if (page.view === "find" && spots.length) s.map.frame(spots, page.need.where?.states ? 260 : 14);
     else if (where) s.map.frame(rings.length ? rings : [where]);
     else s.map.home();
-  }, [page, page.view === "saved" && saved]);
+  }, [page, page.view === "saved" && saved, page.view === "saved" && beside]);
 
   // The states being searched get a darker outline
   useEffect(
@@ -734,6 +740,7 @@ export function App() {
             onBuilding={openBuilding}
             onForget={(ids) => change(forget(ids))}
             onLight={(id) => stage.current?.map.light(id)}
+            onFound={setBeside}
           />
         )}
         {facts && page.view === "building" && (
@@ -784,7 +791,7 @@ export function App() {
         (onLand ? (
           <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
         ) : (
-          <FloorLegend sky={sky} near={close} rings={view === "find" ? NEED : ranked ? FLOOR : null} />
+          <FloorLegend sky={sky} near={close} rings={view === "find" ? NEED : ranked || compared ? FLOOR : null} />
         ))}
       <div hidden>
         <div className="spot" ref={card}>

@@ -17,9 +17,11 @@ type Props = {
   onBuilding: (at: { lon: number; lat: number }, fit: Fit) => void;
   onForget: (ids: number[]) => void;
   onLight: (id: number | null) => void;
+  onFound: (found: Compared[]) => void; // for their rings on the map
 };
 
-export function SavedSites({ facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onLight }: Props) {
+export function SavedSites(props: Props) {
+  const { facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onLight, onFound } = props;
   const land = rows.filter((s) => !s.building);
   const [all, setAll] = useState<(Compared | Gone)[]>([]);
   const found = all.filter((b): b is Compared => !("gone" in b)),
@@ -30,7 +32,7 @@ export function SavedSites({ facts, rows, kind, by, onKind, onBy, onOpen, onBuil
     let live = true;
     if (buildings)
       api.compare(kind, by).then(
-        (f) => live && (setAll(f), setProblem("")),
+        (f) => live && (setAll(f), setProblem(""), onFound(f.filter((b): b is Compared => !("gone" in b)))),
         (e) => live && setProblem(e.message),
       );
     return () => void (live = false);
@@ -53,8 +55,20 @@ export function SavedSites({ facts, rows, kind, by, onKind, onBy, onOpen, onBuil
       {facts.trouble && <p className="problem">{facts.trouble}</p>}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
-        <Versus facts={facts} kind={kind} by={by} onKind={onKind} onBy={onBy} text={() => sheet(facts, kind, found)}>
+        <Versus
+          facts={facts}
+          kind={kind}
+          by={by}
+          onKind={onKind}
+          onBy={onBy}
+          text={found.length ? () => sheet(facts, kind, found) : null}
+        >
           {problem && <p className="problem">{problem}</p>}
+          {!all.length && !problem && (
+            <p className="lead" role="status">
+              Reading your buildings
+            </p>
+          )}
           <ol>
             {found.map((b) => (
               <li key={b.ids[0]}>
@@ -123,7 +137,7 @@ export function SavedSites({ facts, rows, kind, by, onKind, onBy, onOpen, onBuil
 
 // Every saved building gets the same job, so the bars can be read against each other
 type VersusProps = Pick<Props, "facts" | "kind" | "by" | "onKind" | "onBy"> & {
-  text: () => string;
+  text: (() => string) | null; // nothing to copy until the answers are in
   children: React.ReactNode;
 };
 function Versus({ facts, kind, by, onKind, onBy, text, children }: VersusProps) {
@@ -137,7 +151,7 @@ function Versus({ facts, kind, by, onKind, onBy, text, children }: VersusProps) 
       </div>
       <By by={by} onBy={onBy} />
       {children}
-      <Copy text={text} />
+      {text && <Copy text={text} />}
     </>
   );
 }
