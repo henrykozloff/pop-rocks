@@ -496,7 +496,7 @@ class Engine:
         `grown` works out the bigger service too, which only a building's own page shows."""
         lon, lat, sqft = row["lon"], row["lat"], space or row["sqft"]
         want = {"kind": kind, "sqft": sqft, "mw": mw or ask_mw(kind, sqft), "own_mw": bool(mw)}
-        facts = self._facts(lon, lat)
+        facts = self._facts(lon, lat, row["city"])
         if facts["county_key"] is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
@@ -524,8 +524,8 @@ class Engine:
         return {"facts": facts, "plant": want, "has": has, "ifs": ifs, "plan": plan, "running": running, "need": need}
 
     @lru_cache(maxsize=512)
-    def _facts(self, lon: float, lat: float) -> dict:
-        return self.atlas.facts(lon, lat, close=True)
+    def _facts(self, lon: float, lat: float, town: str = "") -> dict:
+        return self.atlas.facts(lon, lat, True, town)
 
     @lru_cache(maxsize=64)
     def _building(

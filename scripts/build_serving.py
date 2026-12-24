@@ -31,6 +31,7 @@ import csv, json, re, sqlite3, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from shapely import points
 from shapely.geometry import Point, shape
 from shapely.strtree import STRtree
 
@@ -38,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "data" / "app"
 CLEAN = ROOT / "data" / "clean"
 sys.path.insert(0, str(ROOT))
-from poprocks.serving import Serving  # noqa: E402
+from poprocks.serving import OWNED, Serving, town_of  # noqa: E402
 
 # Words that say nothing about which utility it is
 GENERIC = set(
@@ -95,6 +96,35 @@ BRANDS = {
 
 # They own substations everywhere and sell to other utilities, not to a building
 WHOLESALE = re.compile(r"east kentucky power|vermont electric power|transmission", re.I)
+
+
+# A city's own utility rarely owns the substations around it. Its territory only counts as its city limits when it is
+# no bigger than a city, about 200 square miles, and at least half of the buildings in it are filed under that city
+CITY_DEG = 0.05
+# These sell power to a few blocks or one business park, or are drawn far past their limits, and the big utility has
+# the rest
+PARTLY = {
+    16612: "San Francisco",
+    17265: "Sioux Falls",
+    4390: "Corona",
+    55787: "Moreno Valley",
+    55962: "Victorville",
+    56224: "Rancho Cucamonga",
+    7908: "Hagerstown",
+}
+
+
+def city_limits(props, tree, buildings):
+    """The city utilities drawn along their city limits."""
+    inside, own = Counter(), Counter()
+    rows = buildings.execute("select lon, lat, city, state from buildings where city != ''").fetchall()
+    which, where = tree.query(points([r[:2] for r in rows]), predicate="within")
+    for row, i in zip(which, where):
+        p = props[i]
+        if p["type"] in OWNED and p["area"] < CITY_DEG and p["id"] not in PARTLY:
+            inside[int(i)] += 1
+            own[int(i)] += (town_of(rows[row][2]), rows[row][3]) == (town_of(p["name"]), p["state"])
+    return sorted(i for i, n in inside.items() if own[i] >= n / 2)
 
 
 def words(name):
@@ -163,7 +193,8 @@ def main():
         for row in csv.DictReader(open(ROOT / "data" / "raw" / "rates" / f"{kind}_zipcodes_2024.csv")):
             if (i := by_id.get(int(row["eiaid"]))) is not None:
                 in_zip[row["zip"].zfill(5)].add(i)
-    middles = sqlite3.connect(ROOT / "data" / "buildings.db").execute(
+    buildings = sqlite3.connect(ROOT / "data" / "buildings.db")
+    middles = buildings.execute(
         "select substr(zip, 1, 5), avg(lon), avg(lat) from buildings where zip != '' group by 1"
     )
     zips = [(round(x * 1000), round(y * 1000), sorted(in_zip[z])) for z, x, y in middles if z in in_zip]
@@ -183,6 +214,7 @@ def main():
         "y": [p[1] for p in proof],
         "u": [p[2] for p in proof],
         "beyond": len(set(beyond)),  # how many at the end are outside their owner's territory
+        "cities": city_limits(props, tree, buildings),
         "zips": {"x": [z[0] for z in zips], "y": [z[1] for z in zips], "u": [z[2] for z in zips]},
         "prices": prices,
         "averages": averages,

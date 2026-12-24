@@ -16,7 +16,7 @@ Writes data/clean/eia861_industrial_price.csv too (small, kept in git).
 
 Usage (from the repo root):
   python3 scripts/build_utilities.py
-  python3 scripts/build_utilities.py --redraw    only puts right the outlines in REDRAWN, in the file that is here
+  python3 scripts/build_utilities.py --redraw    only puts right what this script knows to be wrong, in the file that is here
 """
 
 import csv, json, sys
@@ -60,13 +60,16 @@ REDRAWN = [
     (15248, "Marion|OR", True),
 ]
 MBTA = 49848  # Boston's transit agency, which powers its own trains
+# The city sold its wires in December 2018:
+# https://newsroom.fpl.com/2018-06-05-FPL-receives-final-approval-to-purchase-the-City-of-Vero-Beach-electric-system-and-welcome-35-000-new-customers-this-fall
+VERO_BEACH = 19804
 
 
 def sells(p):
     """Whether a building can be its customer. Some co-ops and agencies sell only to other utilities, and some to one
     big plant."""
     n = lambda k: float(p.get(k) or 0)  # below zero is how the file says "not known"
-    if p["type"] in NEVER or str(p["id"]) == str(MBTA) or 0 < n("customers") <= 3:
+    if p["type"] in NEVER or str(p["id"]) in (str(MBTA), str(VERO_BEACH)) or 0 < n("customers") <= 3:
         return False
     if p["type"] == "INVESTOR OWNED" and n("retail_mwh") < 0:
         return True  # a Texas wires company feeds the building, and somebody else bills it
@@ -188,6 +191,7 @@ def main():
 if __name__ == "__main__":
     if "--redraw" in sys.argv:
         whole = json.loads(OUT.read_text())
+        whole["features"] = [f for f in whole["features"] if f["properties"]["id"] != VERO_BEACH]
         redraw(whole["features"])
         OUT.write_text(json.dumps(whole, separators=(",", ":")))
     else:

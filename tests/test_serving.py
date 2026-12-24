@@ -44,3 +44,36 @@ def test_a_city_that_runs_its_own_utility_keeps_it(engine):
     found = engine.atlas.serving.describe(-118.21, 34.0, "CA")
     assert found["name"] == "Vernon Public Utilities" and not found["sure"]
     assert "Southern California Edison" in found["others"]
+
+
+@pytest.mark.parametrize(
+    "spot, state, town, utility",
+    [
+        ((-84.93844, 34.78844), "GA", "Dalton", "Dalton Utilities"),
+        ((-84.53384, 33.92887), "GA", "Marietta", "City of Marietta"),
+        ((-77.86803, 35.76022), "NC", "Wilson", "City of Wilson"),
+        ((-89.09975, 41.92374), "IL", "Rochelle", "Rochelle Municipal Utilities"),
+        ((-88.26819, 41.867), "IL", "Batavia", "City of Batavia"),
+    ],
+)
+def test_a_towns_own_utility_is_never_left_out(engine, spot, state, town, utility):
+    """The territory map draws these towns' utilities small or not at all, so the big one around them isn't a safe call."""
+    found = engine.atlas.serving.describe(*spot, state, town)
+    assert utility == [found["name"], *found["others"]][0 if found["name"] == utility else 1] and not found["sure"]
+
+
+@pytest.mark.parametrize(
+    "spot, state, town, utility",
+    [
+        (
+            (-122.39679, 37.63734),
+            "CA",
+            "San Francisco",
+            "PG&E (Pacific Gas & Electric)",
+        ),  # the city's own serves the city
+        ((-80.4145, 27.64815), "FL", "Vero Beach", "Florida Power & Light"),  # which bought the city's own in 2018
+    ],
+)
+def test_a_city_utility_that_serves_no_factories_is_not_named(engine, spot, state, town, utility):
+    found = engine.atlas.serving.describe(*spot, state, town)
+    assert found["name"] == utility and found["sure"]

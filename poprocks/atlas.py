@@ -413,7 +413,7 @@ class Atlas:
         way = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][round(math.degrees(math.atan2(east, north)) / 45) % 8]
         return f"{max(1, round(d))} mi {way} of {name}"
 
-    def facts(self, lon: float, lat: float, close: bool = False) -> dict:
+    def facts(self, lon: float, lat: float, close: bool = False, town: str = "") -> dict:
         """Everything a person would want to read about the spot."""
         county = self.county(lon, lat, close)
         state = county[-2:] if county else None
@@ -442,7 +442,7 @@ class Atlas:
             },
             "gas": {"mi": gs.mi, "operator": gas_names[gs.i]} if gs.mi <= CAP_MI else None,
             "city": {"mi": float(cd[city]), "name": self.city_name[city]},
-            "utility": self.serving.describe(lon, lat, state),
+            "utility": self.serving.describe(lon, lat, state, town),
             "queue_mw": self.queue_mw.get(county or "", 0),
             "labor": {
                 **self.pay(lon, lat, county or ""),

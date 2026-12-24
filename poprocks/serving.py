@@ -3,12 +3,16 @@
 Service territories overlap, so each one that covers the spot gets a vote from every point of proof
 nearby (a substation it owns, or a street on its own capacity map). Closer proof counts for more. They
 have holes too, so the utilities listed for the closest ZIP code get to say who is missing.
+
+A city that runs its own utility rarely owns the big substations around it, so proof alone would always hand it to the
+neighbor. Where its territory is drawn along its city limits, the city wins inside them.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -19,9 +23,21 @@ REACH_MI = 25.0  # how far proof counts
 BEYOND_MI = 5.0  # a utility drawn too small serves this far around a substation of its own outside its territory
 ZIP_MI = 8.0  # how far away the buildings of a ZIP code can be to speak for a spot
 SURE = 0.8  # share of the vote that makes the pick a safe one
+OWNED = {"City owned", "Public power district"}
+BESIDE_DEG = 0.1  # how far past its city limits a town's own utility could still be the one
+# What is left of "City of Batavia" and "Rochelle Municipal Utilities" without these is the town
+NOT_A_TOWN = re.compile(
+    r"\(\w+\)|\b(?:(?:city|town|village|borough) of|municipal\w*|electric\w*|light\w*|power|util\w*|water|sewer|gas"
+    r"|public|works|dep\w*|board|system|services?|plant|commission\w*|authority|and|of)\b|[^a-z ]"
+)
 # Where industry picks its own supplier. The price a utility reports there covers only the small customers
 # who never picked one, so the state average is closer to what a factory would pay.
 CHOICE = {"CT", "DE", "IL", "MA", "MD", "ME", "NH", "NJ", "NY", "OH", "PA", "RI", "TX"}
+
+
+def town_of(name: str) -> str:
+    """The town a utility is named after, and a town's own name written the same way."""
+    return "".join(NOT_A_TOWN.sub(" ", name.lower().replace("saint ", "st ")).split())
 
 
 class Serving:
@@ -45,6 +61,11 @@ class Serving:
         self.zip_x, self.zip_y = np.asarray(z["x"], dtype=float) / 1000, np.asarray(z["y"], dtype=float) / 1000
         self.zip_u = z["u"]
         self.prices, self.averages = s["prices"], s["averages"]
+        self.cities = set(s["cities"])  # the city utilities drawn along their city limits (scripts/build_serving.py)
+        self.towns: dict[tuple, list[int]] = {}
+        for i, p in enumerate(self.props):
+            if p["type"] in OWNED:
+                self.towns.setdefault((town_of(p["name"]), p["state"]), []).append(i)
 
     def territories(self, lon: float, lat: float) -> list[int]:
         """Everyone whose territory covers the spot."""
@@ -65,6 +86,9 @@ class Serving:
         cover = self.territories(lon, lat)
         best = self.pick(lon, lat, cover, skip_mi)[0]
         leader, sure, votes = self.pick(lon, lat, list(dict.fromkeys([*cover, *beyond])), skip_mi)
+        if city := self.cities.intersection(cover):
+            best = min(city, key=lambda i: self.props[i]["area"])
+            return best, sure and best == leader, votes, listed
         if listed and best not in listed:
             best, sure, votes = self.pick(lon, lat, list(dict.fromkeys([*cover, *beyond, *listed])), skip_mi)
         elif not listed and not votes.get(best):
@@ -105,8 +129,9 @@ class Serving:
         own = None if state in CHOICE else self.prices.get(f"{p.get('id')}|{state}")
         return (own, True) if own is not None else (self.averages.get(state), False)
 
-    def describe(self, lon: float, lat: float, state: str | None) -> dict | None:
-        """The utility's everyday name, its price, and who else it could be. The name is None where no retail utility is mapped."""
+    def describe(self, lon: float, lat: float, state: str | None, town: str = "") -> dict | None:
+        """The utility's everyday name, its price, and who else it could be. The name is None where no retail utility is
+        mapped. When the building's `town` runs a utility of its own, that one is always named."""
         best, _, votes, listed = self.who_at(lon, lat)
         if best is None:
             return {
@@ -125,6 +150,10 @@ class Serving:
         others = list(dict.fromkeys(n for n in map(name_of, sorted(votes, key=lambda i: -votes[i])) if n != name))
         total, same = sum(votes.values()), sum(v for i, v in votes.items() if name_of(i) == name)
         alone = not others or total > 0 and same / total >= SURE
+        spot, own = self._Point(lon, lat), self.towns.get((town_of(town), state), ())
+        beside = [name_of(i) for i in own if i in listed or self.geoms[i].distance(spot) < BESIDE_DEG]
+        if beside and name not in beside:
+            others, alone = [beside[0], *(o for o in others if o != beside[0])], False
         cents, own = self.cents(best, state)
         return {
             "name": name,
