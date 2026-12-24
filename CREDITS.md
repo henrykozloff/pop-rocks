@@ -48,7 +48,7 @@ This site provides applications using data that has been modified for use from i
 
 **Flood zones.** FEMA. **Jobs and pay.** Bureau of Labor Statistics. **County outlines.** US Census Bureau. **Cities.** Natural Earth.
 
-**Zoning.** Each city's planning department, named beside its answer.
+**Zoning.** Each city's planning department, named beside its answer. Fort Worth and Arlington publish theirs under CC BY 4.0, simplified here, and Fort Worth gives no warranty on it.
 
 ## Software
 
