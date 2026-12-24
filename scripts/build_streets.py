@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from poprocks.around import M_PER_DEG  # noqa: E402
 from poprocks.buildings import Buildings, buildings, unpack  # noqa: E402
+from poprocks.atlas import miles_between  # noqa: E402
+from poprocks.scout import compass  # noqa: E402
 from poprocks.streets import FILE, KINDS, STEP  # noqa: E402
 
 CELL = 0.05  # degrees: only pieces in the same square are joined, so none of them grows across a county
@@ -47,7 +49,8 @@ def beside(geo: np.ndarray) -> np.ndarray:
 
 
 def call(geo: np.ndarray, names: np.ndarray) -> int:
-    """Notes the closest street for every building that has no address and no name."""
+    """Notes how to find every building that has no address and no name: the street it stands on, or how far it is from
+    the closest one, as in "0.4 miles north of Augusta Road"."""
     b = Buildings()
     with b.engine.begin() as conn:
         c = buildings.c
@@ -57,12 +60,21 @@ def call(geo: np.ndarray, names: np.ndarray) -> int:
             xy = unpack(r["shape"]) / M_PER_DEG
             squash = np.cos(np.radians(r["lat"]))
             walls.append(shapely.Polygon(xy * (1 / squash, -1) + (r["lon"], r["lat"])))
-        which, street = shapely.STRtree(geo).query_nearest(walls, max_distance=250 / M_PER_DEG, all_matches=False)
-        told = {int(w): str(names[s]) for w, s in zip(which, street)}
+        which, street = shapely.STRtree(geo).query_nearest(walls, max_distance=5000 / M_PER_DEG, all_matches=False)
+        told = []
+        for w, s in zip(which, street):
+            r, line = rows[w], geo[s]
+            spot = shapely.get_point(shapely.shortest_line(line, walls[w]), 0)
+            mi = float(miles_between(r["lon"], r["lat"], spot.x, spot.y))
+            name = str(names[s])
+            far = shapely.distance(line, walls[w]) * M_PER_DEG > 250
+            told.append(
+                (r["id"], f"{mi:.1f} miles {compass(spot.x, spot.y, r['lon'], r['lat'])} of {name}" if far else name)
+            )
         conn.execute(update(buildings).values(street=None))
         conn.execute(
             update(buildings).where(c.id == bindparam("one")).values(street=bindparam("called")),
-            [{"one": rows[w]["id"], "called": s} for w, s in told.items()],
+            [{"one": one, "called": s} for one, s in told],
         )
     return len(told)
 

@@ -74,10 +74,27 @@ SKIP_NAME = re.compile(
     r"schools|high ?school|hotels|resorts|arenas|conventions|\w*dome|field ?house|expo|exposition|fairgrounds?|rink|"
     r"racetrack|raceway|sportsplex|sports (?:\w+ ){0,2}(?:center|complex|park|club|forum|dome|academy)|natatorium|"
     r"aquatic center|retirement (?:community|home|village)|senior (?:living|care|community|high)|greenhouses?|shoppes|outlets|"
-    r"kohl'?s|macy'?s|jcpenney|sears|publix|meijer|menards|ikea|best buy)\b",
+    r"kohl'?s|macy'?s|jcpenney|sears|publix|meijer|menards|ikea|best buy|bloomingdale'?s|nordstrom|dillard'?s|belk|"
+    r"boscov'?s|hobby lobby|bj'?s|winco|wegmans|shoprite|fred meyer|cabela'?s|bass pro|topgolf|market basket|"
+    r"hilton|marriott|hyatt|sheraton|westin|radisson|holiday inn|inn|suites|galleria|westfield|towne? cent(?:er|re)|"
+    r"lofts|gables|credit union|nursing|rehab\w*|assisted living|"
+    r"(?:care|health|cancer|surgery) center|"
+    r"detention (?:center|facility|complex|home)|penitentiary|juvenile|sheriff'?s?|barracks|concourse|"
+    r"federal (?:center|building|courthouse)|(?:municipal|community|athletic|recreation|civic|events?|conference) center|"
+    r"auditorium|amphitheat\w+|aquarium|zoo|skating|bowlero|ice (?:palace|world|arena|center|house|gardens)|"
+    r"(?:american airlines|smoothie king|moda|wells fargo|state farm|capital one|united|honda|toyota|delta|kia) center|"
+    r"self[- ]storage|public storage|extra space|cubesmart|u-?haul|storage units|"
+    r"motorcars|dealership|auto mall|chevrolet|buick|cadillac|(?:toyota|honda|ford|nissan|subaru|bmw|kia|hyundai|mazda|"
+    r"volkswagen|lexus|mercedes-benz|jeep) of (?!america|indiana|north america))\b|\w (?:toyota|honda|ford|nissan|subaru)$",
     re.I,
 )
-FREIGHT = re.compile(r"distribution|fulfillment|logistics|warehouse|freight|depot #|plant|factory|manufactur", re.I)
+# Words that are a company's name as often as a kind of place ("Tower Semiconductor"), so the map's own mark decides
+MAYBE = re.compile(r"\b(tower|towers|offices?|villas?|bank|clinic|healthcare|bowling|quarters|headquarters)\b", re.I)
+FREIGHT = re.compile(
+    r"distribution|fulfillment|logistics|warehouse|freight|depot #|plant|factory|manufactur|assembly|food bank|wind towers",
+    re.I,
+)
+TALL, SMALL = 20, 200_000  # over 20 m and under this many square feet with no mark of industry is an office or a hotel
 USES = {
     "warehouse": "Warehouse",
     "industrial": "Industrial",
@@ -88,10 +105,27 @@ USES = {
     "service": "Service building",
 }
 LOWER = {"Of", "The", "And", "At"}
+COUNTY = re.compile(r"\b(county|township|twp|parish|borough)$", re.I)
+
+
+def zip_towns() -> dict[str, str]:
+    """The post office's town for every ZIP code."""
+    z = json.loads((APP_DATA / "zips.json").read_text())
+    return {z["zip"][i * 5 : i * 5 + 5]: z["cities"][c] for i, c in enumerate(z["city"])}
+
+
+def town(city: str, state: str, zip_: str, towns: dict[str, str]) -> str:
+    """The town as people write it. New Jersey's files give the county, and others say "Loudoun County"."""
+    if state == "NJ" or COUNTY.search(city):
+        name, _, where = towns.get(zip_, "").partition(", ")
+        return name if where == state else ""
+    if state == "VA":
+        city = re.sub(r" City$", "", city)
+    return re.sub(r"^(?:city|village|town) of ", "", city, flags=re.I)
 
 
 def street(number: str, name: str) -> str:
-    text = " ".join(f"{number} {name}".split())
+    text = " ".join(f"{number} {name.replace('<null>', '')}".split())
     words = [w if re.search(r"\d", w) and not w[0].isalpha() else w.capitalize() for w in text.split()]
     keep = {"Ne", "Nw", "Se", "Sw", "Us", "Cr", "Fm", "Sr"}
     return " ".join(w.upper() if w in keep else w for w in words)
@@ -137,6 +171,9 @@ def main():
     works = shapely.STRtree(zone[~np.isin(kinds, [*SKIP, "park", "golf", "recreation", "cemetery"])])
     in_works = np.zeros(len(ok), bool)
     in_works[np.unique(works.query(c, predicate="within")[0])] = True
+    marked = in_works | (subtype == "industrial") | (np.isin(cls, list(USES)) & (cls != "commercial"))
+    ok &= marked | ~np.array([bool(n and MAYBE.search(n) and not FREIGHT.search(n)) for n in name])
+    ok &= ~((tall > TALL) & (sqft < SMALL) & ~marked)
     # The county files leave out Washington, DC, so the app can't answer there and its buildings stay off the map
     states = shapely.union_all(
         [
@@ -221,12 +258,12 @@ def main():
     from scipy.spatial import cKDTree
 
     towns = atlas.towns
-    town = cKDTree(np.column_stack(project(towns["xy"][:, 0], towns["xy"][:, 1]))).query(
+    closest = cKDTree(np.column_stack(project(towns["xy"][:, 0], towns["xy"][:, 1]))).query(
         np.column_stack(project(lon[keep], lat[keep]))
     )[1]
-    out = []
+    out, post_towns = [], zip_towns()
     for j, (i, line, city, zip_, label, use_) in enumerate(rows):
-        city = city or str(towns["name"][town[j]])
+        city = town(city, state[j], zip_, post_towns) or str(towns["name"][closest[j]])
         out.append(
             {
                 "id": j,
