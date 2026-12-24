@@ -7,6 +7,7 @@ import { ROBOTS, Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources, t
 
 type Props = {
   site: Site;
+  suite?: string;
   facts: Start;
   moment: Moment;
   kept: boolean;
@@ -25,6 +26,7 @@ type Props = {
 // One real building: how much of its floor could run, what would power the rest, and who can say for sure.
 export function BuildingReport({
   site,
+  suite,
   facts,
   moment,
   kept,
@@ -49,7 +51,10 @@ export function BuildingReport({
       <button className="text back" onClick={onBack}>
         {backTo}
       </button>
-      <h1 className="title">{site.name}</h1>
+      <h1 className="title">
+        {site.name}
+        {suite && `, ${suite}`}
+      </h1>
       <p className="lead">
         {building.name && `${building.name}. `}
         {count(building.sqft)} square feet{building.use && `, marked ${building.use.toLowerCase()}`}, in {site.place}.{" "}

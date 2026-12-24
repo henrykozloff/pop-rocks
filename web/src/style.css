@@ -594,11 +594,11 @@ summary:hover {
   font: inherit;
   font-size: 13.5px;
   line-height: 1.6;
-  tab-size: 14;
+  tab-size: 6;
   resize: vertical;
 }
 .field textarea::placeholder {
-  color: #6c8077;
+  color: #4b6057;
 }
 .under {
   display: flex;
@@ -943,6 +943,20 @@ input[type="range"]::-webkit-slider-thumb {
 .saved h2 {
   margin-top: 26px;
 }
+.saved h1:focus,
+.saved h2:focus {
+  outline: none;
+}
+.lead .text {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.field.stack {
+  grid-template-columns: 1fr;
+}
+.field.stack select {
+  width: 100%;
+}
 .nearby li {
   border-top: 1px dashed var(--hair);
 }
@@ -1100,6 +1114,10 @@ blockquote {
   margin: 4px -22px -22px;
   padding: 18px 22px 20px;
   background: linear-gradient(transparent, var(--page) 16px);
+}
+/* A row reached with the Tab key stops above the buttons, not under them */
+.panel:has(.results .acts) {
+  scroll-padding-bottom: 110px;
 }
 .results .acts {
   background: linear-gradient(transparent, #fff 16px);
@@ -1515,6 +1533,12 @@ blockquote {
     bottom: -22px;
     padding-bottom: 14px;
   }
+  .saved .go {
+    position: static;
+  }
+  .app[data-view="ranked"] .working {
+    top: 76px;
+  }
   .wide {
     left: 10px;
     top: 48px;
@@ -1523,6 +1547,7 @@ blockquote {
     width: 184px;
   }
   .legend {
+    left: 8px;
     padding: 7px 12px;
     font-size: 12px;
   }

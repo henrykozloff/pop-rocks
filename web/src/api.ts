@@ -262,13 +262,15 @@ export type Compared = {
 };
 
 // One line of a broker's own list. `line` is what they wrote, and `notes` what to know before trusting the answer
-export type Ranked = { line: string; at: number; notes: string[] } & (
+// One building of a broker's list: the address and suite the way they typed them, and what Pop Rocks made of it.
+// `share_of` is the amps in the list when this building or suite only gets a part of them
+export type Ranked = { line: string; street: string; suite: string; at: number; notes: string[] } & (
   | { how: "lost" }
   | ({ how: "address" | "street" } & Answered)
   | ({ how: "town" } & Omit<Answered, "outside"> & { outside: null })
 );
-type Answered = Omit<Compared, "ids">;
-export type Roster = { kind: string; rows: Ranked[]; left: number };
+type Answered = Omit<Compared, "ids"> & { share_of: number | null };
+export type Roster = { kind: string; rows: Ranked[]; aside: string[][]; left: number };
 
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
@@ -374,13 +376,17 @@ const post = (body: unknown): RequestInit => ({
 });
 export const read = (text: string) => get<Listing>("api/read", post({ text: text.slice(0, 40_000) }));
 export const rank = (text: string, kind: string) => get<Roster>("api/list", post({ text, kind }));
-export const rankCsv = async (text: string, kind: string) => (await fetch("api/list.csv", post({ text, kind }))).blob();
+export const rankCsv = async (text: string, kind: string) => {
+  const r = await fetch("api/list.csv", post({ text, kind })).catch(() => null);
+  if (!r?.ok) throw new Error("The spreadsheet couldn't be made. Try again in a moment.");
+  return r.blob();
+};
 export const exampleList = () => get<{ text: string }>("api/list/example");
-// Rows out of a file. Only Excel's own format needs the engine to open it
+// Rows out of a file. Only Excel's own format needs the engine to open it, and that says which sheet it read
 export const rowsOf = async (file: File) =>
   /\.xls[xm]$/i.test(file.name)
-    ? (await get<{ text: string }>("api/sheet", { method: "POST", body: file })).text
-    : file.text();
+    ? get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file })
+    : { text: await file.text(), sheet: "" };
 export const saved = () => get<Saved[]>("api/saved");
 export const compare = (kind: string) => get<Compared[]>(`api/compare?${query({ kind })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));

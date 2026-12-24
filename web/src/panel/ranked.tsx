@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Fit, Ranked, Roster, Start } from "../api";
+import type { Ranked, Roster, Start } from "../api";
 import { count, percent, tight } from "../format";
 import { Reach, ROBOTS } from "./parts";
 
@@ -21,49 +21,70 @@ type Props = {
   kind: string;
   found: Roster | null; // nothing until there is a list to rank
   busy: boolean;
+  problem: string;
   onRank: (text: string, kind: string) => void;
-  onOpen: (at: { lon: number; lat: number }, fit: Fit) => void;
+  onOpen: (r: Answered) => void;
   onLight: (id: number | null) => void;
   onBack: () => void;
 };
+type Answered = Exclude<Ranked, { how: "lost" }>;
+const isAnswered = (r: Ranked): r is Answered => r.how !== "lost";
+const isAll = (r: Answered) => r.service.share > 0.994;
 
 // A broker's own list of buildings, pasted in and ranked by how much automation each one could power
 export function RankedList(p: Props) {
   const [editing, setEditing] = useState(false);
+  const top = useRef<HTMLElement>(null),
+    moved = useRef(false);
+  const ready = !!p.found?.rows.some(isAnswered);
+  const typing = editing || !ready;
+  useEffect(() => setEditing(false), [p.found]); // the form stays until the new ranking is here
+  useEffect(() => {
+    if (moved.current) top.current?.querySelector<HTMLElement>(typing ? "textarea" : "h1")?.focus();
+    moved.current = false;
+  }, [typing]);
+  const turn = (to: boolean) => ((moved.current = true), setEditing(to));
+  // Escape closes the form first, before the app takes it as a step back
+  useEffect(() => {
+    if (!editing || !ready) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), turn(false));
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [editing, ready]);
   return (
-    <section className="results saved">
-      <button className="text back" onClick={() => (editing && p.found ? setEditing(false) : p.onBack())}>
-        {editing && p.found ? "Back to the ranking" : "Start over"}
+    <section ref={top} className="results saved">
+      <button className="text back" onClick={() => (editing && ready ? turn(false) : p.onBack())}>
+        {editing && ready ? "Back to the ranking" : "Start over"}
       </button>
-      {p.found && !editing ? (
-        <Ranking {...p} found={p.found} onChange={() => setEditing(true)} />
-      ) : (
-        <Paste {...p} onRank={(text, kind) => (setEditing(false), p.onRank(text, kind))} />
-      )}
+      {typing ? <Paste {...p} /> : <Ranking {...p} found={p.found!} onChange={() => turn(true)} />}
     </section>
   );
 }
 
-function Paste({ facts, text: was, kind, busy, onRank }: Props) {
-  const [text, setText] = useState(was);
+function Paste({ facts, text: was, kind, found, busy, problem: failed, onRank }: Props) {
+  const [text, setText] = useState(() => kept() || was);
   const [want, setWant] = useState(kind);
-  const [problem, setProblem] = useState("");
+  const [said, setSaid] = useState(""); // which sheet of a workbook this came from
+  const [wrong, setWrong] = useState("");
+  const [fresh, setFresh] = useState(false); // typed since the last answer
   const file = useRef<HTMLInputElement>(null);
   const box = useId(),
     pick = useId();
+  const put = (t: string, from = "") => (keep(t), setText(t), setSaid(from), setWrong(""), setFresh(true));
   const open = (f?: File) => {
     if (f)
       api.rowsOf(f).then(
-        (t) => (setText(t), setProblem("")),
-        (e) => setProblem(e.message),
+        (got) => put(got.text, got.sheet && `This is the sheet called ${got.sheet}.`),
+        (e) => setWrong(e.message),
       );
   };
   const example = () =>
     api.exampleList().then(
-      (e) => (setText(e.text), setProblem("")),
-      (e) => setProblem(e.message),
+      (e) => put(e.text),
+      (e) => setWrong(e.message),
     );
-  const go = () => (text.trim() ? onRank(text, want) : setProblem("Paste some addresses first."));
+  const go = () => (text.trim() ? (setFresh(false), onRank(text, want)) : setWrong("Paste some addresses first."));
+  const problem = wrong || failed || (found && !busy && !fresh && !found.rows.some(isAnswered) && none(found));
   return (
     <form
       className="start"
@@ -88,10 +109,8 @@ function Paste({ facts, text: was, kind, busy, onRank }: Props) {
           spellCheck={false}
           wrap="off"
           value={text}
-          placeholder={
-            "3800 E Philadelphia St, Ontario, CA, 248,738 SF, 2,000 amps\n2500 N Plaza Drive, Visalia, CA, 632,234 SF"
-          }
-          onChange={(e) => (setText(e.target.value), setProblem(""))}
+          placeholder={"3800 E Philadelphia St, Ontario, CA, 2,000 amps\n2500 N Plaza Dr, Visalia, CA, 632,234 SF"}
+          onChange={(e) => put(e.target.value)}
         />
         {problem ? (
           <small className="lost" role="alert">
@@ -99,17 +118,19 @@ function Paste({ facts, text: was, kind, busy, onRank }: Props) {
           </small>
         ) : (
           <small>
-            One building a line, with its town. Square feet help find it, and amps make the answer certain. The list
-            stays on this computer.
+            {said} One building a line, with its town. Square feet help find it, and amps make the answer certain. The
+            list stays on this computer.
           </small>
         )}
         <p className="under">
           <button type="button" className="text" onClick={() => file.current!.click()}>
             Open a spreadsheet file
           </button>
-          <button type="button" className="text" onClick={example}>
-            Try nine real listings
-          </button>
+          {!text.trim() && (
+            <button type="button" className="text" onClick={example}>
+              Try nine real listings
+            </button>
+          )}
         </p>
         <input
           ref={file}
@@ -119,8 +140,8 @@ function Paste({ facts, text: was, kind, busy, onRank }: Props) {
           onChange={(e) => (open(e.target.files?.[0]), (e.target.value = ""))}
         />
       </div>
-      <div className="field">
-        <label htmlFor={pick}>What should they run?</label>
+      <div className="field stack">
+        <label htmlFor={pick}>Automation to run</label>
         <Kinds id={pick} facts={facts} kind={want} onKind={setWant} />
       </div>
       <div className="go">
@@ -137,20 +158,32 @@ function Ranking({
   text,
   kind,
   found,
+  problem,
   onRank,
   onOpen,
   onLight,
   onChange,
 }: Props & { found: Roster; onChange: () => void }) {
   const id = useId();
-  const answered = found.rows.filter((r) => r.how !== "lost"),
+  const end = useRef<HTMLHeadingElement>(null);
+  const [making, setMaking] = useState(false);
+  const [wrong, setWrong] = useState("");
+  const answered = found.rows.filter(isAnswered),
     lost = found.rows.filter((r) => r.how === "lost");
+  const one = found.rows.length === 1;
   const save = async () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(await api.rankCsv(text, kind));
-    link.download = `pop-rocks-ranked-${kind}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    setMaking(true);
+    setWrong("");
+    try {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await api.rankCsv(text, kind));
+      link.download = `pop-rocks-ranked-${kind}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch (e) {
+      setWrong((e as Error).message);
+    }
+    setMaking(false);
   };
   const point = (r: Ranked) => ({
     onPointerEnter: () => onLight(r.at),
@@ -160,14 +193,33 @@ function Ranking({
   });
   return (
     <>
-      <h1 className="title">Your list, the easiest to power first</h1>
+      <h1 className="title" tabIndex={-1}>
+        {one ? called(answered[0]) : "Your list, the easiest to power first"}
+      </h1>
       <p className="lead" role="status">
-        {told(found)}
+        {told(answered, found)}
+        {lost.length > 0 && (
+          <>
+            {" "}
+            <button
+              className="text"
+              onClick={() => (end.current!.scrollIntoView({ block: "start" }), end.current!.focus())}
+            >
+              {said(lost.length)} got no answer
+            </button>{" "}
+            and {lost.length === 1 ? "is" : "are"} at the end.
+          </>
+        )}
       </p>
       <div className="ask">
         <label htmlFor={id}>Automation to run</label>
         <Kinds id={id} facts={facts} kind={kind} onKind={(k) => onRank(text, k)} />
       </div>
+      {(problem || wrong) && (
+        <p className="problem" role="alert">
+          {problem || wrong}
+        </p>
+      )}
       <ol>
         {answered.map((r) => (
           <li key={r.at}>
@@ -176,11 +228,7 @@ function Ranking({
                 <Row row={r} />
               </div>
             ) : (
-              <button
-                className="pick"
-                onClick={() => onOpen(r, { kind, amps: r.amps, volts: r.volts, space: r.space, main: r.main })}
-                {...point(r)}
-              >
+              <button className="pick" onClick={() => onOpen(r)} {...point(r)}>
                 <Row row={r} />
               </button>
             )}
@@ -189,7 +237,9 @@ function Ranking({
       </ol>
       {lost.length > 0 && (
         <>
-          <h2>No answer for {lost.length === 1 ? "this one" : `these ${lost.length}`}</h2>
+          <h2 ref={end} tabIndex={-1}>
+            No answer for {lost.length === 1 ? "this one" : `these ${lost.length}`}
+          </h2>
           <ol>
             {lost.map((r) => (
               <li key={r.at}>
@@ -203,12 +253,14 @@ function Ranking({
         </>
       )}
       <p className="fine">
-        The spreadsheet keeps your rows and columns the way they came and adds the answers on the right.
+        {found.aside.length > 0 &&
+          `${said(found.aside.length)} ${found.aside.length === 1 ? "row has" : "rows have"} no address, so Pop Rocks left ${found.aside.length === 1 ? "it" : "them"} out. `}
+        The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
         {kind === "warehouse" && ` ${ROBOTS}`}
       </p>
       <div className="acts">
-        <button className="solid" onClick={save} disabled={!answered.length}>
-          Download spreadsheet
+        <button className="solid" onClick={save} disabled={making}>
+          {making ? "Making the file" : "Download"}
         </button>
         <button className="line" onClick={onChange}>
           Change the list
@@ -218,21 +270,22 @@ function Ranking({
   );
 }
 
-type Answered = Exclude<Ranked, { how: "lost" }>;
+// The address the way the broker typed it, so they can find the row in their own list
+const called = (r: Ranked) => [r.street || r.line, r.suite].filter(Boolean).join(", ");
 
 function Row({ row: r }: { row: Answered }) {
   const { service: s, building: b } = r;
   return (
     <>
-      <span className="name">{r.name}</span>
+      <span className="name">{called(r)}</span>
       <span className="score">{s.says}</span>
       <span className="more">
         {b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft)} sq ft in {r.place}
-        <Reach service={s} />
+        {isAll(r) ? <br /> : <Reach service={s} />}
         {tight(power(r))}
         {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]}`}
-        {r.notes.map((n) => (
-          <span className={r.how === "address" ? "note" : "note check"} key={n}>
+        {r.notes.map((n, i) => (
+          <span className={i || r.how === "address" ? "note" : "note check"} key={n}>
             {n}
           </span>
         ))}
@@ -242,13 +295,16 @@ function Row({ row: r }: { row: Answered }) {
 }
 
 // What it has next to what the floor takes, and whether the number came from the list
-function power({ service: s }: Answered) {
-  const takes = `the ${amps(s.need_amps)} the whole floor takes`,
-    fits = s.short_amps > 0 ? "fall short of" : "cover";
-  if (s.known) return `Its ${count(s.amps)} amps ${fits} ${takes}.`;
-  if (s.main?.known)
-    return `An even share of the building's ${count(s.main.amps)} amps is ${amps(s.amps)}, and this floor takes ${amps(s.need_amps)}.`;
-  return `Your list doesn't give its amps. Buildings this size usually have ${count(s.amps)}, which would ${fits} ${takes}.`;
+function power(r: Answered) {
+  const { service: s } = r,
+    whole = r.share_of ?? (s.main?.known ? s.main.amps : null),
+    times = s.amps / Math.max(s.need_amps, 1);
+  const has = whole
+    ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}`
+    : `${s.known ? "Has" : "Likely has"} ${count(s.amps)} amps`;
+  return isAll(r) && times >= 1.05
+    ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what the whole floor takes.`
+    : `${has}. The whole floor takes ${amps(s.need_amps)}.`;
 }
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);
@@ -259,26 +315,36 @@ const BRINGS = {
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing
-function told({ rows, left }: Roster) {
-  const answered = rows.filter((r): r is Answered => r.how !== "lost"),
-    all = answered.filter((r) => r.service.share > 0.994),
-    helped = answered.filter((r) => r.service.share <= 0.994 && r.service.helped > 0.994),
-    guessed = answered.filter((r) => !r.service.known && !r.service.main?.known);
-  if (!answered.length)
-    return "None of these could be found. Give each line a street address, its town and state, and its square feet.";
-  const n = answered.length;
+function told(answered: Answered[], { rows, left }: Roster) {
+  const all = answered.filter(isAll).length,
+    helped = answered.filter((r) => !isAll(r) && r.service.helped > 0.994).length,
+    guessed = answered.filter((r) => !r.service.known && !r.service.main?.known).length,
+    off = answered.filter((r) => r.how === "town").length;
+  const n = rows.length,
+    each = (k: number, one: string, more: string) => (k === 1 ? one : more);
   const out = [
     n === 1
       ? `Its own power runs ${percent(answered[0].service.share).toLowerCase()} of the floor.`
-      : `${all.length === n ? `All ${n}` : all.length ? `${said(all.length)} of the ${said(n).toLowerCase()}` : "None of them"} can run the whole floor on ${all.length === 1 ? "its" : "their"} own power.`,
+      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} can run the whole floor on ${each(all, "its", "their")} own power.`,
   ];
-  if (n > 1 && helped.length) out.push(`${said(helped.length)} more could with roof solar and a battery.`);
-  if (guessed.length)
+  if (n > 1 && helped) out.push(`${said(helped)} more could with roof solar and a battery.`);
+  if (guessed)
     out.push(
-      `${guessed.length === n ? (n === 1 ? "The amps are" : "All the amps are") : `${said(guessed.length)} ${guessed.length === 1 ? "has" : "have"} no amps in your list, so ${guessed.length === 1 ? "that one is" : "those are"}`} a guess from size.`,
+      guessed === answered.length
+        ? `Your list has no amps, so ${each(guessed, "this is", "these are")} a guess from size.`
+        : `${said(guessed)} ${each(guessed, "has", "have")} no amps in your list, so ${each(guessed, "that one is", "those are")} a guess from size.`,
     );
+  if (n > 1 && off) out.push(`${said(off)} ${each(off, "isn't", "aren't")} on the map.`);
   if (left) out.push(`Pop Rocks reads 200 lines at a time, so the last ${count(left)} were left out.`);
   return tight(out.join(" "));
+}
+
+// Nothing in the list could be found: why, when every line has the same trouble
+function none({ rows }: Roster) {
+  const why = new Set(rows.map((r) => r.notes[0]));
+  return why.size === 1
+    ? `None of these got an answer. ${[...why][0]}`
+    : "None of these could be found. Give each line a street address, its town and state, and its square feet.";
 }
 
 const SMALL = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];

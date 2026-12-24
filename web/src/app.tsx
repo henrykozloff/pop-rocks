@@ -38,7 +38,7 @@ type Page = { from?: Page["view"]; scroll?: number } & (
   | { view: "find"; need: Need; matches: Matches }
   | { view: "ranked"; kind: string; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
-  | { view: "building"; fit: Fit; site: Site }
+  | { view: "building"; fit: Fit; site: Site; suite?: string } // the suite, when a broker's list named one
 );
 type Clicked = { lon: number; lat: number; near: string | null };
 
@@ -157,6 +157,7 @@ export function App() {
       const text = remembered();
       setFit({ kind: to.kind, ...USUAL });
       if (!text) return put({ view: "ranked", kind: to.kind, text, roster: null });
+      put({ view: "ranked", kind: to.kind, text, roster: null });
       return run(
         READING.ranked,
         () => api.rank(text, to.kind),
@@ -200,7 +201,7 @@ export function App() {
   };
   // A service that was typed in belongs to one building, so the next one starts from what is usual. Only a pasted
   // listing leaves its amps in `fit`, for the building that gets clicked next
-  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = fit) => {
+  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = fit, suite?: string) => {
     stage.current?.map.light(null);
     run(
       READING.building,
@@ -208,7 +209,7 @@ export function App() {
       (site) => {
         setMoment((m) => ({ ...m, solar: false, battery: false }));
         setFit({ kind: with_.kind, ...USUAL });
-        show({ view: "building", fit: with_, site });
+        show({ view: "building", fit: with_, site, suite });
       },
     );
   };
@@ -271,8 +272,8 @@ export function App() {
       },
     );
   };
-  const openLine = (r: { lon: number; lat: number } & Omit<Fit, "kind">) =>
-    openBuilding(r, { kind: fit.kind, amps: r.amps, volts: r.volts, space: r.space, main: r.main });
+  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind">) =>
+    openBuilding(r, { kind: fit.kind, amps: r.amps, volts: r.volts, space: r.space, main: r.main }, r.suite);
   const openSaved = (s: Saved) =>
     s.building
       ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space, main: s.main })
@@ -328,7 +329,8 @@ export function App() {
       else restore();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).matches("input, select")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).matches("input, select, textarea"))
+        return;
       if (here.current.view === "start") stage.current?.map.home();
       else act.current.back();
     };
@@ -376,6 +378,7 @@ export function App() {
   const { view } = page;
 
   // The map shows buildings, unless someone is looking for open land
+  const ranked = page.view === "ranked" && !!page.roster?.rows.some((r) => r.how !== "lost");
   const onLand = view === "land" || view === "list" || view === "site";
   useEffect(() => stage.current?.map.show(onLand ? "land" : "floor"), [onLand]);
   useEffect(() => {
@@ -420,7 +423,9 @@ export function App() {
           ? page.matches.picks.map((b) => ({ ...b, level: RING[b.says] }))
           : page.view === "ranked"
             ? (page.roster?.rows ?? []).flatMap((r) =>
-                r.how === "address" || r.how === "street" ? { ...r, id: r.at, level: ringOf(r.service.share) } : [],
+                r.how === "address" || r.how === "street"
+                  ? { ...r, id: r.at, name: r.street || r.name, level: ringOf(r.service.share) }
+                  : [],
               )
             : page.view === "saved"
               ? saved
@@ -555,7 +560,7 @@ export function App() {
             work.
           </p>
         )}
-        {problem && (
+        {problem && view !== "ranked" && (
           <p className="problem" role="alert">
             {problem}
           </p>
@@ -581,9 +586,10 @@ export function App() {
             text={page.text}
             kind={page.kind}
             found={page.roster}
-            busy={!!busy}
+            busy={busy === READING.ranked}
+            problem={problem}
             onRank={rank}
-            onOpen={openBuilding}
+            onOpen={openLine}
             onLight={(id) => stage.current?.map.light(id)}
             onBack={() => goTo("start")}
           />
@@ -640,6 +646,7 @@ export function App() {
             onOpen={(at) => openBuilding(at)}
             onFind={() => find({ kind: page.site.kind, sqft: page.site.sqft, where: near(page.site) })}
             site={page.site}
+            suite={page.suite}
             facts={facts}
             moment={moment}
             kept={!!kept}
@@ -680,11 +687,7 @@ export function App() {
         (onLand ? (
           <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
         ) : (
-          <FloorLegend
-            sky={sky}
-            near={close}
-            rings={view === "find" ? NEED : view === "ranked" && page.roster ? FLOOR : null}
-          />
+          <FloorLegend sky={sky} near={close} rings={view === "find" ? NEED : ranked ? FLOOR : null} />
         ))}
       <div hidden>
         <div className="spot" ref={card}>
