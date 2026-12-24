@@ -6,12 +6,13 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import type { Level } from "../api";
 import { PINE, SUN } from "../colors";
 import { project, unproject } from "../geo";
-import { calm, clamp, Flight, Pins, pose, type Pose } from "./view";
+import { FloorLayer, type Hit } from "./floor";
+import { calm, clamp, Flight, mix, Pins, pose, type Pose } from "./view";
 
-// The country as a field of dots, greener where the grid is stronger. On top of it stand the sites Pop
-// Rocks knows: tall and green where the grid can feed the plant on the panel, flat and gray where it
-// can't, and they move as the plant changes. Zooming in brings out the real wires, substations and
-// power plants. The files come from scripts/build_map.py.
+// The country as a field of dots, darker where the grid is stronger. On top of it stands one of two things: the
+// country's industrial floor (floor.ts), or the open sites Pop Rocks knows, tall and green where the grid can feed
+// the plant on the panel, flat and gray where it can't. Both move as the plan changes. Zooming in brings out the
+// real wires, substations and power plants. The files come from scripts/build_map.py.
 // One unit is a kilometer: x runs east, z runs south, y is up.
 
 type Info = {
@@ -32,13 +33,17 @@ type Layer = {
 };
 const PALE = new THREE.Color("#c9ded3");
 export type Ring = { id: number; name: string; lon: number; lat: number; score: number; level: Level };
+// How close the view is: the whole country, near enough for wires and single buildings, or right over the roofs
+export type Near = "far" | "close" | "roofs";
 export type MapEvents = {
   onSite: (id: number) => void;
   onSpot: (lon: number, lat: number) => void;
-  onClose: (close: boolean) => void;
+  onBuilding: (at: { lon: number; lat: number }) => void;
+  onClose: (close: Near) => void;
 };
 
-const HOME: Pose = { x: -40, z: 60, far: 6600, tilt: 34, turn: 0 };
+const HOME: Pose = { x: -40, z: 60, far: 6600, tilt: 47, turn: 0 };
+const ROOFS = 13; // km across: from here down the buildings show their real outlines
 const FOV = 30;
 
 // 0 at `from`, 1 at `to`, whichever way round they are
@@ -49,7 +54,7 @@ const EDGE = "#9db8aa";
 const DOTS_VERTEX = /* glsl */ `
   attribute float score;
   attribute float level;
-  uniform float uKm, uGrow, uDpr, uCell;
+  uniform float uKm, uGrow, uDpr, uCell, uQuiet;
   varying vec3 vColor;
   varying float vAlpha;
   void main() {
@@ -62,8 +67,8 @@ const DOTS_VERTEX = /* glsl */ `
     float shown = level > 3.5 ? 1.0 : level > 1.5 ? clamp(2.0 - far, 0.0, 1.0) : clamp(1.0 - far, 0.0, 1.0);
     gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
     gl_PointSize = min(px * exp2(far) * 0.42, 5.0) * uDpr * (0.8 + 0.3 * s);
-    vColor = mix(vec3(0.82, 0.885, 0.85), vec3(0.50, 0.77, 0.64), smoothstep(0.1, 0.95, s));
-    vAlpha = shown * grown;
+    vColor = mix(vec3(0.86, 0.89, 0.875), vec3(0.62, 0.72, 0.67), smoothstep(0.1, 0.95, s));
+    vAlpha = shown * grown * uQuiet;
     if (shown < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   }
 `;
@@ -104,6 +109,7 @@ export class MapView {
     uDpr: { value: 1 },
     uCell: { value: 8 },
     uMix: { value: 1 },
+    uQuiet: { value: 1 }, // the field of dots steps back while columns stand on it
   };
   private sites: {
     ids: number[];
@@ -120,7 +126,11 @@ export class MapView {
   private size = { w: 1, h: 1, left: 0 };
   private moved = false; // someone has already gone somewhere
   private aim: ((seconds: number) => void) | null = null; // what the view was last fitted to, to fit again after a resize
-  private close = false; // near enough to see single substations
+  private close: Near = "far";
+  private tip: Pins;
+  private stayed = 0; // seconds since the view last moved, so outlines are asked for once it settles
+  floor: FloorLayer;
+  private openSites: THREE.Object3D[] = [];
   private down: { x: number; y: number } | null = null;
   private rings = new Map<number, HTMLButtonElement>();
 
@@ -134,7 +144,7 @@ export class MapView {
       enableDamping: true,
       dampingFactor: 0.12,
       zoomToCursor: true,
-      minDistance: 25,
+      minDistance: 1.1,
       maxDistance: 13000,
       maxPolarAngle: 1.12,
       zoomSpeed: 1.4,
@@ -151,7 +161,10 @@ export class MapView {
       overlay.appendChild(Object.assign(document.createElement("div"), { className: name }));
     this.names = new Pins(layer("map-names"));
     this.markers = new Pins(layer("map-markers"));
+    this.tip = new Pins(layer("map-tip"));
+    this.floor = new FloorLayer(this.scene);
     pose(this, HOME);
+    canvas.addEventListener("pointerleave", () => this.tip.clear());
     canvas.addEventListener("pointerdown", this.press);
     canvas.addEventListener("pointerup", this.release);
     canvas.addEventListener("pointermove", this.hover);
@@ -308,8 +321,18 @@ export class MapView {
     dots.renderOrder = 9;
     stems.renderOrder = 8;
     dots.frustumCulled = stems.frustumCulled = false;
+    dots.visible = stems.visible = !this.floor.shown;
+    this.openSites = [stems, dots];
     this.scene.add(stems, dots);
     this.sites = { ids, at: xyz, was, now, geos };
+  }
+
+  // Buildings that already stand, or open land
+  show(what: "floor" | "land") {
+    this.floor.shown = what === "floor";
+    for (const o of this.openSites) o.visible = what === "land";
+    this.tip.clear();
+    this.dirty = true;
   }
 
   // What the grid says about each site for the plant on the panel. They hop to it from wherever they are now
@@ -578,17 +601,31 @@ export class MapView {
     );
   }
 
-  dive(lon: number, lat: number, done: () => void) {
+  dive(lon: number, lat: number, building: boolean, done: () => void) {
     this.moved = true;
     this.aim = null;
+    this.tip.clear();
     const { x, y } = project(lon, lat);
-    this.flight.go({ x, z: -y, far: 45, tilt: 52, turn: 18 }, 1.7, done);
+    if (building) this.floor.visit([lon - 0.05, lat - 0.035, lon + 0.05, lat + 0.035]);
+    this.landing = true;
+    this.flight.go({ x, z: -y, far: building ? 2.2 : 45, tilt: 52, turn: 18 }, building ? 2.2 : 1.7, done);
   }
 
-  private fit(w: number, h: number) {
+  // Down to where single buildings show, over a town or a square of the map
+  approach(at: { lon: number; lat: number } | { x: number; z: number }, wide = 26) {
+    this.moved = true;
+    this.tip.clear();
+    const { x, z } = "x" in at ? at : { x: project(at.lon, at.lat).x, z: -project(at.lon, at.lat).y };
+    this.aim = null;
+    this.flight.go({ x, z, far: Math.max(this.fit(wide, wide * 0.7, 2)), tilt: 36, turn: 0 }, 1.6);
+    this.landing = false;
+  }
+  private landing = false; // on its way into a site, when clicks no longer count
+
+  private fit(w: number, h: number, least = 60) {
     const free = (this.size.w - this.size.left) / this.size.h,
       half = Math.tan((FOV * Math.PI) / 360);
-    return clamp(Math.max(w / free, h * 0.92) / 2 / half, 60, 12500);
+    return clamp(Math.max(w / free, h * 0.92) / 2 / half, least, 12500);
   }
 
   // How many km the view spans, side to side
@@ -600,14 +637,17 @@ export class MapView {
 
   private press = (e: PointerEvent) => (this.down = { x: e.clientX, y: e.clientY });
 
-  private ground(e: PointerEvent) {
+  private aimAt(e: PointerEvent) {
     const r = this.canvas.getBoundingClientRect(),
       ray = new THREE.Raycaster();
     ray.setFromCamera(
       new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
       this.camera,
     );
-    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return {
+      ray: ray.ray,
+      ground: ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()),
+    };
   }
 
   // The site under the pointer, once they are far enough apart to point at one
@@ -626,27 +666,69 @@ export class MapView {
   }
 
   private hover = (e: PointerEvent) => {
-    if (!this.active || e.buttons) return;
-    const p = this.ground(e);
-    this.canvas.style.cursor = p && this.siteAt(p) ? "pointer" : "";
+    if (!this.active || e.buttons || this.landing) return;
+    const { ray, ground } = this.aimAt(e);
+    if (this.floor.shown) {
+      const hit = this.floor.pick(ray, ground, this.across());
+      this.canvas.style.cursor = hit ? "pointer" : "";
+      return this.say(hit);
+    }
+    this.canvas.style.cursor = ground && this.siteAt(ground) ? "pointer" : "";
   };
+
+  // A small label over whatever is under the pointer
+  private said = "";
+  private say(hit: Hit | null) {
+    const text = hit ? `${hit.title}|${hit.detail}|${hit.x}` : "";
+    if (text === this.said) return;
+    this.said = text;
+    this.tip.clear();
+    if (hit) {
+      const el = Object.assign(document.createElement("div"), { className: "tip" });
+      const box = el.appendChild(document.createElement("div"));
+      box.append(
+        Object.assign(document.createElement("strong"), { textContent: hit.title }),
+        Object.assign(document.createElement("span"), { textContent: hit.detail }),
+      );
+      this.tip.add(el, hit.at);
+      this.tip.inside = { el, left: this.size.left };
+    }
+    this.dirty = true;
+  }
 
   private release = (e: PointerEvent) => {
     if (
       !this.active ||
-      (this.flight.going && !this.aim) || // on its way into a site
+      this.landing ||
       !this.down ||
       e.button !== 0 ||
       Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5
     )
       return;
-    const p = this.ground(e);
+    const { ray, ground: p } = this.aimAt(e);
     if (!p) return;
+    if (this.floor.shown) {
+      const hit = this.floor.pick(ray, p, this.across());
+      if (hit?.go) return this.events.onBuilding(hit.go);
+      if (this.across() < ROOFS) return;
+      // Too far up to tell buildings apart, so a click goes closer
+      if (hit && this.across() < 60) return this.events.onBuilding(unproject(hit.x, -hit.z));
+      return this.approach(hit ?? p, this.across() > 700 ? 90 : 9);
+    }
     const site = this.siteAt(p),
       { lon, lat } = unproject(p.x, -p.z);
     if (site) this.events.onSite(site);
     else this.events.onSpot(lon, lat);
   };
+
+  // The corners of the view, in degrees
+  private box(): [number, number, number, number] {
+    const half = this.across() * 0.75,
+      { x, z } = this.controls.target,
+      a = unproject(x - half, -z - half),
+      b = unproject(x + half, -z + half);
+    return [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat), Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)];
+  }
 
   // ---------- every frame ----------
 
@@ -655,7 +737,8 @@ export class MapView {
   set shown(on: boolean) {
     this.active = on;
     this.controls.enabled = on;
-    this.names.host.hidden = this.markers.host.hidden = !on;
+    this.landing = false;
+    this.names.host.hidden = this.markers.host.hidden = this.tip.host.hidden = !on;
     this.dirty = true;
   }
 
@@ -680,7 +763,11 @@ export class MapView {
     if (growing) this.uniforms.uGrow.value = Math.min(1, this.uniforms.uGrow.value + dt / 2.2);
     const hopping = this.uniforms.uMix.value < 1;
     if (hopping) this.uniforms.uMix.value = Math.min(1, this.uniforms.uMix.value + dt / 0.55);
-    if (!flying && !growing && !hopping && !this.dirty) return false;
+    const rising = this.floor.step(dt, this.across(), this.uniforms.uKm.value, this.uniforms.uDpr.value);
+    this.stayed = flying || this.dirty ? 0 : this.stayed + dt;
+    if (this.floor.shown && this.across() < ROOFS && this.stayed > 0.15 && this.stayed - dt <= 0.15)
+      this.floor.visit(this.box());
+    if (!flying && !growing && !hopping && !rising && !this.dirty) return false;
     this.dirty = false;
 
     const far = this.camera.position.distanceTo(this.controls.target);
@@ -690,8 +777,10 @@ export class MapView {
     this.uniforms.uKm.value = (2 * far * Math.tan((FOV * Math.PI) / 360)) / this.size.h;
     const across = this.across();
     this.uniforms.uLift.value = this.uniforms.uKm.value * (6 + 26 * fade(across, 150, 2500));
+    const quiet = this.floor.shown ? mix(1, 0.4, clamp((across - 700) / 900)) : 1;
+    this.uniforms.uQuiet.value = quiet;
     for (const l of this.layers) {
-      const a = l.alpha(across);
+      const a = l.alpha(across) * quiet;
       l.object.visible = a > 0.01;
       // Wide lines are drawn piece by piece, and see-through pieces would show where they overlap. They pale instead
       if (l.material instanceof LineMaterial) l.material.color.set(l.color!).lerp(PALE, (1 - a) * 0.8);
@@ -699,8 +788,9 @@ export class MapView {
     }
     this.layNames();
     this.camera.updateMatrixWorld();
-    for (const p of [this.names, this.markers, this.stray]) p?.place(this.camera, this.size.w, this.size.h);
-    if (across < 420 !== this.close) this.events.onClose((this.close = across < 420));
+    for (const p of [this.names, this.markers, this.stray, this.tip]) p?.place(this.camera, this.size.w, this.size.h);
+    const near: Near = across < ROOFS ? "roofs" : across < 420 ? "close" : "far";
+    if (near !== this.close) this.events.onClose((this.close = near));
     return true;
   }
 }

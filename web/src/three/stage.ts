@@ -70,7 +70,7 @@ export class Stage {
   enter(site: Site) {
     const trip = ++this.trip;
     if (this.plan.active) return this.plan.open(site, false);
-    this.map.dive(site.lon, site.lat, () => {
+    this.map.dive(site.lon, site.lat, !!site.building, () => {
       if (trip !== this.trip) return;
       this.map.shown = false;
       this.plan.shown = true;
@@ -78,14 +78,18 @@ export class Stage {
       this.veil.className = "veil lifting";
       this.host.dataset.view = "plan";
     });
-    this.veil.className = "veil falling";
+    this.veil.className = site.building ? "veil falling late" : "veil falling";
   }
 
   leave() {
     this.trip++;
     this.veil.className = "veil";
     this.host.dataset.view = "map";
-    if (!this.plan.active) return this.map.flight.stop();
+    if (!this.plan.active) {
+      this.map.flight.stop();
+      this.map.shown = true;
+      return;
+    }
     this.plan.close();
     this.plan.shown = false;
     this.map.shown = true;

@@ -3,15 +3,16 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import type { CaseName, Site } from "../api";
+import type { CaseName, Site, Stage } from "../api";
 import { GRID, NIGHT, STORE, SUN } from "../colors";
 import { mw as mwText } from "../format";
-import { arms, boxes, Flow, floor, roof, shared, type Box } from "./holo";
+import { arms, boxes, carts, Flow, floor, roof, shared, slab, walls, type Box, type Lane } from "./holo";
 import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
 
 // One factory on its real piece of land, drawn as light: the wires and substations that are really
 // there, the plan poprocks/layout.py made, and the hour by hour power poprocks/energy.py worked out.
-// Where the grid can't feed it, nothing on the floor lights up.
+// Where the grid can't feed it, nothing on the floor lights up. A building that already stands is drawn on its true
+// outline, and its floor is lit only as far from the power room as its electrical service reaches.
 // One unit is a meter: x runs east, z runs south, y is up, and the building stands in the middle.
 
 export type Moment = { month: number; hour: number; solar: boolean; battery: boolean };
@@ -21,7 +22,8 @@ export const caseOf = (m: { solar: boolean; battery: boolean }): CaseName =>
 const LINE = "#9fd9c0"; // the drawing itself, a step quieter than the power running through it
 const DARK = "#54705f"; // the same drawing with no power
 const KEEP = Math.sqrt(0.88); // what a battery keeps each way, from ROUND_TRIP in poprocks/energy.py
-const LIFT = 30; // how far the roof floats above the walls, so you can see in
+const LIFT = 30; // how far the roof floats above the walls at most, so you can see in
+const ALL = 1e6; // a reach that covers any floor
 const RISE = 1.4; // hills drawn a little taller than they are
 
 // What ESA WorldCover's codes look like at night
@@ -63,6 +65,9 @@ export class BlueprintView {
   private moment: Moment = { month: 6, hour: 13, solar: true, battery: true };
   private ground: (x: number, z: number) => number = () => 0;
   private size = { w: 1, h: 1 };
+  private lift = LIFT;
+  private far: number[] = []; // every machine's distance from the power room, nearest first
+  private lit: { el: HTMLElement; far: number[] }[] = []; // the stage names, which dim with their machines
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.scene.background = new THREE.Color(NIGHT);
@@ -100,6 +105,7 @@ export class BlueprintView {
     this.dead = site.answer.level === "no";
     this.line = this.dead ? DARK : LINE;
     this.turn = site.spot.turn; // its power yard faces the substation that would feed it
+    this.lift = clamp(Math.min(site.layout.length, site.layout.width) * 0.22, 12, LIFT);
     this.ground = this.readGround(site);
     const supply = this.supplyAt(site);
 
@@ -113,7 +119,8 @@ export class BlueprintView {
     this.addYard(site, plant);
     this.addRoof(site, plant);
     this.addFeeds(site, plant);
-    if (supply) this.addSupply(site, plant, supply);
+    if (site.building) this.addStreet(site, plant, supply);
+    else if (supply) this.addSupply(site, plant, supply);
     else
       this.tag(
         "dark",
@@ -122,12 +129,19 @@ export class BlueprintView {
         mwText(site.mw),
       );
     this.addSun(site);
+    this.addNeighbors(site);
     for (const m of this.fat) m.resolution.set(this.size.w, this.size.h);
 
     shared.uFocus.value = -1;
+    if (arriving) shared.uReach.value = 0;
     this.scan = calm() || !arriving ? 1 : 0;
     this.drift = !calm();
     if (arriving) {
+      // A building is already in view from the map, so the camera only keeps going down
+      if (site.building) {
+        pose(this, { x: 0, z: 0, far: 1500, tilt: 50, turn: this.turn + 10 });
+        return this.look("plant", 3);
+      }
       // First the land and the wire it would need, then the plant
       pose(this, { x: 0, z: 0, far: 5200, tilt: 12, turn: this.turn - 30 });
       this.look("around", 2.4, () => (this.rest = 1.1));
@@ -142,41 +156,64 @@ export class BlueprintView {
     this.flows = [];
     this.ticks = [];
     this.fat = [];
+    this.far = [];
+    this.lit = [];
     this.site = null;
   }
 
   look(what: "plant" | "around", seconds = 1.6, then?: () => void) {
-    if (!this.site) return;
+    const site = this.site;
+    if (!site) return;
     this.rest = 0;
-    const { length, width } = this.site.layout,
-      s = this.supplyAt(this.site);
-    const free = (this.size.w - this.left) / this.size.h,
-      room = this.size.h / (this.size.h - this.below);
-    if (what === "plant")
-      this.flight.go(
-        {
-          x: 0,
-          z: 0,
-          far: (length * 1.5 + width * 0.9 + 120) * Math.max(room * 0.74, 1.25 / free),
-          tilt: 58,
-          turn: this.turn + 34,
-        },
-        seconds,
-      );
-    else {
-      const out = Math.max(1100, s ? Math.hypot(s.x, s.z) : 0);
-      this.flight.go(
-        {
-          x: (s?.x ?? 0) / 2,
-          z: (s?.z ?? 0) / 2,
-          far: out * 2.5 * Math.max(room * 0.74, 1.2 / free),
-          tilt: 50,
-          turn: this.turn + 34,
-        },
-        seconds,
-        then,
-      );
+    const { length: L, width: W, height: H, substation: yard, battery } = site.layout,
+      s = this.supplyAt(site),
+      turn = this.turn + 34;
+    if (what === "plant") {
+      const top = H + (this.dead ? 0 : this.lift),
+        back = Math.min(-W / 2, yard.z - yard.d / 2),
+        ends = [yard.x - yard.w / 2, yard.x + yard.w / 2, battery.x + battery.w / 2];
+      const seen: number[][] = [];
+      for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2]) seen.push([x, 0, z], [x, top, z]);
+      for (const x of ends) seen.push([x, 0, back], [x, 10, back]);
+      this.flight.go({ x: 0, z: 0, tilt: 56, turn, far: this.fit(this.swing(seen), 56, turn) }, seconds, then);
+    } else {
+      // Three miles across, and the substation that matters when it is close enough to fit
+      const out = site.building ? 900 : 2400,
+        x = s && Math.hypot(s.x, s.z) < out * 2.2 ? s.x / 2 : 0,
+        z = x && s ? s.z / 2 : 0,
+        r = Math.max(out, x ? Math.hypot(x, z) * 1.15 : 0);
+      const ring = Array.from({ length: 16 }, (_, i) => [
+        Math.cos((i * Math.PI) / 8) * r,
+        0,
+        Math.sin((i * Math.PI) / 8) * r,
+      ]);
+      this.flight.go({ x, z, tilt: 50, turn, far: this.fit(ring, 50, turn) }, seconds, then);
     }
+  }
+
+  // Points around the plant, turned the way it is turned
+  private swing(points: number[][]) {
+    const a = (this.site!.spot.turn * Math.PI) / 180,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    return points.map(([x, y, z]) => [x * c + z * s, y, z * c - x * s]);
+  }
+
+  // How far back the camera has to stand to get every point into the part of the screen nothing covers
+  private fit(points: number[][], tilt: number, turn: number) {
+    const a = (tilt * Math.PI) / 180,
+      b = (turn * Math.PI) / 180,
+      out = [Math.sin(a) * Math.sin(b), Math.cos(a), Math.sin(a) * Math.cos(b)],
+      right = [Math.cos(b), 0, -Math.sin(b)],
+      up = [-Math.cos(a) * Math.sin(b), Math.sin(a), -Math.cos(a) * Math.cos(b)];
+    const dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2],
+      { w, h } = this.size,
+      lens = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360), // pixels across for one unit seen from one unit away
+      wide = Math.max((w - this.left) / 2 - 56, 120),
+      tall = Math.max((h - this.below) / 2 - 74, 90); // room for the tags on top
+    return Math.max(
+      ...points.map((p) => dot(p, out) + lens * Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall)),
+    );
   }
 
   focus(system: string | null) {
@@ -281,7 +318,14 @@ export class BlueprintView {
   }
 
   // Lines that stay the same width on screen
-  private strokes(seg: number[], color: string, width: number, opacity: number, dashed = false) {
+  private strokes(
+    seg: number[],
+    color: string,
+    width: number,
+    opacity: number,
+    dashed = false,
+    parent: THREE.Object3D = this.root,
+  ) {
     if (!seg.length) return;
     const material = new LineMaterial({
       color,
@@ -298,7 +342,7 @@ export class BlueprintView {
     if (dashed) line.computeLineDistances();
     line.frustumCulled = false;
     this.fat.push(material);
-    this.root.add(line);
+    parent.add(line);
     return line;
   }
 
@@ -385,15 +429,34 @@ export class BlueprintView {
   }
 
   private addBuilding(site: Site, plant: THREE.Group) {
-    const { length: L, width: W, height: H, bay, stages, docks } = site.layout;
+    const { length: L, width: W, height: H, bay, stages, docks, outline, substation: from } = site.layout;
     const index = (s: string) => site.energy.systems.indexOf(s);
-    plant.add(boxes([{ x: 0, y: 0, z: 0, w: L, h: H, d: W }], this.line, { fill: 0.018, edge: 0.62, px: 1.4 }));
-    // Columns every other bay, walls between stages, and the stage floors
-    const seg: number[] = [];
-    for (let x = -L / 2; x <= L / 2 + 1; x += bay * 2) for (const z of [-W / 2, W / 2]) seg.push(x, 0, z, x, H, z);
-    for (const s of stages.slice(1)) seg.push(s.x0, 0.2, -W / 2, s.x0, 0.2, W / 2, s.x0, H, -W / 2, s.x0, H, W / 2);
-    const frame = new THREE.LineSegments(
-      new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(seg, 3)),
+    const frame: number[] = []; // columns every other bay, and walls between stages
+    if (outline) {
+      const edge: number[] = [];
+      outline.forEach(([x, z], i) => {
+        const [a, b] = outline[(i + 1) % outline.length];
+        edge.push(x, 0, z, a, 0, b, x, H, z, a, H, b, x, 0, z, x, H, z);
+        const long = Math.hypot(a - x, b - z),
+          n = Math.floor(long / (bay * 2));
+        for (let k = 1; k < n; k++) {
+          const px = mix(x, a, k / n),
+            pz = mix(z, b, k / n);
+          frame.push(px, 0, pz, px, H, pz);
+        }
+      });
+      plant.add(slab(outline, from, bay, GRID), walls(outline, H, this.line));
+      const shell = this.strokes(edge, this.line, 1.5, 0.8, false, plant)!;
+      this.ticks.push(() => (shell.visible = this.scan > 0.35));
+      for (const s of stages)
+        for (const [a, b] of s.wall ?? []) frame.push(s.x0, 0.2, a, s.x0, 0.2, b, s.x0, H, a, s.x0, H, b);
+    } else {
+      plant.add(boxes([{ x: 0, y: 0, z: 0, w: L, h: H, d: W }], this.line, { fill: 0.018, edge: 0.62, px: 1.4 }));
+      for (let x = -L / 2; x <= L / 2 + 1; x += bay * 2) for (const z of [-W / 2, W / 2]) frame.push(x, 0, z, x, H, z);
+      for (const s of stages.slice(1)) frame.push(s.x0, 0.2, -W / 2, s.x0, 0.2, W / 2, s.x0, H, -W / 2, s.x0, H, W / 2);
+    }
+    const lines = new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(frame, 3)),
       new THREE.LineBasicMaterial({
         color: this.line,
         transparent: true,
@@ -402,26 +465,91 @@ export class BlueprintView {
         blending: THREE.AdditiveBlending,
       }),
     );
-    plant.add(frame);
-    this.ticks.push(() => (frame.visible = this.scan > 0.5));
+    plant.add(lines);
+    this.ticks.push(() => (lines.visible = this.scan > 0.5));
 
+    const away = (x: number, z: number) => (outline ? Math.hypot(x - from.x, z - from.z) : -ALL),
+      lanes: Lane[] = [];
     for (const s of stages) {
       const [w, h, d] = s.size,
-        sys = index(s.system);
+        sys = index(s.system),
+        spots = s.at.map(([x, z]) => ({ x, z, far: away(x, z) }));
       plant.add(
         boxes(
-          s.at.map(([x, z]) => ({ x, y: 0, z, w, h: s.thing === "robots" ? 0.5 : h, d, system: sys })),
+          spots.map((p) => ({ ...p, y: 0, w, h: s.thing === "robots" ? 0.5 : h, d, system: sys })),
           this.line,
           { fill: s.thing === "robots" ? 0.03 : 0.07, edge: s.thing === "racks" ? 0.34 : 0.55, px: 0.9 },
         ),
       );
-      if (s.thing === "robots" && !this.dead) plant.add(arms(s.at.slice(0, 170), sys, GRID));
-      this.tag("stage", s.name, this.local(plant, (s.x0 + s.x1) / 2, 0, W / 2 + 16));
+      if (s.thing === "robots" && !this.dead) plant.add(arms(spots.slice(0, 170), sys, GRID));
+      this.far.push(...spots.map((p) => p.far));
+      const name = this.tag("stage", s.name, this.local(plant, (s.x0 + s.x1) / 2, 0, (s.front ?? W / 2) + 14));
+      this.lit.push({ el: name.parentElement!, far: spots.map((p) => p.far) });
+      lanes.push(...this.aisles(s, away));
     }
+    this.far.sort((a, b) => a - b);
+    if (!this.dead) plant.add(carts(lanes, "#d8ffe9"));
     const trucks = [...docks.in, ...docks.out]
       .filter((_, i) => i % 3 !== 1)
       .map(([x, z]) => ({ x, y: 0.8, z, w: 14, h: 3.2, d: 2.8 }));
-    if (!this.dead) plant.add(boxes(trucks, LINE, { fill: 0.05, edge: 0.5 }));
+    if (!this.dead && trucks.length) plant.add(boxes(trucks, LINE, { fill: 0.05, edge: 0.5 }));
+  }
+
+  // The open lanes between rows of machines, where the carts drive
+  private aisles({ at, size }: Stage, away: (x: number, z: number) => number): Lane[] {
+    const rows = new Map<number, number[]>();
+    for (const [x, z] of at) rows.set(x, [...(rows.get(x) ?? []), z]);
+    const xs = [...rows.keys()].sort((a, b) => a - b),
+      out: Lane[] = [];
+    for (let i = 1; i < xs.length; i++) {
+      const x = (xs[i - 1] + xs[i]) / 2,
+        z = [...rows.get(xs[i - 1])!, ...rows.get(xs[i])!],
+        z0 = Math.min(...z) - size[2] / 2,
+        z1 = Math.max(...z) + size[2] / 2;
+      if (xs[i] - xs[i - 1] - size[0] > 1.4 && z1 - z0 > 12)
+        out.push({ x, z0, z1, far0: away(x, z0), far1: away(x, z1) });
+    }
+    return out.filter((_, i) => i % Math.ceil(out.length / 9) === 0);
+  }
+
+  // How far from the power room the power goes: as far as it takes to cover this share of the machines
+  private reach(share: number) {
+    if (!this.site?.building || share > 0.994 || !this.far.length) return ALL;
+    return share < 0.005 ? 0 : this.far[Math.min(this.far.length - 1, Math.floor(share * this.far.length))] + 0.5;
+  }
+
+  // The big buildings really standing next door, as bare outlines
+  private addNeighbors(site: Site) {
+    const seg: number[] = [],
+      tint: number[] = [];
+    for (const { height, at } of site.around.buildings ?? []) {
+      const n = at.length / 2;
+      let x = 0,
+        z = 0;
+      for (let i = 0; i < n; i++) ((x += at[2 * i] / n), (z += at[2 * i + 1] / n));
+      const dim = 0.34 * (1 - clamp((Math.hypot(x, z) - 250) / 1100, 0, 0.8));
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n,
+          [ax, az, bx, bz] = [at[2 * i], at[2 * i + 1], at[2 * j], at[2 * j + 1]];
+        seg.push(ax, 0, az, bx, 0, bz, ax, height, az, bx, height, bz, ax, 0, az, ax, height, az);
+        for (const v of [0.45, 0.45, 1, 1, 0.45, 1]) tint.push(v * dim * 0.62, v * dim * 0.85, v * dim * 0.75);
+      }
+    }
+    if (!seg.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(seg, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
+    this.root.add(
+      new THREE.LineSegments(
+        geo,
+        new THREE.LineBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      ),
+    );
   }
 
   private local(plant: THREE.Group, x: number, y: number, z: number) {
@@ -433,12 +561,22 @@ export class BlueprintView {
     const { substation: s, battery: b, chillers: c, hvac, height: H } = site.layout,
       { energy } = site,
       index = (n: string) => energy.systems.indexOf(n);
-    const gear: Box[] = [{ x: s.x, y: 0, z: s.z, w: s.w, h: 3, d: s.d }];
-    for (const dx of [-12, 0, 12])
-      gear.push(
-        { x: s.x + dx, y: 0, z: s.z - 3, w: 6, h: 6.5, d: 7 },
-        { x: s.x + dx, y: 6.5, z: s.z - 3, w: 0.8, h: 5, d: 0.8 },
-      );
+    const gear: Box[] = [];
+    if (s.pads) {
+      // Transformers on pads along the wall, and the switchgear they feed
+      for (let i = 0; i < s.pads; i++) {
+        const x = s.x - s.w / 2 + 6 + i * 8;
+        gear.push({ x, y: 0, z: s.z, w: 7, h: 0.4, d: 7 }, { x, y: 0.4, z: s.z, w: 4, h: 3, d: 4 });
+      }
+      gear.push({ x: s.x, y: 0, z: s.z + s.d / 2 + 1.5, w: s.w - 2, h: 2.4, d: 1.6 });
+    } else {
+      gear.push({ x: s.x, y: 0, z: s.z, w: s.w, h: 3, d: s.d });
+      for (const dx of [-12, 0, 12])
+        gear.push(
+          { x: s.x + dx, y: 0, z: s.z - 3, w: 6, h: 6.5, d: 7 },
+          { x: s.x + dx, y: 6.5, z: s.z - 3, w: 0.8, h: 5, d: 0.8 },
+        );
+    }
     plant.add(boxes(gear, this.dead ? DARK : GRID, { fill: 0.06, edge: 0.9 }));
     if (c)
       plant.add(
@@ -468,8 +606,16 @@ export class BlueprintView {
 
     // The battery: containers that fill and drain through the day
     const cans: Box[] = [];
-    for (let i = 0; i < 5; i++)
-      for (const dz of [-7, 0, 7]) cans.push({ x: b.x - b.w / 2 + 4 + i * 8, y: 0, z: b.z + dz, w: 6.2, h: 4, d: 4.6 });
+    const lines = b.cans ? 2 : 3;
+    for (let i = 0; i < (b.cans ?? 15); i++)
+      cans.push({
+        x: b.x - b.w / 2 + 4 + Math.floor(i / lines) * 8,
+        y: 0,
+        z: b.z + ((i % lines) - (lines - 1) / 2) * 7,
+        w: 6.2,
+        h: 3.2,
+        d: 4.6,
+      });
     const shell = boxes(cans, STORE, { fill: 0.03, edge: 0.8 }),
       charge = boxes(
         cans.map((k) => ({ ...k, w: 5.6, d: 4 })),
@@ -488,7 +634,7 @@ export class BlueprintView {
         flow = at(energy.cases[name].battery[m.month], m.hour);
       (charge.material as THREE.ShaderMaterial).uniforms.uLevel.value = at(levels[name][m.month], m.hour);
       value.textContent =
-        Math.abs(flow) < 0.05 ? "Resting" : flow > 0 ? `Giving ${mwText(flow)}` : `Taking ${mwText(-flow)}`;
+        Math.abs(flow) < site.mw * 0.002 ? "Resting" : flow > 0 ? `Giving ${mwText(flow)}` : `Taking ${mwText(-flow)}`;
     });
     this.addFlow(
       plant,
@@ -521,15 +667,16 @@ export class BlueprintView {
 
   private addRoof(site: Site, plant: THREE.Group) {
     if (this.dead) return;
-    const { length: L, width: W, height: H, solar, stages } = site.layout,
+    const { length: L, width: W, height: H, solar, stages, outline } = site.layout,
       { energy } = site,
       peak = Math.max(...energy.solar.flat(), 0.01);
-    const top = roof(L, W, solar.share, SUN),
-      y = H + LIFT;
+    const top = roof(L, W, solar.share, SUN, outline),
+      y = H + this.lift;
     top.mesh.position.y = y;
     plant.add(top.mesh);
     const posts: number[] = [];
-    for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2]) posts.push(x, H, z, x, y, z);
+    const corners = outline ?? [-L / 2, L / 2].flatMap((x) => [-W / 2, W / 2].map((z): [number, number] => [x, z]));
+    for (const [x, z] of corners.length > 16 ? [] : corners) posts.push(x, H, z, x, y, z);
     const guide = new THREE.LineSegments(
       new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(posts, 3)),
       new THREE.LineDashedMaterial({
@@ -544,14 +691,28 @@ export class BlueprintView {
     );
     guide.computeLineDistances();
     plant.add(guide);
+    const rim = outline
+      ? this.strokes(
+          outline.flatMap(([x, z], i) => {
+            const [a, b] = outline[(i + 1) % outline.length];
+            return [x, y, z, a, y, b];
+          }),
+          SUN,
+          1.3,
+          0.6,
+          false,
+          plant,
+        )!
+      : null;
     const value = this.tag("sun", "Roof solar", this.local(plant, -L * 0.42, y + 6, W * 0.2)),
       el = value.parentElement!;
     this.ticks.push((m) => {
       const now = at(energy.solar[m.month], m.hour);
       top.mesh.visible = guide.visible = m.solar;
+      if (rim) rim.visible = m.solar;
       el.hidden = !m.solar;
       top.set(now / peak, 1);
-      value.textContent = now < 0.05 ? "Dark" : `Making ${mwText(now)}`;
+      value.textContent = now < site.mw * 0.002 ? "Dark" : `Making ${mwText(now)}`;
     });
     for (const s of stages) {
       const x = (s.x0 + s.x1) / 2;
@@ -574,7 +735,12 @@ export class BlueprintView {
     if (this.dead) return;
     const { energy, layout, mw } = site;
     for (const f of layout.feeds) {
-      const k = energy.systems.indexOf(f.system);
+      const k = energy.systems.indexOf(f.system),
+        steady = !site.building || energy.always.includes(f.system),
+        spots = this.lit[layout.stages.findIndex((s) => s.name === f.to)]?.far;
+      // A line to a part of the floor that is dark carries nothing
+      const on = () =>
+        steady || !spots?.length ? 1 : spots.filter((d) => d < shared.uReach.value).length / spots.length;
       this.addFlow(
         plant,
         f.path,
@@ -585,12 +751,50 @@ export class BlueprintView {
             energy.load[m.month][Math.floor(m.hour) % 24][k],
             energy.load[m.month][(Math.floor(m.hour) + 1) % 24][k],
             m.hour % 1,
-          ) * f.share,
+          ) *
+          f.share *
+          on(),
         1,
-        34,
+        site.building ? 18 : 34,
         k,
       );
     }
+  }
+
+  // How a building that already stands is fed: off the street. Those lines aren't on any public map, so the last
+  // stretch is drawn as a dash, and only the substation at the far end of it is real
+  private addStreet(site: Site, plant: THREE.Group, s: { x: number; z: number } | null) {
+    const { substation: yard } = site.layout,
+      end = this.local(plant, yard.x, 4, yard.z),
+      out = this.local(plant, yard.x, 4, yard.z - 90);
+    // It leaves the back of the building, then heads for the substation
+    const far = s ? Math.hypot(s.x - out.x, s.z - out.z) : 0,
+      bend = s && far > 60 ? new THREE.Vector3(mix(out.x, s.x, 60 / far), 9, mix(out.z, s.z, 60 / far)) : out;
+    out.y = 9;
+    const flow = new Flow([bend, out, end], GRID, site.mw * 0.9, { wide: 1.3, gap: 26 });
+    this.root.add(flow.mesh);
+    const now = (m: Moment) => at(site.energy.cases[caseOf(m)].grid[m.month], m.hour);
+    this.flows.push({ flow, mw: now });
+    if (s) {
+      const y = this.ground(s.x, s.z);
+      this.strokes([bend.x, 9, bend.z, s.x, y + 12, s.z], GRID, 1.2, 0.35, true);
+      this.root.add(boxes([{ x: s.x, y, z: s.z, w: 90, h: 7, d: 66 }], GRID, { fill: 0.03, edge: 1, px: 1.4 }));
+      this.tag(
+        "place far-only",
+        site.supply!.text,
+        new THREE.Vector3(s.x, y + 24, s.z),
+        `${site.supply!.mi.toFixed(1)} mi ${site.supply!.way}`,
+      );
+    }
+    const value = this.tag("grid", "From the street", this.local(plant, yard.x, 6, yard.z)),
+      title = value.previousSibling as HTMLElement;
+    this.ticks.push((m) => {
+      const v = now(m),
+        back = v < -site.mw * 0.002;
+      title.textContent = back ? "Back to the street" : "From the street";
+      value.textContent = mwText(Math.abs(v));
+      flow.color(back ? SUN : GRID);
+    });
   }
 
   // The wire that would have to be built, from the substation that is really there to the plant's own yard
@@ -629,9 +833,9 @@ export class BlueprintView {
       title = value.previousSibling as HTMLElement;
     this.ticks.push((m) => {
       const v = now(m);
-      title.textContent = (v < -0.05 ? "Back to the grid" : "From the grid") + wire;
+      title.textContent = (v < -site.mw * 0.002 ? "Back to the grid" : "From the grid") + wire;
       value.textContent = mwText(Math.abs(v));
-      flow.color(v < -0.05 ? SUN : GRID);
+      flow.color(v < -site.mw * 0.002 ? SUN : GRID);
     });
   }
 
@@ -657,7 +861,7 @@ export class BlueprintView {
 
   // The sun crosses from east to west over the plant, on the hours it is really up that month
   private addSun(site: Site) {
-    const R = site.layout.length * 0.75 + 90,
+    const R = site.layout.length * 0.75 + (site.building ? 40 : 90),
       spot = (a: number) => new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R * 0.72 + 6, Math.sin(a) * R * 0.45);
     const arc: number[] = [];
     for (let i = 0; i < 60; i++)
@@ -668,8 +872,8 @@ export class BlueprintView {
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uColor: { value: new THREE.Color(SUN) } },
-        vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * 46.0; gl_Position = projectionMatrix * c; }`,
+        uniforms: { uColor: { value: new THREE.Color(SUN) }, uWide: { value: R * 0.17 } },
+        vertexShader: /* glsl */ `uniform float uWide; varying vec2 vUv; void main() { vUv = uv; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * uWide; gl_Position = projectionMatrix * c; }`,
         fragmentShader: /* glsl */ `varying vec2 vUv; uniform vec3 uColor; void main() { float d = length(vUv - 0.5) * 2.0; gl_FragColor = vec4(uColor * (smoothstep(0.34, 0.28, d) * 1.6 + 0.35 * pow(max(0.0, 1.0 - d), 2.0)), 1.0); }`,
       }) as unknown as THREE.SpriteMaterial,
     );
@@ -701,6 +905,18 @@ export class BlueprintView {
     for (const m of this.fat) m.resolution.set(w, h);
   }
 
+  // Power creeps out across the floor, or draws back, to where it reaches now
+  private spread(dt: number) {
+    const most = (this.far.at(-1) ?? 0) + 30,
+      want = Math.min(this.reach(this.site!.energy.cases[caseOf(this.moment)].share), most),
+      wait = this.scan < 0.55, // once the building stands
+      now = Math.min(shared.uReach.value, most);
+    const next = wait ? now : calm() ? want : want + (now - want) * Math.exp(-dt * 2.2);
+    shared.uReach.value = !this.site!.building || next > most - 1 ? ALL : Math.abs(next - want) < 0.1 ? want : next;
+    if (this.site!.building)
+      for (const { el, far } of this.lit) el.classList.toggle("off", Math.min(...far, ALL) > shared.uReach.value);
+  }
+
   step(dt: number) {
     if (!this.active || !this.site) return false;
     if (this.rest > 0 && (this.rest -= dt) <= 0) this.look("plant", 2.6);
@@ -710,9 +926,10 @@ export class BlueprintView {
       this.controls.update(dt);
     }
     this.scan = Math.min(1, this.scan + dt / 3.2);
-    const tall = this.site.layout.height + LIFT + 60;
+    const tall = this.site.layout.height + this.lift + 60;
     shared.uScan.value = this.scan < 1 ? this.scan ** 1.6 * tall : 1e6;
     if (!calm()) shared.uTime.value += dt;
+    this.spread(dt);
     for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : dt);
     for (const t of this.ticks) t(this.moment, dt);
     const far = this.camera.position.distanceTo(this.controls.target);
@@ -722,7 +939,7 @@ export class BlueprintView {
     this.camera.updateMatrixWorld();
     this.pins.place(this.camera, this.size.w, this.size.h);
     // Names crowd each other from far away
-    this.pins.host.classList.toggle("far", far > this.site.layout.length * 4.5);
+    this.pins.host.classList.toggle("far", far > Math.max(this.site.layout.length * 4.5, 700));
     return true;
   }
 }
