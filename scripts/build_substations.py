@@ -95,7 +95,7 @@ def main():
             if lon is None:
                 continue
             v = kvs(t.get("voltage"))
-            name = (t.get("name") or "").strip()
+            name = " ".join((t.get("name") or "").split())
             # The same substation is sometimes mapped twice (a point and an outline).
             key = (round(lon / 0.002), round(lat / 0.002), name.lower())
             if key in seen:
