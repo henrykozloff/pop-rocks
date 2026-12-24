@@ -745,7 +745,7 @@ def meters():
 
 # ---------- zoning ----------
 # There is no free national zoning map. These are the official files for the markets
-# Pop Rocks has zoning and flood maps for, plus the regional atlases that exist.
+# Pop Rocks has zoning and flood maps for.
 # Each lands in data/raw/zoning/<key>.geojson with the city's own district codes.
 # data/zoning_districts.csv maps those codes to what each building type is allowed.
 
@@ -795,10 +795,35 @@ ZONING = {
         "https://services.arcgis.com/0L95CJ0VTaxqcmED/ArcGIS/rest/services/PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0",
         "Austin and nearby counties (ZONING_BASE: LI, MI, IP ...)",
     ),
-    "dfw_atlas": (
-        "zip",
-        "https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip",
-        "National Zoning Atlas, Dallas Fort Worth 2024: districts for DFW cities, with type and main nonresidential use",
+    "dallas": (
+        "file",
+        "https://www.dallasopendata.com/api/v3/views/f3t3-a5rd/query.geojson?accessType=DOWNLOAD",
+        "City of Dallas base zoning (ZONE_DIST: IR, IM, LI, CS ...)",
+    ),
+    "fort_worth": (
+        "arcgis",
+        "https://mapit.fortworthtexas.gov/ags/rest/services/CIVIC/OpenData_Boundaries/MapServer/54",
+        "City of Fort Worth zoning (ZONING: I, J, K ...)",
+    ),
+    "arlington": (
+        "arcgis",
+        "https://gis2.arlingtontx.gov/agsext2/rest/services/OpenData/OD_Property/MapServer/3",
+        "City of Arlington zoning (DISTRICT: LI, IM ...)",
+    ),
+    "grand_prairie": (
+        "arcgis",
+        "https://gis.gptx.org/srv105/rest/services/Maps/Information/MapServer/55",
+        "City of Grand Prairie zoning (LI, HI ...)",
+    ),
+    "grand_prairie_pd": (
+        "arcgis",
+        "https://gis.gptx.org/srv105/rest/services/Maps/Information/MapServer/29",
+        "City of Grand Prairie planned development districts, a layer of their own",
+    ),
+    "garland": (
+        "arcgis",
+        "https://maps2.garlandtx.gov/server1/rest/services/PLANNING/ZONING/MapServer/0",
+        "City of Garland zoning (IN ...)",
     ),
     "pittsburgh": (
         "file",
@@ -829,7 +854,7 @@ ZONING = {
 
 
 def zoning():
-    """Official zoning districts for the preset markets (NYC, LA city and county, SF, Seattle, Austin, DFW, Pittsburgh, Indy, Miami)."""
+    """Official zoning districts for the preset markets (NYC, LA city and county, SF, Seattle, Austin, five Dallas Fort Worth cities, Pittsburgh, Indy, Miami)."""
     d = RAW / "zoning"
     failed = []
     for key, (how, url, note) in ZONING.items():
@@ -841,10 +866,6 @@ def zoning():
                 arcgis_layer(arcgis_find(url, ["zoning"]), d / f"{key}.geojson", page=1000)
             elif how == "file":
                 get(url, d / f"{key}.geojson")
-            elif how == "zip":
-                z = get(url, d / f"{key}.zip")
-                with zipfile.ZipFile(z) as zf:
-                    zf.extractall(d / key)
         except (SystemExit, Exception) as e:
             print(f"  {key} FAILED: {type(e).__name__}: {e}")
             failed.append(key)

@@ -110,8 +110,9 @@ What each part of the engine decides:
 - Spare capacity covers Southern California Edison and Con Edison only. National Grid and Rhode Island Energy publish theirs, but
   their terms forbid passing it on without written permission. PG&E and SDG&E need free accounts.
 - What the grid runs on is a yearly mix for one of 22 regions, from 2023, the newest EPA has. It says nothing about one hour.
-- Zoning and flood maps cover ten metro areas (`data/markets.json`). The zoning readings in `data/zoning_districts.csv`
-  are all `verified=no`, and the app says so.
+- Zoning and flood maps cover ten metro areas (`data/markets.json`). In Dallas Fort Worth only five
+  cities have zoning, each from its own open data: Dallas, Fort Worth, Arlington, Grand Prairie and Garland. The zoning
+  readings in `data/zoning_districts.csv` are all `verified=no`, and the app says so.
 - Land cover is from 2021. `build_sites.py` drops land with a big building on it since (Overture, December 2026), but a site
   that was only graded still counts as open. It misses small wetlands, and there is nothing on soil, owners or asking prices.
 - Chip plants are sized from a survey average, so the newest fabs draw far more than the app says. No fab has published both

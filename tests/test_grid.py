@@ -39,9 +39,26 @@ def test_a_planned_district_goes_by_its_own_ordinance():
     assert fort_worth["verdict"] == "Check the code" and "Planned Development" in fort_worth["text"]
 
 
-def test_an_industrial_district_that_also_allows_homes_is_still_industrial():
-    corsicana = rules.zoning(-96.45766, 32.07513, "TX")
-    assert corsicana["good"] and "Light Industrial" in corsicana["text"]
+@pytest.mark.parametrize(
+    "spot, verdict, district, city",
+    [
+        ((-96.87497, 32.84827), "Allowed", "IM (Industrial manufacturing)", "City of Dallas"),
+        ((-97.3232, 32.76878), "Allowed", "K (Heavy industrial)", "City of Fort Worth"),
+        ((-97.14437, 32.73487), "Allowed", "LI (Light industrial)", "City of Arlington"),
+        ((-97.07069, 32.74582), "Check the code", "EDO-IM", "City of Arlington"),
+        ((-97.04432, 32.78659), "Allowed", "LI (Light industrial)", "City of Grand Prairie"),
+        ((-97.04034, 32.78203), "Check the code", "PD 63/LI (Planned Development)", "City of Grand Prairie"),
+        ((-96.66667, 32.90565), "Allowed", "IN (Industrial, ", "City of Garland"),
+    ],
+)
+def test_dallas_fort_worth_zoning_comes_from_each_city(spot, verdict, district, city):
+    z = rules.zoning(*spot, "TX")
+    assert z["verdict"] == verdict and z["text"].startswith(district) and z["source"].startswith(city)
+
+
+def test_a_dallas_suburb_with_no_zoning_map_says_so():
+    """Irving sits between Dallas and Grand Prairie, and Pop Rocks has no map of it."""
+    assert not rules.zoning(-96.9489, 32.8140, "TX")["known"]
 
 
 # ---------- flood ----------

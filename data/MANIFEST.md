@@ -23,7 +23,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | `frs` | Downloaded, then filtered to factories, warehouses and trucking (54 MB CSV, kept out of git) |
 | `utilities` | Con Edison downloaded. **PG&E and SDG&E need free accounts** the owner has to create |
 | `ornl_catalog` | Downloaded, 30 capacity datasets listed in `data/clean/ornl_capacity_datasets.csv` |
-| `zoning` | All ten markets plus unincorporated LA County (130 MB) downloaded. Seattle's own server was down, so the script uses the city's ArcGIS Online copy of the same layer |
+| `zoning` | All ten markets plus unincorporated LA County downloaded. Seattle's own server was down, so the script uses the city's ArcGIS Online copy of the same layer. Dallas, Fort Worth, Arlington, Grand Prairie and Garland were added on December 24 (59 MB), in place of a regional atlas that can't be stored without written permission |
 | `rail` | Downloaded, about 300,000 segments including Canada and Mexico (405 MB). The build keeps US lines in service |
 | `intermodal` | Downloaded, 241 rail to truck terminals |
 | `water` | Downloaded, version 3 (570 MB zip) |
@@ -47,7 +47,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | Who serves each spot | OpenStreetMap substation operators and the utilities' own capacity maps, matched to the PNNL territories, with EIA-861 2025 prices per utility and state | `scripts/build_serving.py` | `serving.json` (0.4 MB) | Lower 48, 20,861 points of proof for 833 utilities. In overlapping territories it names the right one 87.4% of the time (`--check`) |
 | What the grid makes its power from | EPA eGRID2023, revision 2, sheet SRL23, and its subregion borders | `scripts/build_mix.py` | `mix.json` (0.2 MB) | The 22 eGRID subregions of the lower 48, a year of generation by fuel. Region names are ours. The newest there is as of December 2026 |
 | Interconnection queue | Berkeley Lab, through 2025 | `scripts/build_queue.py` | `queue.json` | 1,771 counties, 1,720 GW active. 7.3 GW could not be placed in a county (Mexico entries and misspelled counties) |
-| Zoning | Each city's own zoning map | `scripts/build_zoning.py` | `zoning/<market>.json` | Ten preset markets plus unincorporated LA County and Houston's city limits, below |
+| Zoning | Each city's own zoning map | `scripts/build_zoning.py` | `zoning/<market>.json` | Ten preset markets plus unincorporated LA County and Houston's city limits, below. Dallas Fort Worth is five cities, each from its own open data |
 | Freight rail | BTS/FRA North American Rail Network, October 2026; BTS intermodal terminals | `scripts/build_rail.py` | `rail.json` (3.8 MB), `data/clean/intermodal_terminals.csv` | Lower 48. 134,876 track pieces: main lines, industrial leads, spurs, sidings and yards in service (abandoned, removed, out of service, trail and ferry lines dropped), with owner and trackage rights. 241 terminals |
 | Flood zones | FEMA National Flood Hazard Layer, 100 year zones (A and V, floodways marked) | `scripts/build_flood.py` | `flood/<market>.json` (8.3 MB in all) | The ten preset market boxes only. Outside them the app says there is no flood map loaded. A building is measured by the share of its floor in each zone, open land by its middle point |
 | Interstates and freeways | FHWA National Highway System via BTS, functional classes 1 and 2 (August 2025) | `scripts/build_highways.py` | `highways.json` (0.6 MB) | Lower 48, 2,478 routes. Replaces the Natural Earth roads; the site models measure freeway distance from it |
@@ -306,12 +306,13 @@ Pop Rocks opens on, and `scripts/build_zoning.py` turns them into one file per m
 
 `data/zoning_districts.csv` lists each city's industrial district codes with what Pop Rocks
 reads each one as allowing for a warehouse, fleet depot, factory and heavy plant (allowed,
-conditional, not allowed). Every row is still `verified=no`: the readings come from the district
-names and general knowledge of each code, not a line by line check of the city's use tables.
-The app says so next to every zoning answer. Districts not in the list are treated as not
-industrial (needs rezoning). In the DFW atlas, districts whose main nonresidential use is
-industrial count as industrial. Planned districts and ones open to any nonresidential use say to
-check the code, because the atlas doesn't say what each one allows.
+conditional, not allowed, or check the code). Every row is still `verified=no`. Most readings come
+from the district names and general knowledge of each code, not a line by line check of the city's
+use tables. The five Dallas Fort Worth cities were read from their own codes (cited below), but
+nobody has checked those readings a second time. The app says so next to every zoning answer.
+Districts not in the list are treated as not industrial (needs rezoning). In Dallas Fort Worth,
+planned districts say to check the code, because each one goes by an ordinance of its own. So do
+Fort Worth's form based districts and industrial land in Arlington's Entertainment District Overlay.
 
 | Market | Districts | Codes | Industrial codes |
 | --- | --- | --- | --- |
@@ -320,7 +321,11 @@ check the code, because the atlas doesn't say what each one allows.
 | San Francisco | 10,617 | 77 | 7 |
 | Seattle | 3,627 | 178 | 6 |
 | Austin | 22,560 | 31 | 5 |
-| Dallas Fort Worth cities (atlas) | 53,660 | 1,652 | 156 |
+| Dallas | 3,874 | 1,080 (1,022 planned or conservation districts) | 3 |
+| Fort Worth | 10,151 | 1,314 (1,219 planned districts) | 4 (I, J, K, and IP, which has no reading, so the app says to check the code) |
+| Arlington | 6,437 | 81 (52 planned districts) | 4 (LI and IM, inside and outside the overlay) |
+| Grand Prairie | 1,067 | 530 (498 planned districts) | 3 (LI and HI, plus LI-LS, which has no reading, so the app says to check the code) |
+| Garland | 1,817 | 805 (786 planned districts) | 1 (HC and LC are commercial, but both have a reading for a factory) |
 | Pittsburgh | 1,071 | 57 | 5 |
 | Indianapolis | 8,291 | 65 | 4 |
 | City of Miami | 1,144 | 11 | 3 |
@@ -328,8 +333,10 @@ check the code, because the atlas doesn't say what each one allows.
 | Houston | 26 (the city limits) | 1 (no zoning) | 0 |
 | Unincorporated LA County | 14,613 | 60 | 6 (M-1, M-1.5, M-2, M-2.5, M-3, C-M; M-3 has no reading yet, so the app says to check the code) |
 
-Gaps: the City of Dallas itself is not in the DFW atlas (about 130 nearby cities are). Houston
-has no zoning, and the app says so inside its city limits only (Census Bureau Texas places, 2024,
+Gaps: the other cities around Dallas and Fort Worth. Irving, Carrollton, Plano and Mesquite were
+looked at and left out (see below).
+
+Houston has no zoning, and the app says so inside its city limits only (Census Bureau Texas places, 2024,
 https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_48_place_500k.zip, shapefile). Suburbs outside these files have no zoning in Pop Rocks yet.
 
 ### Preset markets (script: `zoning`)
@@ -345,26 +352,64 @@ https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_48_place_500k.zip, shapef
 | Rest of Bay Area | California Statewide Zoning North, https://gis.data.ca.gov/datasets/Gov-OPR::california-statewide-zoning-north | as above | Same caveats |
 | Seattle | City of Seattle, ArcGIS Online layer `services.arcgis.com/ZOyb2t4B0UYuYNYH/.../Current_Land_Use_Zoning_Detail_2/FeatureServer/0` (the city's own `gisdata.seattle.gov` server was down) | ArcGIS | Industrial is IG1, IG2, IB, IC, and the newer MML, II and UI |
 | Austin | City of Austin, `services.arcgis.com/0L95CJ0VTaxqcmED/.../PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0` | ArcGIS | Field ZONING_BASE. Covers the city and nearby county areas |
-| Dallas Fort Worth | National Zoning Atlas, DFW 2024, https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip | GeoJSON + CSV | Many DFW cities in one standard schema: district type (residential, mixed, nonresidential) and main nonresidential use (industrial, utilities, transportation ...). Dictionary: https://www.mercatus.org/sites/default/files/2024-09/zoning_atlas_data_dictionary_1.pdf |
+| Dallas | City of Dallas on Dallas OpenData, https://www.dallasopendata.com/d/f3t3-a5rd | GeoJSON | 3,827 areas, the whole city, updated December 8, 2026. Field ZONE_DIST. Industrial is IR, IM, LI. Terms are in the next section |
+| Fort Worth | City of Fort Worth open data, https://data.fortworthtexas.gov/datasets/CFW::cfw-zoning/about, layer `mapit.fortworthtexas.gov/ags/rest/services/CIVIC/OpenData_Boundaries/MapServer/54` | ArcGIS | 10,043 areas, the whole city, newest record December 23, 2026. Field ZONING, with BASE_ZONING for planned districts. Industrial is I, J, K |
+| Arlington | City of Arlington open data, https://opendata.arlingtontx.gov/datasets/arlingtontx::zoning-districts/about, layer `gis2.arlingtontx.gov/agsext2/rest/services/OpenData/OD_Property/MapServer/3` | ArcGIS | 6,287 areas, the whole city, newest zoning change October 25, 2026. Fields DISTRICT and ZONINGDETAIL. Industrial is LI, IM |
+| Grand Prairie | City of Grand Prairie open data, https://gptx.maps.arcgis.com/home/item.html?id=48204316c0ab4017b7073767d477c5de, layers `gis.gptx.org/srv105/rest/services/Maps/Information/MapServer/55` (zoning) and `/29` (planned districts) | ArcGIS | 495 areas and 554 planned districts, the whole city, newest planned district September 15, 2026. Field ZONE_CLASS. Industrial is LI, HI. A planned district wins where the two layers overlap |
+| Garland | City of Garland on the Garland GIS Hub, https://data-garland.hub.arcgis.com/datasets/garland::city-of-garland-gdc-zoning-layer/about, layer `maps2.garlandtx.gov/server1/rest/services/PLANNING/ZONING/MapServer/0` | ArcGIS | 1,773 areas, the whole city, last edited December 22, 2026. Field BASE_ZONE. Industrial is IN |
 | Houston | City of Houston has no zoning. Harris County parcels (with state land use codes) are free from the appraisal district, https://hcad.org/pdata/pdata-gis-downloads.html (shapefile, quarterly; field guide https://hcad.org/assets/uploads/pdf/resources/2026/GIS-ReadMeV3.pdf). Other Texas counties: TxGIO StratMap parcels, https://data.geographic.texas.gov/?s=land%20parcels (by county, shapefile). Both are manual downloads. Deed restrictions themselves are not in any public dataset | n/a | Land use is limited by private deed restrictions and city development rules, not districts. The site report should say so. City's no zoning letter: https://houstontx.gov/planning/DevelopRegs/docs_pdfs/2026/No-Zoning-Letter-and-Boundary-Map-061726.pdf |
 | Texas outside cities | Texas counties mostly can't zone | n/a | Unincorporated land is usually unzoned. Say so in the report |
 | Pittsburgh | City of Pittsburgh on WPRDC, https://data.wprdc.org/dataset/zoning | GeoJSON | Industrial is GI and UI. Allegheny County suburbs each zone on their own (gap) |
 | Indianapolis | Indianapolis and Marion County, `gis.indy.gov/server/rest/services/OpenData/OpenData_PlanningZoning/MapServer` | ArcGIS | Script picks the layer named zoning. Industrial is I-1 to I-4 |
 | Miami | City of Miami (Miami 21), `gis.miami.gov/.../ZoningMiami21/MapServer/5`; Miami-Dade unincorporated, `gisms.miamidade.gov/.../BusinessSiteSelection/MapServer/22` | ArcGIS | Industrial is D1, D2 (city) and IU districts (county). Other Miami-Dade cities zone on their own |
 
+### Dallas Fort Worth: terms and code pages
+
+What each city says about reuse, as read on December 24, 2026:
+
+| City | Terms as the city states them |
+| --- | --- |
+| Dallas | No license is stated on the dataset. The city's Standard GIS Data Disclaimer of Liability says the data is "for informational purposes" and "as-is", and that users "agree to indemnify, defend, and hold harmless The City of Dallas". It sets no limit on reuse. The disclaimer of the main city website, https://dallascityhall.com, does: "commercial use of the materials is prohibited without the written permission of the City of Dallas", "to the extent allowed by the Open Records Act". It speaks of items on that website's own server, and Pop Rocks reads it as not covering Dallas OpenData. Worth asking the city before a paid release |
+| Fort Worth | "Creative Commons Attribution 4.0 International Public License and the City of Fort Worth Data Disclaimer and Terms of Use", https://mapit.fortworthtexas.gov/disclaimer.pdf. The data is "AS IS", people who see it must be told the city "does not warrant the Data in any way", the city's logo and seal can't be used, and the city "may require the termination of any and all display, distribution, or other use" |
+| Arlington | "This work is licensed under a Creative Commons Attribution 4.0 International License." |
+| Grand Prairie | None stated on either layer. The city shares both in its public "Open Data Downloads" group. The city's open data site and main site did not open from here, so any terms posted there are unread |
+| Garland | None stated. The Garland GIS Hub calls itself "The official open data portal for the City of Garland" |
+
+Fort Worth's and Arlington's license asks for credit and for changes to be named, so the source line
+in the app gives the city and the license, and says the map was simplified.
+
+Where the readings in `data/zoning_districts.csv` come from:
+
+| City | Code |
+| --- | --- |
+| Dallas | Dallas Development Code: the industrial districts, Sec. 51A-4.123, https://codelibrary.amlegal.com/codes/dallas/latest/dallas_tx/0-0-0-77556; industrial uses, Sec. 51A-4.203, https://codelibrary.amlegal.com/codes/dallas/latest/dallas_tx/0-0-0-79932; warehouses and freight terminals, Sec. 51A-4.213, https://codelibrary.amlegal.com/codes/dallas/latest/dallas_tx/0-0-0-81509. Under 51A-4.203, light manufacturing in CS "may not exceed 10,000 square feet" |
+| Fort Worth | Zoning ordinance: use table, Sec. 4.803, https://codelibrary.amlegal.com/codes/ftworth/latest/ftworth_tx/0-0-0-35392; the 50 HP limit in I, Sec. 5.120, https://codelibrary.amlegal.com/codes/ftworth/latest/ftworth_tx/0-0-0-37124; Sec. 5.139, https://codelibrary.amlegal.com/codes/ftworth/latest/ftworth_tx/0-0-0-37385; Sec. 5.143, https://codelibrary.amlegal.com/codes/ftworth/latest/ftworth_tx/0-0-0-37436. The city's district summary (April 2019), https://gisapps.fortworthtexas.gov/Html5Viewer/Files/ZoningDistSummary.pdf |
+| Arlington | Unified Development Code (August 2025), Table 3.1-2 and sections 2.3.10 and 2.3.11, https://arlingtontx.gov/files/assets/city/v/3/city-secretary/documents/city-code-of-ordinances/unified-development-code-chapter.pdf |
+| Grand Prairie | Unified Development Code, Article 4 (November 2025), https://www.gptx.org/files/sharedassets/public/v/2/departments/planning/documents/article-04-11.04.25.pdf |
+| Garland | Garland Development Code, land use matrix (March 2024), https://ecode360.com/GA6318/laws/LF2440024.pdf |
+
+Cities looked at and left out:
+
+| City | Why |
+| --- | --- |
+| Irving | Its zoning map is a service behind the city's web apps. It is not on the city's open data site and states no terms |
+| Carrollton | The city has a public map service, but doesn't publish it as open data and states no terms |
+| Plano | plano.gov does not allow copies or commercial use without written consent, and the map server did not answer |
+| Mesquite | No zoning layer from the city turned up |
+
 ### National options
 
 | Source | Coverage | Industrial? | Cost |
 | --- | --- | --- | --- |
-| National Zoning Atlas, https://www.zoningatlas.org (downloads at https://www.mercatus.org/state-and-regional-zoning-atlas-datasets) | Regional atlases only: DFW, Denver area, Massachusetts, New Hampshire, Montana, Hawaii, Middle Tennessee, Long Island, Northern Virginia, Hampton Roads | Yes, coded as nonresidential with main use | Free |
+| National Zoning Atlas, https://www.zoningatlas.org (downloads at https://www.mercatus.org/state-and-regional-zoning-atlas-datasets) | Regional atlases only: DFW, Denver area, Massachusetts, New Hampshire, Montana, Hawaii, Middle Tennessee, Long Island, Northern Virginia, Hampton Roads | Yes, coded as nonresidential with main use | Not used. Free to look at, but its terms (https://zoningatlas.org/terms) say "Unless you have our express written permission, you may not use, host, store, reproduce" what is on it |
 | California Statewide Zoning (OPR) | 535 of 539 California jurisdictions | Local codes only, no standard class | Free |
 | Eviction Lab National Zoning and Land Use Database, https://evictionlab.org/national-zoning-and-land-use-database/ | 2,600+ cities | No: housing rules only (lot size, density, parking, height) | Free |
 | Regrid Standardized Zoning, https://regrid.com/zoning | Parcel zoning for much of the US in one schema | Yes | Paid; owner's call |
 | Zoneomics API, LightBox, Cotality | National zoning data products | Yes | Paid; owner's call |
 
-Realistic free coverage: the city cores of all ten preset markets, all of California, and the DFW
-region with a standard schema. Suburbs outside those (New Jersey, Allegheny County, Miami-Dade
-cities, Seattle suburbs) and allowed uses in plain terms need either more city files or a paid
+Realistic free coverage: all of California, and the city cores of the other preset markets, with
+four more cities around Dallas. Suburbs outside those (New Jersey, Allegheny County, Miami-Dade cities,
+Seattle suburbs, the rest of Dallas Fort Worth) and allowed uses in plain terms need either more city files or a paid
 national product.
 
 ## URLs that moved (checked December 15, 2026)

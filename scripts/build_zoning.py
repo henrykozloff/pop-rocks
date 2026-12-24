@@ -22,7 +22,7 @@ Polygons are simplified to about 3 m and stored as 1e-5 degree integers, delta e
 Usage (from the repo root):  python3 scripts/build_zoning.py
 """
 
-import csv, glob, json, re, zipfile
+import csv, json, re
 from pathlib import Path
 
 import pyogrio
@@ -33,7 +33,7 @@ RAW = ROOT / "data" / "raw" / "zoning"
 OUT = ROOT / "data" / "app" / "zoning"
 TOL = 0.00003
 USES = ["warehouse", "fleet", "factory", "heavy"]
-LETTER = {"allowed": "a", "conditional": "c", "not allowed": "n"}
+LETTER = {"allowed": "a", "conditional": "c", "not allowed": "n", "check the code": "?"}
 
 # key: display name, district table market, source and page shown in the app
 MARKETS = {
@@ -58,11 +58,37 @@ MARKETS = {
     "sf": ("San Francisco", "sf", "San Francisco zoning districts (DataSF)", "https://data.sf.gov/d/3i4a-hu95"),
     "seattle": ("Seattle", "seattle", "City of Seattle current land use zoning", "https://data.seattle.gov/"),
     "austin": ("Austin", "austin", "City of Austin zoning", "https://data.austintexas.gov/"),
-    "dfw_atlas": (
-        "Dallas Fort Worth cities",
-        "dfw",
-        "National Zoning Atlas, DFW 2024 (Mercatus Center)",
-        "https://www.zoningatlas.org",
+    "dallas": (
+        "Dallas",
+        "dallas",
+        "City of Dallas base zoning (Dallas OpenData)",
+        "https://www.dallasopendata.com/d/f3t3-a5rd",
+    ),
+    # Fort Worth and Arlington publish under CC BY 4.0, which asks to be named along with the city and for changes to be
+    # mentioned. Fort Worth also asks that people are told it gives no warranty.
+    "fort_worth": (
+        "Fort Worth",
+        "fort_worth",
+        "City of Fort Worth zoning (CC BY 4.0), simplified, with no warranty from the city",
+        "https://data.fortworthtexas.gov/datasets/CFW::cfw-zoning/about",
+    ),
+    "arlington": (
+        "Arlington",
+        "arlington",
+        "City of Arlington zoning (CC BY 4.0), simplified",
+        "https://opendata.arlingtontx.gov/datasets/arlingtontx::zoning-districts/about",
+    ),
+    "grand_prairie": (
+        "Grand Prairie",
+        "grand_prairie",
+        "City of Grand Prairie zoning (city open data)",
+        "https://gptx.maps.arcgis.com/home/item.html?id=48204316c0ab4017b7073767d477c5de",
+    ),
+    "garland": (
+        "Garland",
+        "garland",
+        "City of Garland zoning (Garland GIS Hub)",
+        "https://data-garland.hub.arcgis.com/datasets/garland::city-of-garland-gdc-zoning-layer/about",
     ),
     "houston": (
         "Houston",
@@ -85,6 +111,9 @@ MARKETS = {
         "https://gis-mdc.opendata.arcgis.com/",
     ),
 }
+# Cities whose codes must match the table exactly. LA County's are cut to the zone already (M-1, M-1.5, C-M), and in
+# Fort Worth I is light industrial but IP is an industrial park with rules of its own.
+EXACT = {"la_county", "fort_worth", "arlington", "grand_prairie", "garland"}
 
 
 def table():
@@ -157,6 +186,43 @@ RULES = {
         (("LI", "MI", "IP", "W/LO", "R&D"), "industrial"),
         (("GR", "CS", "CR", "LR", "NO", "LO", "GO", "CH", "CW"), "commercial"),
     ],
+    "dallas": [
+        (("MU", "CA-"), "mixed"),
+        (("A(A)",), "agricultural"),
+        (("R-", "D(A)", "TH", "CH", "MF", "MH"), "residential"),
+        (("CR", "RR", "NS", "NO", "LO", "MO", "GO", "MC", "P(A)"), "commercial"),
+    ],
+    "fort_worth": [
+        (("CB-", "BU-", "MU-2", "NS-", "PI", "SY-", "TL-"), "form based"),  # some of these take light industry
+        (("AG",), "agricultural"),
+        (("CF",), "public"),
+        (("O-",), "open space"),  # the two floodplain districts
+        (("MU-1",), "mixed"),
+        (("A-", "AR", "B", "C", "D", "R1", "R2", "UR", "MH"), "residential"),
+        (("E", "F", "G", "H"), "commercial"),
+        (("IP",), "industrial"),
+    ],
+    "arlington": [
+        (("RS", "RE", "RM", "MH", "VG"), "residential"),
+        (("DT", "CMU", "UN", "TN", "DB"), "mixed"),
+        (("LO", "OC", "NC", "CC", "GC"), "commercial"),
+        (("UTA",), "public"),
+    ],
+    "grand_prairie": [
+        (("LI",), "industrial"),
+        (("LAKE",), "open space"),
+        (("SF", "2F", "MF"), "residential"),
+        (("CA", "MU"), "mixed"),
+        (("C", "GR", "NS", "O"), "commercial"),
+        (("HD",), "public"),
+        (("A",), "agricultural"),
+    ],
+    "garland": [
+        (("AG",), "agricultural"),
+        (("SF", "2F", "MF"), "residential"),
+        (("DT", "UB", "UR"), "mixed"),
+        (("NO", "CO", "NS", "CR"), "commercial"),
+    ],
     "indianapolis": [
         (("DA",), "agricultural"),
         (("D",), "residential"),
@@ -199,8 +265,12 @@ def la_base(z):
     return z.split("-")[0]
 
 
-def from_category(text):
-    t = (text or "").lower()
+def text(v):
+    return v.strip() if isinstance(v, str) else ""
+
+
+def from_category(words):
+    t = (words or "").lower()
     if "industr" in t or "manufactur" in t or "pdr" in t or "maritime" in t:
         return "industrial"
     if "mixed" in t or "downtown" in t:
@@ -218,60 +288,21 @@ def from_category(text):
     return "other"
 
 
-def atlas_class(name, typ, use):
-    """The Dallas Fort Worth atlas says what each district mostly allows beside homes. A planned district goes by an
-    ordinance of its own, so neither the atlas nor its name can say."""
-    if "Unzoned" in typ:
-        return "unzoned"
-    if typ == "Primarily Residential":
-        return "residential"
-    if use == "Industrial":
-        return "industrial"
-    if "Industrial-Commercial" in use:
-        return "industrial-commercial"
-    if "Agricultural" in use:
-        return "agricultural"
-    if "planned" in name.lower():
-        return "planned"
-    if "Any/All" in use:
-        return "any nonresidential use"
-    if typ.startswith("Mixed"):
-        return "mixed"
-    if use in ("Open Space/Light Recreation", "Institutional/Government"):
-        return "public"
-    return "commercial" if typ == "Nonresidential" else "other"
+def planned(number, base):
+    """A planned district goes by an ordinance of its own. The base is the district that ordinance starts from."""
+    return "PD " + "/".join(x for x in (number, base) if x), "Planned Development", "planned"
 
 
 def districts(key):
     """Yields (code, meaning, category or None, geometry) for one market."""
-    if key == "dfw_atlas":
-        folder = RAW / "dfw_atlas"
-        if not folder.exists():
-            with zipfile.ZipFile(RAW / "dfw_atlas.zip") as zf:
-                zf.extractall(folder)
-        uses = {}
-        for f in glob.glob(str(folder / "**" / "*.csv"), recursive=True):
-            with open(f, newline="", encoding="utf-8-sig") as fh:
-                for r in csv.DictReader(fh):
-                    uses[(r.get("Jurisdiction"), r.get("Abbreviated District Name"))] = (
-                        r.get("Most Common Nonresidential Use Permitted") or ""
-                    )
-        for f in sorted(glob.glob(str(folder / "**" / "*.geojson"), recursive=True)):
-            d = pyogrio.read_dataframe(f)
-            for _, r in d.iterrows():
-                typ = str(r.get("Type of Zoning District") or "")
-                if r.get("Overlay") == "Yes" or "Overlay" in typ:
-                    continue
-                code = str(r.get("Abbreviated District Name") or "")
-                juris = str(r.get("Jurisdiction") or "")
-                use = uses.get((juris, code), "")
-                name = str(r.get("Full District Name") or code)
-                yield f"{code} ({juris})", name, atlas_class(name, typ, use), r.geometry
-        return
     if key == "houston":
         places = pyogrio.read_dataframe(RAW / "houston.zip")
         yield "Houston", None, "no zoning", places.geometry[places["NAME"] == "Houston"].iloc[0]
         return
+    if key == "grand_prairie":  # its planned districts are a layer of their own, and win where the two overlap
+        d = pyogrio.read_dataframe(RAW / "grand_prairie_pd.geojson")
+        for _, r in d.iterrows():
+            yield *planned(text(r["ZONE_CLASS"]).removeprefix("PD-"), text(r["SUB_ZONE"])), r.geometry
     path = RAW / f"{key}.geojson"
     d = pyogrio.read_dataframe(path)
     for _, r in d.iterrows():
@@ -295,6 +326,39 @@ def districts(key):
             )
         elif key == "austin":
             yield str(r["ZONING_BASE"] or ""), str(r["ZONING_ZTYPE"] or ""), None, g
+        elif key == "dallas":
+            z = str(r["zone_dist"])
+            if z in ("PD", "CD"):
+                name = "Planned Development" if z == "PD" else "Conservation District"
+                yield str(r["long_zone_dist"]), name, "planned", g
+            else:
+                yield z, None, None, g
+        elif key == "fort_worth":
+            z = text(r["ZONING"])
+            if z == "PD":
+                yield *planned(text(r["PD"]), text(r["BASE_ZONING"])), g
+            else:
+                yield z, None, None, g
+        elif key == "arlington":
+            z, detail = text(r["DISTRICT"]), text(r["ZONINGDETAIL"])
+            if z == "PD":
+                yield detail, "Planned Development", "planned", g
+            elif z in ("LI", "IM") and "EDO" in detail:  # an overlay can change what the district allows
+                yield detail, f"{z} in the Entertainment District Overlay", "industrial", g
+            else:
+                yield z, None, None, g
+        elif key == "grand_prairie":
+            z = text(r["ZONE_CLASS"])
+            if z.startswith("PD-"):
+                yield *planned(z.removeprefix("PD-"), ""), g
+            else:
+                yield z, None, None, g
+        elif key == "garland":
+            z = text(r["BASE_ZONE"])  # "PD IN" is a planned district based on IN, and "MIXED" one based on several
+            if z == "MIXED" or z.startswith("PD "):
+                yield *planned(text(r["PD_NUM"]), z.removeprefix("PD ").replace("MIXED", "")), g
+            else:
+                yield z, None, None, g
         elif key == "pittsburgh":
             yield (
                 str(r["zon_new"] or ""),
@@ -312,7 +376,6 @@ def districts(key):
 
 GENERIC = {
     "industrial": "????",
-    "industrial-commercial": "accn",
     "residential": "uuuu",
     "commercial": "uuuu",
     "mixed": "uuuu",
@@ -320,13 +383,10 @@ GENERIC = {
     "public": "uuuu",
     "agricultural": "uuuu",
     "planned": "????",
-    "any nonresidential use": "????",
+    "form based": "????",
     "other": "????",
-    "unzoned": "????",
     "no zoning": "zzzz",
 }
-# DFW atlas industrial districts: the atlas only says industrial is the main use.
-DFW_INDUSTRIAL = "aaac"
 
 
 def encode_ring(coords):
@@ -351,14 +411,13 @@ def build(key, rows):
         if g.is_empty:
             continue
         if code not in index:
-            # LA County codes are cut to the zone already (M-1, M-1.5, C-M), so they must match exactly.
-            r = match(rows.get(market, []), code.split(" (")[0], exact=key == "la_county")
+            r = match(rows.get(market, []), code, exact=key in EXACT)
             if r:
-                cls, verdict, verified = "industrial", "".join(LETTER[r[u]] for u in USES), r["verified"] == "yes"
+                cls, verdict, verified = r["class"], "".join(LETTER[r[u]] for u in USES), r["verified"] == "yes"
                 label = r["meaning"] + (f", {meaning[0].lower()}{meaning[1:]}" if key == "nyc" and meaning else "")
             else:
                 cls = cat or by_prefix(code, RULES.get(key, []))
-                verdict = DFW_INDUSTRIAL if key == "dfw_atlas" and cls == "industrial" else GENERIC.get(cls, "????")
+                verdict = GENERIC.get(cls, "????")
                 label, verified = meaning or "", False
             index[code] = len(codes)
             codes.append([code, label[:80], cls, verdict, verified])
@@ -374,7 +433,7 @@ def build(key, rows):
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{key}.json").write_text(json.dumps(out, separators=(",", ":")))
     size = (OUT / f"{key}.json").stat().st_size / 1e6
-    ind = sum(1 for c in codes if c[2] in ("industrial", "industrial-commercial"))
+    ind = sum(1 for c in codes if c[2] == "industrial")
     print(f"{key}: {len(polys)} polygons, {len(codes)} districts ({ind} industrial), {size:.1f} MB")
     return {
         "key": key,

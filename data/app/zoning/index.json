@@ -73,15 +73,63 @@
    ]
   },
   {
-   "key": "dfw_atlas",
-   "name": "Dallas Fort Worth cities",
-   "source": "National Zoning Atlas, DFW 2024 (Mercatus Center)",
-   "url": "https://www.zoningatlas.org",
+   "key": "dallas",
+   "name": "Dallas",
+   "source": "City of Dallas base zoning (Dallas OpenData)",
+   "url": "https://www.dallasopendata.com/d/f3t3-a5rd",
    "bbox": [
-    -98.3734,
-    31.9732,
-    -95.8736,
-    33.4055
+    -97.0005,
+    32.6133,
+    -96.4669,
+    33.0234
+   ]
+  },
+  {
+   "key": "fort_worth",
+   "name": "Fort Worth",
+   "source": "City of Fort Worth zoning (CC BY 4.0), simplified, with no warranty from the city",
+   "url": "https://data.fortworthtexas.gov/datasets/CFW::cfw-zoning/about",
+   "bbox": [
+    -97.609,
+    32.5505,
+    -97.0339,
+    33.0492
+   ]
+  },
+  {
+   "key": "arlington",
+   "name": "Arlington",
+   "source": "City of Arlington zoning (CC BY 4.0), simplified",
+   "url": "https://opendata.arlingtontx.gov/datasets/arlingtontx::zoning-districts/about",
+   "bbox": [
+    -97.2333,
+    32.5869,
+    -97.0372,
+    32.8167
+   ]
+  },
+  {
+   "key": "grand_prairie",
+   "name": "Grand Prairie",
+   "source": "City of Grand Prairie zoning (city open data)",
+   "url": "https://gptx.maps.arcgis.com/home/item.html?id=48204316c0ab4017b7073767d477c5de",
+   "bbox": [
+    -97.1115,
+    32.4524,
+    -96.9243,
+    32.8166
+   ]
+  },
+  {
+   "key": "garland",
+   "name": "Garland",
+   "source": "City of Garland zoning (Garland GIS Hub)",
+   "url": "https://data-garland.hub.arcgis.com/datasets/garland::city-of-garland-gdc-zoning-layer/about",
+   "bbox": [
+    -96.7058,
+    32.8299,
+    -96.53,
+    32.9856
    ]
   },
   {

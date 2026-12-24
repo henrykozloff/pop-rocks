@@ -31,9 +31,20 @@ austin,Austin,MI,Major industry,industrial,allowed,allowed,allowed,allowed,no
 austin,Austin,IP,Industrial park,industrial,allowed,allowed,allowed,conditional,no
 austin,Austin,W/LO,Warehouse limited office,industrial,allowed,conditional,not allowed,not allowed,no
 austin,Austin,R&D,Research and development,industrial,allowed,not allowed,conditional,not allowed,no
-dfw,Dallas,IR,Industrial research,industrial,allowed,conditional,conditional,not allowed,no
-dfw,Dallas,IM,Industrial manufacturing,industrial,allowed,allowed,allowed,conditional,no
-dfw,Dallas,LI,Light industrial,industrial,allowed,allowed,allowed,not allowed,no
+dallas,Dallas,IR,Industrial research,industrial,allowed,allowed,allowed,not allowed,no
+dallas,Dallas,IM,Industrial manufacturing,industrial,allowed,allowed,allowed,conditional,no
+dallas,Dallas,LI,Light industrial,industrial,allowed,allowed,allowed,not allowed,no
+dallas,Dallas,CS,"Commercial service, light manufacturing only up to 10,000 sq ft",commercial,allowed,allowed,not allowed,not allowed,no
+fort_worth,Fort Worth,I,"Light industrial, no motor over 50 HP on any one machine",industrial,allowed,check the code,allowed,not allowed,no
+fort_worth,Fort Worth,J,Medium industrial,industrial,allowed,conditional,allowed,check the code,no
+fort_worth,Fort Worth,K,Heavy industrial,industrial,allowed,allowed,allowed,allowed,no
+arlington,Arlington,LI,Light industrial,industrial,allowed,check the code,allowed,not allowed,no
+arlington,Arlington,IM,Industrial manufacturing,industrial,allowed,check the code,allowed,allowed,no
+grand_prairie,Grand Prairie,LI,Light industrial,industrial,allowed,conditional,allowed,check the code,no
+grand_prairie,Grand Prairie,HI,Heavy industrial,industrial,allowed,conditional,allowed,conditional,no
+garland,Garland,IN,"Industrial, needs a permit within 100 ft of homes",industrial,allowed,conditional,allowed,conditional,no
+garland,Garland,HC,"Heavy commercial, needs a permit within 100 ft of homes",commercial,allowed,conditional,allowed,not allowed,no
+garland,Garland,LC,Light commercial,commercial,allowed,not allowed,conditional,not allowed,no
 pittsburgh,Pittsburgh,GI,General industrial,industrial,allowed,allowed,allowed,conditional,no
 pittsburgh,Pittsburgh,UI,Urban industrial,industrial,allowed,conditional,allowed,not allowed,no
 indianapolis,Indianapolis,I-1,Restricted industrial,industrial,allowed,conditional,allowed,not allowed,no
