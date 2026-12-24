@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.exc import DatabaseError, OperationalError
+from sqlalchemy.pool import StaticPool
 
 ROOT = Path(__file__).resolve().parents[1]
 SITES_DB = ROOT / "data" / "sites.db"
@@ -80,6 +83,7 @@ saved = Table(
     Column("volts", Float),
     Column("space", Integer),  # the square feet a tenant would take, when it isn't the whole building
     Column("main", Float),  # the amps of the whole building, when someone who takes part of it knows them
+    Column("suite", String),  # what a broker's list calls the space
 )
 
 
@@ -119,27 +123,71 @@ def load_ground(site_id: int, path: Path = SITES_DB) -> bytes | None:
         return conn.execute(select(sites.c.ground).where(sites.c.id == site_id)).scalar()
 
 
+class Unsaved(Exception):
+    """The saved list couldn't be changed, in words for the person who tried."""
+
+
 class Saved:
+    """The list a person keeps. The app opens even when their file can't be, and then `trouble` says so."""
+
     def __init__(self):
-        self.engine = open_db(own_folder() / "saved.db", personal)
+        path, self.trouble = own_folder() / "saved.db", ""
+        try:
+            self._start(path)
+        except (OSError, OperationalError):
+            self.engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+            personal.create_all(self.engine)
+            self.trouble = (
+                f"Pop Rocks can't use {path} right now. What you saved before isn't shown, and what you save now is "
+                "gone when you quit."
+            )
+        else:
+            if old := sorted(path.parent.glob("saved-unreadable-*.db")):
+                self.trouble = (
+                    f"Your earlier list couldn't be read, so this is a new one. The old one is still at {old[-1]}."
+                )
+
+    def _start(self, path: Path) -> None:
+        """Opens the file, or puts it aside for a new one when what is in it is no list."""
+        try:
+            self._open(path)
+        except (OSError, OperationalError):
+            raise  # nothing says the file itself is bad: it can be busy, or out of reach
+        except Exception:
+            path.rename(path.with_name(f"saved-unreadable-{datetime.now():%Y-%m-%d-%H%M%S}.db"))
+            self._open(path)
+
+    def _open(self, path: Path) -> None:
+        self.engine = open_db(path, personal)
         # A list from before a column was added gets it now
         have = {c["name"] for c in inspect(self.engine).get_columns("saved")}
         with self.engine.begin() as conn:
             for c in saved.columns:
                 if c.name not in have:
                     conn.execute(text(f'ALTER TABLE saved ADD COLUMN "{c.name}" {c.type.compile(self.engine.dialect)}'))
+        self.all()  # a file that was cut short only shows it when every row is read
 
     def all(self) -> list[dict]:
         with self.engine.connect() as conn:
             rows = conn.execute(select(saved).order_by(saved.c.id.desc())).mappings()
             return [{**r, "saved_at": r["saved_at"].isoformat()} for r in rows]
 
+    @contextmanager
+    def _change(self):
+        try:
+            with self.engine.begin() as conn:
+                yield conn
+        except DatabaseError as e:
+            raise Unsaved(
+                "Pop Rocks couldn't change your saved list. Check that the disk has room and that you can write to "
+                f"{own_folder()}."
+            ) from e
+
     def add(self, **row) -> int:
-        with self.engine.begin() as conn:
-            return conn.execute(insert(saved).values(saved_at=datetime.now(timezone.utc), **row)).inserted_primary_key[
-                0
-            ]
+        with self._change() as conn:
+            now = datetime.now(timezone.utc)
+            return conn.execute(insert(saved).values(saved_at=now, **row)).inserted_primary_key[0]
 
     def remove(self, saved_id: int) -> None:
-        with self.engine.begin() as conn:
+        with self._change() as conn:
             conn.execute(delete(saved).where(saved.c.id == saved_id))

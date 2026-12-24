@@ -43,8 +43,10 @@ export const miles = (mi: number) =>
 // The same for whole sentences that come from the engine
 export const tight = (text: string) => text.replace(/(\d) (kW|MW|GW|kV|amps|volts|miles)\b/g, "$1\u00a0$2");
 
+// From here on people would call it all of the floor. poprocks/service.py has the same number
+export const isAll = (share: number) => share >= 0.995;
 export const percent = (share: number) =>
-  share > 0.994 ? "All" : share < 0.005 ? "None" : `${Math.max(1, Math.round(share * 100))}%`;
+  isAll(share) ? "All" : share < 0.005 ? "None" : `${Math.max(1, Math.round(share * 100))}%`;
 
 // Open land the grid can't feed stays dark. A building that stands always has some power
 export const isDark = (site: { building?: unknown; answer: { level: string } }) =>

@@ -16,7 +16,7 @@ import type {
   Spot,
   Start,
 } from "./api";
-import { count, isDark } from "./format";
+import { count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { BuildingReport } from "./panel/building";
 import { Deck } from "./panel/deck";
@@ -27,19 +27,22 @@ import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
 import { StartPanel } from "./panel/start";
+import type { Heard } from "./panel/parts";
 import type { Moment } from "./three/blueprint";
 import type { Near } from "./three/map";
 import { Stage } from "./three/stage";
 
 // One screen of the panel. The browser's own back button walks through them, and so does Escape
-type Page = { from?: Page["view"]; scroll?: number; row?: number } & (
+// and brings back where it was left: how far down, which row, and the switches under the blueprint
+type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches } & (
   | { view: "start" | "land" | "saved" }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
   | { view: "ranked"; kind: string; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
-  | { view: "building"; fit: Fit; site: Site; suite?: string } // the suite, when a broker's list named one
+  | { view: "building"; fit: Fit; site: Site }
 );
+type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
 
 const READING = {
@@ -48,6 +51,7 @@ const READING = {
   ranked: "Finding your buildings on the map",
   site: "Reading the grid around this site",
   building: "Reading this building",
+  asked: "Looking that up",
 };
 const PANEL = 448; // the panel and the gap beside it, in pixels. style.css has the same number
 const BACK = {
@@ -65,7 +69,9 @@ const forget = async (ids: number[]) => {
   for (const id of ids) left = await api.forget(id);
   return left;
 };
-const USUAL = { amps: null, volts: null, space: null, main: null }; // nothing typed in yet
+const USUAL = { amps: null, volts: null, space: null, main: null, suite: null }; // nothing typed in yet
+// A new plant is planned with a roof full of panels. A building is first shown the way it stands
+const usual = (view: Page["view"]): Switches => ({ solar: view === "site", battery: view === "site", bigger: false });
 const wide = () => window.innerWidth > 860;
 const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
@@ -74,7 +80,8 @@ export function App() {
   const [facts, setFacts] = useState<Start | null>(null);
   const [page, setPage] = useState<Page>({ view: "start" });
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
-  const [fit, setFit] = useState<Fit>({ kind: "robotics", ...USUAL });
+  const [kind, setKind] = useState("robotics"); // the automation, for every building
+  const [heard, setHeard] = useState<Heard | null>(null); // amps in a listing whose building isn't found yet
   const [floor, setFloor] = useState(200_000); // square feet a client wants to automate
   const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
@@ -86,7 +93,7 @@ export function App() {
   const [close, setClose] = useState<Near>("far");
   const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
-  const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: false, battery: false, bigger: false });
+  const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, ...usual("start") });
   const host = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -94,7 +101,12 @@ export function App() {
   const trail = useRef(new Map<string, Page>()), // every screen so far, by the key its history entry carries
     here = useRef(page);
   const turn = useRef(0); // the newest request wins
-  const want = useRef<Fit>(fit); // what the open building was last asked, even while the answer is still loading
+  // What the open building or search was last asked, even while the answer is still loading
+  const want = useRef<Fit>({ kind, ...USUAL }),
+    needed = useRef<Need | null>(null);
+  const switches = useRef<Switches>(moment);
+  switches.current = moment;
+  const stays = useRef<Page | null>(null); // the newest page, when it is the same screen with other numbers
 
   // ---------- moving between screens ----------
 
@@ -102,8 +114,15 @@ export function App() {
     turn.current++; // whatever was still loading is no longer wanted
     here.current.scroll = panel.current?.scrollTop;
     here.current.row = rowsOn(panel.current).indexOf(document.activeElement as HTMLElement);
+    const { solar, battery, bigger } = switches.current;
+    here.current.on = { solar, battery, bigger };
     here.current = next;
+    stays.current = null;
+    setMoment((m) => ({ ...m, ...(next.on ?? usual(next.view)) }));
     if (next.view === "building") want.current = next.fit;
+    if (next.view === "find") needed.current = next.need;
+    const runs = next.view === "building" ? next.fit : next.view === "find" ? next.need : next;
+    if ("kind" in runs) setKind(runs.kind);
     setBusy("");
     setProblem("");
     setClicked(null);
@@ -139,6 +158,12 @@ export function App() {
       setProblem((e as Error).message);
     }
   }, []);
+  // For an answer that only decides where to go next
+  const look = useCallback(
+    <T,>(work: () => Promise<T>, then: (t: T) => void) =>
+      void run(READING.asked, work, (got) => (setBusy(""), then(got))),
+    [run],
+  );
   // Builds the screen an address asks for, after a reload or from a copied link
   const restore = useCallback(() => {
     const to = fromLink(location.search);
@@ -152,13 +177,12 @@ export function App() {
       return run(
         READING.building,
         () => api.building(to.at, to.fit),
-        (site) => (setFit({ kind: to.fit.kind, ...USUAL }), put({ view: "building", fit: to.fit, site })),
+        (site) => put({ view: "building", fit: to.fit, site }),
       );
     if (to.view === "ranked") {
       const text = remembered();
-      setFit({ kind: to.kind, ...USUAL });
-      if (!text) return put({ view: "ranked", kind: to.kind, text, roster: null });
       put({ view: "ranked", kind: to.kind, text, roster: null });
+      if (!text) return;
       return run(
         READING.ranked,
         () => api.rank(text, to.kind),
@@ -169,11 +193,7 @@ export function App() {
       return run(
         READING.find,
         () => api.find(to.need),
-        (matches) => (
-          setFit({ kind: to.need.kind, ...USUAL }),
-          setFloor(to.need.sqft),
-          put({ view: "find", need: to.need, matches })
-        ),
+        (matches) => (setFloor(to.need.sqft), put({ view: "find", need: to.need, matches })),
       );
     const { ask, spot } = to;
     if (to.view === "list")
@@ -191,7 +211,6 @@ export function App() {
   }, [land, run]);
 
   const open = (spot: Spot, with_: Ask = ask) => {
-    if (page.view !== "site") setMoment((m) => ({ ...m, solar: true, battery: true, bigger: false }));
     setClicked(null);
     stage.current?.map.light(null);
     run(
@@ -200,32 +219,34 @@ export function App() {
       (site) => show({ view: "site", ask: with_, site }),
     );
   };
-  // A service that was typed in belongs to one building, so the next one starts from what is usual. Only a pasted
-  // listing leaves its amps in `fit`, for the building that gets clicked next
-  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = fit, suite?: string) => {
+  // A service that was typed in belongs to one building, so the next one starts from what is usual. Only the amps of
+  // a listing whose building wasn't found go to the building that gets opened next, and the page says so until then
+  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { kind, ...USUAL, ...heard }) => {
     stage.current?.map.light(null);
     run(
       READING.building,
       () => api.building(at, with_),
       (site) => {
-        setMoment((m) => ({ ...m, solar: false, battery: false, bigger: false }));
-        setFit({ kind: with_.kind, ...USUAL });
-        show({ view: "building", fit: with_, site, suite });
+        setHeard(null);
+        show({ view: "building", fit: with_, site });
       },
     );
   };
   // A client's need comes along to the building, so the list and the page answer the same question
   const openMatch = (b: Match) => {
     if (page.view !== "find") return;
-    const { kind, sqft } = page.need;
-    openBuilding(b, { ...USUAL, kind, space: b.sqft > sqft * 1.02 ? sqft : null });
+    const { kind, sqft } = page.need,
+      space = b.sqft > sqft * 1.02 ? sqft : null,
+      told = heard && (space ? { volts: heard.volts, main: heard.amps } : heard); // a listing names the whole service
+    openBuilding(b, { kind, ...USUAL, space, ...told });
   };
   // The same screen with other numbers on it
-  const swap = (changed: Page) => {
+  const swap = (changed: Page, stay = true) => {
     trail.current.set(history.state, changed);
     history.replaceState(history.state, "", linkTo(changed));
     turn.current++;
     here.current = changed;
+    stays.current = stay ? changed : null;
     setBusy("");
     setPage(changed);
   };
@@ -233,7 +254,7 @@ export function App() {
   const refit = (change: Partial<Fit>) => {
     if (page.view !== "building") return;
     const next = (want.current = { ...want.current, ...change });
-    setFit((f) => ({ ...f, kind: next.kind }));
+    setKind(next.kind);
     run(
       READING.building,
       () =>
@@ -246,38 +267,47 @@ export function App() {
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
   const find = (need: Need) => {
-    const here_ = page.view === "find";
-    setFit((f) => ({ ...f, kind: need.kind }));
+    const was = page.view === "find" ? page : null;
+    needed.current = need;
+    setKind(need.kind);
     setFloor(need.sqft);
     run(
       READING.find,
-      () => api.find(need),
-      (matches) => {
-        if (here_) swap({ ...page, need, matches });
-        else show({ view: "find", need, matches });
-      },
+      () =>
+        api.find(need).catch((e) => {
+          if (was && needed.current === need) needed.current = was.need;
+          throw e;
+        }),
+      (matches) => (was ? swap({ ...was, need, matches }) : show({ view: "find", need, matches })),
     );
   };
   // A broker's own list. It opens empty, or with the last one still typed in, and ranks on the same page
   const rank = (text: string, kind: string) => {
-    const here_ = page.view === "ranked";
-    setFit((f) => ({ ...f, kind }));
+    const was = page.view === "ranked" ? page : null;
+    setKind(kind);
     remember(text);
     run(
       READING.ranked,
       () => api.rank(text, kind),
       (roster) => {
-        const next: Page = { ...(here_ ? page : {}), view: "ranked", kind, text, roster };
-        if (here_) swap(next);
+        const next: Page = { view: "ranked", from: was?.from, kind, text, roster };
+        if (was) swap(next, !!was.roster && was.text === text);
         else show(next);
       },
     );
   };
-  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind">) =>
-    openBuilding(r, { kind: fit.kind, amps: r.amps, volts: r.volts, space: r.space, main: r.main }, r.suite);
+  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind" | "suite">) =>
+    openBuilding(r, {
+      kind: page.view === "ranked" ? page.kind : kind,
+      amps: r.amps,
+      volts: r.volts,
+      space: r.space,
+      main: r.main,
+      suite: r.suite || null,
+    });
   const openSaved = (s: Saved) =>
     s.building
-      ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space, main: s.main })
+      ? openBuilding(s, { kind, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
           { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
@@ -360,7 +390,7 @@ export function App() {
       (f) => {
         setFacts(f);
         setAsk((a) => ({ ...a, ...f.default }));
-        setFit((a) => ({ ...a, kind: f.indoors }));
+        setKind(f.indoors);
         if (location.search) restore();
       },
       (e) => setProblem(e.message),
@@ -384,13 +414,13 @@ export function App() {
   useEffect(() => stage.current?.map.show(onLand ? "land" : "floor"), [onLand]);
   useEffect(() => {
     let live = true;
-    api.skyline(fit.kind).then(
+    api.skyline(kind).then(
       (s) => live && setSky(s),
       () => {},
     );
-    stage.current?.map.floor.show(fit.kind).catch(() => {});
+    stage.current?.map.floor.show(kind).catch(() => {});
     return () => void (live = false);
-  }, [fit.kind]);
+  }, [kind]);
 
   // The dots answer while the plant is still being sized
   useEffect(() => {
@@ -475,6 +505,7 @@ export function App() {
   useEffect(() => {
     const title = panel.current?.querySelector<HTMLElement>("h1");
     document.title = page.view === "start" || !title ? "Pop Rocks" : `${title.textContent}, Pop Rocks`;
+    if (stays.current === page) return; // whoever changed a number is still working there
     if (!page.from && page.view === "start" && page.scroll === undefined) return;
     title?.setAttribute("tabindex", "-1");
     // Coming back to a list picks up at the row that was opened, which lights its ring on the map too
@@ -485,6 +516,7 @@ export function App() {
   // ---------- saving ----------
 
   const site = page.view === "site" || page.view === "building" ? page.site : null;
+  const suite = page.view === "building" ? page.fit.suite : null; // when a broker's list named one
   const kept = useMemo(
     () =>
       site &&
@@ -495,11 +527,12 @@ export function App() {
           s.sqft === site.sqft &&
           s.mw === site.mw &&
           !!s.building === !!site.building &&
+          (s.suite ?? null) === suite &&
           (s.amps ?? null) === (site.service?.known ? site.service.amps : null) &&
           (s.main ?? null) === (site.service?.main?.known ? site.service.main.amps : null) &&
           (s.volts ?? 480) === (site.service?.volts ?? 480),
       ),
-    [saved, site],
+    [saved, site, suite],
   );
   const change = (work: Promise<Saved[]>) => {
     setSaving(true);
@@ -512,7 +545,12 @@ export function App() {
       paper.src = stage.current.picture();
       await paper.decode().catch(() => {});
     }
+    // On paper nothing can be opened, so the sources are
+    const sources = panel.current?.querySelector<HTMLDetailsElement>(".sources"),
+      open = sources?.open;
+    if (sources) sources.open = true;
     print();
+    if (sources) sources.open = !!open;
   };
   const keep = () => {
     if (!site) return;
@@ -523,7 +561,7 @@ export function App() {
   };
   const put = ({ service, building, place, answer, ...s }: Site) =>
     api.save({
-      name: place ? `${s.name}, ${place.replace(/ \d{5}$/, "")}` : s.name,
+      name: [s.name, suite, place?.replace(/ \d{5}$/, "")].filter(Boolean).join(", "),
       ...{ lon: s.lon, lat: s.lat, site: s.id, kind: s.kind, sqft: s.sqft, mw: s.mw, own_mw: s.own_mw, score: s.score },
       level: answer.level,
       building: !!building,
@@ -531,6 +569,7 @@ export function App() {
       volts: service && service.volts !== 480 ? service.volts : null,
       space: building?.space ?? null,
       main: service?.main?.known ? service.main.amps : null,
+      suite,
     });
 
   return (
@@ -572,15 +611,18 @@ export function App() {
         {facts && view === "start" && (
           <StartPanel
             facts={facts}
-            fit={fit}
+            kind={kind}
             sky={sky}
             busy={busy}
-            onFit={setFit}
+            heard={heard}
+            onHeard={setHeard}
+            onKind={setKind}
+            onLook={look}
             onBuilding={openBuilding}
-            onPlace={(where) => find({ kind: fit.kind, sqft: floor, where })}
+            onPlace={(where) => find({ kind, sqft: floor, where })}
             onLand={() => goTo("land")}
             onList={(text) =>
-              text ? rank(text, fit.kind) : show({ view: "ranked", kind: fit.kind, text: remembered(), roster: null })
+              text ? rank(text, kind) : show({ view: "ranked", kind, text: remembered(), roster: null })
             }
           />
         )}
@@ -605,6 +647,7 @@ export function App() {
             check={check}
             busy={busy}
             onAsk={setAsk}
+            onLook={look}
             onGo={scout}
             onSpot={(p) => open({ lon: p.lon, lat: p.lat }, { ...ask, where: p })}
             onBack={() => goTo("start")}
@@ -625,7 +668,9 @@ export function App() {
             facts={facts}
             need={page.need}
             found={page.matches}
-            onNeed={(change) => find({ ...page.need, ...change })}
+            heard={heard}
+            onHeard={setHeard}
+            onNeed={(change) => find({ ...needed.current!, ...change })}
             onOpen={openMatch}
             onLight={(id) => stage.current?.map.light(id)}
             backTo={page.from === "building" ? "Back to the building" : "Start over"}
@@ -637,8 +682,8 @@ export function App() {
           <SavedSites
             facts={facts}
             rows={saved}
-            kind={fit.kind}
-            onKind={(kind) => setFit((f) => ({ ...f, kind }))}
+            kind={kind}
+            onKind={setKind}
             onOpen={openSaved}
             onBuilding={openBuilding}
             onForget={(ids) => change(forget(ids))}
@@ -650,7 +695,7 @@ export function App() {
             onOpen={(at) => openBuilding(at)}
             onFind={() => find({ kind: page.site.kind, sqft: page.site.sqft, where: near(page.site) })}
             site={page.site}
-            suite={page.suite}
+            suite={suite}
             facts={facts}
             moment={shown}
             kept={!!kept}
@@ -717,7 +762,7 @@ const rowsOn = (panel: HTMLElement | null) => [...(panel?.querySelectorAll<HTMLE
 const RING = { runs: "yes", just: "half", lease: "half", some: "short" } as const;
 const NEED = ["Runs all of it", "Might, if the amps or the lease allow", "Falls short"];
 // And about one in a broker's own list, where the whole floor is the question
-const ringOf = (share: number): "yes" | "half" | "short" => (share > 0.994 ? "yes" : share >= 0.5 ? "half" : "short");
+const ringOf = (share: number): "yes" | "half" | "short" => (isAll(share) ? "yes" : share >= 0.5 ? "half" : "short");
 const FLOOR = ["Runs the whole floor", "Runs half of it or more", "Runs less than half"];
 
 // What the columns, dots and outlines mean

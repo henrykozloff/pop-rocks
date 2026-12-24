@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { Row, Service, Site } from "../api";
+import { useEffect, useId, useState } from "react";
+import type { Fit, Row, Service, Site } from "../api";
 import { count, MONTHS, money, mw, percent, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
@@ -148,7 +148,7 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
             </span>
           </p>
           <p>
-            <strong>{count(now.bought_mwh)}\u00a0MWh</strong>
+            <strong>{count(now.bought_mwh)}&nbsp;MWh</strong>
             <span>
               bought from the grid each year{now.cost !== null && `, about ${money(now.cost)} at 2025 prices`}
             </span>
@@ -185,7 +185,8 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
         ))}
       </ul>
       <small>
-        Point at a line to light it up in the blueprint. These are planning estimates, not a quote. {site.why_mw}
+        <span className="offpaper">Point at a line to light it up in the blueprint. </span>These are planning estimates,
+        not a quote. {site.why_mw}
       </small>
     </section>
   );
@@ -193,10 +194,11 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
 
 // The same report as plain text, for an email
 export function asText(s: Site, m: Moment, top: string[], end: string) {
-  const now = s.energy.cases[caseOf(m)];
+  const now = s.energy.cases[caseOf(m)],
+    on = switchedOn(m);
   const lines = [
     ...top,
-    `Grid peak on a typical ${now.peak_month} day ${mw(now.peak_mw)}, ${count(now.bought_mwh)} MWh a year (estimate)`,
+    `${on ? `With ${on} and ${part(now.share)} running, the grid peak` : "Grid peak"} on a typical ${now.peak_month} day ${mw(now.peak_mw)}, ${count(now.bought_mwh)} MWh a year (estimate)`,
     "",
     "Who to call",
     `${s.call.utility ?? "No utility mapped"}, ${s.call.desk}`,
@@ -214,46 +216,107 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
   return lines.join("\n");
 }
 
-// The floor as one bar: what runs now, what a roof and a battery would add, and what is left dark
+// Amps out of a pasted listing whose building isn't found yet. They go to the next one that gets opened
+export type Heard = Pick<Fit, "amps" | "volts">;
+const heardSays = ({ amps, volts }: Heard) =>
+  tight(`The listing says ${count(amps!)} amps at ${count(volts ?? 480)} volts`);
+export function Waiting({ heard, onHeard }: { heard: Heard | null; onHeard: (h: null) => void }) {
+  if (!heard) return null;
+  return (
+    <p className="fine">
+      {heardSays(heard)}. The next building you open gets those.{" "}
+      <button type="button" className="link" onClick={() => onHeard(null)}>
+        Forget them
+      </button>
+    </p>
+  );
+}
+
+// What is switched on under the blueprint, as words to go on with
+export const switchedOn = ({ solar, battery, bigger }: Moment) =>
+  [
+    bigger && "a new service",
+    solar && battery ? "the roof and a battery" : solar ? "roof solar" : battery && "a battery",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+export const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
+
 // Said wherever a robot warehouse gets an answer, because that load is the softest of them
 export const ROBOTS =
   "This load is planned from busy ordinary distribution centers, because nobody publishes robot warehouses apart. Ask the robot supplier for theirs.";
 
 // What the building runs on its own, and striped, what a roof of solar and a battery could add. `now` is how far it
-// gets with the switches under the blueprint as they stand, so the bar fills along with the floor
+// gets with the switches under the blueprint as they stand, so the bar fills along with the floor, and `on` names them
 export function Reach({
   service: { share, helped },
   now = share,
-  bigger,
+  on = "",
 }: {
   service: Service;
   now?: number;
-  bigger?: boolean;
+  on?: string;
 }) {
   const more = helped > share + 0.005,
-    added = Math.max(0, now - share);
+    added = Math.max(0, now - share),
+    bigger = on.startsWith("a new service");
+  const says =
+    added > 0.005
+      ? `${percent(share)} on the service it has, and ${percent(added)} more with ${on}`
+      : `${more ? "" : `${percent(share)} on the service it has, and `}${percent(helped)} with roof solar and a battery`;
   return (
-    <div
-      className="reach"
-      role="img"
-      aria-label={`${percent(share)} on its own, ${percent(helped)} with roof solar and a battery`}
-    >
+    <div className="reach" role="img" aria-label={says}>
       <i>
         <b style={{ width: `${share * 100}%` }} />
         {added > 0 && <b className={bigger ? "new" : "sun"} style={{ width: `${added * 100}%` }} />}
         {more && <b className="more" style={{ width: `${Math.max(0, helped - share - added) * 100}%` }} />}
       </i>
-      {(more || added > 0.005) && (
-        <small>
-          {added > 0.005
-            ? `${percent(share)} on its own service, and the rest from what is switched on under the blueprint`
-            : `${percent(helped)} with roof solar and a battery`}
+      {(more || added > 0.005) && <small>{says}</small>}
+    </div>
+  );
+}
+
+// "4,000 amps", "4000A", "120,000 sq ft" and "120k" are all just numbers
+export const typed = (text: string) => {
+  const bare = text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq(uare|\.)? ?(ft|feet)\.?)$/i, "");
+  return Number(bare.replace(/k$/i, "") || NaN) * (/k$/i.test(bare) ? 1000 : 1);
+};
+
+// One box for square feet, wherever they are asked. What it can't take stays in the box, with the reason under it
+type SqftProps = { label: string; sqft: number; least: number; most: number; onSet: (sqft: number) => void };
+export function Sqft({ label, sqft, least, most, onSet }: SqftProps) {
+  const now = count(sqft),
+    id = useId();
+  const [text, setText] = useState(now);
+  const [wrong, setWrong] = useState(false);
+  useEffect(() => (setText(now), setWrong(false)), [now]);
+  const set = () => {
+    const wants = Math.round(typed(text)),
+      ok = wants >= least && wants <= most;
+    setWrong(!ok);
+    if (ok) setText(count(wants));
+    if (ok && wants !== sqft) onSet(wants);
+  };
+  return (
+    <div className="ask">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && set()}
+        onBlur={set}
+        onFocus={(e) => e.target.select()}
+      />
+      {wrong && (
+        <small className="lost" role="alert">
+          Type a number of square feet, {most === Infinity ? "at least" : `from ${count(least)} to`}{" "}
+          {count(most === Infinity ? least : most)}.
         </small>
       )}
     </div>
   );
 }
-
-// "4,000 amps", "4000A" and "120,000 sq ft" are all just numbers
-export const typed = (text: string) =>
-  Number(text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq\.? ?ft\.?)$/i, "") || NaN);

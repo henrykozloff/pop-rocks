@@ -188,7 +188,7 @@ def test_the_map_of_floor_adds_up(web):
 
 
 def test_easier_buildings_are_close_and_about_the_same_size(web):
-    spot = {"lon": -96.75299, "lat": 32.91133, "kind": "electronics"}
+    spot = {"lon": -88.0222, "lat": 41.6982, "kind": "electronics"}
     here = web.get("/api/building", params=spot).json()
     found = web.get("/api/easier", params=spot).json()
     assert found and all(b["mi"] <= 15 and 0.75 < b["sqft"] / here["sqft"] < 1.5 for b in found)
@@ -231,9 +231,76 @@ def test_a_misspelled_address_still_leads_somewhere(web):
         "350 5th Ave New York": "New York City, NY",
         "NYC": "New York City, NY",
         "qzxv": "",
-        "14449 SD Highway 169, Big Stone City, SD": "South Dakota",
+        "14449 SD Highway 169, Big Stone City, SD": "Big Stone City, SD",
+        "14449 SD Highway 169, Nowheretown, SD": "South Dakota",
+        "7730 Highway 72, Rogersville": "7730 Highway 72, Rogersville, AL",
     }.items():
         assert first(typed) == found, typed
+
+
+@pytest.mark.parametrize(
+    "typed, first",
+    [
+        ("500 W Main St, Columbus, OH", "Columbus, OH"),  # Alliance has one, 100 miles away
+        ("500 W Main St, Columbus, OH 43215", "43215"),
+        ("500 Woodlake Dr, Richmond, VA", "Richmond, VA"),
+        ("2903 S Dogwood Ave, Indianapolis, IN", "Indianapolis, IN"),
+        ("1200 North Main Street, Columbus, OH", "Columbus, OH"),
+        ("1351 N Campus Ave, Ontario, CA", "Ontario, CA"),  # the one on the map is South
+    ],
+)
+def test_an_address_in_another_town_is_not_the_one(web, typed, first):
+    (only,) = web.get("/api/search", params={"q": typed}).json()
+    assert only["label"] == first and "Address not mapped" in only["sub"]
+
+
+def test_the_closest_numbers_are_in_the_town_that_was_typed(web):
+    found = web.get("/api/search", params={"q": "500 Industrial Blvd, Austin, TX"}).json()
+    assert found and all(p["label"].endswith("Austin, TX") and "Closest number" in p["sub"] for p in found)
+
+
+def test_a_building_filed_under_the_next_town_is_offered_after_the_town(web):
+    find = lambda q: web.get("/api/search", params={"q": q}).json()
+    town, building = find("14305 Don Julian Road, City of Industry, CA")
+    assert (town["label"], town["sub"]) == ("City of Industry, CA", "Address not mapped")
+    assert building["label"] == "14305 Don Julian Road, La Puente, CA" and building["sub"].startswith(
+        "In a nearby town"
+    )
+    # Its own ZIP code settles it
+    assert find("13400 Nelson Ave, City of Industry, CA 91746, USA")[0]["label"].startswith("13400 Nelson Avenue")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "450,000 SF distribution center for lease at 1 Purple Heart Lane, Memphis, TN 38118. 6,000 amps, 277/480V. "
+        "Call Jane Doe, Acme Realty, 150 Peabody Place, Suite 300, Memphis, TN 38103.",
+        "For lease: 190 Placid Lake Dr, Sanford, FL 32773. 400,000 SF warehouse with 5,000 amps at 480 volts.",
+        "For lease: 1320 N Alliance Ave, Springfield, IL 62702. 200,000 SF warehouse with 3,000 amps at 480 volts.",
+        "100 Placid Lake Dr, Sanford, NC. 60,000 SF warehouse with 2,000 amps at 480 volts.",
+    ],
+)
+def test_a_listing_never_opens_the_office_the_neighbor_or_another_state(web, text):
+    got = web.post("/api/read", json={"text": text}).json()
+    wrong = "150 Peabody", "100 Placid", "1320 North Alliance"
+    assert got["by"] == "size" and not [b for b in got["buildings"] if b["label"].startswith(wrong)]
+
+
+def test_a_listing_for_far_more_than_the_roof_asks_first(web):
+    read = lambda size: web.post("/api/read", json={"text": f"150 Peabody Place, Memphis, TN 38103. {size} SF."}).json()
+    assert read("20,000")["by"] == read("150,000")["by"] == "address"  # a tenant can take a part
+    got = read("900,000")
+    assert got["by"] == "maybe" and got["buildings"][0]["label"] == "150 Peabody Place, Memphis, TN"
+
+
+def test_a_list_takes_no_look_alike_in_the_next_town(web):
+    rows = "1500 Main St,Houston,TX,77002,900000,6000\n35 Commerce Drive,Edison,NJ,,400000,2000\n"
+    rows += "4343 Westpark Drive,Houston,TX,77027,91000,2000\n35 Commerce Drive,Edison,NJ,,92800,2000"
+    text = f"Address,City,State,Zip,Building SF,Amps\n{rows}"
+    got = {r["at"]: r for r in web.post("/api/list", json={"text": text}).json()["rows"]}
+    assert [got[i]["how"] for i in range(3)] == ["town"] * 3
+    # The same size settles it
+    assert got[3]["how"] == "address" and "The map has it in Somerset, NJ." in got[3]["notes"]
 
 
 ONTARIO = {"lon": -117.65, "lat": 34.06}

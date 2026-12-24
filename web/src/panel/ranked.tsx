@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ranked, Roster, Start } from "../api";
-import { count, percent, tight } from "../format";
+import { count, isAll, percent, tight } from "../format";
 import { Reach, ROBOTS } from "./parts";
 
 // The last list stays on this computer, so a reload or tomorrow morning finds it again
@@ -29,7 +29,7 @@ type Props = {
 };
 type Answered = Exclude<Ranked, { how: "lost" }>;
 const isAnswered = (r: Ranked): r is Answered => r.how !== "lost";
-const isAll = (r: Answered) => r.service.share > 0.994;
+const runsAll = (r: Answered) => isAll(r.service.share);
 
 // A broker's own list of buildings, pasted in and ranked by how much automation each one could power
 export function RankedList(p: Props) {
@@ -282,9 +282,9 @@ function Row({ row: r }: { row: Answered }) {
       <span className="score">{s.says}</span>
       <span className="more">
         {b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft)} sq ft in {r.place}
-        {isAll(r) ? <br /> : <Reach service={s} />}
+        {runsAll(r) ? <br /> : <Reach service={s} />}
         {tight(power(r))}
-        {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]} ${r.outside.wait}.`}
+        {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]} That usually takes ${r.outside.wait}.`}
         {r.notes.map((n, i) => (
           <span className={i || r.how === "address" ? "note" : "note check"} key={n}>
             {n}
@@ -303,22 +303,22 @@ function power(r: Answered) {
   const has = whole
     ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}`
     : `${s.known ? "Has" : "Likely has"} ${count(s.amps)} amps`;
-  return isAll(r) && times >= 1.05
+  return runsAll(r) && times >= 1.05
     ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what the whole floor takes.`
     : `${has}. The whole floor takes ${amps(s.need_amps)}.`;
 }
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);
 const BRINGS = {
-  yes: "The grid outside can likely bring the rest, usually in",
-  maybe: "The grid outside might bring the rest, usually in",
-  no: "The grid outside is unlikely to bring the rest without a new substation, usually",
+  yes: "The grid outside can likely bring the rest.",
+  maybe: "The grid outside might bring the rest.",
+  no: "The grid outside is unlikely to bring the rest without a new substation.",
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing
 function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
-  const all = answered.filter(isAll).length,
-    helped = answered.filter((r) => !isAll(r) && r.service.helped > 0.994).length,
+  const all = answered.filter(runsAll).length,
+    helped = answered.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
     guessed = answered.filter((r) => !r.service.known && !r.service.main?.known).length,
     off = answered.filter((r) => r.how === "town").length;
   const n = rows.length,

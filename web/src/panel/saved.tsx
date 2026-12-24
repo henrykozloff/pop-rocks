@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
-import type { Compared, Fit, Saved, Start } from "../api";
-import { count, miles, mw, percent, tight } from "../format";
+import type { Compared, Fit, Gone, Saved, Start } from "../api";
+import { count, isAll, miles, mw, percent, tight } from "../format";
 import { Copy, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
@@ -19,14 +19,16 @@ type Props = {
 
 export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onForget, onLight }: Props) {
   const land = rows.filter((s) => !s.building);
-  const [found, setFound] = useState<Compared[] | null>(null);
+  const [all, setAll] = useState<(Compared | Gone)[]>([]);
+  const found = all.filter((b): b is Compared => !("gone" in b)),
+    gone = all.filter((b) => "gone" in b);
   const [problem, setProblem] = useState("");
   const buildings = rows.length - land.length;
   useEffect(() => {
     let live = true;
     if (buildings)
       api.compare(kind).then(
-        (f) => live && (setFound(f), setProblem("")),
+        (f) => live && (setAll(f), setProblem("")),
         (e) => live && setProblem(e.message),
       );
     return () => void (live = false);
@@ -38,22 +40,31 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
     onFocus: () => onLight(id),
     onBlur: () => onLight(null),
   });
+  const remove = (ids: number[], name: string) => (
+    <button className="text" onClick={() => onForget(ids)} aria-label={`Remove ${name}`}>
+      Remove
+    </button>
+  );
   return (
     <section className="results saved">
       <h1 className="title">{buildings > 1 ? "Saved, side by side" : "Saved"}</h1>
+      {facts.trouble && <p className="problem">{facts.trouble}</p>}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
-        <Versus facts={facts} kind={kind} onKind={onKind} text={() => sheet(facts, kind, found ?? [])}>
+        <Versus facts={facts} kind={kind} onKind={onKind} text={() => sheet(facts, kind, found)}>
           {problem && <p className="problem">{problem}</p>}
           <ol>
-            {found?.map((b) => (
+            {found.map((b) => (
               <li key={b.ids[0]}>
                 <button
                   className="pick"
-                  onClick={() => onBuilding(b, { kind, amps: b.amps, volts: b.volts, space: b.space, main: b.main })}
+                  onClick={() => {
+                    const { amps, volts, space, main, suite } = b;
+                    onBuilding(b, { kind, amps, volts, space, main, suite });
+                  }}
                   {...point(b.ids[0])}
                 >
-                  <span className="name">{b.name}</span>
+                  <span className="name">{called(b)}</span>
                   <span className="score">{b.service.says}</span>
                   <span className="more">
                     {size(b)} in {b.place}
@@ -67,9 +78,16 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
                     </span>
                   </span>
                 </button>
-                <button className="text" onClick={() => onForget(b.ids)} aria-label={`Remove ${b.name}`}>
-                  Remove
-                </button>
+                {remove(b.ids, called(b))}
+              </li>
+            ))}
+            {gone.map((b) => (
+              <li key={b.ids[0]}>
+                <div className="pick still">
+                  <span className="name">{b.name}</span>
+                  <span className="more">This building isn't on the newest map, so there is no answer for it.</span>
+                </div>
+                {remove(b.ids, b.name)}
               </li>
             ))}
           </ol>
@@ -89,9 +107,7 @@ export function SavedSites({ facts, rows, kind, onKind, onOpen, onBuilding, onFo
                     {facts.plants.find((p) => p.id === s.kind)?.name ?? s.kind}, {count(s.sqft)} sq ft, {mw(s.mw)}
                   </span>
                 </button>
-                <button className="text" onClick={() => onForget([s.id])} aria-label={`Remove ${s.name}`}>
-                  Remove
-                </button>
+                {remove([s.id], s.name)}
               </li>
             ))}
           </ol>
@@ -124,6 +140,7 @@ function Versus({ facts, kind, onKind, text, children }: VersusProps) {
   );
 }
 
+const called = (b: Compared) => [b.name, b.suite].filter(Boolean).join(", ");
 const size = ({ building: b }: Compared) =>
   b.space ? `${count(b.space)} of ${count(b.sqft)} sq ft` : `${count(b.sqft)} sq ft`;
 
@@ -134,7 +151,7 @@ const pairs = ({ service: s, building: b, outside, supply }: Compared) =>
   [
     [s.known ? "It has" : "It likely has", `${count(s.amps)} amps at ${count(s.volts)} volts`],
     ["The whole floor takes", `${amps(s.need_amps)} amps`],
-    s.ifs[0] && s.ifs[0].share <= 0.994 && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
+    s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
     s.short_amps > 0 && ["Which usually takes", outside.wait],
     ["Under the roof", b.height ? `${Math.round(b.height * 3.281)} feet` : "Not mapped"],
@@ -153,7 +170,7 @@ const rest = ({ service: s, outside, mw: need }: Compared) => {
     return tight(
       `The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
-  const half = s.ifs[0] && s.ifs[0].share <= 0.994 ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
+  const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
   return tight(`The whole floor takes about ${amps(s.need_amps)} of them.${half}`);
 };
 
@@ -176,7 +193,7 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
     `${found.length === 1 ? "One building" : `${found.length} buildings`}, checked for ${name}`,
     ...found.flatMap((b, i) => [
       "",
-      `${i + 1}. ${b.name}, ${b.place}`,
+      `${i + 1}. ${called(b)}, ${b.place}`,
       size(b).replaceAll("sq ft", "square feet"),
       `Its power can run: ${b.service.says} of the floor`.replace("All of", "all of").replace("None of", "none of") +
         (b.service.helped > b.service.share + 0.005

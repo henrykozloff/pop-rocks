@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import threading
 from functools import cached_property, lru_cache
 
@@ -60,6 +61,7 @@ class Engine:
         self.by_id = {s["id"]: s for s in self.sites}
         self.places, self.climate, self.land, self.buildings = Places(), Climate(), Land(), Buildings()
         self.streets = Streets()
+        self.placing = Placing(self.buildings, self.streets, self.places)
         self._lock = threading.Lock()
 
     @cached_property
@@ -90,7 +92,6 @@ class Engine:
             self._words,
             self.streets.file,
             self.placing.named,
-            self.placing.towns,
         )
 
     # ---------- the whole list ----------
@@ -255,47 +256,61 @@ class Engine:
         own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
         if not roster.is_one(text):
             return {"amps": None, "volts": None, "quote": "", "by": "list", "buildings": []}
-        told, said = listing.read(text), f" {key(text)} "
-        found = {}
-        for street in told["streets"]:
-            for b in self.buildings.search(street, limit=40):
-                city = b["label"].split(", ")[-2] if b["label"].count(", ") > 1 else ""
-                named = bool(city) and f" {key(city)} " in said
-                near = abs(math.log(b["sqft"] / told["sqft"])) if told["sqft"] else 0
-                if named or not city and told["sqft"] and near < 0.02:  # every state has a 100 Main Street
-                    found.setdefault((b["lon"], b["lat"]), ((not named, near), b))
-        best = [b for _, b in sorted(found.values(), key=lambda f: f[0])]
+        told = listing.read(text)
+        size, places = told["sqft"], [self.placing.where(" ".join(after)) for after in told["after"]]
+        sure, maybe = {}, {}
+        for first, street, place in zip([True, *[False] * 9], told["streets"], places):
+            for r, how in self._listed(street, place, size, text):
+                # A listing can be for a part of a roof, but not for twice of one. The broker's office comes later on
+                fits = not size or size <= 2 * r["sqft"] and (first or r["sqft"] <= 2 * size)
+                if fits and how == "address":
+                    sure[r["id"]] = r
+                elif how and (fits or first):
+                    maybe[r["id"]] = r
+        apart = lambda r: abs(math.log(r["sqft"] / size)) if size else 0
+        found = sorted((sure or maybe).values(), key=apart)
+        near = [] if sure else [r for r in self._by_size(size, places) if r["id"] not in maybe]
         return {
             **{k: told[k] for k in ("amps", "volts", "quote")},
-            "by": "address" if best else "size",
-            "buildings": best[:5] or self._by_size(told),
+            "by": "address" if sure else "maybe" if maybe else "size",
+            "buildings": [as_place(r) for r in [*found, *near][:5]],
         }
 
-    def _by_size(self, told: dict) -> list[dict]:
+    def _listed(self, street: str, place: dict | None, size: int | None, text: str) -> list[tuple[dict, str]]:
+        """The buildings at an address in a listing, and how sure that is. Without a town after the street, the text has
+        to name theirs somewhere, or the size has to be the same, since every state has a 100 Main Street."""
+        at, sure = self.placing.at, self.placing.sure
+        if place and place["spots"]:
+            return [(r, sure(r, place, size)) for town in place["spots"] for r in at(street, place, town)]
+        same = lambda r: size and abs(math.log(r["sqft"] / size)) < 0.02
+        return [(r, "address") for r in at(street, place and {**place, "city": ""}) if same(r) or self._named(r, text)]
+
+    def _named(self, r: dict, text: str) -> bool:
+        """Whether a text names the town of a building, and doesn't put it in another state."""
+        town = re.search(rf"\b{re.escape(r['city'])}\b", text, re.I)
+        place = town and self.placing.where(text[town.start() :][:200])
+        return bool(town and (not place or place["state"] in ("", r["state"])))
+
+    def _by_size(self, size: int | None, places: list[dict | None]) -> list[dict]:
         """A third of the buildings have no address on the map. Their size and the town still give them away."""
-        if not told["sqft"]:
-            return []
         b = self.buildings
-        for street, after in zip(told["streets"], told["after"]):
-            towns = (self.places.town_in(" ".join([street, *after[:n]])) for n in range(len(after), 0, -1))
-            if not (town := next((t[0] for t in towns if t), None)):
-                continue
+        for town in (p["spots"][0] for p in places if size and p and p["spots"]):
             ids = b.near(town["lon"], town["lat"], NEAR_TOWN_M)
-            off = np.abs(np.log(b.sqft[ids] / told["sqft"]))
+            off = np.abs(np.log(b.sqft[ids] / size))
             ids = ids[np.argsort(off)][: min(4, int((off < 0.06).sum()))]
             if len(ids):
-                return [as_place(r) for r in b.get(ids)]
+                return b.get(ids)
         return []
 
     def search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
-        buildings, places = self.buildings.search(query), self.places.search(query)
+        buildings, places = self.placing.search(query), self.places.search(query)
         numbered = query.strip()[:1].isdigit()
         if buildings or places:
             return (buildings + places if numbered and buildings else places + buildings)[:7]
         meant = self._meant(query)
         return (
-            (self.buildings.search(meant) if meant else [])
+            (self.placing.search(meant) if meant else [])
             or ([] if numbered else self.places.spelled(query))
             or self.places.town_in(query)
             or (self.places.town_in(meant) if meant else [])
@@ -303,12 +318,10 @@ class Engine:
         )
 
     def _state_in(self, query: str) -> list[dict]:
-        """An address in a town too small for the map still names its state."""
-        words = query.replace(",", " ").split()
-        while words and words[-1][:1].isdigit():  # a ZIP comes after it
-            words.pop()
-        found = self.places.search(words[-1]) if len(words) > 2 and len(words[-1]) == 2 else []
-        return [{**p, "sub": "Address not mapped"} for p in found if p["kind"] == "state"][:1]
+        """A town that nobody knows still names its state."""
+        name, state = self.places.split_state(plain(re.sub(r"[\s,]+\d{5}(?:-\d{4})?\s*$", "", query)))
+        found = [p for p in self.places.search(state) if p["kind"] == "state"] if state and " " in name else []
+        return [{**p, "sub": "Address not mapped"} if query.strip()[:1].isdigit() else p for p in found]
 
     def _meant(self, query: str) -> str:
         """The same words with the misspelled ones put right, or nothing if they were all fine."""
@@ -371,7 +384,7 @@ class Engine:
             if each < 50_000:
                 return None
             size, cap = np.array([each]), service.mw_of(1) * service.usual_all(np.array([each]))
-            if energy.shares(kind, size, c["cell"][[by]], c["air"], cap)[0] > shortlist.ALL:
+            if energy.shares(kind, size, c["cell"][[by]], c["air"], cap)[0] >= service.ALL:
                 return {"count": n, "sqft": round(each / 1000) * 1000}
         return None
 
@@ -412,7 +425,7 @@ class Engine:
             "lit": np.round(lit, 2).tolist(),
             "count": c["count"].tolist(),
             "share": float(lit.sum() / total.sum()),
-            "all": int((share > 0.994).sum()),
+            "all": int((share >= service.ALL).sum()),
         }
 
     def dots(self) -> bytes:
@@ -435,7 +448,7 @@ class Engine:
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
         usual = service.usual_amps(sqft, row["sqft"], volts, is_factory(row))
         if main:  # an even share of what is really there beats an even share of a guess
-            usual = max(10, round(main * sqft / row["sqft"], -1))
+            usual = main * sqft / row["sqft"]
         has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))
@@ -444,7 +457,7 @@ class Engine:
             whole = main or service.usual_amps(row["sqft"], None, volts, is_factory(row))
             left = whole - service.amps_for(STORAGE_WATTS * (row["sqft"] - space) / 1e6, volts)
             most = max(running(kind, max(left, 1)), running(kind, has["amps"]))
-            has["main"] = {"amps": whole, "known": bool(main), "share": most}
+            has["main"] = {"amps": whole, "known": bool(main), "share": most, "left": left}
         # Real services run from about half the guess to twice it, so say what either would mean
         ifs = [] if amps or main else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
         peak = energy.peak(kind, want["mw"], air)
@@ -487,11 +500,12 @@ class Engine:
         ]
 
         # A tenant's end of the building becomes the middle of the drawing, and the rest of it stands beside them
-        walls = self.buildings.outline(row, lon, lat)
+        walls, rest = self.buildings.outline(row, lon, lat), []
         if space:
             walls = layout.bay(walls, space / row["sqft"])
             lon, lat = Local(lon, lat).back(walls.centroid.x, walls.centroid.y)
             walls = shapely.transform(walls, lambda p: p - shapely.get_coordinates(walls.centroid))
+            rest = [self.buildings.outline(row, lon, lat).difference(walls.buffer(0.5))]
         near = self.buildings.get(i for i in self.buildings.near(lon, lat, NEIGHBORS_M)[:260] if i != building_id)
         outlines = [self.buildings.outline(r, lon, lat) for r in near]
         surround = around(self.atlas, lon, lat)
@@ -500,18 +514,14 @@ class Engine:
             kind,
             walls,
             row["height"] or USUAL_HEIGHT,
-            [o for o in outlines if o.distance(shapely.Point(0, 0)) < 400],
+            [o for o in [*rest, *outlines] if o.distance(shapely.Point(0, 0)) < 400],
             Local(lon, lat).xz(supply["lon"], supply["lat"]) if supply else None,
             want["mw"],
             plan["battery_mwh"],
         )
         if space:
-            near, outlines = (
-                [row, *near],
-                [self.buildings.outline(row, lon, lat).difference(walls.buffer(0.5)), *outlines],
-            )
-            outlines[0] = max(getattr(outlines[0], "geoms", [outlines[0]]), key=lambda g: g.area)
-            outlines[0] = shapely.Polygon(outlines[0].exterior)
+            most = max(getattr(rest[0], "geoms", rest), key=lambda g: g.area)
+            near, outlines = [row, *near], [shapely.Polygon(most.exterior), *outlines]
         return report.building(
             row,
             facts,
@@ -521,7 +531,7 @@ class Engine:
             plan,
             others,
             rules.zoning(lon, lat, facts["state"]),
-            rules.flood(lon, lat),
+            rules.flood(lon, lat, self.buildings.outline(row, lon, lat)),
             {
                 "layout": drawing,
                 "spot": {"x": 0, "z": 0, "turn": turn, "lon": lon, "lat": lat, "crosses": []},
@@ -541,13 +551,18 @@ class Engine:
         )
 
     @lru_cache(maxsize=64)
-    def easier(self, lon: float, lat: float, kind: str, mw: float | None = None) -> list[dict]:
-        """Buildings about the same size, not far off, where the wires outside are more likely to bring what this
-        floor needs. A utility's own number beats the estimate, and more room or a closer substation beats less."""
+    def easier(
+        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None
+    ) -> list[dict]:
+        """Buildings about the size of the space needed, not far off, where the wires outside are more likely to bring
+        what this floor needs. A utility's own number beats the estimate, and more room or a closer substation beats
+        less."""
         row, b = self.buildings.at(lon, lat), self.buildings
         if row is None:
             return []
-        mw = mw or ask_mw(kind, row["sqft"])
+        here = self._read(row, *self._typed(row, kind, mw, amps, volts, space, main))
+        want, share = here["plant"], here["plan"]["cases"]["grid"]["share"]
+        kind, sqft, mw = want["kind"], want["sqft"], want["mw"]
 
         def rate(x: float, y: float):
             grid = self.atlas.grid_facts(x, y)
@@ -558,9 +573,9 @@ class Engine:
         mine = rate(row["lon"], row["lat"])
         ids = b.near(row["lon"], row["lat"], AWAY_MI * M_PER_MI)
         ids = ids[miles_between(row["lon"], row["lat"], b.lon[ids], b.lat[ids]) <= AWAY_MI]
-        like = b.sqft[ids] / row["sqft"]
+        like = b.sqft[ids] / sqft
         found = []
-        for i in ids[(like > 0.75) & (like < 1.5) & (ids != row["id"])][:LOOK_AT]:
+        for i in ids[(like > 0.75) & (like < 1.5) & (ids != row["id"]) & b.offered[ids]][:LOOK_AT]:
             r = rate(b.lon[i], b.lat[i])
             # Worth the drive: a better answer, or clearly more of the same one
             more = r[2] > (mine[2] * 1.5 if mine[2] > 0 else mine[2] * 0.6)
@@ -570,20 +585,22 @@ class Engine:
 
         def runs(r: dict) -> float:
             """The share of its floor that would run on what is usual for its size."""
-            sun, air, *_ = self.climate.at(r["lon"], r["lat"], self.atlas.county(r["lon"], r["lat"]))
+            sun, air, *_ = self.climate.at(r["lon"], r["lat"], self.atlas.county(r["lon"], r["lat"], close=True))
             cap = service.mw_of(service.usual_amps(r["sqft"], factory=is_factory(r)))
-            return energy.running(kind, r["sqft"], sun, air, ask_mw(kind, r["sqft"]), cap)
+            ask = mw * r["sqft"] / sqft if want["own_mw"] else ask_mw(kind, r["sqft"])
+            return energy.running(kind, r["sqft"], sun, air, ask, cap)
 
-        # A line with more room is no help in a building that would run less of its floor to begin with
-        least, picks = runs(row) - 0.005, []
+        # A line with more room is no help in a building that would run less floor to begin with
+        picks = []
         for r, i in found:
             other = b.get([i])[0]
-            if len(picks) < 4 and (share := runs(other)) >= least:
-                picks.append((r, other, share))
+            theirs = runs(other) if len(picks) < 4 else 0
+            if theirs and theirs >= share and theirs * other["sqft"] >= share * sqft:
+                picks.append((r, other, theirs))
         return [
             {
                 "name": title(other),
-                "share": share,
+                "share": theirs,
                 "place": ", ".join(p for p in (other["city"], other["state"]) if p),
                 "sqft": other["sqft"],
                 "lon": other["lon"],
@@ -592,20 +609,15 @@ class Engine:
                 "way": scout.compass(row["lon"], row["lat"], other["lon"], other["lat"]),
                 "why": r[3],
             }
-            for r, other, share in picks
+            for r, other, theirs in picks
         ]
 
-    def building(
-        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None
-    ) -> dict:
-        """The building at a spot, and how much automation its power can run."""
-        row = self.buildings.at(lon, lat)
-        if row is None:
-            raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
+    @staticmethod
+    def _typed(row: dict, kind=None, mw=None, amps=None, volts=None, space=None, main=None) -> tuple:
+        """What someone typed about a building, tidied up. Taking the whole floor is the same as not saying."""
         want = plant(kind or DEFAULT_INDOORS, None, mw)
         part = space if space and space < row["sqft"] else None
-        return self._building(
-            row["id"],
+        return (
             want["kind"],
             want["mw"] if mw else None,
             amps and float(amps),
@@ -614,31 +626,35 @@ class Engine:
             main and part and float(main),
         )
 
+    def building(
+        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None
+    ) -> dict:
+        """The building at a spot, and how much automation its power can run."""
+        row = self.buildings.at(lon, lat)
+        if row is None:
+            raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
+        return self._building(row["id"], *self._typed(row, kind, mw, amps, volts, space, main))
+
     def compare(self, saved: list[dict], kind: str) -> list[dict]:
-        """Every saved building under the same automation, the easiest to power first. One saved twice shows once,
-        with the service someone typed in over the guess."""
-        rows = {}
-        for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"]), s["id"])):
-            if (row := self.buildings.at(s["lon"], s["lat"])) is None:  # a newer map can lose a building
+        """Every saved building under the same automation, the easiest to power first. The same space saved twice shows
+        once, with the service someone typed in over the guess. One a newer map has lost comes last, as `gone`."""
+        rows, gone = {}, []
+        for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"] or s["main"]), s["id"])):
+            if (row := self.buildings.at(s["lon"], s["lat"])) is None:
+                gone.append({"ids": [s["id"]], "name": s["name"], "gone": True})
                 continue
             fit = {k: s[k] for k in ("amps", "volts", "space", "main")}
-            ids = [*(rows[row["id"]]["ids"] if row["id"] in rows else []), s["id"]]
-            rows[row["id"]] = {**self._powered(row, kind, **fit), **fit, "ids": ids}
-        return sorted(rows.values(), key=easiest)
+            spot = row["id"], s["space"], s["suite"]
+            ids = [*(rows[spot]["ids"] if spot in rows else []), s["id"]]
+            rows[spot] = {**self._powered(row, kind, **fit), **fit, "suite": s["suite"], "ids": ids}
+        return [*sorted(rows.values(), key=easiest), *gone]
 
     def _powered(self, row: dict, kind: str, amps=None, volts=None, space=None, main=None) -> dict:
         """The numbers a list shows for one building, the same ones its own page has."""
-        kind = plant(kind, None, None)["kind"]
-        part = space if space and space < row["sqft"] else None
-        main = main and part and float(main)
-        read = self._read(row, kind, None, amps and float(amps), float(volts or service.VOLTS), part, main)
+        read = self._read(row, *self._typed(row, kind, None, amps, volts, space, main))
         return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")))
 
     # ---------- a broker's own list ----------
-
-    @cached_property
-    def placing(self) -> Placing:
-        return Placing(self.buildings, self.streets, self.places)
 
     def roster(self, text: str, kind: str) -> dict:
         """Every building in a list someone pasted, found on the map where it can be, and ranked for one kind of
@@ -713,6 +729,10 @@ class Engine:
             return row, how, [f"Not on the map, so this uses the weather {at}.", *notes]
         row, how = found
         its, typed = title(row), r["street"]
+        next_town = where and where["city"] and not place.home(row, where)
+        filed = f"The map has it in {row['city']}, {row['state']}"
+        if how == "street" and next_town and halves(typed)[0] == halves(row["address"])[0]:
+            return row, how, [f"{filed}, so check that it is the right one.", *notes]
         if how == "street":
             at = its if row["address"] else "a roof with no address on the map"
             return (
@@ -720,8 +740,8 @@ class Engine:
                 how,
                 [f"The closest match by street and size is {at}, so check that it is the right one.", *notes],
             )
-        if where and where["city"] and plain(row["city"]) != where["city"] and not place.home(row, where) == 2:
-            notes.append(f"The map has it in {row['city']}, {row['state']}.")
+        if next_town:
+            notes.append(f"{filed}.")
         if core(halves(typed)[1]) != core(halves(row["address"])[1]):
             notes.append(f"The map spells it {row['address']}.")
         return row, how, notes
@@ -731,6 +751,6 @@ def easiest(r: dict) -> tuple:
     """The order a list of buildings goes in: how much of the floor runs, then how much room is left over. A guess
     gets less credit for room than a number someone has read off the switchgear."""
     s, outside = r["service"], r["outside"]
-    if s["share"] > shortlist.ALL:
+    if s["share"] >= service.ALL:
         return (0, -s["amps"] / max(s["need_amps"], 1) * (1 if s["known"] else shortlist.SNUG))
     return (1, -round(s["share"], 2), -round(s["helped"], 2), -power.RANK[outside["level"]] if outside else 0)

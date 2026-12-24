@@ -13,6 +13,7 @@ export type Start = {
   sites: number;
   indoors: string; // the automation a building is tried with first
   buildings: number;
+  trouble: string; // what to know when the saved list couldn't be opened, and where the old one is
 };
 
 export type Part = { id: string; name: string; value: number };
@@ -53,8 +54,13 @@ export type Found = {
 
 export type Row = { label: string; value: string; detail: string; source: string; flag: boolean };
 // One way to power the rest of the floor, and how long others have waited for it
-export type Fix = { what: string; share: number; text: string; wait: Wait };
-export type Wait = { months: [number, number]; says: string; text: string; from: { name: string; url: string }[] };
+export type Fix = { id: "lease" | "roof" | "service"; what: string; share: number; text: string; wait: Wait | null };
+export type Wait = {
+  months: [number, number] | null;
+  says: string;
+  text: string;
+  from: { name: string; url: string }[];
+};
 type Helped = "grid" | "solar" | "battery" | "both";
 export type CaseName = Helped | `big ${Helped}`; // the big ones have the service that runs the whole floor
 export type Case = {
@@ -102,6 +108,7 @@ export type Stage = {
   wall?: [number, number][];
   front?: number;
   clear?: number; // past every wall near this stage, for its name
+  reach?: number[]; // like the plan's, for this stage's own floor
 };
 export type Feed = { system: string; share: number; to: string; path: [number, number, number][] };
 export type Yard = { x: number; z: number; w: number; d: number };
@@ -115,6 +122,7 @@ export type Layout = {
   substation: Yard & { pads?: number };
   battery: Yard & { cans?: number };
   outline?: [number, number][]; // a real building's walls
+  reach?: number[]; // how far from the power room each percent of its floor is covered, from 0 to 100
   chillers: Yard | null;
   hvac: [number, number][];
   docks: { in: [number, number][]; out: [number, number][] };
@@ -237,6 +245,7 @@ export type Saved = {
   volts: number | null;
   space: number | null;
   main: number | null;
+  suite: string | null;
 };
 
 // What a pasted listing says: its power, the words that came from, and the buildings it could mean
@@ -244,7 +253,7 @@ export type Listing = {
   amps: number | null;
   volts: number | null;
   quote: string;
-  by: "address" | "size" | "list";
+  by: "address" | "maybe" | "size" | "list"; // "maybe" is close to the address, with something about it off
   buildings: Place[];
 };
 
@@ -264,19 +273,22 @@ export type Compared = {
   volts: number | null;
   space: number | null;
   main: number | null;
+  suite: string | null;
   service: Service;
   outside: { level: Level; label: string; why: string; wait: string }; // how long more power usually takes
 };
+// A saved building that a newer map no longer has
+export type Gone = { ids: number[]; name: string; gone: true };
 
-// One line of a broker's own list. `line` is what they wrote, and `notes` what to know before trusting the answer
 // One building of a broker's list: the address and suite the way they typed them, and what Pop Rocks made of it.
+// `line` is the whole row, and `notes` what to know before trusting the answer.
 // `share_of` is the amps in the list when this building or suite only gets a part of them
 export type Ranked = { line: string; street: string; suite: string; at: number; notes: string[] } & (
   | { how: "lost" }
   | ({ how: "address" | "street" } & Answered)
   | ({ how: "town" } & Omit<Answered, "outside"> & { outside: null })
 );
-type Answered = Omit<Compared, "ids"> & { share_of: number | null };
+type Answered = Omit<Compared, "ids" | "suite"> & { share_of: number | null };
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
 // What someone wants to build and where. `mw` is only set when they typed their own number.
@@ -289,6 +301,7 @@ export type Fit = {
   volts: number | null;
   space: number | null;
   main: number | null;
+  suite: string | null; // only a name, for telling two spaces in one building apart
 };
 // So many square feet of automation, somewhere: what a client has before there is a building
 export type Need = { kind: string; sqft: number; where: Place | null };
@@ -360,11 +373,20 @@ export const place = (lon: number, lat: number) => get<{ name: string | null }>(
 export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
-  get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
+  get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f, suite: null })}`);
 export const needQuery = (n: Need) => query({ kind: n.kind, need: n.sqft, ...whereQuery(n.where) });
 export const find = (n: Need) => get<Matches>(`api/find?${needQuery(n)}`);
-export const easier = (at: { lon: number; lat: number }, kind: string) =>
-  get<Easier[]>(`api/easier?${query({ lon: at.lon, lat: at.lat, kind })}`);
+// Asks with everything someone typed on the building's page, so the two agree on how much of its floor runs
+export const easier = (s: Site, kind: string) => {
+  const typed = {
+    mw: s.own_mw ? s.mw : null,
+    amps: s.service?.known ? s.service.amps : null,
+    volts: s.service?.volts,
+    space: s.building?.space,
+    main: s.service?.main?.known ? s.service.main.amps : null,
+  };
+  return get<Easier[]>(`api/easier?${query({ lon: s.lon, lat: s.lat, kind, ...typed })}`);
+};
 export const skyline = (kind: string) => get<Skyline>(`api/skyline?${query({ kind })}`);
 export const outlines = (west: number, south: number, east: number, north: number) =>
   get<Outline[]>(`api/buildings?${query({ west, south, east, north })}`);
@@ -395,6 +417,6 @@ export const rowsOf = async (file: File) =>
     ? get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file })
     : { text: await file.text(), sheet: "" };
 export const saved = () => get<Saved[]>("api/saved");
-export const compare = (kind: string) => get<Compared[]>(`api/compare?${query({ kind })}`);
+export const compare = (kind: string) => get<(Compared | Gone)[]>(`api/compare?${query({ kind })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });

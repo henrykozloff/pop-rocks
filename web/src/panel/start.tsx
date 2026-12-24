@@ -1,15 +1,19 @@
 import { useId, useState } from "react";
 import * as api from "../api";
-import type { Fit, Place, Skyline, Start } from "../api";
+import type { Fit, Listing, Place, Skyline, Start } from "../api";
 import { count, percent } from "../format";
 import { Find } from "./find";
+import { Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
-  fit: Fit;
+  kind: string;
   sky: Skyline | null;
   busy: string;
-  onFit: (f: Fit) => void;
+  heard: Heard | null;
+  onHeard: (h: Heard | null) => void;
+  onKind: (kind: string) => void;
+  onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
   onBuilding: (at: { lon: number; lat: number }, fit?: Fit) => void;
   onPlace: (p: Place) => void;
   onLand: () => void;
@@ -18,14 +22,23 @@ type Props = {
 
 // A warehouse whose power falls short, for someone who only wants to see what this does
 const EXAMPLE = { lon: -117.28062, lat: 33.90403 };
+const PLAIN = (kind: string): Fit => ({ kind, amps: null, volts: null, space: null, main: null, suite: null });
+
+// What to ask when a listing could mean more than one building
+const WHICH: Record<Exclude<Listing["by"], "list">, string> = {
+  address: "It names several buildings. Which one is it?",
+  maybe: "The map has something close to that address, but the town or the size is off. Is it one of them?",
+  size: "Its address isn't on the map, but these are about its size and in or near that town. Is it one of them?",
+};
 
 // The first screen: the question, a building or a place to look for one, and what you want to run in it. The map answers for the whole country.
-export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, onLand, onList }: Props) {
+export function StartPanel(p: Props) {
+  const { facts, kind, sky, busy, heard, onHeard, onKind, onLook, onBuilding, onPlace, onLand, onList } = p;
   const [text, setText] = useState("");
   const [lost, setLost] = useState("");
   const [said, setSaid] = useState("");
   const [could, setCould] = useState<Place[]>([]); // the buildings a listing might mean
-  const kind = useId();
+  const id = useId();
 
   const pick = (p: Place) => {
     setText(p.label);
@@ -34,32 +47,30 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
     onPlace(p);
   };
   // A whole listing carries the one number the map can't have: the amps the building really has
-  const read = async (listing: string) => {
-    const got = await api.read(listing).catch(() => null);
-    if (!got) return setLost("That listing couldn't be read. Type the address instead.");
-    if (got.by === "list") return onList(listing);
-    const with_ = { ...fit, amps: got.amps, volts: got.volts === 480 ? null : got.volts };
-    const says = got.amps ? `The listing says ${count(got.amps)} amps at ${count(got.volts!)} volts` : "";
-    onFit(with_);
-    setText("");
-    setLost("");
-    if (got.by === "address" && got.buildings.length === 1) return onBuilding(got.buildings[0], with_);
-    setCould(got.buildings);
-    if (got.buildings.length)
-      return setSaid(
-        (says && `${says}. `) +
-          (got.by === "address"
-            ? "It names several buildings. Which one is it?"
-            : "Its address isn't on the map, but these are about its size and in or near that town. Is it one of them?"),
-      );
-    if (says) return setSaid(`${says}. Its address isn't on the map, so type the town and click the building.`);
-    setLost("No address or amps found in that. Paste the part with the address, or type it.");
-  };
-  const go = async () => {
+  const read = (listing: string) =>
+    onLook(
+      () => api.read(listing),
+      (got) => {
+        if (got.by === "list") return onList(listing);
+        const told = got.amps ? { amps: got.amps, volts: got.volts === 480 ? null : got.volts } : null;
+        setText("");
+        setLost("");
+        if (got.by === "address" && got.buildings.length === 1)
+          return onBuilding(got.buildings[0], { ...PLAIN(kind), ...told });
+        onHeard(told);
+        setCould(got.buildings);
+        if (got.buildings.length) return setSaid(WHICH[got.by]);
+        if (told) return setSaid("That address isn't on the map, so type the town and click the building.");
+        setLost("No address or amps found in that. Paste the part with the address, or type it.");
+      },
+    );
+  const go = () => {
     if (!text.trim()) return setLost("Type an address or a town first.");
-    const hit = (await api.search(text).catch(() => []))[0];
-    if (hit) pick(hit);
-    else setLost("Nothing on the map matches that. Try the town and its state, like Ontario, CA.");
+    onLook(
+      () => api.search(text),
+      ([hit]) =>
+        hit ? pick(hit) : setLost("Nothing on the map matches that. Try the town and its state, like Ontario, CA."),
+    );
   };
 
   return (
@@ -69,6 +80,7 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
         Most warehouses were wired for lights and forklifts. Pick one to see how much of its floor could run robots
         instead, and what would power the rest.
       </p>
+      {facts.trouble && <p className="problem">{facts.trouble}</p>}
       <Find
         label="Which building?"
         hint="Street address, town or state"
@@ -82,6 +94,7 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
         onPick={pick}
         onPaste={read}
       />
+      <Waiting heard={heard} onHeard={onHeard} />
       {!could.length && (
         <p className="or">
           Got several?{" "}
@@ -94,7 +107,7 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
         <ul className="nearby">
           {could.map((b) => (
             <li key={`${b.lon},${b.lat}`}>
-              <button type="button" onClick={() => onBuilding(b, fit)}>
+              <button type="button" onClick={() => onBuilding(b)}>
                 <span>{b.label}</span>
                 <span>{b.sub}</span>
               </button>
@@ -103,8 +116,8 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
         </ul>
       )}
       <div className="field">
-        <label htmlFor={kind}>What should it run?</label>
-        <select id={kind} value={fit.kind} onChange={(e) => onFit({ ...fit, kind: e.target.value })}>
+        <label htmlFor={id}>What should it run?</label>
+        <select id={id} value={kind} onChange={(e) => onKind(e.target.value)}>
           {facts.plants.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -120,10 +133,10 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
       </div>
       <div className="go">
         <button className="solid" disabled={!!busy}>
-          {busy ? "Reading the building" : "Find it"}
+          {busy || "Find it"}
         </button>
         <p>
-          <button type="button" className="text" onClick={() => onBuilding(EXAMPLE)}>
+          <button type="button" className="text" onClick={() => (onHeard(null), onBuilding(EXAMPLE, PLAIN(kind)))}>
             Show me an example
           </button>
           <button type="button" className="text" onClick={onLand}>

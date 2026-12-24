@@ -5,12 +5,11 @@ from __future__ import annotations
 import math
 import re
 
-from poprocks import buildings, comps, energy, power, scout, service, waits
+from poprocks import buildings, comps, energy, power, scout, service, unfit, waits
 from poprocks.plants import KINDS, acres_needed, sized_by, why as why_mw
 from poprocks.sources import SOURCES, tag
 
 RULE = "Pop Rocks rule of thumb"
-BIGGEST_SQUARE = 350  # acres. The land search stops measuring there, so a site that big may be bigger
 THIRSTY = {
     "chips": "Chip plants can use millions of gallons a day",
     "food": "Food plants use a lot of water",
@@ -184,12 +183,13 @@ def price_note(util: dict) -> str:
 def land_rows(site: dict, sqft: int, land: dict, zoning: dict, flood: dict, crosses: list[str]) -> list[dict]:
     need, out = acres_needed(sqft), []
     if site.get("acres"):
-        short = site["acres"] < scout.ENOUGH * need
+        short, biggest = site["acres"] < scout.ENOUGH * need, site["acres"] >= scout.BIGGEST_SQUARE
+        past = " No land past that was measured, so check how far it goes." if short and biggest else ""
         out.append(
             row(
                 "Open land in one piece",
-                f"{'At least ' if site['acres'] >= BIGGEST_SQUARE else 'About '}{site['acres']:.0f} acres",
-                f"This plant wants about {need:.0f}. It was {site['cover']} in 2021, and no large building has been mapped on it since.",
+                f"{'At least ' if biggest else 'About '}{site['acres']:.0f} acres",
+                f"This plant wants about {need:.0f}.{past} It was {site['cover']} in 2021, and no large building has been mapped on it since.",
                 f"{tag('land')}. {tag('buildings')}",
                 flag=short,
             )
@@ -256,10 +256,11 @@ def land_rows(site: dict, sqft: int, land: dict, zoning: dict, flood: dict, cros
 
 def other_rows(facts: dict) -> list[dict]:
     hw, rl, gas, city, labor = facts["highway"], facts["rail"], facts["gas"], facts["city"], facts["labor"]
+    where = labor["where"]
     pay = (
-        f"In the county they pay ${labor['wage']:,.0f} a week, against ${labor['us_wage']:,.0f} nationally."
+        f"In {where} they pay ${labor['wage']:,.0f} a week, against ${labor['us_wage']:,.0f} nationally."
         if labor["wage"]
-        else "The county's own number is hidden, because so few employers are there."
+        else f"BLS doesn't publish what they pay in {where}."
     )
     out = [
         row(
@@ -332,11 +333,37 @@ SCALED = "Pop Rocks' own guess, scaled down from what Hines says bigger warehous
 
 
 def percent(share: float) -> str:
-    return "All" if share > 0.994 else "None" if share < 0.01 else f"{100 * share:.0f}%"
+    return "All" if share >= service.ALL else "None" if share < 0.01 else f"{100 * share:.0f}%"
 
 
-def amps(a: float) -> str:
-    return f"{round(a, -1) if a < 1000 else round(a, -2):,.0f} amps"
+def of_it(share: float) -> str:
+    """The same inside a sentence: "take the floor from none of it to 24%"."""
+    return {"All": "all of it", "None": "none of it"}.get(says := percent(share), says)
+
+
+def an(size: str) -> str:
+    """An 800 kWh battery and an 11 MWh one, but a 1.1 MWh one."""
+    return f"{'an' if re.match(r'8|1[18](?![0-9,.])', size) else 'a'} {size}"
+
+
+def count_amps(a: float) -> str:
+    return f"{a:,.0f} amp{'' if round(a) == 1 else 's'}"
+
+
+def amps(a: float, has: float = 0) -> str:
+    """The way people say it, but never on the other side of the amps there are."""
+    steps = (100 if a >= 1000 else 10 if a >= 100 else 1, 10, 1)
+    near = next((r for s in steps if (r := round(a / s) * s) > 0 and (r > has) == (a > has)), math.ceil(a))
+    return count_amps(near)
+
+
+def asks(facts: dict, plan: dict, has: dict, mw: float) -> dict:
+    """What the grid outside says about the part of the load the building can't bring itself."""
+    if plan["cases"]["grid"]["share"] >= service.ALL:
+        why = "Its own service already covers the whole floor."
+        return {"level": "yes", "label": "Not needed", "basis": "service", "why": why, "builds": ""}
+    told = power.answer(facts["grid"], mw, max(mw, plan["need_mw"]) - plan["cap_mw"])
+    return {**told, "label": power.LEVELS[told["level"]]}
 
 
 def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dict) -> dict:
@@ -345,11 +372,11 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
     need = service.amps_for(plan["need_mw"], has["volts"])
     supply = power.source(facts["grid"], plant["mw"])
     way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
-    answer = power.answer(facts["grid"], plant["mw"])
-    wait = waits.wait(way_to(plan, has, answer))["says"] if need > has["amps"] else ""
+    answer = asks(facts, plan, has, plant["mw"])
+    wait = waits.wait(way_to(plan, has, answer))["says"] if share < service.ALL else ""
     return {
         "name": buildings.title(row),
-        "place": ", ".join(p for p in (row["city"], row["state"]) if p),
+        "place": ", ".join(p for p in (row["city"], facts["state"]) if p),
         "lon": row["lon"],
         "lat": row["lat"],
         **plant,
@@ -362,10 +389,12 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
         },
         "service": {
             **has,
-            "ifs": [{**i, "says": percent(i["share"])} for i in ifs],
+            "ifs": [{"amps": round(i["amps"]), "share": i["share"], "says": percent(i["share"])} for i in ifs],
             "main": has.get("main"),
             "need_amps": round(need),
-            "short_amps": round(max(0.0, need - has["amps"])),
+            "amps": service.said(has["amps"], has["volts"]) if has.get("main") and not has["known"] else has["amps"],
+            "usual": service.said(has["usual"], has["volts"]),
+            "short_amps": round(max(0.0, need - has["amps"])) if share < service.ALL else 0,
             "cap_mw": round(plan["cap_mw"], 3),
             "share": share,
             "helped": plan["cases"]["both"]["share"],
@@ -375,7 +404,7 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
         },
         "outside": {
             "level": answer["level"],
-            "label": power.LEVELS[answer["level"]],
+            "label": answer["label"],
             "why": answer["why"],
             "wait": wait,
         },
@@ -403,14 +432,14 @@ def building(
     util, volts, supply = facts["utility"], has["volts"], told["supply"]
     share, factory = told["service"]["share"], told["service"]["plant"]
     need = service.amps_for(plan["need_mw"], volts)
-    short = max(0.0, need - has["amps"])
-    answer = power.answer(facts["grid"], mw)
+    short = share < service.ALL
+    answer = asks(facts, plan, has, mw)
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
     one = KINDS[kind]["one"]
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
-    why = f"{known} {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need)}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
-    tight = share > 0.994 and need > (0.9 if has["known"] else 0.8) * has["amps"]
+    why = f"{known} {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need, has['amps'])}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
+    tight = share >= service.ALL and need > (0.9 if has["known"] else 0.8) * has["amps"]
     if plan["starved"]:
         why = f"{known} That looks too small even for the lights and forklifts of {floor}, so check the number or look for a second service."
     elif tight:
@@ -418,9 +447,9 @@ def building(
             ", with little left for a heat wave." if has["known"] else ", so get the real number before counting on it."
         )
     elif main and main["share"] > share + 0.005:
-        rest = "all of it" if main["share"] > 0.994 else percent(main["share"])
+        rest = "all of it" if main["share"] >= service.ALL else percent(main["share"])
         why += f" With what the rest of the building likely leaves unused it could run {rest}, so ask how many amps the lease can promise."
-    elif 0.005 < share <= 0.994:
+    elif 0.005 < share < service.ALL:
         why += " Whatever it can't reach would go on as plain storage."
     return {
         **{k: v for k, v in told.items() if k != "utility"},
@@ -436,7 +465,7 @@ def building(
             "grown": plan["big_mw"] and grown(plan["need_mw"], volts),
         },
         "answer": {
-            "level": "yes" if share > 0.994 else "maybe" if share >= 0.3 else "no",
+            "level": "yes" if share >= service.ALL else "maybe" if share >= 0.3 else "no",
             "label": percent(share),
             "why": why,
             "basis": "rule",
@@ -510,7 +539,9 @@ def guessed_from(row: dict) -> str:
 def usually(has: dict, row: dict, volts: float) -> str:
     """What is known, or guessed, about the service of a building and of the part someone would take."""
     main, plant = has.get("main"), buildings.is_factory(row)
-    amps_ = lambda a: f"{a:,.0f} amps"
+    # Its own service is many times that, and nobody publishes it
+    ordinary = " That is for an ordinary building, and this looks like a data center, so the guess doesn't apply here."
+    amps_ = count_amps
     whole = main["amps"] if main else has["amps"]
     if has["known"]:
         return f"{'Your space' if main else 'It'} has {amps_(has['amps'])}."
@@ -526,24 +557,29 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = f"No public rule covers a building over a million square feet, so this guesses about {amps_(whole)}"
     else:
         told = f"Buildings this size usually have about {amps_(whole)}"
-    return f"{told}. An even share of that for your space is about {amps_(has['amps'])}." if main else f"{told}."
+    if main:
+        told += f". An even share of that for your space is about {amps_(service.said(has['amps']))}"
+    guessed = not (main and main["known"])
+    return f"{told}.{ordinary if guessed and unfit.is_data_center(row) else ''}"
 
 
 def grown(mw: float, volts: float) -> str:
-    """The name of that service, short enough for a switch."""
+    """The name of that service, short enough for a switch. It says its volts when they aren't today's."""
     if volts > 600:
-        return f"{math.ceil(service.amps_for(mw, volts)):,} amps"
+        return f"{service.raised(mw, volts):,} amps"
     n, size = service.order(service.amps_for(mw))
-    return "its own feed" if n > service.MANY else f"{size:,} amps" if n == 1 else f"{n} of {size:,} amps"
+    if n > service.MANY:
+        return "its own feed"
+    name = f"{size:,} amps" if n == 1 else f"{n} services of {size:,} amps"
+    return name if volts == service.VOLTS else f"{name} at {service.VOLTS} volts"
 
 
 def bigger(has: dict, mw: float) -> str:
     """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
-    n, size = service.order(service.amps_for(mw))
+    n = service.order(service.amps_for(mw))[0]
     now = f"{has['amps']:,.0f} amps at {has['volts']:,.0f} volts it {'has' if has['known'] else 'likely has'}"
     if has["volts"] > 600:
-        need = service.amps_for(mw, has["volts"])
-        return f"Ask the utility to raise the {now} to about {math.ceil(need):,}. The transformers after it may need to grow too."
+        return f"Ask the utility to raise the {now} to about {service.raised(mw, has['volts']):,}. The transformers after it may need to grow too."
     if n > service.MANY:
         return f"A load this big usually gets its own feed at a higher voltage, with its own transformers. That is instead of the {now}."
     gap = service.amps_for(mw, has["volts"]) - has["amps"]
@@ -552,80 +588,107 @@ def bigger(has: dict, mw: float) -> str:
         if gap < 0.1 * has["amps"]
         else ""
     )
-    asked = f"{size:,} amps at 480 volts" if n == 1 else f"{n} services of {size:,} amps at 480 volts"
-    return f"{close}Ask for {asked}, in place of the {now}."
+    return f"{close}Ask for {grown(mw, service.VOLTS)} at 480 volts, in place of the {now}."
 
 
 def fixes(plan: dict, has: dict, answer: dict, mw: float, state: str) -> list[dict]:
     """What would power the rest of the floor, and how far each way gets."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
-    if own > 0.994:
+    if own >= service.ALL:
         return []
-    store = plan["battery_mwh"]
-    solar, battery = power.fmt_mw(plan["solar_mwp"]), power.fmt_mwh(store)
-    gain = both - own
-    if gain <= 0.005:
-        helps = "don't stretch this service any further."
-    else:
-        far = "all of it" if both > 0.994 else percent(both)
-        helps = (
-            f"take the floor from {percent(own)} to {far}, even on a dull day, with no more power from the utility."
-            if gain > 0.05
-            else f"barely help. The floor goes from {percent(own)} to {far} on a dull day."
-        )
-        if (plan["solar_peak_mw"] + plan["battery_mw"]) * 1e6 > has["amps"] * has["volts"] * math.sqrt(3):
-            helps += " Together they can push more than the switchgear is rated for, so tying them in takes new gear or controls that hold them back."
-        helps += " The utility still has to approve the hookup, and the landlord the roof."
-    return [
+    helps, wait = roofed(plan, has, own, both), None
+    if both - own > 0.005:
+        wait = waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], state)
+    ways = [
+        {"id": "roof", "what": "Use the roof and a battery", "share": both, "text": helps, "wait": wait},
         {
-            "what": "Use the roof and a battery",
-            "share": both,
-            "text": f"{solar} of solar and a {battery} battery {helps}",
-            "wait": waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], state),
-        },
-        {
+            "id": "service",
             "what": "Get a bigger service",
             "share": 1,
-            "text": f"{bigger(has, plan['need_mw'])}{leaner(plan)} Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
+            "text": f"{bigger(has, plan['need_mw'])}{leaner(plan, has)} Can the grid outside bring {power.fmt_mw(mw)}? {answer['label']}. {answer['why']}",
             "wait": waits.wait(way_to(plan, has, answer)),
         },
     ]
+    return leased(plan, has, own) + ways
+
+
+def leased(plan: dict, has: dict, own: float) -> list[dict]:
+    """A tenant can often get more of the power that is already in the building, and that is the fastest way."""
+    main = has.get("main")
+    if not main or main["share"] <= own + 0.005:
+        return []
+    need = service.amps_for(plan["need_mw"], has["volts"])
+    enough = main["share"] >= service.ALL
+    text = (
+        f"The rest of the building likely leaves enough unused to run {of_it(main['share'])}. "
+        f"Ask the landlord to promise this space about {amps(need if enough else main['left'])} in the lease"
+        f"{'' if enough else ', which is all there is to spare'}."
+    )
+    what = "Get more of the building's power in the lease"
+    return [{"id": "lease", "what": what, "share": main["share"], "text": text, "wait": waits.lease()}]
+
+
+def roofed(plan: dict, has: dict, own: float, both: float) -> str:
+    """What the roof and a battery do for the floor, in words."""
+    solar, battery = power.fmt_mw(plan["solar_mwp"]), power.fmt_mwh(plan["battery_mwh"])
+    start = f"{solar} of solar and {an(battery)} battery"
+    if both - own <= 0.005:
+        return f"{start} don't stretch this service any further."
+    went = f"from {of_it(own)} to {of_it(both)}"
+    if both >= service.ALL or both - own > 0.05:
+        helps = f"take the floor {went}, even on a dull day, with no more power from the utility."
+    else:
+        helps = f"barely help. The floor goes {went} on a dull day."
+    if (plan["solar_peak_mw"] + plan["battery_mw"]) * 1e6 > has["amps"] * has["volts"] * math.sqrt(3):
+        helps += " Together they can push more than the switchgear is rated for, so tying them in takes new gear or controls that hold them back."
+    return f"{start} {helps} The utility still has to approve the hookup, and the landlord the roof."
 
 
 def way_to(plan: dict, has: dict, answer: dict) -> str:
-    return waits.path(plan["need_mw"], has["volts"], answer["level"])
+    return waits.path(plan["need_mw"], plan["need_mw"] - plan["cap_mw"], has["volts"], answer["builds"])
 
 
-def leaner(plan: dict) -> str:
+def leaner(plan: dict, has: dict) -> str:
     """A roof and a battery can also make the new service a smaller one."""
     lean = plan["lean_amps"]
     n, size = service.order(service.amps_for(plan["need_mw"]))
-    return f" With the roof and battery, {lean:,} amps would do." if lean and lean < n * size else ""
+    if not lean or lean >= n * size or has["volts"] > 600:  # a high voltage feed is built to fit, not picked from sizes
+        return ""
+    return f" With the roof and battery, {lean:,} amps would do."
 
 
 def outside_rows(facts: dict, mw: float, supply, way, answer) -> list[dict]:
+    covered, level = answer["basis"] == "service", answer["level"]
+    by_utility = answer["basis"] == "utility"
     rows = [
         row(
-            f"Can it bring {power.fmt_mw(mw)}?",
-            power.LEVELS[answer["level"]],
+            "More from the utility" if covered else f"Can it bring {power.fmt_mw(mw)}?",
+            answer["label"],
             answer["why"],
             facts["grid"]["spare"]["source"]
-            if answer["basis"] == "utility"
+            if by_utility
+            else ""
+            if covered
             else f"{RULE}, from {tag('substations')} and {tag('lines')}",
-            flag=answer["level"] == "no",
+            flag=level == "no",
         )
     ]
-    skip = {"Would plug in at", "Closest it could plug in", "Backup source"}
-    if supply:
+    if supply and supply.get("tap"):
+        rows.append(
+            row("Closest line it could tap", f"{power.fmt_mi(supply['mi'])} {way}", sub_name(supply), tag("lines"))
+        )
+    elif supply:
+        weak = f". Too weak or too far for {power.fmt_mw(mw)}." if level == "no" else ""
         rows.append(
             row(
-                "Closest substation that suits it",
+                "Closest substation" if weak or mw <= 5 else "Closest substation that suits it",
                 f"{power.fmt_mi(supply['mi'])} {way}",
-                sub_name(supply),
+                f"{sub_name(supply)}{weak}",
                 tag("substations"),
             )
         )
-    return rows + [r for r in grid_rows(facts, mw, supply, way, answer["level"]) if r["label"] not in skip]
+    skip = {"Would plug in at", "Closest it could plug in", "Backup source"}
+    return rows + [r for r in grid_rows(facts, mw, supply, way, level) if r["label"] not in skip]
 
 
 def inside_rows(r: dict, zoning: dict, flood: dict) -> list[dict]:

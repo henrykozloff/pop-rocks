@@ -4,20 +4,26 @@ from __future__ import annotations
 
 import csv
 import io
+import math
+import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
+from sqlalchemy.exc import DatabaseError
 
-from poprocks import comps, db, plants, roster, rules
+from poprocks import comps, db, plants, roster, rules, service
 from poprocks.atlas import APP_DATA
+from poprocks.buildings import BUILDINGS_DB
 from poprocks.engine import Engine, NotCovered
 from poprocks.sources import WAIT
 
@@ -26,45 +32,72 @@ Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]
 Sqft = Annotated[int, Field(gt=0, le=10**9)]
-Amps = Annotated[float, Field(ge=50, le=400_000, allow_inf_nan=False)]
+Amps = Annotated[float, Field(gt=0, le=400_000, allow_inf_nan=False)]
 Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Space = Annotated[int, Field(ge=5000, le=plants.MAX_SQFT)]  # what a tenant would take of a building
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 
+def known(kind: str) -> str:
+    if kind not in plants.KINDS:
+        raise HTTPException(422, f"Pop Rocks doesn't know a plant called {kind}. It knows {', '.join(plants.KINDS)}.")
+    return kind
+
+
+# Checked at the door, so whatever goes wrong further in is ours to fix and never the person's typing
+Kind = Annotated[str, AfterValidator(known)]
+# A browser that cuts a text short can leave half an emoji at the end, which no file or database can hold
+whole = lambda s: s.encode("utf-8", "replace").decode() if isinstance(s, str) else s
+Text = Annotated[str, BeforeValidator(whole)]
+
+
 class Listing(BaseModel):
-    text: str = Field(max_length=40_000)
+    text: Text = Field(max_length=40_000)
 
 
 class Pasted(BaseModel):
     """A broker's own list of buildings, and the automation to rank them for."""
 
-    text: str = Field(max_length=400_000)
-    kind: str = Field(plants.DEFAULT_INDOORS, max_length=40)
+    text: Text = Field(max_length=roster.LONGEST)
+    kind: Kind = plants.DEFAULT_INDOORS
 
 
-class Save(BaseModel):
-    name: str = Field(max_length=200)
+class Typed(BaseModel):
+    """What someone knows about a building's power, and how much of the building a tenant would take."""
+
+    amps: Amps | None = None
+    volts: Volts | None = None
+    space: Space | None = None
+    main: Amps | None = None  # what the whole building has, when a tenant takes part of it
+
+    @model_validator(mode="after")
+    def enough(self):
+        """The least is 50 amps. A higher voltage brings the same power on fewer, so there it is less."""
+        least = min(50, 50 * service.VOLTS / (self.volts or service.VOLTS))
+        if any(amps < least for amps in (self.amps, self.main) if amps):
+            raise HTTPException(422, f"Type a number of amps from {math.ceil(least)} to 400,000.")
+        return self
+
+
+class Save(Typed):
+    name: Text = Field(max_length=200)
     lon: Lon
     lat: Lat
     site: Id | None = None
-    kind: str = Field(max_length=40)
+    kind: Kind
     sqft: Sqft
     mw: MW
     own_mw: bool = False
     score: int = Field(ge=0, le=100)
     level: str = Field(max_length=10)
     building: bool = False  # one that already stands, and not open land
-    amps: Amps | None = None  # its service, when someone typed it in
-    volts: Volts | None = None
-    space: Space | None = None
-    main: Amps | None = None  # what the whole building has, when a tenant takes part of it
+    suite: Text | None = Field(None, max_length=60)
 
 
 class Plan(BaseModel):
     """What to build. Every question the app asks carries one."""
 
-    kind: str | None = None
+    kind: Kind | None = None
     sqft: Sqft | None = None
     mw: MW | None = None
 
@@ -84,7 +117,7 @@ class Where(BaseModel):
         }
 
 
-PlanQ, WhereQ = Annotated[Plan, Depends()], Annotated[Where, Depends()]
+PlanQ, TypedQ, WhereQ = (Annotated[model, Depends()] for model in (Plan, Typed, Where))
 CSV = {
     "Rank": "rank",
     "Place": "name",
@@ -141,11 +174,28 @@ HOW = {
 }
 
 
+def to_csv(rows: list[list]) -> str:
+    out = io.StringIO()
+    csv.writer(out).writerows([as_text(c) for c in row] for row in rows)
+    return out.getvalue()
+
+
+def as_text(cell):
+    """A spreadsheet runs a cell that starts like a formula, unless a quote is in front. Plain numbers and dashes are
+    left as they came."""
+    live = isinstance(cell, str) and re.match(r"\s*[=+@-]", cell)
+    return f"'{cell}" if live and not re.fullmatch(r"-+|[+-][\d.,]+%?", cell) else cell
+
+
+def download(text: str, name: str) -> Response:
+    """The mark that utf-8-sig puts in front is how Excel knows an ñ from two odd letters."""
+    headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+    return Response(text.encode("utf-8-sig"), media_type="text/csv", headers=headers)
+
+
 def roster_csv(found: dict) -> str:
     """The list with its own columns the way they came and the answers on the right, the easiest building first. Rows
     without an answer are at the end, and say why."""
-    out = io.StringIO()
-    w = csv.writer(out)
     name = plants.KINDS[found["kind"]]["name"].lower()
     ours = {
         "Rank": lambda r, s: r["rank"],
@@ -166,8 +216,7 @@ def roster_csv(found: dict) -> str:
         "Map": lambda r, s: aerial(r) if r["how"] != "town" else "",
         "Notes": lambda r, s: " ".join(r["notes"]),
     }
-    w.writerow([*found["head"], *ours])
-    wide = len(found["head"])
+    out, wide = [[*found["head"], *ours]], len(found["head"])
     rest = {k: "" for k in ours}
     for i, r in enumerate(found["rows"], 1):
         theirs = [*r["cells"], *[""] * wide][:wide]
@@ -175,12 +224,10 @@ def roster_csv(found: dict) -> str:
             says = {**rest, "Found": HOW["lost"], "Notes": " ".join(r["notes"])}.values()
         else:
             says = [say({**r, "rank": i}, r["service"]) for say in ours.values()]
-        w.writerow([*theirs, *says])
-    for cells in found["aside"]:
-        w.writerow(
-            [*cells, *[""] * wide][:wide] + [*{**rest, "Notes": "Left out, because it has no address."}.values()]
-        )
-    return out.getvalue()
+        out.append([*theirs, *says])
+    left_out = {**rest, "Notes": "Left out, because it has no address."}.values()
+    out += [[*[*cells, *[""] * wide][:wide], *left_out] for cells in found["aside"]]
+    return to_csv(out)
 
 
 def whose(r: dict, s: dict) -> str:
@@ -199,10 +246,8 @@ def on_map(told: dict) -> str:
 
 
 def as_csv(found: dict) -> str:
-    out = io.StringIO()
-    w = csv.writer(out)
     parts = [p["name"] for p in found["picks"][0]["parts"]] if found["picks"] else []
-    w.writerow([*CSV, *(f"{p} (0 to 100)" for p in parts), "Plant", "Square feet", "MW asked for"])
+    out = [[*CSV, *(f"{p} (0 to 100)" for p in parts), "Plant", "Square feet", "MW asked for"]]
     for i, p in enumerate(found["picks"], 1):
         shown = {
             **p,
@@ -212,7 +257,7 @@ def as_csv(found: dict) -> str:
             "flood": on_map(rules.flood(p["lon"], p["lat"])),
             "zoning": on_map(rules.zoning(p["lon"], p["lat"], p["state"])),
         }
-        w.writerow(
+        out.append(
             [
                 *(shown[k] for k in CSV.values()),
                 *(q["value"] for q in p["parts"]),
@@ -221,11 +266,50 @@ def as_csv(found: dict) -> str:
                 found["mw"],
             ]
         )
-    return out.getvalue()
+    return to_csv(out)
+
+
+def found_csv(found: dict) -> str:
+    """The buildings for a client's need, the best first."""
+    need, name = found["need"], plants.KINDS[found["kind"]]["name"]
+    out = [[*FOUND_CSV, "Automation", "Square feet to automate", "MW that takes"]]
+    for i, p in enumerate(found["picks"], 1):
+        all_of_it = p["says"] in ("runs", "just")
+        shown = {
+            **p,
+            "rank": i,
+            # All of it is all of it, and a part is never rounded up to more than there is
+            "runs": min(need, p["sqft"]) if all_of_it else int(p["runs"] // 1000 * 1000),
+            "map": aerial(p),
+            "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
+            "marked": p["use"] or "Not marked",
+            "told": SAYS[p["says"]],
+            "spare": "Not published" if p["spare"] is None else p["spare"],
+            "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
+        }
+        out.append([*(shown[k] for k in FOUND_CSV.values()), name, need, found["mw"]])
+    return to_csv(out)
+
+
+def open_engine() -> Engine:
+    """Nothing here works without the buildings, so a copy that has lost them says so and stops."""
+    try:
+        if not BUILDINGS_DB.exists():
+            raise FileNotFoundError(BUILDINGS_DB)
+        return Engine()
+    except (OSError, DatabaseError) as e:
+        raise SystemExit(
+            f"Pop Rocks can't read its own map data in {BUILDINGS_DB.parent}. A file there, like {BUILDINGS_DB.name}, is "
+            "missing or broken. Download Pop Rocks again to get it back."
+        ) from e
+
+
+OUT_OF_RANGE = "One of those numbers is out of range. Try another."
+BROKE = "Something went wrong inside Pop Rocks. Try again, and if it keeps happening, quit the app and open it again."
 
 
 def create(web: Path = WEB) -> FastAPI:
-    engine, saved = Engine(), db.Saved()
+    engine, saved = open_engine(), db.Saved()
 
     @asynccontextmanager
     async def life(_app):
@@ -237,9 +321,19 @@ def create(web: Path = WEB) -> FastAPI:
     # Only this computer may ask, so a web page can't reach in under another name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
-    @app.exception_handler(ValueError)
-    def not_understood(_request: Request, e: ValueError):
-        return JSONResponse({"detail": str(e)}, 404 if isinstance(e, NotCovered) else 422)
+    # These three were written for the person. Anything else goes to the log, and they get one plain sentence
+    say = lambda code: lambda _request, e: JSONResponse({"detail": str(e)}, code)
+    for kind_of, code in ((NotCovered, 404), (roster.Unread, 422), (db.Unsaved, 503)):
+        app.add_exception_handler(kind_of, say(code))
+
+    @app.exception_handler(Exception)
+    def broke(_request: Request, _e: Exception):
+        return JSONResponse({"detail": BROKE}, 500)
+
+    @app.exception_handler(RequestValidationError)
+    def not_understood(_request: Request, e: RequestValidationError):
+        long = any(x["type"] == "string_too_long" and x["loc"][-1] == "text" for x in e.errors())
+        return JSONResponse({"detail": roster.TOO_LONG if long else OUT_OF_RANGE}, 422)
 
     @app.get("/api/start")
     def start():
@@ -253,6 +347,7 @@ def create(web: Path = WEB) -> FastAPI:
             "min_sqft": plants.MIN_SQFT,
             "max_sqft": plants.MAX_SQFT,
             "sites": len(engine.sites),
+            "trouble": saved.trouble,
         }
 
     @app.get("/api/sites")
@@ -271,9 +366,7 @@ def create(web: Path = WEB) -> FastAPI:
     def scout_csv(plan: PlanQ, where: WhereQ):
         found = scout(plan, where)
         name = f"pop-rocks-{found['kind']}-{found['mw']:g}-mw{'-' + where.states.lower().replace(',', '-') if where.states else ''}.csv"
-        return Response(
-            as_csv(found), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'}
-        )
+        return download(as_csv(found), name)
 
     @app.get("/api/site")
     def site(plan: PlanQ, id: Id | None = None, lon: Lon | None = None, lat: Lat | None = None):
@@ -285,53 +378,23 @@ def create(web: Path = WEB) -> FastAPI:
             raise HTTPException(404, "That site isn't on the list any more. Run the search again.")
 
     @app.get("/api/building")
-    def building(
-        lon: Lon,
-        lat: Lat,
-        plan: PlanQ,
-        amps: Amps | None = None,
-        volts: Volts | None = None,
-        space: Space | None = None,
-        main: Amps | None = None,
-    ):
+    def building(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ):
         """The building at a spot, and how much automation its power can run."""
-        return engine.building(lon, lat, plan.kind, plan.mw, amps, volts, space, main)
+        return engine.building(lon, lat, plan.kind, plan.mw, **typed.model_dump())
 
     @app.get("/api/find")
-    def find(where: WhereQ, need: Sqft, kind: str = plants.DEFAULT_INDOORS):
+    def find(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS):
         """Buildings for a client who wants to automate `need` square feet in some states or around a town."""
         return engine.find(kind, need, **where.ask)
 
     @app.get("/api/find.csv")
-    def find_csv(where: WhereQ, need: Sqft, kind: str = plants.DEFAULT_INDOORS):
-        found = find(where, need, kind)
-        out = io.StringIO()
-        w = csv.writer(out)
-        w.writerow([*FOUND_CSV, "Automation", "Square feet to automate", "MW that takes"])
-        for i, p in enumerate(found["picks"], 1):
-            shown = {
-                **p,
-                "rank": i,
-                "runs": round(p["runs"], -3),
-                "map": aerial(p),
-                "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
-                "marked": p["use"] or "Not marked",
-                "told": SAYS[p["says"]],
-                "spare": "Not published" if p["spare"] is None else p["spare"],
-                "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
-            }
-            told = [plants.KINDS[kind]["name"], need, found["mw"]]
-            w.writerow([*(shown[k] for k in FOUND_CSV.values()), *told])
-        return Response(
-            out.getvalue(),
-            media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="pop-rocks-buildings-{kind}-{need}.csv"'},
-        )
+    def find_csv(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS):
+        return download(found_csv(find(where, need, kind)), f"pop-rocks-buildings-{kind}-{need}.csv")
 
     @app.get("/api/easier")
-    def easier(lon: Lon, lat: Lat, plan: PlanQ):
+    def easier(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ):
         """Buildings nearby of about that size where the grid has more to give."""
-        return engine.easier(round(lon, 5), round(lat, 5), plan.kind or plants.DEFAULT_INDOORS, plan.mw)
+        return engine.easier(round(lon, 5), round(lat, 5), plan.kind, plan.mw, **typed.model_dump())
 
     @app.get("/api/buildings")
     def buildings(west: Lon, south: Lat, east: Lon, north: Lat):
@@ -347,7 +410,7 @@ def create(web: Path = WEB) -> FastAPI:
         ]
 
     @app.get("/api/skyline")
-    def skyline(kind: str = plants.DEFAULT_INDOORS):
+    def skyline(kind: Kind = plants.DEFAULT_INDOORS):
         """The country's industrial floor, and how much of it could run one kind of automation as it stands."""
         return engine.skyline(kind)
 
@@ -356,7 +419,7 @@ def create(web: Path = WEB) -> FastAPI:
         return Response(engine.dots(), media_type="application/octet-stream")
 
     @app.get("/api/lit.bin")
-    def lit(kind: str = plants.DEFAULT_INDOORS):
+    def lit(kind: Kind = plants.DEFAULT_INDOORS):
         return Response(engine.lit(kind), media_type="application/octet-stream")
 
     @app.get("/api/place")
@@ -381,7 +444,7 @@ def create(web: Path = WEB) -> FastAPI:
 
     @app.post("/api/list.csv")
     def ranked_csv(pasted: Pasted):
-        return Response(roster_csv(engine.roster(pasted.text, pasted.kind)), media_type="text/csv")
+        return download(roster_csv(engine.roster(pasted.text, pasted.kind)), f"pop-rocks-ranked-{pasted.kind}.csv")
 
     @app.get("/api/list/example")
     def example():
@@ -395,15 +458,14 @@ def create(web: Path = WEB) -> FastAPI:
             file += piece
             if len(file) > 20_000_000:
                 raise HTTPException(413, "That file is too big. Copy the rows you need and paste them instead.")
-        got = roster.from_sheet(bytes(file))
-        return {**got, "text": got["text"][:400_000]}
+        return await run_in_threadpool(roster.from_sheet, bytes(file))
 
     @app.get("/api/saved")
     def list_saved():
         return saved.all()
 
     @app.get("/api/compare")
-    def compare(kind: str = plants.DEFAULT_INDOORS):
+    def compare(kind: Kind = plants.DEFAULT_INDOORS):
         """The saved buildings side by side, all running the same thing."""
         return engine.compare(saved.all(), kind)
 

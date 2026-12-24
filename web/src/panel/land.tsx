@@ -10,6 +10,7 @@ type Props = {
   check: Check | null;
   busy: string;
   onAsk: (a: Ask) => void;
+  onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
   onGo: (a: Ask) => void;
   onSpot: (p: Place) => void;
   onBack: () => void;
@@ -17,7 +18,7 @@ type Props = {
 
 // For someone without a building yet: size a plant, and see which open land could feed it. The map answers while the
 // slider moves.
-export function LandPanel({ facts, ask, check, busy, onAsk, onGo, onSpot, onBack }: Props) {
+export function LandPanel({ facts, ask, check, busy, onAsk, onLook, onGo, onSpot, onBack }: Props) {
   const plant = facts.plants.find((p) => p.id === ask.kind)!;
   const planned = (plant.watts * ask.sqft) / 1e6;
   const [own, setOwn] = useState(ask.mw !== null);
@@ -37,18 +38,23 @@ export function LandPanel({ facts, ask, check, busy, onAsk, onGo, onSpot, onBack
         ? Math.round(v / 50_000) * 50_000
         : Math.round(v / 100_000) * 100_000;
 
-  const go = async () => {
-    let where = ask.where;
+  const goTo = (where: Place | null) => {
+    if (where?.kind !== "spot") return onGo({ ...ask, where });
+    onAsk({ ...ask, where }); // so it is still typed in on the way back
+    onSpot(where);
+  };
+  const go = () => {
+    if (ask.where || !text.trim()) return goTo(ask.where);
     // Something typed but never picked from the list still counts
-    if (!where && text.trim()) {
-      where = (await api.search(text).catch(() => [])).find((p) => p.kind !== "building") ?? null;
-      if (!where) return setLost(true);
-      setText(where.label);
-    }
-    if (where?.kind === "spot") {
-      onAsk({ ...ask, where }); // so it is still typed in on the way back
-      onSpot(where);
-    } else onGo({ ...ask, where });
+    onLook(
+      () => api.search(text),
+      (hits) => {
+        const where = hits.find((p) => p.kind !== "building");
+        if (!where) return setLost(true);
+        setText(where.label);
+        goTo(where);
+      },
+    );
   };
 
   return (
@@ -127,10 +133,7 @@ export function LandPanel({ facts, ask, check, busy, onAsk, onGo, onSpot, onBack
             </button>
             <details>
               <summary>How that is worked out</summary>
-              <p>
-                {plant.why} A megawatt (MW) is about what 800 homes use
-                {plant.id === "cells" ? "." : ". The survey is EIA MECS, 2022."}
-              </p>
+              <p>{plant.why} A megawatt (MW) is about what 800 homes use.</p>
             </details>
           </>
         )}

@@ -19,7 +19,7 @@ const split = (s: string) => s.split(",").map(Number) as [number, number];
 
 export function toBuilding({ lon, lat }: { lon: number; lat: number }, { kind, ...rest }: Fit) {
   const set = Object.entries(rest).filter(([, v]) => v);
-  return `./?building=${pair(lon, lat)}&kind=${kind}${set.map(([k, v]) => `&${k}=${v}`).join("")}`;
+  return `./?building=${pair(lon, lat)}&kind=${kind}${set.map(([k, v]) => `&${k}=${encodeURIComponent(v!)}`).join("")}`;
 }
 
 export function toLink(view: string, ask?: Ask | Need, site?: Site) {
@@ -59,6 +59,7 @@ export function fromLink(search: string): Target | null {
         volts: Number(q.get("volts")) || null,
         space: Number(q.get("space")) || null,
         main: Number(q.get("main")) || null,
+        suite: q.get("suite"),
       },
     };
   }

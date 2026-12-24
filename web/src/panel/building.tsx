@@ -1,13 +1,31 @@
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Easier, Fit, Fix, Service, Site, Start } from "../api";
-import { count, mw, percent, tight } from "../format";
+import { count, isAll, mw, percent, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
-import { ROBOTS, Acts, asText, Call, Facts, From, Gaps, Power, Reach, Sources, typed } from "./parts";
+import {
+  ROBOTS,
+  Acts,
+  asText,
+  Call,
+  Facts,
+  From,
+  Gaps,
+  part,
+  Power,
+  Reach,
+  Sources,
+  Sqft,
+  switchedOn,
+  typed,
+} from "./parts";
+
+// The last line of anything that leaves the app, on paper or as text
+const MADE = "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.";
 
 type Props = {
   site: Site;
-  suite?: string;
+  suite: string | null;
   facts: Start;
   moment: Moment;
   kept: boolean;
@@ -45,6 +63,7 @@ export function BuildingReport({
     building = site.building!,
     kind = useId();
   const helped = moment.solar && moment.battery,
+    on = switchedOn(moment),
     now = site.energy.cases[caseOf(moment)].share; // follows the switches under the blueprint, like the lit floor
   return (
     <article className="site">
@@ -83,12 +102,13 @@ export function BuildingReport({
         </div>
         <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
         <h2>
-          How much of {building.space ? "that space" : "the floor"} its power can run
+          How much of {building.space ? "that space" : "the floor"}{" "}
+          {on ? `it could run with ${on}` : "its power can run"}
           <strong>{percent(now)}</strong>
         </h2>
-        <Reach service={service} now={now} bigger={moment.bigger} />
+        <Reach service={service} now={now} on={on} />
         {service.ifs.length > 0 && <p className="unsure">{unsure(service)}</p>}
-        <p>{tight(site.answer.why)}</p>
+        <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {site.kind === "warehouse" && <p>{ROBOTS}</p>}
         <Amps service={service} onFit={onFit} />
       </section>
@@ -97,15 +117,15 @@ export function BuildingReport({
         <section className="card">
           <h2>What would power the rest</h2>
           <dl>
-            {site.fixes!.map((f, i) => {
-              const roof = i === 0,
+            {site.fixes!.map((f) => {
+              const roof = f.id === "roof",
                 on = roof ? helped : moment.bigger;
               return (
                 <div className="fact" key={f.what}>
                   <dt>{f.what}</dt>
                   <dd>{percent(f.share)}</dd>
                   <p>{tight(f.text)}</p>
-                  {(!roof || f.share > service.share + 0.005) && (
+                  {f.id !== "lease" && f.share > service.share + 0.005 && (
                     <button
                       className="text"
                       onClick={() =>
@@ -133,13 +153,10 @@ export function BuildingReport({
             <li key={o.id}>
               <button aria-pressed={o.id === site.kind} onClick={() => onFit({ kind: o.id })}>
                 <span>
-                  {o.name}{" "}
-                  <small>
-                    {count(Math.round(o.amps / (o.amps < 1000 ? 10 : 100)) * (o.amps < 1000 ? 10 : 100))} amps
-                  </small>
+                  {o.name} <small>{count(rounded(o.amps))} amps</small>
                 </span>
                 <span>{percent(o.share)}</span>
-                {o.share <= 0.994 && (
+                {!isAll(o.share) && (
                   <i>
                     <b style={{ width: `${o.share * 100}%` }} />
                   </i>
@@ -158,6 +175,7 @@ export function BuildingReport({
       ))}
       <Gaps gaps={site.gaps} />
       <Sources sources={site.sources} />
+      <p className="onpaper">{MADE}</p>
       <Acts
         kept={kept}
         saving={saving}
@@ -168,7 +186,7 @@ export function BuildingReport({
             site,
             moment,
             [
-              `${site.name}, ${site.place}`,
+              [site.name, suite, site.place].filter(Boolean).join(", "),
               `https://www.google.com/maps/@${site.lat},${site.lon},900m/data=!3m1!1e3`,
               `${building.space ? `${count(building.space)} of its ` : ""}${count(building.sqft)} square feet, checked for ${site.kind_name.toLowerCase()}`,
               "",
@@ -178,10 +196,11 @@ export function BuildingReport({
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...(site.kind === "warehouse" ? [ROBOTS] : []),
               ...site.fixes!.map(
-                (f) => `${f.what}: ${percent(f.share)}. ${f.text} Usually ${f.wait.says}. ${f.wait.text}`,
+                (f) =>
+                  `${f.what}: ${percent(f.share)}. ${f.text}${f.wait ? ` How long: ${f.wait.says}. ${f.wait.text}` : ""}`,
               ),
             ],
-            "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
+            MADE,
           )
         }
       />
@@ -191,45 +210,47 @@ export function BuildingReport({
 
 // How long each way to more power has taken others, on one line of years
 const YEARS = 5;
+const at = (months: number) => `${(100 * months) / 12 / YEARS}%`;
 function Waits({ fixes }: { fixes: Fix[] }) {
   return (
     <section className="card">
       <h2>How long that takes</h2>
-      <p>
-        From asking for it to having it, as published by those who have done it. Nobody publishes it for one building.
-      </p>
+      <p>What others have published. Nobody publishes it for one building, so ask the utility for a date.</p>
       <ul className="waits">
-        {fixes.map(({ what, wait: { months, says, text, from } }) => (
-          <li key={what}>
-            <span>{what}</span>
-            <span>{says}</span>
-            <i>
-              <b
-                style={{
-                  left: `${(100 * months[0]) / 12 / YEARS}%`,
-                  width: `${(100 * (months[1] - months[0])) / 12 / YEARS}%`,
-                }}
-              />
-            </i>
-            <small>
-              {text} From{" "}
-              {from.map((f, i) => (
-                <span key={f.name}>
-                  {i > 0 && " and "}
-                  <a href={f.url} target="_blank" rel="noreferrer">
-                    {f.name}
-                  </a>
-                </span>
-              ))}
-              .
-            </small>
-          </li>
-        ))}
         <li className="years" aria-hidden="true">
-          {["Today", ...Array.from({ length: YEARS }, (_, i) => (i ? i + 1 : "1 year"))].map((y) => (
-            <span key={y}>{y}</span>
+          {Array.from({ length: YEARS + 1 }, (_, i) => (
+            <span key={i} style={{ left: at(12 * i) }}>
+              {["Today", "1 year"][i] ?? i}
+            </span>
           ))}
         </li>
+        {fixes.map(
+          ({ id, what, wait }) =>
+            wait && (
+              <li key={id}>
+                <span>{what}</span>
+                <span>{wait.says}</span>
+                {wait.months && (
+                  <i>
+                    <b style={{ left: at(wait.months[0]), width: at(wait.months[1] - wait.months[0]) }} />
+                  </i>
+                )}
+                <small>
+                  {wait.text}
+                  {wait.from.length > 0 && " From "}
+                  {wait.from.map((f, i) => (
+                    <span key={f.name}>
+                      {i > 0 && " and "}
+                      <a href={f.url} target="_blank" rel="noreferrer">
+                        {f.name}
+                      </a>
+                    </span>
+                  ))}
+                  {wait.from.length > 0 && "."}
+                </small>
+              </li>
+            ),
+        )}
       </ul>
     </section>
   );
@@ -283,19 +304,20 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
       live = false;
     };
   }, [site]);
-  const find = (
+  // The list of buildings has none that a need under 20,000 square feet would fill
+  const find = site.sqft >= 20_000 && (
     <button className="text" onClick={onFind}>
       Find buildings near here for all {count(site.sqft)} square feet
     </button>
   );
-  if (!found.length) return <section className="card">{find}</section>;
+  if (!found.length) return find && <section className="card">{find}</section>;
   return (
     <section className="card">
       <h2>More room on the grid nearby</h2>
       <p>
-        These are about this size and within 15 miles, and the grid beside them looks readier to bring the {mw(site.mw)}{" "}
-        the whole floor would need. On its usual service, each would run at least as much of its floor. Pop Rocks can't
-        tell which ones are for lease or sale.
+        These are about the size you need and within 15 miles, and the grid beside them looks readier to bring the{" "}
+        {mw(site.mw)} the whole floor would take. On its usual service, each would run at least as much floor as this
+        one. Pop Rocks can't tell which ones are for lease or sale.
       </p>
       <ul className="nearby">
         {found.map((b) => (
@@ -317,43 +339,28 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
   );
 }
 
-// A tenant may only want one end of it. Empty means the whole building
+// A tenant may only want one end of it. All of it means the whole building
 type SpaceProps = { whole: number; space: number | null; service: Service; onFit: (change: Partial<Fit>) => void };
 function Space({ whole, space: taken, service, onFit }: SpaceProps) {
-  const now = count(taken ?? whole);
-  const [text, setText] = useState(now);
-  const id = useId();
-  useEffect(() => setText(now), [now]);
-  const set = () => {
-    const sqft = Math.round(typed(text));
-    if (!(sqft >= 5000)) return setText(now);
+  const set = (sqft: number) => {
     const space = sqft >= whole ? null : sqft;
-    if (space === taken) return setText(now);
+    if (space === taken) return;
     // What is known about the whole building stays true, and amps typed for one space say nothing about another
     const real = taken ? service.main?.known && service.main.amps : service.known && service.amps;
     onFit({ space, amps: space ? null : real || null, main: space ? real || null : null });
   };
-  return (
-    <form className="ask" onSubmit={(e) => (e.preventDefault(), set())}>
-      <label htmlFor={id}>Square feet to use</label>
-      <input
-        id={id}
-        type="text"
-        inputMode="numeric"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={set}
-        onFocus={(e) => e.target.select()}
-      />
-    </form>
-  );
+  return <Sqft label="Square feet to use" sqft={taken ?? whole} least={5000} most={Infinity} onSet={set} />;
 }
 
-const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
+// Amps the way people say them
+const rounded = (amps: number) => {
+  const step = amps < 100 ? 1 : amps < 1000 ? 10 : 100;
+  return Math.max(1, Math.round(amps / step) * step);
+};
 
 // How far off the answer could be, since real services run from about half the guess to twice it
 const unsure = ({ ifs: [half, twice] }: Service) =>
-  half.share > 0.994
+  isAll(half.share)
     ? "This rests on a guess of its amps, and even half as many would run all of it."
     : `This rests on a guess of its amps. Half as many would run ${part(half.share)}, and twice as many ${part(twice.share)}.`;
 
@@ -368,6 +375,7 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
           label="The building's electrical service"
           amps={main.amps}
           known={main.known}
+          volts={volts}
           onSet={(main) => onFit({ main, amps: null })}
         >
           amps
@@ -377,6 +385,7 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
         label={main ? "What your space gets of it" : "Its electrical service"}
         amps={amps}
         known={known}
+        volts={volts}
         onSet={(amps) => onFit({ amps })}
       >
         amps at
@@ -413,11 +422,13 @@ type TypedProps = {
   label: string;
   amps: number;
   known: boolean;
+  volts: number;
   onSet: (amps: number) => void;
   children: React.ReactNode;
 };
-function Typed({ label, amps, known, onSet, children }: TypedProps) {
-  const now = String(Math.round(amps));
+function Typed({ label, amps, known, volts, onSet, children }: TypedProps) {
+  const now = String(Math.round(amps)),
+    least = Math.ceil(Math.min(50, (50 * 480) / volts)); // the same power at any voltage
   const [text, setText] = useState(now);
   const [wrong, setWrong] = useState(false);
   const id = useId();
@@ -425,7 +436,7 @@ function Typed({ label, amps, known, onSet, children }: TypedProps) {
   // Pressing Return on the guess says it is the real number. Only passing through the box doesn't
   const set = (sure: boolean) => {
     const amps = Math.round(typed(text));
-    if (!(amps >= 50 && amps <= 400_000)) return setWrong(text !== now);
+    if (!(amps >= least && amps <= 400_000)) return setWrong(text !== now);
     setWrong(false);
     if (String(amps) !== now || (sure && !known)) onSet(amps);
   };
@@ -446,7 +457,7 @@ function Typed({ label, amps, known, onSet, children }: TypedProps) {
       </span>
       {wrong && (
         <small className="lost" role="alert">
-          Type a number of amps from 50 to 400,000.
+          Type a number of amps from {least} to 400,000.
         </small>
       )}
     </form>

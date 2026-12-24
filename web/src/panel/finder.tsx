@@ -1,13 +1,15 @@
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, miles, mw, tight } from "../format";
-import { ROBOTS, typed } from "./parts";
+import { ROBOTS, Sqft, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
   need: Need;
   found: Matches;
+  heard: Heard | null;
+  onHeard: (h: null) => void;
   onNeed: (change: Partial<Need>) => void;
   onOpen: (b: Match) => void;
   onLight: (id: number | null) => void;
@@ -17,17 +19,9 @@ type Props = {
 };
 
 // For a client with a need and no building yet: the buildings in one place whose power likely covers it
-export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, onBack, onLand }: Props) {
-  const kind = useId(),
-    size = useId(),
-    now = count(need.sqft);
-  const [text, setText] = useState(now);
-  useEffect(() => setText(now), [now]);
-  const set = () => {
-    const sqft = Math.round(typed(text));
-    if (!(sqft >= 20_000 && sqft <= facts.max_sqft)) return setText(now);
-    if (sqft !== need.sqft) onNeed({ sqft });
-  };
+export function Finder(p: Props) {
+  const { facts, need, found, heard, onHeard, onNeed, onOpen, onLight, backTo, onBack, onLand } = p;
+  const kind = useId();
   const where = need.where,
     inside = !!where?.states;
   return (
@@ -44,7 +38,7 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, on
           click it.
         </p>
       )}
-      <form className="card need" onSubmit={(e) => (e.preventDefault(), set())}>
+      <form className="card need" onSubmit={(e) => e.preventDefault()}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>
           <select id={kind} value={need.kind} onChange={(e) => onNeed({ kind: e.target.value })}>
@@ -55,18 +49,13 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, on
             ))}
           </select>
         </div>
-        <div className="ask">
-          <label htmlFor={size}>Square feet to automate</label>
-          <input
-            id={size}
-            type="text"
-            inputMode="numeric"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={set}
-            onFocus={(e) => e.target.select()}
-          />
-        </div>
+        <Sqft
+          label="Square feet to automate"
+          sqft={need.sqft}
+          least={20_000}
+          most={facts.max_sqft}
+          onSet={(sqft) => onNeed({ sqft })}
+        />
         <p role="status">{told(found, need)}</p>
         {found.split && (
           <p>
@@ -78,6 +67,7 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, backTo, on
           </p>
         )}
       </form>
+      <Waiting heard={heard} onHeard={onHeard} />
       <ol>
         {found.picks.map((b) => (
           <li key={b.id}>
