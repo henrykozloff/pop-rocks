@@ -1383,8 +1383,8 @@ export class BlueprintView {
     const { size, left, below: under, dpr: was, resized } = this,
       seen = poseOf(this),
       span = shared.uSpan.value.z;
-    if (this.site) this.power(60); // a picture taken while the light is still on its way shows where it ends up
     this.resize(w, h, 0, below, dpr);
+    if (this.site) this.power(60); // a picture taken while the light is still on its way shows where it ends up
     pose(this, this.stand("plant"));
     shared.uSpan.value.z = 0;
     for (const { el } of this.lit) el.classList.remove("picked");

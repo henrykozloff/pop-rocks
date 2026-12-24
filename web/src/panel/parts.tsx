@@ -166,11 +166,10 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
         </div>
       )}
       <p>
-        It runs at about {mw(energy.mw)}
-        {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest hours`}. Asking
-        the utility for {mw(site.mw)} leaves room for motors starting up.
-        {!site.building &&
-          ` Those are its busy hours. Over a whole year, the quiet ones included, it averages about ${mw(energy.used_mwh / 8760)}.`}
+        It runs at about {mw(energy.mw)} in its busy hours
+        {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest ones`}. Asking the
+        utility for {mw(site.mw)} leaves room for motors starting up.
+        {!site.building && ` Over a whole year, quiet hours included, it averages about ${mw(energy.used_mwh / 8760)}.`}
       </p>
       {!site.building && now.own_share > 0 && (
         <p>
