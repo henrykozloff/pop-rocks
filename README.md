@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="brand/logo.svg" width="96" alt="Pop Rocks logo, a white letter P folded from a solid block with one blue side">
+<img src="brand/logo.svg" width="96" alt="Pop Rocks logo, a white letter P folded from a solid block with one green side">
 
 # Pop Rocks
 
