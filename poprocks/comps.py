@@ -1,0 +1,53 @@
+"""Real buildings whose listings say what electrical service they have: what a guess gets held up against.
+
+Each row in data/truth/services.csv keeps the words of the listing and the page they came from."""
+
+from __future__ import annotations
+
+import csv
+import math
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from poprocks.service import VOLTS, usual_amps
+
+LISTINGS = Path(__file__).resolve().parents[1] / "data" / "truth" / "services.csv"
+FEW = 4  # how many to show
+CLOSE = 2.0  # half the size to twice the size still says something
+
+
+@lru_cache(maxsize=1)
+def listings(path: Path = LISTINGS) -> list[dict]:
+    """Every one, in amps at 480 volts. The biggest are sold in MW, so those are turned into amps too."""
+    with path.open() as f:
+        rows = list(csv.DictReader(f))
+    return [
+        {
+            "address": re.sub(r"\s*\(.*\)|, building.*", "", r["address"], flags=re.I),
+            "place": f"{r['city']}, {r['state']}",
+            "sqft": int(r["sqft"]),
+            "factory": r["use"] == "Factory",
+            "amps": float(r["amps"]) * float(r["volts"]) / VOLTS
+            if r["amps"]
+            else float(r["mw"]) * 1e6 / VOLTS / math.sqrt(3),
+            "url": r["url"],
+        }
+        for r in rows
+    ]
+
+
+def like(sqft: float, factory: bool) -> list[dict]:
+    """The ones closest in size to a building, smallest first. Factories go with factories."""
+    off = lambda r: abs(math.log(r["sqft"] / sqft))
+    close = [r for r in listings() if r["factory"] == factory and off(r) <= math.log(CLOSE)]
+    picked = sorted(sorted(close, key=off)[:FEW], key=lambda r: r["sqft"])
+    return [{**r, "amps": round(r["amps"], -2)} for r in picked]
+
+
+@lru_cache(maxsize=2)
+def tested(factory: bool) -> dict:
+    """How many of them really have between half the guess and twice it."""
+    rows = [r for r in listings() if r["factory"] == factory]
+    good = sum(0.5 <= r["amps"] / usual_amps(r["sqft"], factory=factory) <= 2 for r in rows)
+    return {"good": good, "of": len(rows)}
