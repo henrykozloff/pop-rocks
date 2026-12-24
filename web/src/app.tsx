@@ -542,7 +542,7 @@ export function App() {
   const toPaper = async () => {
     const paper = panel.current?.querySelector<HTMLImageElement>(".paper");
     if (paper && stage.current) {
-      paper.src = stage.current.picture();
+      paper.src = stage.current.picture(1200, 400);
       await paper.decode().catch(() => {});
     }
     // On paper nothing can be opened, so the sources are
@@ -551,6 +551,14 @@ export function App() {
     if (sources) sources.open = true;
     print();
     if (sources) sources.open = !!open;
+  };
+  // The same picture to keep, for an email or a slide
+  const toPicture = (words: string[]) => {
+    if (!stage.current) return;
+    const a = document.createElement("a");
+    a.href = stage.current.picture(1200, 675, words);
+    a.download = `${words[0]}.jpg`;
+    a.click();
   };
   const keep = () => {
     if (!site) return;
@@ -707,6 +715,7 @@ export function App() {
             onMoment={setMoment}
             onFit={refit}
             onPrint={toPaper}
+            onPicture={toPicture}
           />
         )}
         {facts && page.view === "site" && site && (

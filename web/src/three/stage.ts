@@ -83,18 +83,46 @@ export class Stage {
     this.plan.resize(w, h, this.left, this.below, Math.min(dpr, 1.6));
   }
 
-  // The blueprint as a picture for paper, without the part the panel and the chart cover
-  picture() {
-    this.composer.render(0);
-    const from = this.renderer.domElement,
-      k = from.width / this.host.clientWidth,
-      [x, w, h] = [this.left * k, from.width - this.left * k, from.height - this.below * k];
-    const to = Object.assign(document.createElement("canvas"), { width: w, height: h }),
+  // The blueprint as a picture at its own size, always from the angle it was framed for. `words` go in the empty corner
+  // in front of the building, biggest first
+  picture(w: number, h: number, words: string[] = []) {
+    const sharp = 2,
+      { renderer, composer, plan } = this;
+    renderer.setPixelRatio(sharp);
+    renderer.setSize(w, h, false);
+    composer.setPixelRatio(sharp);
+    composer.setSize(w, h);
+    const undo = plan.still(w, h, words.length ? 90 : 20, sharp);
+    composer.render(0);
+    const to = Object.assign(document.createElement("canvas"), { width: w * sharp, height: h * sharp }),
       pen = to.getContext("2d")!;
     pen.fillStyle = "#05130d";
-    pen.fillRect(0, 0, w, h);
-    pen.drawImage(from, x, 0, w, h, 0, 0, w, h);
-    return to.toDataURL("image/jpeg", 0.9);
+    pen.fillRect(0, 0, to.width, to.height);
+    pen.drawImage(renderer.domElement, 0, 0);
+    pen.scale(sharp, sharp);
+    plan.sign(pen);
+    if (words.length) {
+      // A shade under the words, so no line of the drawing runs through them
+      const shade = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+      shade.addColorStop(0.35, "rgb(5 19 13 / 0.94)");
+      shade.addColorStop(1, "rgb(5 19 13 / 0)");
+      pen.save();
+      pen.translate(180, h);
+      pen.scale(840, 270);
+      pen.fillStyle = shade;
+      pen.fillRect(-1, -1, 2, 1);
+      pen.restore();
+    }
+    words.forEach((text, i) => {
+      pen.font = i ? "400 17px 'Geist Variable', sans-serif" : "400 34px 'Geist Variable', sans-serif";
+      pen.fillStyle = i ? "#8fc4ac" : "#fff";
+      pen.fillText(text, 44, h - 44 - (words.length - 1 - i) * 26 - (i ? 0 : 8));
+    });
+    // Back to the page before the screen is next drawn, so nobody sees it happen
+    undo();
+    this.resize();
+    composer.render(0);
+    return to.toDataURL("image/jpeg", 0.92);
   }
 
   // Falls out of the map and into the site

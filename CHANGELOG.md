@@ -4,7 +4,7 @@
 
 ### A new app
 - Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 219,145 big American buildings, pick what to run in it, and see the share of the floor its power can carry
-- The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in and stops where it runs out. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
+- The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in, and whatever it can't reach is drawn in gray pencil. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
 - When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby have more room on the grid
 - The map is drawn from scratch in three.js: a skyline of the country's biggest buildings from far away, a dot for every building closer in, and real walls at street level
 - Real streets with their names run between the buildings on the map and across the ground under the blueprint, so you can tell where you are
@@ -20,6 +20,9 @@
 - Four real listings closest in size sit beside every guess, with their stated amps and a link
 - Take a roof of solar and a battery for what they do on a dull day, and see the number, the bar and the lit floor move together
 - The blueprint gives the building's size, what each stage draws, where the power stops, and how far half or twice the amps would reach
+- A meter on the line from the street says how much of the service is in use, and the floor that solar and a battery add wears their color
+- Point at a part of the floor to see what it draws and how much of it has power, or click to move in
+- Save the blueprint as a picture with the answer written on it
 - Offices, hotels, apartments and jails are off the map, and New Jersey buildings carry their town instead of their county
 - Factories start from what American factories really use, so an old plant no longer looks as weak as a warehouse
 - The report prints as a page for a client, with the blueprint on top

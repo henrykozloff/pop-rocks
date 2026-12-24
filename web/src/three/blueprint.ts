@@ -23,7 +23,7 @@ import {
   type Lane,
 } from "./holo";
 import { painted, stretches, strips, type Road } from "./streets";
-import { calm, clamp, dispose, Flight, mix, Pins, pose, type Pose } from "./view";
+import { calm, clamp, dispose, Flight, frame, mix, Pins, pose, poseOf, type Pose } from "./view";
 
 // One factory on its real piece of land, drawn as light: the wires and substations that are really
 // there, the plan poprocks/layout.py made, and the hour by hour power poprocks/energy.py worked out.
@@ -267,43 +267,41 @@ export class BlueprintView {
 
   // Where the camera stands to see it
   private stand(what: Shot): Pose {
-    const site = this.site!,
-      { length: L, width: W, height: H, substation: yard, battery, stages } = site.layout,
-      s = this.supplyAt(site),
-      turn = this.turn + 34;
+    const { layout, building } = this.site!,
+      { length: L, width: W, height: H, substation: yard, battery, stages } = layout,
+      { w, h } = this.size,
+      lens = h / Math.tan((this.camera.fov * Math.PI) / 360), // the length of the lens, twice, in pixels
+      wide = Math.max(w - this.left - 112, 240) / lens,
+      tall = Math.max(h - this.below - 148, 180) / lens, // room for the tags on top
+      turn = this.turn + 34,
+      seen: number[][] = [];
     if (what === "around") {
-      // Three miles across, and the substation that matters when it is close enough to fit
-      const out = site.building ? 900 : 2400,
-        x = s && Math.hypot(s.x, s.z) < (site.building ? 8000 : out * 2.2) ? s.x / 2 : 0,
-        z = x && s ? s.z / 2 : 0,
-        r = Math.max(out, x ? Math.hypot(x, z) * 1.15 : 0);
-      const ring = Array.from({ length: 16 }, (_, i) => [
-        Math.cos((i * Math.PI) / 8) * r,
-        0,
-        Math.sin((i * Math.PI) / 8) * r,
-      ]);
-      return { x, z, tilt: 50, turn, far: this.fit(ring, 50, turn) };
+      // The blocks around it, and the substation that matters when it is close enough to fit
+      const s = this.supplyAt(this.site!),
+        out = building ? 700 : 2000;
+      for (let a = 0; a < 2 * Math.PI; a += 0.4) seen.push([Math.cos(a) * out, 0, Math.sin(a) * out]);
+      if (s && Math.hypot(s.x, s.z) < (building ? 8000 : out * 2.6)) seen.push([s.x, 60, s.z]);
+      return frame(seen, 50, turn, wide, tall);
     }
-    const seen: number[][] = [];
     if (typeof what === "number") {
-      // One stage, with the run of cable that feeds it at its back and its name in front
+      // One stage, with the cable that feeds it at its back and its name in front
       const { x0, x1, at, clear } = stages[what],
-        depth = at.map((p) => p[1]),
-        [z0, z1] = [Math.min(...depth) - 8, Math.max(...depth) + 8],
-        mid = [(x0 + x1) / 2, (z0 + z1) / 2];
-      for (const x of [x0, x1]) for (const z of [z0, z1, (clear ?? W / 2) + 16]) seen.push([x, 0, z], [x, H, z]);
-      const [x, , z] = this.swing([[mid[0], 0, mid[1]]])[0],
-        around = this.swing(seen).map(([a, b, c]) => [a - x, b, c - z]);
-      return { x, z, tilt: 52, turn, far: this.fit(around, 52, turn) };
+        depth = at.map((p) => p[1]);
+      for (const x of [x0, x1])
+        for (const z of [Math.min(...depth) - 8, Math.max(...depth) + 8, (clear ?? W / 2) + 16])
+          seen.push([x, 0, z], [x, H, z]);
+      return frame(this.swing(seen), 52, turn, wide, tall);
     }
     const top = H + (this.dead ? 0 : this.lift),
       back = Math.min(-W / 2, yard.z - yard.d / 2),
-      ends = [yard.x - yard.w / 2, yard.x + yard.w / 2, battery.x + battery.w / 2];
+      north = Math.min(back, -W / 2 - 34);
     // The names of the stages stand 14 meters in front
-    for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2 + 14]) seen.push([x, 0, z], [x, top, z]);
-    for (const x of ends) seen.push([x, 0, back], [x, 10, back]);
-    seen.push([-L / 2, 0, Math.min(back, -W / 2 - 34)], [L / 2, 0, Math.min(back, -W / 2 - 34)]);
-    return { x: 0, z: 0, tilt: 56, turn, far: this.fit(this.swing(seen), 56, turn) };
+    for (const x of [-L / 2, L / 2]) {
+      for (const z of [-W / 2, W / 2 + 14]) seen.push([x, 0, z], [x, top, z]);
+      seen.push([x, 0, north]);
+    }
+    for (const x of [yard.x - yard.w / 2, battery.x + battery.w / 2]) seen.push([x, 0, back], [x, 10, back]);
+    return frame(this.swing(seen), 56, turn, wide, tall);
   }
 
   // Points around the plant, turned the way it is turned
@@ -312,24 +310,6 @@ export class BlueprintView {
       c = Math.cos(a),
       s = Math.sin(a);
     return points.map(([x, y, z]) => [x * c + z * s, y, z * c - x * s]);
-  }
-
-  // How far back the camera has to stand to get every point into the part of the screen nothing covers
-  private fit(points: number[][], tilt: number, turn: number) {
-    const a = (tilt * Math.PI) / 180,
-      b = (turn * Math.PI) / 180,
-      out = [Math.sin(a) * Math.sin(b), Math.cos(a), Math.sin(a) * Math.cos(b)],
-      right = [Math.cos(b), 0, -Math.sin(b)],
-      up = [-Math.cos(a) * Math.sin(b), Math.sin(a), -Math.cos(a) * Math.cos(b)];
-    const dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2],
-      { w, h } = this.size,
-      lens = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360), // pixels across for one unit seen from one unit away
-      wide = Math.max((w - this.left) / 2 - 56, 120),
-      tall = Math.max((h - this.below) / 2 - 74, 90); // room for the tags on top
-    const far = points.map(
-      (p) => dot(p, out) + lens * Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / tall),
-    );
-    return Math.min(Math.max(...far), this.controls.maxDistance);
   }
 
   // ---------- pointing at a stage ----------
@@ -1376,6 +1356,34 @@ export class BlueprintView {
     // The 34 leaves room for the tags over the plant
     this.camera.setViewOffset(w, h, -left / 2, below ? below / 2 - 34 : 0, w, h);
     for (const m of this.fat) m.resolution.set(w, h);
+  }
+
+  // Sets up one still at its own size, from the opening angle with nothing picked, and gives back a way to undo it
+  still(w: number, h: number, below: number, dpr: number) {
+    const { size, left, below: under, dpr: was, resized } = this,
+      seen = poseOf(this),
+      span = shared.uSpan.value.z;
+    this.resize(w, h, 0, below, dpr);
+    pose(this, this.stand("plant"));
+    shared.uSpan.value.z = 0;
+    for (const { el } of this.lit) el.classList.remove("picked");
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    for (const { mesh } of this.words) mesh.visible = true;
+    this.pins.host.className = "plan-tags still"; // no fades half done
+    for (let i = 0; i < 40; i++) this.pins.place(this.camera, w, h); // the tags settle
+    this.makeRoom(1); // and the street names under them step aside
+    return () => {
+      this.resize(size.w, size.h, left, under, was);
+      this.resized = resized;
+      pose(this, seen);
+      shared.uSpan.value.z = span;
+      this.pins.host.className = "plan-tags"; // the next frame puts back the rest
+    };
+  }
+
+  sign(pen: CanvasRenderingContext2D) {
+    this.pins.draw(pen);
   }
 
   // Power creeps out across the floor, or draws back, to where it reaches now

@@ -80,7 +80,9 @@ What each part of the engine decides:
   everywhere: grid green, battery blue, sun amber.
 - The look he pointed to is https://useagave.com: pale page, dotted US map, ringed markers, white rounded cards.
 - The map stays central ("the map visual i think was still a winner?").
-- The blueprint is a hologram of power in and out, not a realistic building.
+- The blueprint is a hologram of power in and out, not a realistic building. Light means power: what has none is gray pencil,
+  what the roof or the battery adds wears their color, and a line's cross section grows with the megawatts in it. The wires
+  come from `one_line` in `layout.py`, so nothing is drawn twice.
 - The logo is Block P, his pick. `brand/logo.svg` is the source: change it, then run `npm run icons`. Keep it flat.
 - The name stays Pop Rocks for now.
 - No underwriting feature. Don't bring it back or suggest it.

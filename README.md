@@ -8,7 +8,7 @@
 
 </div>
 
-<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a real warehouse in Riverside County, California, lit as far as its power reaches, with solar on the roof and a battery beside it"></p>
+<p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a real building in Ontario, California. The floor its own service can run glows green, what a roof of solar and a battery add glows amber, and the rest is gray pencil"></p>
 
 ## The problem
 
@@ -24,8 +24,8 @@ It is a personal project, built to show how far public data, Python and three.js
 
 - **Starts from a real building.** The map holds 219,145 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
 - **Answers in share of the floor.** Ten kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
-- **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out, with every stage saying what it draws. While the amps are a guess, two dashed arcs show how far half or twice as many would reach.
-- **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
+- **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light is power: the floor glows as far as the building's service reaches, and everything past that is drawn in gray pencil. One line comes in through a meter that says how much of the service is in use, runs along the wall and branches to each part of the floor, thicker where it carries more. Point at a part to see what it draws. While the amps are a guess, two dashed arcs show how far half or twice as many would reach.
+- **Shows what would power the rest.** Switch on a roof of solar and a battery and the floor they add lights up in amber, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Says how long that takes.** A line of years shows how long a roof with a battery, or a bigger service, has taken others, from what utilities and national labs publish. Flip on the new service and the whole blueprint lights up, new transformers included.
 - **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, and 4,344 show what their meter counted in a year, with a link to the record.
 - **Checks its guess in front of you.** Beside its own guess, each building shows four real listings closest in size, with the amps they state and a link to each page.
@@ -34,7 +34,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Ranks a broker's own list.** Paste the buildings that are available, straight out of a spreadsheet or an email, or open the Excel file. Pop Rocks finds each one on the map, uses the sizes and amps the list gives, and puts the easiest to automate first. Suites get their share of the building's amps, or their own when the list gives them. Every row says how it was found, and one that isn't on the map still gets an answer from its size and its town. It downloads as a spreadsheet with your own columns, the answers beside them and the easiest building on top.
 - **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. The text never leaves your computer.
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
-- **Prints for a client.** The report prints as a clean document with the blueprint on top.
+- **Goes to a client.** The report prints as a clean document with the blueprint on top, and the blueprint saves as a picture with the answer written on it, ready for an email or a slide.
 - **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. The whole comparison copies out as text for an email.
 - **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.

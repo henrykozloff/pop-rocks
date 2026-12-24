@@ -399,6 +399,9 @@ a,
 .plan-tags:not(.far) .far-only {
   visibility: hidden !important;
 }
+.still .tag {
+  transition: none !important;
+}
 .early .tag:is(.stage, .overhead) {
   opacity: 0 !important;
 }
@@ -1755,8 +1758,6 @@ blockquote {
   .paper {
     display: block;
     width: 100%;
-    max-height: 72mm;
-    object-fit: cover;
     border-radius: 12px;
     margin-bottom: 12px;
   }

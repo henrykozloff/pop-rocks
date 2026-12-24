@@ -39,6 +39,7 @@ type Props = {
   onOpen: (at: { lon: number; lat: number }) => void;
   onFind: () => void;
   onPrint: () => void;
+  onPicture: (words: string[]) => void;
 };
 
 // One real building: how much of its floor could run, what would power the rest, and who can say for sure.
@@ -58,32 +59,42 @@ export function BuildingReport({
   onOpen,
   onFind,
   onPrint,
+  onPicture,
 }: Props) {
   const service = site.service!,
     building = site.building!,
     kind = useId();
   const helped = moment.solar && moment.battery,
     on = switchedOn(moment),
-    now = site.energy.cases[caseOf(moment)].share; // follows the switches under the blueprint, like the lit floor
+    now = site.energy.cases[caseOf(moment)].share, // follows the switches under the blueprint, like the lit floor
+    title = [site.name, suite].filter(Boolean).join(", ");
+  // What the picture says in its corner
+  const caption = () => [
+    title,
+    `${percent(now)} of its ${count(building.space ?? building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
+    `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", size: ", our guess from its size", permit: ", from a city permit", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
+    MADE,
+  ];
   return (
     <article className="site">
       <button className="text back" onClick={onBack}>
         {backTo}
       </button>
-      <h1 className="title">
-        {site.name}
-        {suite && `, ${suite}`}
-      </h1>
+      <h1 className="title">{title}</h1>
       <p className="lead">
         {building.name && `${building.name}. `}
         {count(building.sqft)} square feet{building.use && `, marked ${building.use.toLowerCase()}`}, in {site.place}.{" "}
         <From site={site} />
         <span className="offpaper">
-          {" "}
-          or{" "}
+          .{" "}
           <button className="link" onClick={onPrint}>
-            print this page
+            Print this page
+          </button>{" "}
+          or{" "}
+          <button className="link" onClick={() => onPicture(caption())}>
+            save the picture
           </button>
+          .
         </span>
       </p>
 

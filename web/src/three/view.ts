@@ -38,6 +38,29 @@ export function poseOf({ camera, controls }: Rig): Pose {
   };
 }
 
+// The closest the camera can stand at one angle and still see every point, with the points in the middle of the free part
+// of the screen. `wide` and `tall` are how much of the view that part takes: half its size over the length of the lens
+export function frame(points: number[][], tilt: number, turn: number, wide: number, tall: number): Pose {
+  const a = (tilt * Math.PI) / 180,
+    b = (turn * Math.PI) / 180,
+    out = [Math.sin(a) * Math.sin(b), Math.cos(a), Math.sin(a) * Math.cos(b)],
+    right = [Math.cos(b), 0, -Math.sin(b)],
+    up = [-Math.cos(a) * Math.sin(b), Math.sin(a), -Math.cos(a) * Math.cos(b)];
+  const dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  // Along one axis: the spot halfway between the two edges of the view, and how far back both edges clear the points
+  const side = (axis: number[], k: number) => {
+    const hi = Math.max(...points.map((p) => dot(p, axis) + k * dot(p, out))),
+      lo = Math.min(...points.map((p) => dot(p, axis) - k * dot(p, out)));
+    return [(hi + lo) / 2, (hi - lo) / (2 * k)];
+  };
+  const [x, backX] = side(right, wide),
+    [y, backY] = side(up, tall),
+    back = Math.max(backX, backY),
+    eye = out.map((o, i) => o * back + right[i] * x + up[i] * y),
+    far = eye[1] / out[1]; // straight on until it meets the ground
+  return { x: eye[0] - out[0] * far, z: eye[2] - out[2] * far, far, tilt, turn };
+}
+
 export class Flight {
   private from: Pose | null = null;
   private to: Pose | null = null;
@@ -94,6 +117,8 @@ export class Flight {
 
 const FLOAT = 16; // pixels between a tag and its point, less the space tags keep between them. The rest is in the style
 
+type Spot = { el: HTMLElement; x: number; y: number; w: number; h: number };
+
 // Text pinned to points in the scene. Plain HTML, so it stays sharp and can be read aloud.
 // Ones added with `spread` slide up out of each other's way. `inside` keeps one from hanging over the edge.
 export class Pins {
@@ -130,10 +155,10 @@ export class Pins {
     this.lift.clear();
   }
 
-  taken: { x: number; y: number; w: number; h: number }[] = []; // where the text is on screen now
+  taken: Spot[] = []; // where the text is on screen now
 
   place(camera: THREE.Camera, width: number, height: number) {
-    const taken = (this.taken = [] as { x: number; y: number; w: number; h: number }[]);
+    const taken = (this.taken = [] as Spot[]);
     // The ones that can't move go first, so the others make room for them
     const order = this.lift.size
       ? [...this.items].sort((a, b) => +this.lift.has(a[0]) - +this.lift.has(b[0]))
@@ -156,7 +181,7 @@ export class Pins {
         }
         el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${y.toFixed(1)}px)`;
         if (this.lift.size && !el.hidden)
-          taken.push({ x: x + el.offsetLeft, y: y + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+          taken.push({ el, x: x + el.offsetLeft, y: y + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
         continue;
       }
       const w = el.offsetWidth + 6,
@@ -165,7 +190,7 @@ export class Pins {
       // They float over their point, so one near the top comes down to stay in view
       const top = y > 0 ? 8 : -1e6,
         over = y - h - FLOAT;
-      const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(over, top), w, h };
+      const box = { el, x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(over, top), w, h };
       for (let tries = 0; tries < taken.length; tries++) {
         const hit = taken.find(
           (b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h,
@@ -179,6 +204,30 @@ export class Pins {
       el.style.setProperty("--drop", `${Math.max(-30, -now).toFixed(1)}px`); // the dashed line back down to the point
       el.style.transform = `translate(${box.x.toFixed(1)}px, ${(y + now).toFixed(1)}px)`;
     }
+  }
+
+  // The same tags on a picture, in the look the page gives them
+  draw(pen: CanvasRenderingContext2D) {
+    pen.textBaseline = "middle";
+    for (const { el, x, y } of this.taken) {
+      const look = getComputedStyle(el);
+      if (look.display === "none" || look.visibility === "hidden" || +look.opacity < 0.1) continue;
+      pen.globalAlpha = +look.opacity;
+      pen.beginPath();
+      pen.roundRect(x, y, el.offsetWidth, el.offsetHeight, parseFloat(look.borderRadius));
+      pen.fillStyle = look.backgroundColor;
+      pen.fill();
+      pen.strokeStyle = look.borderTopColor;
+      if (parseFloat(look.borderTopWidth)) pen.stroke();
+      for (const part of [...el.children] as HTMLElement[]) {
+        const text = getComputedStyle(part);
+        if (!part.textContent || text.display === "none") continue;
+        pen.font = `${text.fontWeight} ${text.fontSize} ${text.fontFamily}`;
+        pen.fillStyle = text.color;
+        pen.fillText(part.textContent, x + part.offsetLeft, y + part.offsetTop + part.offsetHeight / 2);
+      }
+    }
+    pen.globalAlpha = 1;
   }
 }
 
