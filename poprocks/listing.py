@@ -34,7 +34,7 @@ VOLTS_FIRST = re.compile(rf"\bvolt(?:s|age)\s*[:=]\s*{N}(?:\s*[/&-]\s*{N})?(?![\
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
-    r"(can\W+(?:go|be)|could\W+(?:go|be)|expand\w*|upgrad\w*|increas\w*|up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$",
+    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|expand\w*|upgrad\w*|increas\w*|up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$",
     re.I,
 )
 NOT_YET_EITHER = re.compile(r"^\W*(?:service\W+)?(?:proposed|planned|future|potential)\b", re.I)
@@ -51,14 +51,17 @@ GEAR = re.compile(r"^(?:\s*units?\b|[^.;,\n]{0,25}?(?:panel|switch ?gear|breaker
 
 JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
 
-WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
+WAY = (
+    r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq"
+    r"|turnpike|tpke|causeway|cswy|trafficway|plaza(?!\s+(?:real|de|del)\b)|plz|path|wy|bl|pw|pky)"
+)
 SIDE = r"(?:north|south|east|west|[nsew])"
 HOUSE = (
     r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?(?:\s+[13]/[24]\b)?"  # Wisconsin's "N92W14612", Austin's "16300 1/2"
 )
 # "4100-A Industrial Pkwy" is an address, and "2000A SERVICE ON MAIN ST" isn't
 LETTERED = (
-    rf"(?<![,.])[1-9]\d{{0,5}}-?[A-H]\s+(?:{SIDE}\s+)?"
+    rf"(?<![,.])[1-9]\d{{0,5}}-?[A-HR]\s+(?:{SIDE}\s+)?"
     r"(?:(?!(?:service|panel|power|phase|heavy|switch|electric|volt)|(?:on|at|near|with|and|is|from)\b)"
     rf"(?:(?-i:[A-Z])|\d+(?:st|nd|rd|th)\b)[\w.'’-]*\s+){{1,4}}?{WAY}\b\.?"
 )
@@ -83,7 +86,11 @@ STREET = re.compile(
     rf"|{HOUSE}\s+(?:avenue|ave)\s+(?:of\s+)?(?:the\s+)?[A-Za-z]{{3,}}"  # "Avenue of Industries"
     rf"|{LETTERED}"
     # and a name can end in a way of its own: "16725 West Park Circle Drive"
-    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL})",
+    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL}"
+    rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?:broadway|(?:interstate|i\s?h|i)[\s-]?\d{{1,3}}(?:\s+{SIDE}bound)?)\b{TAIL}"
+    # "5247 Camino Ruiz", as far as the name goes
+    rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?-i:Via|VIA|(?:EL )?CAMINO|(?:El )?Camino|Avenida|AVENIDA|Calle|CALLE|Paseo|PASEO)"
+    r"(?:\s+[^\W\d]+){1,4}?(?=\s*(?:[,;|\t\n(–-]|\Z)))",
     re.I,
 )
 LETTERED = re.compile(LETTERED, re.I)

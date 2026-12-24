@@ -611,6 +611,18 @@ def lead(line: str) -> str:
     return ""
 
 
+def joined(lines: list[str]) -> list[str]:
+    """The lines, with the town put behind a street no rule knows: "221 South Brooklyn", then "Dallas, TX", and then what
+    is said about the building."""
+    lines, gone = [*lines], set()
+    for i, (line, town, after) in enumerate(zip(lines, lines[1:], lines[2:])):
+        plain = re.fullmatch(r"\W*(\d{2,6} +(?=.*[A-Za-z]{3})\w[\w .'’-]{2,40})", line)
+        if plain and is_street(plain[1]) and not lead(line) and TOWN.match(town) and after.strip() and not lead(after):
+            lines[i] = f"{line.rstrip()}, {town.strip()}"
+            gone.add(i + 1)
+    return [line for i, line in enumerate(lines) if i not in gone]
+
+
 def tells(lines: list[str]) -> bool:
     return any(listing.sizes(x) or listing.amps_in(x) for x in lines)
 
@@ -641,7 +653,7 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
     the headings over it. An `office` is an address right under a name and a phone number. Then the words above the
     list. A heading over an address belongs to the building under it."""
     lines, over = [], False
-    for line in uncounted(text.splitlines()):
+    for line in joined(uncounted(text.splitlines())):
         line = BULLET.sub("", line).strip()
         over = over or (bool(GOODBYE.match(line)) and any(map(lead, lines)))
         if over:  # what follows a goodbye is about whoever wrote it
@@ -727,7 +739,7 @@ CALLED = re.compile(rf"^\W*(?=[A-Za-z])([^,|]{{3,60}}?)(?:,|\s[-–|])\s*{TOWN_I
 
 def town_in(line: str) -> str:
     """The town a line says it is in, "fontana ca", or nothing."""
-    m = IN_TOWN.search(line)
+    m = IN_TOWN.search(line.replace(street(line) or "\n", ","))  # "5350 C Ave NE" isn't in Nebraska
     return f"{m[1]} {m[2] or m[3]}".lower() if m else ""
 
 

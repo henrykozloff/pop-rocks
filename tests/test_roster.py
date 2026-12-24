@@ -862,3 +862,53 @@ def test_a_tenants_row_names_the_record_its_share_comes_from():
     says = lambda by: whose(row, {"known": False, "main": {"known": False, "amps": 4000}, "by": by})
     assert says("permit") == "Even share of the amps on a city permit"
     assert says("size") == "Guessed from its size"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "3534 Broadway",
+        "4495 Dallas Ft Worth Turnpike",
+        "1765 Cochrane Causeway",
+        "13604 Interstate 35",
+        "2701 W I H 20",
+        "5247 Camino Ruiz",
+        "42322 Avenida Alvarado",
+        "150R Andover Street",
+        "8201 Broadway Street",
+        "1616 West Interstate 65 Service Road South",
+        "201 Plaza Real, Boca Raton, FL",
+    ],
+)
+def test_streets_without_a_usual_ending(line):
+    assert roster.street(line) == line.split(",")[0]
+
+
+def test_a_street_no_rule_knows_is_read_with_the_town_under_it():
+    lines = [
+        "221 South Brooklyn",
+        "Monroe, UT",
+        "53,600 SF, 1,200 amps",
+        "",
+        "5350 C Ave NE",
+        "Cedar Rapids, IA",
+        "68,000 SF",
+    ]
+    assert rows_of(*lines) == [("221 South Brooklyn", 53600, 1200), ("5350 C Ave NE", 68000, None)]
+    # and the year over a list stays a heading
+    assert (
+        len(
+            rows_of(
+                "2027 Availability", "Dallas, TX", "", "4441 Logistics Dr, 194,700 SF", "4747 Leston Ave, 193,800 SF"
+            )
+        )
+        == 2
+    )
+
+
+def test_an_avenue_in_the_northeast_is_not_in_nebraska():
+    lines = ["5350 C Ave NE", "Airport Logistics Park, Cedar Rapids, IA 52402, 121,500 SF, 3,000 amps"]
+    assert rows_of(*lines, "", "4810 Fite Ct", "Building C, Stockton, CA, 117,400 SF, 2,000 amps") == [
+        ("5350 C Ave NE", 121500, 3000),
+        ("4810 Fite Ct", 117400, 2000),
+    ]

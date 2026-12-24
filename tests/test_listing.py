@@ -75,8 +75,14 @@ def test_wording(text, amps, volts):
         ("Includes 5,000 SF of office and a 2,000 SF mezzanine", None),
         ("200,000 SF office/warehouse", 200_000),
         ("Office: 4,500 SF", None),
+        ("Puyallup, WA, 210,100 SF, 800 amps", 210_100),
         ("5,000 SF office and 100,000 SF of warehouse", 100_000),
     ],
 )
 def test_how_big_it_is(text, sqft):
     assert listing.read(text)["sqft"] == sqft
+
+
+def test_a_town_that_ends_in_up_has_its_amps():
+    assert listing.power("Puyallup, WA, 210,100 SF, 800 amps")["amps"] == 800
+    assert listing.power("Upgradable up to 4,000 amps")["amps"] is None
