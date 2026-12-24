@@ -265,7 +265,7 @@ export type Compared = {
   space: number | null;
   main: number | null;
   service: Service;
-  outside: { level: Level; label: string; why: string };
+  outside: { level: Level; label: string; why: string; wait: string }; // how long more power usually takes
 };
 
 // One line of a broker's own list. `line` is what they wrote, and `notes` what to know before trusting the answer

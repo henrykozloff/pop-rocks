@@ -346,6 +346,7 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
     supply = power.source(facts["grid"], plant["mw"])
     way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
     answer = power.answer(facts["grid"], plant["mw"])
+    wait = waits.wait(way_to(plan, has, answer))["says"] if need > has["amps"] else ""
     return {
         "name": buildings.title(row),
         "place": ", ".join(p for p in (row["city"], row["state"]) if p),
@@ -372,7 +373,12 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
             "source": "" if has["known"] else guessed_from(row),
             "plant": factory,
         },
-        "outside": {"level": answer["level"], "label": power.LEVELS[answer["level"]], "why": answer["why"]},
+        "outside": {
+            "level": answer["level"],
+            "label": power.LEVELS[answer["level"]],
+            "why": answer["why"],
+            "wait": wait,
+        },
         "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
         "utility": facts["utility"]["name"],
     }
@@ -581,9 +587,13 @@ def fixes(plan: dict, has: dict, answer: dict, mw: float, state: str) -> list[di
             "what": "Get a bigger service",
             "share": 1,
             "text": f"{bigger(has, plan['need_mw'])}{leaner(plan)} Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
-            "wait": waits.wait(waits.path(plan["need_mw"], has["volts"], answer["level"])),
+            "wait": waits.wait(way_to(plan, has, answer)),
         },
     ]
+
+
+def way_to(plan: dict, has: dict, answer: dict) -> str:
+    return waits.path(plan["need_mw"], has["volts"], answer["level"])
 
 
 def leaner(plan: dict) -> str:

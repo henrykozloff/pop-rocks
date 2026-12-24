@@ -136,6 +136,7 @@ const pairs = ({ service: s, building: b, outside, supply }: Compared) =>
     ["The whole floor takes", `${amps(s.need_amps)} amps`],
     s.ifs[0] && s.ifs[0].share <= 0.994 && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
+    s.short_amps > 0 && ["Which usually takes", outside.wait],
     ["Under the roof", b.height ? `${Math.round(b.height * 3.281)} feet` : "Not mapped"],
     b.use && ["Marked on the map as", b.use],
     supply && ["Substation", `${miles(supply.mi)} ${supply.way}`],
@@ -149,7 +150,9 @@ const has = ({ service: s }: Compared) =>
 // How much of its amps the whole floor would take, which is what tells two buildings that both run it apart
 const rest = ({ service: s, outside, mw: need }: Compared) => {
   if (s.short_amps > 0)
-    return tight(`The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why}`);
+    return tight(
+      `The whole floor takes ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
+    );
   const half = s.ifs[0] && s.ifs[0].share <= 0.994 ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
   return tight(`The whole floor takes about ${amps(s.need_amps)} of them.${half}`);
 };

@@ -284,7 +284,7 @@ function Row({ row: r }: { row: Answered }) {
         {b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft)} sq ft in {r.place}
         {isAll(r) ? <br /> : <Reach service={s} />}
         {tight(power(r))}
-        {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]}`}
+        {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]} ${r.outside.wait}.`}
         {r.notes.map((n, i) => (
           <span className={i || r.how === "address" ? "note" : "note check"} key={n}>
             {n}
@@ -310,9 +310,9 @@ function power(r: Answered) {
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);
 const BRINGS = {
-  yes: "The grid outside can likely bring the rest.",
-  maybe: "The grid outside might bring the rest.",
-  no: "The grid outside is unlikely to bring the rest.",
+  yes: "The grid outside can likely bring the rest, usually in",
+  maybe: "The grid outside might bring the rest, usually in",
+  no: "The grid outside is unlikely to bring the rest without a new substation, usually",
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing

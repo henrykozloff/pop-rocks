@@ -1352,7 +1352,7 @@ blockquote {
   font-size: inherit;
   color: inherit;
 }
-.short {
+.toggle .short {
   display: none;
 }
 .toggle i {

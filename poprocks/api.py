@@ -158,6 +158,7 @@ def roster_csv(found: dict) -> str:
         "Can the grid outside bring more (estimated)": lambda r, s: (
             r["outside"]["label"] if r["outside"] else "Not checked"
         ),
+        "How long that usually takes": lambda r, s: r["outside"]["wait"] if r["outside"] else "",
         "Why": lambda r, s: r["outside"]["why"] if r["outside"] else "",
         "Found": lambda r, s: HOW[r["how"]],
         "Building on the map": lambda r, s: f"{r['name']}, {r['place']}" if r["how"] != "town" else "",
