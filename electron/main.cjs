@@ -8,29 +8,34 @@ const path = require("node:path");
 let engine = null,
   win = null;
 
-const freePort = () =>
+// The usual port, so the app finds what it remembered last time. Any free one if something else is using it.
+const PORT = 47615;
+const freePort = (port = PORT) =>
   new Promise((resolve, reject) => {
-    const probe = net.createServer().once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
+    const probe = net.createServer().once("error", (e) => (port ? resolve(freePort(0)) : reject(e)));
+    probe.listen(port, "127.0.0.1", () => {
       const { port } = probe.address();
       probe.close(() => resolve(port));
     });
   });
 
 // In the packaged app the engine is one program with its own Python inside. In the repo it is `python -m poprocks`.
+// It stops by itself when the pipe to this shell closes, so a crash can't leave one behind.
 function startEngine(port) {
-  const args = ["--port", String(port)];
+  const args = ["--port", String(port), "--follow"];
   if (app.isPackaged)
-    return spawn(path.join(process.resourcesPath, "pop-rocks-engine", "pop-rocks-engine"), args, { stdio: "ignore" });
+    return spawn(path.join(process.resourcesPath, "pop-rocks-engine", "pop-rocks-engine"), args, {
+      stdio: ["pipe", "ignore", "ignore"],
+    });
   return spawn(process.env.POP_ROCKS_PYTHON || "python3", ["-m", "poprocks", ...args], {
     cwd: path.join(__dirname, ".."),
-    stdio: "inherit",
+    stdio: ["pipe", "inherit", "inherit"],
   });
 }
 
 async function ready(url) {
   for (let tries = 0; tries < 240; tries++) {
-    if (engine.exitCode !== null) throw new Error("The engine stopped before it was ready.");
+    if (engine.exitCode !== null || engine.signalCode !== null) throw new Error("The engine stopped before it was ready.");
     try {
       if ((await fetch(`${url}/api/start`)).ok) return;
     } catch {}
@@ -54,6 +59,7 @@ async function open() {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
+  win.loadFile(path.join(__dirname, "starting.html"));
   const url = `http://127.0.0.1:${await freePort()}`;
   engine = startEngine(new URL(url).port);
   engine.on("error", () => {});

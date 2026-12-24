@@ -60,6 +60,7 @@ const [appDir] = await packager({
   overwrite: true,
   prune: false,
   darwinDarkModeSupport: true,
+  extendInfo: { LSMinimumSystemVersion: "14.0" }, // the oldest macOS the engine's math library runs on
   // Signs with the Developer ID, then has Apple notarize the app. Both are skipped without the Apple settings.
   osxSign,
   osxNotarize: apple?.notarize,

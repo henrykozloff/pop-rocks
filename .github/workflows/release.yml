@@ -1,20 +1,40 @@
 # Builds the Mac app as a .dmg and a .zip and attaches them to a GitHub release.
-# Run it from the Actions tab (Release, then Run workflow), or push a tag like v1.0.0.
+# Run it from the Actions tab (Release, then Run workflow), or push a tag. The tag has to match the version in
+# package.json, and a release people can already download is never replaced.
 # With the Apple secrets set (see "Signed releases" in the README), the app is signed and notarized.
 name: Release
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag, like v1.0.0"
+        description: "Release tag: v and the version in package.json"
         required: true
-        default: "v1.0.0"
   push:
     tags: ["v*"]
 permissions:
   contents: write
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.version || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "$version" ]; then
+            echo "::error::The tag is $TAG and package.json says $version. Make them the same first."
+            exit 1
+          fi
+          if [ "$(gh release view "$TAG" --json assets --jq '.assets | length' 2>/dev/null || echo 0)" != 0 ]; then
+            echo "::error::$TAG is already out. Raise the version in package.json first."
+            exit 1
+          fi
+
   mac:
+    needs: check
     # The Python engine inside only runs on the kind of chip it was built on, so each kind gets its own Mac
     strategy:
       matrix:
