@@ -46,8 +46,8 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
     <form className="start" onSubmit={(e) => (e.preventDefault(), go())}>
       <h1>How much automation can this building power?</h1>
       <p className="lead">
-        Most warehouses were wired for lights and forklifts, and robots need far more. Pick a building to see how much
-        of its floor could run, and what would power the rest.
+        Most warehouses were wired for lights and forklifts. Pick one to see how much of its floor could run robots
+        instead, and what would power the rest.
       </p>
       <Find
         label="Which building?"

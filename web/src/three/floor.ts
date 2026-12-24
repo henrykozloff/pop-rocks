@@ -92,7 +92,7 @@ export class FloorLayer {
           void main() {
             if (vTall < 0.05) discard;
             float shade = vN.y > 0.5 ? 1.0 : vN.x > 0.5 ? 0.74 : vN.z > 0.5 ? 0.87 : 0.7;
-            vec3 c = vUp <= vShare ? uLit : uPlain;
+            vec3 c = vN.y > 0.5 ? mix(uPlain, uLit, vShare) : vUp <= vShare ? uLit : uPlain; // the top is the whole answer
             gl_FragColor = vec4(c * shade, 1.0);
             #include <colorspace_fragment>
           }`,
@@ -312,7 +312,7 @@ export class FloorLayer {
       };
     }
     const sky = this.sky;
-    if (across < 700 || !sky) return null;
+    if (across < 860 || !sky) return null;
     // The first column the ray runs into
     let best = -1,
       close = Infinity;
@@ -356,9 +356,9 @@ export class FloorLayer {
     const u = this.u;
     u.uKm.value = km;
     u.uDpr.value = dpr;
-    u.uNear.value = clamp((620 - across) / 260) * clamp((across - 5) / 6);
+    u.uNear.value = clamp((860 - across) / 260) * clamp((across - 5) / 6);
     // The columns grow in at the start, and sink away as the dots come out
-    const want = clamp((across - 480) / 520),
+    const want = clamp((across - 780) / 420),
       was = u.uRise.value;
     u.uRise.value = calm() ? want : mix(want, was, Math.exp(-dt * 3.2));
     if (Math.abs(u.uRise.value - want) < 0.002) u.uRise.value = want;

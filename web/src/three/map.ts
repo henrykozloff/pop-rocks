@@ -490,7 +490,7 @@ export class MapView {
       SUN,
       0,
       (mw) => Math.min(3 + Math.sqrt(mw) / 5, 13),
-      (a) => 0.85 * fade(a, 1500, 700),
+      (a) => (this.floor.shown ? 0.85 * fade(a, 260, 130) : 0.85 * fade(a, 1500, 700)),
       6,
     );
   }
@@ -713,7 +713,7 @@ export class MapView {
       if (this.across() < ROOFS) return;
       // Too far up to tell buildings apart, so a click goes closer
       if (hit && this.across() < 60) return this.events.onBuilding(unproject(hit.x, -hit.z));
-      return this.approach(hit ?? p, this.across() > 700 ? 90 : 9);
+      return this.approach(hit ?? p, this.across() > 860 ? 90 : 9);
     }
     const site = this.siteAt(p),
       { lon, lat } = unproject(p.x, -p.z);
