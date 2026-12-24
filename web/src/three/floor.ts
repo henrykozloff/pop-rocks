@@ -2,7 +2,7 @@ import * as THREE from "three";
 import * as api from "../api";
 import type { Outline, Skyline } from "../api";
 import { count, percent } from "../format";
-import { project } from "../geo";
+import { project, unproject } from "../geo";
 import { strips, type Road } from "./streets";
 import { calm, clamp, mix } from "./view";
 
@@ -34,6 +34,7 @@ export class FloorLayer {
   private town: { box: number[]; list: (Outline & { ring: number[] })[]; roads: Road[]; mesh: THREE.Group } | null =
     null;
   private asking = 0;
+  private covered = false; // the outlines reach every edge of the view, so the dots can go
   onStreets: (roads: Road[]) => void = () => {};
   private kind = "";
   private u = {
@@ -305,13 +306,14 @@ export class FloorLayer {
     const { sky, dots } = this;
     let best: { x: number; z: number } | null = null,
       least = Infinity;
-    if (across > 860 && sky)
-      sky.floor.forEach((floor, i) => {
-        const [x, z] = [sky.at[2 * i], -sky.at[2 * i + 1]],
-          far = Math.hypot(x - p.x, z - p.z) / Math.sqrt(floor + 0.1);
-        if (sky.count[i] >= 10 && far < least) [best, least] = [{ x, z }, far];
+    if (across > 860 && sky) {
+      const far = sky.floor.map((_, i) => Math.hypot(sky.at[2 * i] - p.x, -sky.at[2 * i + 1] - p.z)),
+        next = Math.max(150, Math.min(...far)); // a busy square wins, but only over others about as close
+      far.forEach((km, i) => {
+        const pull = km / Math.sqrt(sky.floor[i] + 0.1);
+        if (km <= next && pull < least) [best, least] = [{ x: sky.at[2 * i], z: -sky.at[2 * i + 1] }, pull];
       });
-    else if (dots)
+    } else if (dots)
       for (let i = 0; i < dots.n; i++) {
         const [x, z] = [dots.at[3 * i], dots.at[3 * i + 2]],
           far = Math.hypot(x - p.x, z - p.z);
@@ -322,19 +324,18 @@ export class FloorLayer {
 
   pick(ray: THREE.Ray, ground: THREE.Vector3 | null, across: number): Hit | null {
     if (!this.root.visible) return null;
-    if (this.town && ground && across < 16) {
-      const b = this.town.list.find((b) => inside(b.ring, ground.x, ground.z));
-      if (b) {
-        const { x, y } = project(b.lon, b.lat);
-        return {
-          at: new THREE.Vector3(x, 0, -y),
-          title: b.name,
-          detail: `${count(b.sqft)} sq ft, ${this.says(b.id)}`,
-          go: { lon: b.lon, lat: b.lat },
-          x,
-          z: -y,
-        };
-      }
+    if (this.town && this.covered && ground && across < 16) {
+      const b = this.under(ray, ground, 11 * this.u.uKm.value);
+      if (!b) return null;
+      const { x, y } = project(b.lon, b.lat);
+      return {
+        at: new THREE.Vector3(x, 0, -y),
+        title: b.name,
+        detail: `${count(b.sqft)} sq ft, ${this.says(b.id)}`,
+        go: { lon: b.lon, lat: b.lat },
+        x,
+        z: -y,
+      };
     }
     if (across < 260 && this.dots && ground) {
       let best = -1,
@@ -353,7 +354,7 @@ export class FloorLayer {
         at: new THREE.Vector3(x, 0, z),
         title: `${count(size * 1000)} sq ft`,
         detail: this.says(best),
-        go: null,
+        go: across < 60 ? unproject(x, -z) : null, // further up the dots are too close together to mean one
         x,
         z,
       };
@@ -393,17 +394,40 @@ export class FloorLayer {
     };
   }
 
+  // The building the ray runs into. It meets a roof before it meets the ground, and the first roof is the one in front.
+  // With neither, the closest one the pointer nearly touches
+  private under(ray: THREE.Ray, ground: THREE.Vector3, reach: number) {
+    const { origin: o, direction: d } = ray,
+      list = this.town!.list;
+    let best: (typeof list)[number] | undefined,
+      top = 0;
+    for (const b of list) {
+      const up = ((b.height ?? 9.8) * RAISE) / 1000,
+        t = (up - o.y) / d.y;
+      if (up > top && inside(b.ring, o.x + d.x * t, o.z + d.z * t)) [best, top] = [b, up];
+    }
+    best ??= list.find((b) => inside(b.ring, ground.x, ground.z));
+    if (best) return best;
+    for (const b of list) {
+      const far = edge(b.ring, ground.x, ground.z);
+      if (far < reach) [best, reach] = [b, far];
+    }
+    return best;
+  }
+
   private says(id: number) {
     return this.share ? `${percent(this.share[id] / 255)} of the floor could run` : "";
   }
 
   // ---------- every frame ----------
 
-  step(dt: number, across: number, km: number, dpr: number) {
-    const u = this.u;
+  step(dt: number, across: number, km: number, dpr: number, view: number[] | null) {
+    const u = this.u,
+      t = this.town?.box;
+    this.covered = !!t && !!view && view[0] >= t[0] && view[1] >= t[1] && view[2] <= t[2] && view[3] <= t[3];
     u.uKm.value = km;
     u.uDpr.value = dpr;
-    u.uNear.value = clamp((860 - across) / 260) * (this.town ? clamp((across - 12) / 8) : 1); // outlines take over
+    u.uNear.value = clamp((860 - across) / 260) * (this.covered ? clamp((across - 9) / 6) : 1); // outlines take over
     // The columns grow in at the start, and sink away as the dots come out
     const want = clamp((across - 780) / 420),
       was = u.uRise.value;
@@ -429,4 +453,16 @@ function inside(ring: number[], x: number, z: number) {
     if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) on = !on;
   }
   return on;
+}
+
+// How far a point is from the nearest wall
+function edge(ring: number[], x: number, z: number) {
+  let far = Infinity;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const [ax, az, bx, bz] = [ring[i], ring[i + 1], ring[j], ring[j + 1]],
+      long = (bx - ax) ** 2 + (bz - az) ** 2,
+      t = long ? clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long) : 0;
+    far = Math.min(far, Math.hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z));
+  }
+  return far;
 }

@@ -7,7 +7,7 @@
   --edge: #7f968b;
   --electric: #16c479;
   --deep: #0b6b45;
-  --warn: #a8520c;
+  --warn: #9c4a08;
   /* The three places power comes from, on dark and on light */
   --grid: #14a366;
   --store: #3f8fd9;
@@ -88,7 +88,7 @@ a,
   inset: 0;
   display: block;
   touch-action: none;
-  outline: none;
+  outline-offset: -4px;
 }
 .veil {
   position: absolute;
@@ -835,7 +835,8 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin: -4px 0 14px;
   padding-bottom: 12px;
   border-bottom: 1px dashed rgb(11 107 69 / 0.3);
@@ -847,7 +848,7 @@ input[type="range"]::-webkit-slider-thumb {
 .ask :is(input, select),
 .amps :is(input, select) {
   padding: 6px 10px;
-  border: 1px solid rgb(11 107 69 / 0.4);
+  border: 1px solid #5f7a6d;
   border-radius: 10px;
   background: #fff;
 }
@@ -866,6 +867,10 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .ask input {
   width: 110px;
+  text-align: right;
+}
+.ask .lost {
+  width: 100%;
   text-align: right;
 }
 .unsure {
@@ -1061,6 +1066,9 @@ input[type="range"]::-webkit-slider-thumb {
   display: block;
 }
 /* Years run left to right, and each bar sits between the shortest and the longest wait */
+.onpaper {
+  display: none;
+}
 .waits {
   margin-top: 10px;
 }
@@ -1075,8 +1083,13 @@ input[type="range"]::-webkit-slider-thumb {
   grid-column: 1 / -1;
   height: 10px;
   border-radius: 3px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), var(--hair) calc(20% - 1px) 20%), var(--page);
+  background: var(--page);
+}
+.waits i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), rgb(11 31 23 / 0.18) calc(20% - 1px) 20%);
 }
 .waits b {
   position: absolute;
@@ -1088,11 +1101,21 @@ input[type="range"]::-webkit-slider-thumb {
   grid-column: 1 / -1;
 }
 .waits .years {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: 18px;
   padding: 0;
   color: var(--ink-2);
   font-size: 12px;
+}
+.waits .years span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.waits .years span:first-child {
+  transform: none;
+}
+.waits .years span:last-child {
+  transform: translateX(-100%);
 }
 .fact {
   display: grid;
@@ -1156,7 +1179,7 @@ blockquote {
   background: linear-gradient(transparent, var(--page) 16px);
 }
 /* A row reached with the Tab key stops above the buttons, not under them */
-.panel:has(.results .acts) {
+.panel:has(.acts) {
   scroll-padding-bottom: 110px;
 }
 .results .acts {
@@ -1491,10 +1514,10 @@ blockquote {
     border-radius: 24px 24px 0 0;
   }
   .app[data-view="start"] .panel {
-    height: 62vh;
+    height: 65vh;
   }
   .app[data-view="start"] .scene {
-    bottom: 58vh;
+    bottom: 61vh;
   }
   h1 {
     font-size: 31px;
@@ -1571,6 +1594,9 @@ blockquote {
   .acts {
     position: static;
   }
+  .panel:has(.acts) {
+    scroll-padding-bottom: 0;
+  }
   .start .go {
     position: sticky;
     bottom: -22px;
@@ -1587,7 +1613,7 @@ blockquote {
     top: 48px;
   }
   .field select {
-    width: 184px;
+    width: 200px;
   }
   .legend {
     left: 8px;
@@ -1605,12 +1631,18 @@ blockquote {
   .legend ul + ul {
     display: none;
   }
-  .deck-axis,
   .deck .look,
   .deck .push,
   .story,
   .tag:not(.dark) {
     display: none;
+  }
+  .deck-axis {
+    font-size: 11px;
+  }
+  .start .lead {
+    font-size: 14.5px;
+    line-height: 1.4;
   }
   .deck-now {
     gap: 0 14px;
@@ -1683,7 +1715,7 @@ blockquote {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .stage,
+  .scene,
   .deck,
   .legend,
   .acts,
@@ -1692,9 +1724,11 @@ blockquote {
   .link,
   .quiet,
   .working,
-  .fact .text,
-  .amps .text {
+  .text {
     display: none;
+  }
+  .onpaper {
+    display: block;
   }
   .paper {
     display: block;
@@ -1707,8 +1741,10 @@ blockquote {
   .panel {
     zoom: 0.8;
   }
-  .card,
-  .fact {
+  .card:not(:has(.bars, .nearby)),
+  .fact,
+  .bars li,
+  .nearby li {
     break-inside: avoid;
   }
 }

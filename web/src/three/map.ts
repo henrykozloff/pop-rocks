@@ -8,7 +8,7 @@ import { PINE, SUN } from "../colors";
 import { project, unproject } from "../geo";
 import { FloorLayer, type Hit } from "./floor";
 import { StreetNames } from "./streets";
-import { calm, clamp, Flight, mix, Pins, pose, type Pose } from "./view";
+import { calm, clamp, Flight, mix, Pins, pose, poseOf, type Pose } from "./view";
 
 // The country as a field of dots, darker where the grid is stronger. On top of it stands one of two things: the
 // country's industrial floor (floor.ts), or the open sites Pop Rocks knows, tall and green where the grid can feed
@@ -58,6 +58,9 @@ const FOV = 30;
 const fade = (v: number, from: number, to: number) => clamp((v - from) / (to - from));
 
 const EDGE = "#9db8aa";
+// What a screen reader says for the picture behind the panel
+const MAP = "Map of the country. Arrow keys move it, plus and minus zoom, and Enter opens what is in the middle",
+  BLUEPRINT = "Blueprint of the building with its power lines. The numbers in it are in the panel too";
 
 const DOTS_VERTEX = /* glsl */ `
   attribute float score;
@@ -124,6 +127,7 @@ export class MapView {
     at: Float32Array;
     was: Float32Array;
     now: Float32Array;
+    luck: Float32Array;
     geos: THREE.BufferGeometry[];
   } | null = null;
   private markers: Pins;
@@ -140,7 +144,10 @@ export class MapView {
   private stayed = 0; // seconds since the view last moved, so outlines are asked for once it settles
   floor: FloorLayer;
   private openSites: THREE.Object3D[] = [];
-  private down: { x: number; y: number } | null = null;
+  private down: { x: number; y: number } | null = null; // where a click began
+  private fingers = new Set<number>(); // two of them pinch, and a pinch is never a click
+  private pointer: { x: number; y: number } | null = null; // where it rests over the map
+  private land = { w: -2500, e: 2500, n: -1700, s: 1400 }; // the country's edges
   private rings = new Map<number, HTMLButtonElement>();
 
   constructor(
@@ -159,7 +166,7 @@ export class MapView {
       zoomSpeed: 1.4,
       screenSpacePanning: false,
     });
-    this.controls.addEventListener("change", () => (this.dirty = true));
+    this.controls.addEventListener("change", () => ((this.dirty = true), this.stayIn()));
     this.controls.addEventListener("start", () => {
       this.moved = true;
       this.aim = null;
@@ -175,10 +182,15 @@ export class MapView {
     this.streets = new StreetNames(layer("street-names"));
     this.floor.onStreets = (roads) => ((this.dirty = true), this.streets.set(roads));
     pose(this, HOME);
-    canvas.addEventListener("pointerleave", () => this.tip.clear());
+    canvas.addEventListener("pointerleave", () => this.hush());
     canvas.addEventListener("pointerdown", this.press);
     canvas.addEventListener("pointerup", this.release);
-    canvas.addEventListener("pointermove", this.hover);
+    canvas.addEventListener("pointercancel", (e) => (this.fingers.delete(e.pointerId), (this.down = null)));
+    canvas.addEventListener("pointermove", (e) => {
+      this.pointer = e.buttons ? null : { x: e.clientX, y: e.clientY };
+      this.point();
+    });
+    canvas.addEventListener("keydown", this.key);
     // A ring shouldn't swallow the wheel
     overlay.addEventListener(
       "wheel",
@@ -189,6 +201,7 @@ export class MapView {
       },
       { passive: false },
     );
+    this.shown = true;
   }
 
   async load() {
@@ -200,6 +213,12 @@ export class MapView {
       bin("points.bin"),
     ]);
     this.info = info;
+    const all = info.states.flatMap((s) => s.rings).flat(),
+      xs = all.filter((_, i) => i % 2 === 0),
+      zs = all.filter((_, i) => i % 2).map((y) => -y),
+      least = (a: number[]) => a.reduce((x, y) => Math.min(x, y)),
+      most = (a: number[]) => a.reduce((x, y) => Math.max(x, y));
+    this.land = { w: least(xs), e: most(xs), n: least(zs), s: most(zs) };
     this.addLand(info);
     this.addDots(info, dots);
     this.addLines(info, lines);
@@ -335,14 +354,14 @@ export class MapView {
     dots.visible = stems.visible = !this.floor.shown;
     this.openSites = [stems, dots];
     this.scene.add(stems, dots);
-    this.sites = { ids, at: xyz, was, now, geos };
+    this.sites = { ids, at: xyz, was, now, luck, geos };
   }
 
   // Buildings that already stand, or open land
   show(what: "floor" | "land") {
     this.floor.shown = what === "floor";
     for (const o of this.openSites) o.visible = what === "land";
-    this.tip.clear();
+    this.hush();
     this.dirty = true;
   }
 
@@ -630,7 +649,7 @@ export class MapView {
   dive(lon: number, lat: number, building: boolean, done: () => void) {
     this.moved = true;
     this.aim = null;
-    this.tip.clear();
+    this.hush();
     const { x, y } = project(lon, lat);
     if (building) this.floor.visit([lon - 0.05, lat - 0.035, lon + 0.05, lat + 0.035]);
     this.landing = true;
@@ -640,7 +659,7 @@ export class MapView {
   // Down to where single buildings show, over a town or a square of the map
   approach(at: { lon: number; lat: number } | { x: number; z: number }, wide = 26) {
     this.moved = true;
-    this.tip.clear();
+    this.hush();
     const { x, z } = "x" in at ? at : { x: project(at.lon, at.lat).x, z: -project(at.lon, at.lat).y };
     this.aim = null;
     this.flight.go({ x, z, far: Math.max(this.fit(wide, wide * 0.7, 2)), tilt: 36, turn: 0 }, 1.6);
@@ -661,13 +680,16 @@ export class MapView {
 
   // ---------- clicks ----------
 
-  private press = (e: PointerEvent) => (this.down = { x: e.clientX, y: e.clientY });
+  private press = (e: PointerEvent) => {
+    this.fingers.add(e.pointerId);
+    this.down = this.fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
+  };
 
-  private aimAt(e: PointerEvent) {
+  private aimAt(p: { x: number; y: number }) {
     const r = this.canvas.getBoundingClientRect(),
       ray = new THREE.Raycaster();
     ray.setFromCamera(
-      new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
+      new THREE.Vector2(((p.x - r.left) / r.width) * 2 - 1, 1 - ((p.y - r.top) / r.height) * 2),
       this.camera,
     );
     return {
@@ -676,31 +698,41 @@ export class MapView {
     };
   }
 
-  // The site under the pointer, once they are far enough apart to point at one
-  private siteAt(p: THREE.Vector3) {
-    const s = this.sites,
-      reach = 8 * this.uniforms.uKm.value;
+  // The site under the pointer, once they are far enough apart to point at one. The good ones float over their spot
+  // on a stem, so each is compared where the ray passes at its own height
+  private siteAt({ origin: o, direction: d }: THREE.Ray) {
+    const s = this.sites;
     if (!s || this.across() > 1200) return null;
     let best = -1,
-      close = reach;
+      close = 8 * this.uniforms.uKm.value;
     for (let i = 0; i < s.ids.length; i++) {
       if (s.now[i] < 1) continue;
-      const d = Math.hypot(s.at[3 * i] - p.x, s.at[3 * i + 2] - p.z);
-      if (d < close) [best, close] = [i, d];
+      const tall = s.now[i] > 3.5 ? 1 : s.now[i] > 2.5 ? 0.4 : 0, // the same as in SITES_VERTEX
+        t = (this.uniforms.uLift.value * tall * (0.75 + 0.5 * s.luck[i]) - o.y) / d.y,
+        far = Math.hypot(s.at[3 * i] - o.x - d.x * t, s.at[3 * i + 2] - o.z - d.z * t);
+      if (far < close) [best, close] = [i, far];
     }
     return best < 0 ? null : s.ids[best];
   }
 
-  private hover = (e: PointerEvent) => {
-    if (!this.active || e.buttons || this.landing) return;
-    const { ray, ground } = this.aimAt(e);
+  // Shows what is under the pointer
+  private point() {
+    if (!this.active || !this.pointer || this.landing) return;
+    const { ray, ground } = this.aimAt(this.pointer);
     if (this.floor.shown) {
       const hit = this.floor.pick(ray, ground, this.across());
       this.canvas.style.cursor = hit ? "pointer" : "";
       return this.say(hit);
     }
-    this.canvas.style.cursor = ground && this.siteAt(ground) ? "pointer" : "";
-  };
+    this.canvas.style.cursor = this.siteAt(ray) ? "pointer" : "";
+  }
+
+  // Nothing is under it any more
+  private hush() {
+    this.pointer = null;
+    this.canvas.style.cursor = "";
+    this.say(null);
+  }
 
   // A small label over whatever is under the pointer
   private said = "";
@@ -723,30 +755,70 @@ export class MapView {
   }
 
   private release = (e: PointerEvent) => {
-    if (
-      !this.active ||
-      this.landing ||
-      !this.down ||
-      e.button !== 0 ||
-      Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5
-    )
-      return;
-    const { ray, ground: p } = this.aimAt(e);
+    this.fingers.delete(e.pointerId);
+    const from = this.down;
+    this.down = null;
+    if (!from || e.button !== 0 || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 5) return;
+    this.choose({ x: e.clientX, y: e.clientY });
+  };
+
+  // Opens what is at a spot on the screen, or goes closer to it
+  private choose(at: { x: number; y: number }) {
+    if (!this.active || this.landing) return;
+    const { ray, ground: p } = this.aimAt(at);
     if (!p) return;
     if (this.floor.shown) {
       const hit = this.floor.pick(ray, p, this.across());
       if (hit?.go) return this.events.onBuilding(hit.go);
       if (this.across() < ROOFS) return;
       // Too far up to tell buildings apart, so a click goes closer
-      if (hit && this.across() < 60) return this.events.onBuilding(unproject(hit.x, -hit.z));
       const to = hit ?? this.floor.closest(p, this.across()); // empty ground leads to the nearest buildings
       return this.approach(to ?? p, this.across() > 860 ? 90 : 9);
     }
-    const site = this.siteAt(p),
+    const site = this.siteAt(ray),
       { lon, lat } = unproject(p.x, -p.z);
     if (site) this.events.onSite(site);
     else this.events.onSpot(lon, lat);
+  }
+
+  // The same from the keyboard. Enter opens what is in the middle, and the label says what that is
+  private key = (e: KeyboardEvent) => {
+    if (!this.active || this.landing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const r = this.canvas.getBoundingClientRect(),
+      middle = { x: r.left + (this.size.left + this.size.w) / 2, y: r.top + this.size.h / 2 };
+    if (e.key === "Enter") return this.choose(middle);
+    const at = poseOf(this),
+      turn = (at.turn * Math.PI) / 180,
+      go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key],
+      zoom = { "+": 0.6, "=": 0.6, "-": 1 / 0.6, _: 1 / 0.6 }[e.key];
+    if (!go && !zoom) return;
+    e.preventDefault();
+    this.moved = true;
+    this.aim = null;
+    const step = this.across() * 0.2,
+      [right, down] = go ?? [0, 0];
+    this.flight.go(
+      {
+        x: clamp(at.x + (right * Math.cos(turn) + down * Math.sin(turn)) * step, this.land.w, this.land.e),
+        z: clamp(at.z + (down * Math.cos(turn) - right * Math.sin(turn)) * step, this.land.n, this.land.s),
+        far: clamp(at.far * (zoom ?? 1), this.controls.minDistance, this.fit(4900, 3000)),
+      },
+      0.25,
+      () => ((this.pointer = middle), this.point()),
+    );
   };
+
+  // The view can't be dragged off the country
+  private stayIn() {
+    const { target } = this.controls,
+      x = clamp(target.x, this.land.w, this.land.e) - target.x,
+      z = clamp(target.z, this.land.n, this.land.s) - target.z;
+    if (!x && !z) return;
+    target.x += x;
+    target.z += z;
+    this.camera.position.x += x;
+    this.camera.position.z += z;
+  }
 
   // The corners of the view, in degrees
   private box(): [number, number, number, number] {
@@ -766,6 +838,10 @@ export class MapView {
     this.controls.enabled = on;
     this.landing = false;
     this.names.host.hidden = this.markers.host.hidden = this.tip.host.hidden = !on;
+    this.hush();
+    this.canvas.tabIndex = on ? 0 : -1;
+    this.canvas.setAttribute("role", on ? "application" : "img");
+    this.canvas.setAttribute("aria-label", on ? MAP : BLUEPRINT);
     this.dirty = true;
   }
 
@@ -790,9 +866,11 @@ export class MapView {
     if (growing) this.uniforms.uGrow.value = Math.min(1, this.uniforms.uGrow.value + dt / 2.2);
     const hopping = this.uniforms.uMix.value < 1;
     if (hopping) this.uniforms.uMix.value = Math.min(1, this.uniforms.uMix.value + dt / 0.55);
-    const rising = this.floor.step(dt, this.across(), this.uniforms.uKm.value, this.uniforms.uDpr.value);
+    const view = this.floor.shown && this.across() < 24 ? this.box() : null,
+      rising = this.floor.step(dt, this.across(), this.uniforms.uKm.value, this.uniforms.uDpr.value, view);
     this.stayed = flying || this.dirty ? 0 : this.stayed + dt;
-    if (this.floor.shown && this.across() < ROOFS && this.stayed > 0.15 && this.stayed - dt <= 0.15)
+    // A little before they are needed, so the dots don't leave the map empty
+    if (this.floor.shown && this.across() < ROOFS + 4 && this.stayed > 0.15 && this.stayed - dt <= 0.15)
       this.floor.visit(this.box());
     if (!flying && !growing && !hopping && !rising && !this.dirty) return false;
     this.dirty = false;
@@ -825,6 +903,7 @@ export class MapView {
     );
     const near: Near = across < ROOFS ? "roofs" : across < 420 ? "close" : across < 760 ? "dots" : "far";
     if (near !== this.close) this.events.onClose((this.close = near));
+    if (!flying) this.point(); // the wheel moves the map under a pointer that stays where it is
     return true;
   }
 }
