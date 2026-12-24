@@ -36,8 +36,13 @@ def python_packages():
 
 def packed():
     """Every package PyInstaller put in the engine, by its name on PyPI. Python's own modules aren't one."""
-    listed = ast.literal_eval((ROOT / "build/work/pop-rocks-engine/PYZ-00.toc").read_text())[1]
-    tops = {name.split(".")[0] for name, file, _ in listed if "site-packages" in file}
+    work = ROOT / "build/work/pop-rocks-engine"
+    modules = ast.literal_eval((work / "PYZ-00.toc").read_text())[1]
+    others = ast.literal_eval((work / "COLLECT-00.toc").read_text())[0]  # the compiled ones, and files like click's
+    files = [
+        Path(file).as_posix().split("site-packages/")[1] for _, file, _ in modules + others if "site-packages/" in file
+    ]
+    tops = {re.split(r"[./]", f)[0] for f in files if ".dist-info/" not in f}
     known = packages_distributions()
     return {name.lower().replace("_", "-") for top in tops for name in known.get(top, [top])}
 
@@ -56,7 +61,7 @@ def main():
     OUT.mkdir(parents=True)
     shutil.copy(ROOT / "LICENSE", OUT / "Pop Rocks LICENSE")
     shutil.copy(ROOT / "CREDITS.md", OUT / "Data CREDITS.md")
-    packages = python_packages()
+    packages = {**python_packages(), "pyinstaller": distribution("pyinstaller")}  # what starts the engine is its own
     if missing := packed() - {name.replace("_", "-") for name in packages}:
         raise SystemExit(f"The engine holds packages without a license: {', '.join(sorted(missing))}")
     for name, package in packages.items():
@@ -67,7 +72,8 @@ def main():
             copy([Path(package.locate_file(f))], " ".join([name, *inside]))
         if not listed:
             raise SystemExit(f"No license found for {name}")
-    copy([Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt", ROOT / "scripts/python-notices.txt"], "python")
+    copy([Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt"], "python")
+    copy([ROOT / "scripts/python-notices.txt"], "python")
     # npm leaves Electron itself for later, and its licenses come with it
     subprocess.run(["node", ROOT / "node_modules/electron/install.js"], check=True)
     for name in WEB:
