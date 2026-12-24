@@ -13,6 +13,7 @@ import {
   curtain,
   Flow,
   floor,
+  meter,
   reaching,
   roof,
   shared,
@@ -50,6 +51,7 @@ const LINE = "#9fd9c0"; // the drawing itself, a step quieter than the power run
 const DARK = "#54705f"; // the same drawing with no power
 const KEEP = Math.sqrt(0.88); // what a battery keeps each way, from ROUND_TRIP in poprocks/energy.py
 const LIFT = 30; // how far the roof floats above the walls at most, so you can see in
+const WIDE = 1.6; // how thick a line of power gets on it
 const ALL = 1e6; // a reach that covers any floor
 const RISE = 1.4; // hills drawn a little taller than they are
 
@@ -99,6 +101,7 @@ export class BlueprintView {
   private ground: (x: number, z: number) => number = () => 0;
   private size = { w: 1, h: 1 };
   private lift = LIFT;
+  private full = 1; // the megawatts the thickest line stands for. One scale for every line of power on the drawing
   private lit: { el: HTMLElement; share: number }[] = []; // the stage names, and how much of each one's floor is lit
   private under: ReturnType<typeof slab> | null = null; // the lit floor, and the cables that light it
   private drawn: number[] = []; // the megawatts every feed carries now, in the order the plan lists them
@@ -158,6 +161,7 @@ export class BlueprintView {
     this.lift = clamp(Math.min(site.layout.length, site.layout.width) * 0.22, 12, LIFT);
     this.ground = this.readGround(site);
     const supply = this.supplyAt(site);
+    this.full = Math.max(site.energy.peak_mw, site.energy.big_mw ?? 0, ...site.energy.solar.flat());
 
     const plant = new THREE.Group();
     plant.rotation.y = (this.turn * Math.PI) / 180;
@@ -189,6 +193,7 @@ export class BlueprintView {
 
     shared.uFocus.value = -1;
     shared.uLow.value = shared.uHigh.value = -1;
+    shared.uOwn.value = ALL;
     if (arriving) shared.uReach.value = 0;
     this.scan = calm() || !arriving ? 1 : 0;
     if (!arriving) {
@@ -570,7 +575,6 @@ export class BlueprintView {
     this.words.at(-1)!.arrow = arrow.material;
   }
 
-  // Where the power runs out, said right at the line the light stops on
   private north({ layout }: Site, plant: THREE.Group): [number, number] {
     const { substation: yard, battery } = layout,
       half = layout.length / 2,
@@ -579,6 +583,7 @@ export class BlueprintView {
     return [at.x, at.z];
   }
 
+  // Where the power runs out, said right at the line the light stops on
   private addFront(site: Site, plant: THREE.Group) {
     const at = this.local(plant, 0, site.layout.height, 0),
       value = this.tag("front", "Power reaches this far", at),
@@ -897,10 +902,8 @@ export class BlueprintView {
         [s.x, 3, s.z],
       ],
       STORE,
-      site.mw * 0.4,
       (m) => (m.battery ? at(energy.cases[caseOf(m)].battery[m.month], m.hour) : 0),
-      1.6,
-      26,
+      { gap: 26 },
     );
   }
 
@@ -945,7 +948,7 @@ export class BlueprintView {
 
   private addRoof(site: Site, plant: THREE.Group) {
     if (this.dead) return;
-    const { length: L, width: W, height: H, solar, stages, outline } = site.layout,
+    const { length: L, width: W, height: H, solar, wires, outline } = site.layout,
       { energy } = site,
       peak = Math.max(...energy.solar.flat(), 0.01);
     const top = roof(L, W, solar.share, SUN, outline),
@@ -995,42 +998,59 @@ export class BlueprintView {
       top.set(now / peak, glow);
       value.textContent = now < site.mw * 0.002 ? "Dark" : `Making ${mwText(now)}`;
     });
-    for (const s of stages) {
-      const x = (s.x0 + s.x1) / 2;
-      const drop = this.addFlow(
+    // It comes down beside the wire from the yard and lands on the same run
+    const [x, bus, z] = wires[0].path.at(-1)!,
+      down = this.addFlow(
         plant,
         [
-          [x, y, 0],
-          [x, H - 1.5, 0],
+          [x, y, z],
+          [x, bus, z],
         ],
         SUN,
-        peak / stages.length,
-        (m) => (m.solar ? at(energy.solar[m.month], m.hour) / stages.length : 0),
-        1.5,
-        14,
+        (m) => (m.solar ? at(energy.solar[m.month], m.hour) : 0),
+        { gap: 14 },
       );
-      this.ticks.push((m) => (drop.mesh.visible = m.solar));
-    }
+    this.ticks.push((m) => (down.mesh.visible = m.solar));
   }
 
+  // Drawn the way the wiring is: one run in from the yard, one along the wall and a branch to each part of the floor.
+  // Every line carries what is past it, so how thick it is says how many megawatts are in it
   private addFeeds(site: Site, plant: THREE.Group) {
     if (this.dead) return;
-    const { energy, layout, mw } = site,
-      { stages, feeds, hvac, chillers } = layout,
-      from = site.building ? layout.substation : null;
-    feeds.forEach((f, i) => {
-      const system = energy.systems.indexOf(f.system);
-      this.addFlow(plant, f.path, GRID, mw * 0.45, () => this.drawn[i], 1, site.building ? 18 : 34, system, from);
+    const { energy, layout } = site,
+      { stages, feeds, wires, hvac, chillers } = layout,
+      gap = site.building ? 18 : 34;
+    wires.forEach(({ path, feeds: past }, i) => {
+      const its = past.map((k) => ({ k, system: energy.systems.indexOf(feeds[k].system) })),
+        picked = () => its.some((f) => f.system === shared.uFocus.value),
+        branch = site.building && past.every((k) => stages.some((s) => s.name === feeds[k].to));
+      const line: Flow = this.addFlow(
+        plant,
+        path,
+        GRID,
+        (m) => {
+          // With one system picked out in the panel, a shared line thins to that system's part of it
+          const mw = its.reduce((n, f) => n + (!picked() || f.system === shared.uFocus.value ? this.drawn[f.k] : 0), 0),
+            sun = !i && m.solar && !picked() ? at(energy.solar[m.month], m.hour) : 0; // the roof joins after the first run
+          line.system(picked() ? shared.uFocus.value : -2);
+          if (!i) line.color(mw < sun ? SUN : GRID);
+          return mw - sun;
+        },
+        { gap, from: branch ? layout.substation : null }, // the lights along the wall are on wherever the floor is dark
+      );
     });
     // The floor is lit by the cables over it, each run by what it carries now
     const { under } = this;
     stages.slice(0, under?.runs.length).forEach((s, i) => {
       const its = feeds.flatMap((f, k) => (f.to === s.name ? [k] : []));
       if (!its.length) return;
-      const [a, b] = feeds[its[0]].path.slice(-2);
+      const [a, b] = wires
+        .filter((w) => w.feeds.includes(its[0]))
+        .at(-1)!
+        .path.slice(-2);
       under!.runs[i].set(a[0], a[2], b[0], b[2]);
       this.ticks.push(() => {
-        under!.load[i] = Math.sqrt(clamp(its.reduce((n, k) => n + this.drawn[k], 0) / (mw * 0.45)));
+        under!.load[i] = Math.sqrt(clamp(its.reduce((n, k) => n + this.drawn[k], 0) / (site.mw * 0.45)));
       });
     });
     // Every label adds up the feeds it speaks for
@@ -1089,7 +1109,7 @@ export class BlueprintView {
     const far = s ? Math.hypot(s.x - out.x, s.z - out.z) : 0,
       bend = s && far > 60 ? this.wayOut(site, plant, out, s) : out;
     out.y = 9;
-    const flow = new Flow([bend, out, end], GRID, site.mw * 0.9, { wide: 1.3, gap: 26 });
+    const flow = new Flow([bend, out, end], GRID, this.full, { wide: WIDE, gap: 26 });
     this.root.add(flow.mesh);
     const now = (m: Moment) => at(site.energy.cases[caseOf(m)].grid[m.month], m.hour);
     this.flows.push({ flow, mw: now });
@@ -1104,14 +1124,26 @@ export class BlueprintView {
         `${site.supply!.mi.toFixed(1)} mi ${site.supply!.way}`,
       );
     }
-    const value = this.tag("grid", "From the street", this.local(plant, yard.x, 6, yard.z)),
-      title = value.previousSibling as HTMLElement;
+    // The meter stands on it just outside, and says how much of the service is in use
+    const round = clamp(site.layout.width * 0.09, 6, 13),
+      dial = meter(round),
+      z = yard.z - yard.d / 2 - round - 7;
+    dial.mesh.position.set(yard.x, 5, z);
+    plant.add(dial.mesh);
+    const value = this.tag("grid", "From the street", this.local(plant, yard.x, 6, z)),
+      title = value.previousSibling as HTMLElement,
+      used = value.parentElement!.appendChild(document.createElement("small")),
+      { cap_mw, big_mw } = site.energy,
+      { amps, grown } = site.service!;
     this.ticks.push((m) => {
       const v = now(m),
-        back = v < -site.mw * 0.002;
+        back = v < -site.mw * 0.002,
+        part = v / (m.bigger ? big_mw! : cap_mw!);
       title.textContent = back ? "Back to the street" : "From the street";
       value.textContent = mwText(Math.abs(v));
+      used.textContent = `${percent(Math.abs(part))} of what ${m.bigger ? grown : count(amps) + " amps"} can carry`;
       flow.color(back ? SUN : GRID);
+      dial.set(clamp(part, -1, 1), back ? SUN : GRID);
     });
   }
 
@@ -1155,7 +1187,7 @@ export class BlueprintView {
       this.tag("dark", "Too weak or too far for", new THREE.Vector3(end.x, 40, end.z), mwText(site.mw));
       return;
     }
-    const flow = new Flow(path, GRID, site.mw * 0.9, { wide: 2.4, gap: 90 });
+    const flow = new Flow(path, GRID, this.full, { wide: 2.4, gap: 90 });
     this.root.add(flow.mesh);
     const now = (m: Moment) => at(site.energy.cases[caseOf(m)].grid[m.month], m.hour);
     this.flows.push({ flow, mw: now });
@@ -1175,18 +1207,14 @@ export class BlueprintView {
     plant: THREE.Group,
     path: number[][],
     color: string,
-    full: number,
     mw: (m: Moment) => number,
-    wide: number,
-    gap: number,
-    system = -2,
-    from: { x: number; z: number } | null = null,
+    { gap = 20, from = null as { x: number; z: number } | null } = {},
   ): Flow {
     const flow = new Flow(
       path.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
       color,
-      full,
-      { wide, gap, system, from },
+      this.full,
+      { wide: WIDE, gap, from },
     );
     plant.add(flow.mesh);
     this.flows.push({ flow, mw });
@@ -1267,6 +1295,10 @@ export class BlueprintView {
         return r > 0 && r < ALL ? r : -1;
       };
     [shared.uLow.value, shared.uHigh.value] = [at(0), at(1)];
+    // What the roof, the battery or a new service adds to its own reach wears another color
+    const m = this.moment;
+    shared.uOwn.value = building && caseOf(m) !== "grid" ? this.reach(this.site!.energy.cases.grid.share) : ALL;
+    shared.uAdd.value.set(m.bigger ? "#a8ffd6" : m.solar ? SUN : STORE);
   }
 
   private makeRoom(dt: number) {

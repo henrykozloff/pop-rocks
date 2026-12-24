@@ -10,6 +10,8 @@ export const shared = {
   uReach: { value: 1e6 }, // meters from the power room: the floor is lit this far and dark past it
   uLow: { value: -1 }, // where it would stop with half the amps, while the amps are only a guess
   uHigh: { value: -1 }, // and with twice as many
+  uOwn: { value: 1e6 }, // where its own service stops. Past it the floor runs on whatever is switched on
+  uAdd: { value: new THREE.Color("#ffc04d") }, // and wears that one's color, the same as the bar in the panel
 };
 
 const DIM = /* glsl */ `
@@ -18,8 +20,10 @@ const DIM = /* glsl */ `
 `;
 // Light is power. Past the reach the drawing is still all there, only in pencil: a flat gray green that never glows
 const LIT = /* glsl */ `
-  uniform float uReach;
+  uniform float uReach, uOwn;
+  uniform vec3 uAdd;
   const vec3 PENCIL = vec3(0.105, 0.155, 0.138);
+  vec3 worn(vec3 c, float far) { return mix(c, uAdd * 0.8, 0.85 * smoothstep(uOwn - 1.0, uOwn + 1.0, far)); }
   float powered(float far) { return 1.0 - smoothstep(uReach - 1.0, uReach + 1.0, far); }
   float nearly(float far) { return exp(-abs(far - uReach) * 0.3) * step(0.5, uReach) * step(uReach, 1e5); }
 `;
@@ -79,7 +83,7 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
         // Held in range, because a face seen edge on can hand back wild numbers and one of them would white out the bloom
         float rim = clamp(vRim, 0.0, 1.0), up = clamp(vIn.y + 0.5, 0.0, 1.0);
         float glass = uFill * (0.35 + 1.5 * rim * rim + 1.3 * exp(-up * 3.5));
-        vec3 light = uColor * (line * uEdge * 1.25 + glass + scan * 0.35) * (1.0 + 0.9 * nearly(vFar));
+        vec3 light = worn(uColor, vFar) * (line * uEdge * 1.25 + glass + scan * 0.35) * (1.0 + 0.9 * nearly(vFar));
         gl_FragColor = vec4(mix(PENCIL * (line + scan * 0.35), light, on) * near * focus(vSystem), 1.0);
       }`,
     }),
@@ -146,7 +150,7 @@ export function arms(at: { x: number; z: number; far: number }[], system: number
         vNear = clamp(130.0 / gl_Position.w, 0.10, 0.9);
       }`,
       fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan, uSystem; varying float vY, vNear, vFar; ${DIM} ${LIT}
-      void main() { if (vY > uScan) discard; gl_FragColor = vec4(mix(PENCIL * 0.6, uColor * vNear, powered(vFar)) * focus(uSystem), 1.0); }`,
+      void main() { if (vY > uScan) discard; gl_FragColor = vec4(mix(PENCIL * 0.6, worn(uColor, vFar) * vNear, powered(vFar)) * focus(uSystem), 1.0); }`,
     }),
   );
   lines.frustumCulled = false;
@@ -165,7 +169,7 @@ export class Flow {
     uGap: { value: 40 },
   };
 
-  // `full` is the megawatts that would light it all the way up
+  // `full` is the megawatts that would light it all the way up. A line's cross section grows with what is in it
   constructor(
     path: THREE.Vector3[],
     color: string,
@@ -197,7 +201,7 @@ export class Flow {
         blending: THREE.AdditiveBlending,
         uniforms: { ...shared, ...this.u },
         vertexShader: /* glsl */ `
-        attribute float along, far; uniform float uPower, uWide, uReach; varying float vAlong, vY, vFar;
+        attribute float along, far; uniform float uPower, uWide; ${LIT} varying float vAlong, vY, vFar;
         void main() {
           vAlong = along; vFar = far;
           // Never thinner than a line on screen, however far away
@@ -216,7 +220,7 @@ export class Flow {
           p = uPower < 0.0 ? 1.0 - p : p;
           float head = pow(p, 5.0);
           float on = smoothstep(0.0, 0.04, abs(uPower)) * powered(vFar);
-          gl_FragColor = vec4(mix(PENCIL, uColor * (0.35 + 1.5 * head), on) * focus(uSystem), 1.0);
+          gl_FragColor = vec4(mix(PENCIL, worn(uColor, vFar) * (0.35 + 1.5 * head), on) * focus(uSystem), 1.0);
         }`,
       }),
     );
@@ -227,6 +231,10 @@ export class Flow {
     this.u.uColor.value.set(hex);
   }
 
+  system(k: number) {
+    this.u.uSystem.value = k;
+  }
+
   // Megawatts now. Below zero it runs the other way.
   carry(mw: number, dt: number) {
     const p = Math.max(-1, Math.min(1, mw / this.full));
@@ -234,6 +242,44 @@ export class Flow {
     this.u.uPhase.value +=
       dt * Math.sign(p) * (0.25 + 1.5 * Math.abs(p)) * (40 / this.u.uGap.value) * (Math.abs(p) > 0.002 ? 1 : 0);
   }
+}
+
+// The meter, the way a wiring diagram draws one: a ring on the wire. All the way round is the most the service can
+// carry, with a tick at every quarter, and the lit part is what passes through it now. Power going back out runs the
+// other way round. The wire is hidden behind it, so the ring is always clean.
+export function meter(radius: number) {
+  const u = { uUsed: { value: 0 }, uColor: { value: new THREE.Color() } };
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      premultipliedAlpha: true, // so one draw can both hide the wire and glow
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: { ...shared, ...u },
+      vertexShader: /* glsl */ `varying vec2 vAt; varying float vY; void main() { vAt = vec2(position.x, -position.z); vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uUsed, uScan; varying vec2 vAt; varying float vY; ${DIM}
+      const float ROUND = 6.2831853;
+      void main() {
+        if (vY > uScan) discard;
+        float r = length(vAt), w = fwidth(r), turn = fract(atan(vAt.x, vAt.y) / ROUND); // 0 toward the street
+        float way = uUsed < 0.0 ? 1.0 - turn : turn, tw = w / max(r, 0.2) / ROUND;
+        float used = 1.0 - smoothstep(abs(uUsed) - tw, abs(uUsed) + tw, way);
+        used *= smoothstep(0.004, 0.004 + tw, way); // a gap at the start, so a full ring still shows where it began
+        float track = smoothstep(0.62 - w, 0.62, r) * (1.0 - smoothstep(0.92, 0.92 + w, r));
+        float rim = 1.0 - smoothstep(w * 0.4, w * 1.4, min(abs(r - 1.0), abs(r - 0.54)));
+        float quarter = abs(fract(turn * 4.0 + 0.5) - 0.5) / 4.0 * ROUND * r;
+        float tick = (1.0 - smoothstep(w * 0.5, w * 1.5, quarter)) * step(1.0, r) * step(r, 1.17);
+        vec3 lit = uColor * track * (0.07 + 0.68 * used) + vec3(0.35, 0.69, 0.53) * max(rim * 0.75, tick * 0.8);
+        gl_FragColor = vec4(lit * focus(-2.0), 0.92 * (1.0 - smoothstep(1.0, 1.0 + w, r)));
+      }`,
+    }),
+  );
+  mesh.scale.set(radius, 1, radius);
+  mesh.renderOrder = 2; // over the wire it stands on
+  mesh.frustumCulled = false;
+  return { mesh, set: (used: number, color: string) => ((u.uUsed.value = used), u.uColor.value.set(color)) };
 }
 
 // Fine lines every bay and every hundred meters, fading out toward the edge.
@@ -416,8 +462,10 @@ export function slab(outline: Corners, from: { x: number; z: number }, bay: numb
           pool += uLoad[i] * (1.0 / (1.0 + under * under / 60.0) + 0.6 * exp(-shine * shine / 20.0));
         }
         float front = step(uReach, 1e5) * (exp(-abs(far - uReach) / (w * 1.2 + 0.25)) + 0.16 * exp(-max(uReach - far, 0.0) / 7.0) * in_);
-        vec3 light = uColor * (0.028 + 0.075 * grid + 0.30 * pool), pencil = PENCIL * (0.12 + 0.40 * grid + 0.30 * hatch);
-        gl_FragColor = vec4(mix(pencil, light, in_) + uColor * front * 0.9
+        // Where it stopped before the roof, the battery or the new service came on
+        float was = step(uOwn + 1.0, uReach) * step(0.5, uOwn) * exp(-abs(far - uOwn) / (w * 1.2 + 0.2));
+        vec3 own = worn(uColor, far), light = own * (0.028 + 0.075 * grid + 0.30 * pool), pencil = PENCIL * (0.12 + 0.40 * grid + 0.30 * hatch);
+        gl_FragColor = vec4(mix(pencil, light, in_) + own * front * 0.9 + uColor * was * 0.45
           + vec3(0.72, 0.95, 0.84) * 0.5 * max(arc(far, uLow, w, turn), arc(far, uHigh, w, turn)), 1.0);
       }`,
     }),
@@ -446,8 +494,8 @@ export function curtain(outline: Corners, from: { x: number; z: number }, height
         vOn = on; vUp = uv.y;
         vec4 w = modelMatrix * vec4(position.x * uReach, position.y, position.z * uReach, 1.0);
         vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan; varying float vOn, vUp, vY;
-      void main() { if (vY > uScan) discard; gl_FragColor = vec4(uColor * vOn * 0.34 * pow(clamp(1.0 - vUp, 0.0, 1.0), 1.8), 1.0); }`,
+      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan; varying float vOn, vUp, vY; ${LIT}
+      void main() { if (vY > uScan) discard; gl_FragColor = vec4(worn(uColor, uReach) * vOn * 0.34 * pow(clamp(1.0 - vUp, 0.0, 1.0), 1.8), 1.0); }`,
     }),
   );
   mesh.position.set(from.x, 0, from.z);
@@ -504,7 +552,7 @@ export function walls(outline: Corners, height: number, color: string, from: { x
       void main() {
         if (vY > uScan) discard;
         float foot = pow(clamp(1.0 - vUp, 0.0, 1.0), 2.2);
-        gl_FragColor = vec4(mix(PENCIL * 0.05, uColor * (0.012 + 0.085 * foot), powered(distance(vAt, uFrom))), 1.0);
+        gl_FragColor = vec4(mix(PENCIL * 0.05, worn(uColor, distance(vAt, uFrom)) * (0.012 + 0.085 * foot), powered(distance(vAt, uFrom))), 1.0);
       }`,
     }),
   );
@@ -515,7 +563,7 @@ export function walls(outline: Corners, height: number, color: string, from: { x
 // Lets a wide line go from light to pencil where the power runs out
 export function reaching(material: THREE.ShaderMaterial, from: { x: number; z: number }) {
   material.uniforms.uFrom = { value: new THREE.Vector2(from.x, from.z) };
-  material.uniforms.uReach = shared.uReach;
+  for (const name of ["uReach", "uOwn", "uAdd"] as const) material.uniforms[name] = shared[name];
   material.vertexShader = material.vertexShader.replace(
     "void main() {",
     "varying vec2 vPlace; void main() { vPlace = (position.y < 0.5 ? instanceStart : instanceEnd).xz;",
@@ -524,6 +572,6 @@ export function reaching(material: THREE.ShaderMaterial, from: { x: number; z: n
     .replace("void main() {", `varying vec2 vPlace; uniform vec2 uFrom; ${LIT} void main() {`)
     .replace(
       "gl_FragColor = vec4( diffuseColor.rgb, alpha );",
-      "gl_FragColor = vec4(mix(PENCIL * 1.5, diffuseColor.rgb, powered(distance(vPlace, uFrom))), alpha);",
+      "gl_FragColor = vec4(mix(PENCIL * 1.5, worn(diffuseColor.rgb, distance(vPlace, uFrom)), powered(distance(vPlace, uFrom))), alpha);",
     );
 }

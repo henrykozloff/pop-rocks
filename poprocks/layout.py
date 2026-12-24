@@ -183,55 +183,33 @@ def plan(kind: str, sqft: float) -> dict:
         for z in (back * 0.5, -back * 0.5)
     ]
 
-    # Where the power goes. Each path carries one system's share, so the drawing can size its flow by the hour
+    # Where the power goes. Each feed carries one system's share, so the drawing can size its flow by the hour
+    mids = [round((s["x0"] + s["x1"]) / 2, 1) for s in stages]
+    ends = [round(side * (length / 2 - 12), 1) for side in (-1, 1)]
+    stops = sorted([*mids, *ends], key=abs)
+    along = lambda to: [[0, 6, yard_z], [0, bus_y, bus_z]] + [
+        [x, bus_y, bus_z] for x in stops if x * to > 0 and abs(x) <= abs(to)
+    ]
     feeds = [
         {
             "system": s["system"],
             "share": s["share"],
             "to": s["name"],
-            "path": [
-                [0, 6, yard_z],
-                [0, bus_y, bus_z],
-                [mid := round((s["x0"] + s["x1"]) / 2, 1), bus_y, bus_z],
-                [mid, bus_y, round(-back - 8, 1)],
-            ],
+            "path": [*along(mid), [mid, bus_y, round(-back - 8, 1)]],
         }
-        for s in stages
+        for s, mid in zip(stages, mids)
     ]
     # A system no stage runs on still has to go somewhere
     if "cold" not in on_floor:
         feeds.append(
-            {"system": "cold", "share": 1, "to": "Chillers", "path": [[0, 4, yard_z], [chillers["x"], 4, yard_z]]}
+            {"system": "cold", "share": 1, "to": "Chillers", "path": [[0, 6, yard_z], [chillers["x"], 4, yard_z]]}
         )
     if "process" not in on_floor:
         feeds.append({"system": "process", "share": 1, "to": stages[1]["name"], "path": feeds[1]["path"]})
-    for side in (-1, 1) if "air" not in on_floor else ():
-        feeds.append(
-            {
-                "system": "air",
-                "share": 0.5,
-                "to": "Air handlers",
-                "path": [
-                    [0, 6, yard_z],
-                    [0, height + 2, back],
-                    [0, height + 2, round(side * -back * 0.5, 1)],
-                    [round(side * (length / 2 - 12), 1), height + 2, round(side * -back * 0.5, 1)],
-                ],
-            }
-        )
-    feeds.append(
-        {
-            "system": "building",
-            "share": 1,
-            "to": "Lights and controls",
-            "path": [
-                [0, 6, yard_z],
-                [0, bus_y - 2, bus_z],
-                [round(-length / 2 + 6, 1), bus_y - 2, bus_z],
-                [round(-length / 2 + 6, 1), bus_y - 2, round(-back - 6, 1)],
-            ],
-        }
-    )
+    for end in ends if "air" not in on_floor else ():
+        up = [[end, height + 2, bus_z], [end, height + 2, round(end / abs(end) * -back * 0.5, 1)]]
+        feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": [*along(end), *up]})
+    feeds.append({"system": "building", "share": 1, "to": "Lights and controls", "path": along(ends[0])})
 
     feeds = [f for f in feeds if k["shares"][f["system"]] > 0]
     docks = max(4, min(28, round(sqft / 25_000)))
@@ -245,7 +223,7 @@ def plan(kind: str, sqft: float) -> dict:
         "height": height,
         "bay": BAY,
         "stages": stages,
-        "feeds": feeds,
+        **wired(feeds),
         "substation": substation,
         "battery": battery,
         "chillers": chillers if k["shares"]["cold"] > 0 else None,
@@ -383,9 +361,50 @@ def wiring(walls: shapely.Polygon, begin: float):
             path.append((x, z))
         end, z = at[last[0]], path[-1][1]
         path += [(end, z), (end, max(z, floor[last][1] - 2) if drop else z)]
-        return shapely.get_coordinates(shapely.simplify(shapely.LineString(path), 0.5)).round(1).tolist()
+        return [[float(vx), float(vz)] for vx, vz in path]
 
     return way
+
+
+def one_line(feeds: list[dict]) -> list[dict]:
+    """The feeds' paths laid over each other as real wiring is: one run in from the yard, one along the wall and a
+    branch wherever something is fed. Each stretch says which feeds pass through it, so nothing is drawn twice."""
+    wires = []
+
+    def follow(here: tuple, path: list, step: int, going: list[int]) -> None:
+        """Goes on from a point for as long as every feed takes the same way, then splits."""
+        while True:
+            ways = {}
+            for i in going:
+                if step < len(feeds[i]["path"]):
+                    ways.setdefault(tuple(feeds[i]["path"][step]), []).append(i)
+            if len(ways) != 1 or len(next(iter(ways.values()))) < len(going):
+                break
+            here = next(iter(ways))
+            path, step = [*path, here], step + 1
+        if len(path) > 1:
+            wires.append({"path": straight(path), "feeds": going})
+        for there, some in ways.items():
+            follow(there, [here, there], step + 1, some)
+
+    start = tuple(feeds[0]["path"][0])
+    follow(start, [start], 1, list(range(len(feeds))))
+    return wires
+
+
+def wired(feeds: list[dict]) -> dict:
+    return {"feeds": [{k: f[k] for k in ("system", "share", "to")} for f in feeds], "wires": one_line(feeds)}
+
+
+def straight(path: list[tuple]) -> list[list[float]]:
+    """The same line without the points it doesn't turn at."""
+    kept = [path[0]]
+    for here, there in zip(path[1:], path[2:]):
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = kept[-1], here, there
+        flat = shapely.LineString([(ax, az), (cx, cz)]).distance(shapely.Point(bx, bz)) < 0.25 and ay == by == cy
+        if not flat:
+            kept.append(here)
+    return [[round(v, 1) for v in p] for p in [*kept, path[-1]]]
 
 
 def fit(
@@ -439,24 +458,25 @@ def fit(
 
     # The main run follows the back wall from the yard, then drops down the middle of each stage
     way, top = wiring(shape, substation["x"]), round(height - 1.2, 1)
-    run = lambda to, y, drop=False: [
+    run = lambda to, drop=False: [
         [substation["x"], 3, substation["z"]],
-        *([vx, y, vz] for vx, vz in way(to, drop)),
+        *([vx, top, vz] for vx, vz in way(to, drop)),
     ]
     feeds = [
-        {"system": s["system"], "share": s["share"], "to": s["name"], "path": run(m, top, drop=True)}
+        {"system": s["system"], "share": s["share"], "to": s["name"], "path": run(m, drop=True)}
         for s, m in zip(stages, mids)
     ]
     for system in ("cold", "process"):
         if system not in on_floor:
             feeds.append({"system": system, "share": 1, "to": stages[1]["name"], "path": feeds[1]["path"]})
     if "air" not in on_floor:
-        over = round(height + 1.5, 1)
         for end in (x0 + 8, x1 - 8):
-            feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": run(end, over)})
-    feeds.append(
-        {"system": "building", "share": 1, "to": "Lights and controls", "path": run(x0 + 8, round(top - 1.5, 1))}
-    )
+            *path, (x, _, z) = run(end)
+            up = [[x, top, z], [x, round(height + 1.5, 1), z]]
+            feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": [*path, *up]})
+    feeds.append({"system": "building", "share": 1, "to": "Lights and controls", "path": run(x0 + 8)})
+    # Where the power stops, the lights of a plain warehouse stay on, whatever the kind
+    feeds = [f for f in feeds if k["shares"][f["system"]] > 0 or f["system"] == "building"]
     # The page draws each unit on the roof 9 by 5 meters, and all of it has to stand on the building
     n = max(2, int((x1 - x0) // 36))
     along = x0 + (x1 - x0) * (np.arange(n) + 0.5) / n
@@ -475,8 +495,7 @@ def fit(
         "outline": np.round(shapely.get_coordinates(shape), 1).tolist(),
         "reach": covered(far),
         "stages": stages,
-        # Where the power stops, the lights of a plain warehouse stay on, whatever the kind
-        "feeds": [f for f in feeds if k["shares"][f["system"]] > 0 or f["system"] == "building"],
+        **wired(feeds),
         "substation": substation,
         "battery": battery,
         "chillers": None,

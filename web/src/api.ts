@@ -120,7 +120,8 @@ export type Stage = {
   clear?: number; // past every wall near this stage, for its name
   reach?: number[]; // like the plan's, for this stage's own floor
 };
-export type Feed = { system: string; share: number; to: string; path: [number, number, number][] };
+export type Feed = { system: string; share: number; to: string };
+export type Wire = { path: [number, number, number][]; feeds: number[] }; // which feeds pass through it
 export type Yard = { x: number; z: number; w: number; d: number };
 export type Layout = {
   length: number;
@@ -129,6 +130,7 @@ export type Layout = {
   bay: number;
   stages: Stage[];
   feeds: Feed[];
+  wires: Wire[]; // the first one is the run in from the yard
   substation: Yard & { pads?: number };
   battery: Yard & { cans?: number };
   outline?: [number, number][]; // a real building's walls
