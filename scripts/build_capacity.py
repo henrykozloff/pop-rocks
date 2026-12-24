@@ -27,6 +27,7 @@ Output is compact: points on a ~300 m grid, one per circuit, keeping the highest
 
 Usage (from the repo root):  python3 scripts/build_capacity.py
 """
+
 import glob, json, math, os
 from pathlib import Path
 
@@ -41,18 +42,31 @@ COLS = ["utility", "lon", "lat", "mw", "circuit", "kv", "substation", "substatio
 
 # Shown in the app next to each number.
 SOURCES = {
-    "SCE": {"name": "Southern California Edison", "source": "SCE Integration Capacity Analysis (DRPEP), June 2026 refresh",
-            "url": "https://drpep.sce.com/drpep/"},
-    "Con Edison": {"name": "Con Edison", "source": "Con Edison EV and storage load capacity map, 3 phase feeder sections",
-                   "url": "https://www.coned.com/en/business-partners/hosting-capacity"},
-    "National Grid": {"name": "National Grid (upstate New York)", "source": "National Grid NY System Data Portal, EV load serving capacity",
-                      "url": "https://systemdataportal.nationalgrid.com/NY/"},
-    "National Grid MA": {"name": "National Grid (Massachusetts)",
-                         "source": "National Grid MA System Data Portal, feeder rating minus peak and queued load, MVA shown as MW at 0.9 power factor",
-                         "url": "https://systemdataportal.nationalgrid.com/MA/"},
-    "Rhode Island Energy": {"name": "Rhode Island Energy",
-                            "source": "Rhode Island System Data Portal, potential load per feeder, MVA shown as MW at 0.9 power factor",
-                            "url": "https://systemdataportal.nationalgrid.com/"},
+    "SCE": {
+        "name": "Southern California Edison",
+        "source": "SCE Integration Capacity Analysis (DRPEP), June 2026 refresh",
+        "url": "https://drpep.sce.com/drpep/",
+    },
+    "Con Edison": {
+        "name": "Con Edison",
+        "source": "Con Edison EV and storage load capacity map, 3 phase feeder sections",
+        "url": "https://www.coned.com/en/business-partners/hosting-capacity",
+    },
+    "National Grid": {
+        "name": "National Grid (upstate New York)",
+        "source": "National Grid NY System Data Portal, EV load serving capacity",
+        "url": "https://systemdataportal.nationalgrid.com/NY/",
+    },
+    "National Grid MA": {
+        "name": "National Grid (Massachusetts)",
+        "source": "National Grid MA System Data Portal, feeder rating minus peak and queued load, MVA shown as MW at 0.9 power factor",
+        "url": "https://systemdataportal.nationalgrid.com/MA/",
+    },
+    "Rhode Island Energy": {
+        "name": "Rhode Island Energy",
+        "source": "Rhode Island System Data Portal, potential load per feeder, MVA shown as MW at 0.9 power factor",
+        "url": "https://systemdataportal.nationalgrid.com/",
+    },
 }
 POWER_FACTOR = 0.9  # MW = MVA x 0.9
 
@@ -66,9 +80,18 @@ def sce():
     if not files:
         return None
     d = pd.concat([pd.read_csv(f, low_memory=False) for f in files], ignore_index=True)
-    return pd.DataFrame({"utility": "SCE", "lon": d["lon"], "lat": d["lat"], "mw": num(d["ica_over_2"]),
-                         "circuit": d["circuit_na"], "kv": num(d["circuit_vo"]), "substation": d["substation"],
-                         "substation_kv": d["substati_1"]})
+    return pd.DataFrame(
+        {
+            "utility": "SCE",
+            "lon": d["lon"],
+            "lat": d["lat"],
+            "mw": num(d["ica_over_2"]),
+            "circuit": d["circuit_na"],
+            "kv": num(d["circuit_vo"]),
+            "substation": d["substation"],
+            "substation_kv": d["substati_1"],
+        }
+    )
 
 
 def line_points(path):
@@ -79,7 +102,13 @@ def line_points(path):
         g = f.get("geometry")
         if not g:
             continue
-        parts = [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"] if g["type"] == "MultiLineString" else []
+        parts = (
+            [g["coordinates"]]
+            if g["type"] == "LineString"
+            else g["coordinates"]
+            if g["type"] == "MultiLineString"
+            else []
+        )
         props = {k.lower(): v for k, v in f["properties"].items()}
         seen = set()
         for part in parts:
@@ -99,9 +128,18 @@ def coned():
     if not path.exists():
         return None
     d = line_points(path)
-    return pd.DataFrame({"utility": "Con Edison", "lon": d["lon"], "lat": d["lat"], "mw": num(d["sc_section"]),
-                         "circuit": d["feeder_id"], "kv": num(d["voltage_kv"]), "substation": d["substation"].str.title(),
-                         "substation_kv": None})
+    return pd.DataFrame(
+        {
+            "utility": "Con Edison",
+            "lon": d["lon"],
+            "lat": d["lat"],
+            "mw": num(d["sc_section"]),
+            "circuit": d["feeder_id"],
+            "kv": num(d["voltage_kv"]),
+            "substation": d["substation"].str.title(),
+            "substation_kv": None,
+        }
+    )
 
 
 def nationalgrid():
@@ -109,9 +147,18 @@ def nationalgrid():
     if not path.exists():
         return None
     d = line_points(path)
-    return pd.DataFrame({"utility": "National Grid", "lon": d["lon"], "lat": d["lat"], "mw": num(d["load_capacity_headroom"]),
-                         "circuit": d["master_cdf"], "kv": num(d["feeder_voltage"]), "substation": d["substation_bank_name"].str.title(),
-                         "substation_kv": None})
+    return pd.DataFrame(
+        {
+            "utility": "National Grid",
+            "lon": d["lon"],
+            "lat": d["lat"],
+            "mw": num(d["load_capacity_headroom"]),
+            "circuit": d["master_cdf"],
+            "kv": num(d["feeder_voltage"]),
+            "substation": d["substation_bank_name"].str.title(),
+            "substation_kv": None,
+        }
+    )
 
 
 def nationalgrid_ma():
@@ -122,10 +169,18 @@ def nationalgrid_ma():
     d = d[num(d["phases"]) == 3]  # a factory or depot needs a 3 phase line
     peak = pd.concat([num(d["peak_mva_current_year"]), num(d["mva_load_in_queue2"])], axis=1).max(axis=1)
     room = num(d["sn__mva_"]) - peak
-    return pd.DataFrame({"utility": "National Grid MA", "lon": d["lon"], "lat": d["lat"], "mw": room * POWER_FACTOR,
-                         "circuit": d["master_cdf"], "kv": num(d["voltage__kv_"]),
-                         "substation": d["substation"].str.replace(r"\s+", " ", regex=True).str.strip().str.title(),
-                         "substation_kv": None})
+    return pd.DataFrame(
+        {
+            "utility": "National Grid MA",
+            "lon": d["lon"],
+            "lat": d["lat"],
+            "mw": room * POWER_FACTOR,
+            "circuit": d["master_cdf"],
+            "kv": num(d["voltage__kv_"]),
+            "substation": d["substation"].str.replace(r"\s+", " ", regex=True).str.strip().str.title(),
+            "substation_kv": None,
+        }
+    )
 
 
 def rhode_island():
@@ -133,15 +188,29 @@ def rhode_island():
     if not path.exists():
         return None
     d = line_points(path)
-    return pd.DataFrame({"utility": "Rhode Island Energy", "lon": d["lon"], "lat": d["lat"], "mw": num(d["potential_load"]) * POWER_FACTOR,
-                         "circuit": d["master_cdf"], "kv": num(d["voltage"]), "substation": d["substation"].str.title(),
-                         "substation_kv": None})
+    return pd.DataFrame(
+        {
+            "utility": "Rhode Island Energy",
+            "lon": d["lon"],
+            "lat": d["lat"],
+            "mw": num(d["potential_load"]) * POWER_FACTOR,
+            "circuit": d["master_cdf"],
+            "kv": num(d["voltage"]),
+            "substation": d["substation"].str.title(),
+            "substation_kv": None,
+        }
+    )
 
 
 def main():
     CLEAN.mkdir(parents=True, exist_ok=True)
-    for key, fn in (("sce", sce), ("coned", coned), ("nationalgrid_ny", nationalgrid),
-                    ("nationalgrid_ma", nationalgrid_ma), ("rhode_island", rhode_island)):
+    for key, fn in (
+        ("sce", sce),
+        ("coned", coned),
+        ("nationalgrid_ny", nationalgrid),
+        ("nationalgrid_ma", nationalgrid_ma),
+        ("rhode_island", rhode_island),
+    ):
         d = fn()
         out = CLEAN / f"load_capacity_{key}.csv"
         if d is None:
@@ -153,7 +222,10 @@ def main():
         d[COLS].to_csv(out, index=False)
         print(f"{key}: wrote {out.relative_to(ROOT)} ({len(d)} line points)")
 
-    frames = [pd.read_csv(f, dtype={"circuit": str, "substation": str, "substation_kv": str}) for f in sorted(CLEAN.glob("load_capacity_*.csv"))]
+    frames = [
+        pd.read_csv(f, dtype={"circuit": str, "substation": str, "substation_kv": str})
+        for f in sorted(CLEAN.glob("load_capacity_*.csv"))
+    ]
     d = pd.concat(frames, ignore_index=True)
     d["circuit"] = d["circuit"].fillna("unnamed").astype(str)
     d["substation"] = d["substation"].fillna("").astype(str)
@@ -164,8 +236,13 @@ def main():
     g = d.groupby(["gx", "gy", "key"], as_index=False).agg(mw=("mw", "max")).sort_values(["gy", "gx"])
 
     utils = sorted(d["utility"].unique())
-    info = d.groupby("key").agg(utility=("utility", "first"), circuit=("circuit", "first"), kv=("kv", "first"),
-                                sub=("substation", "first"), subkv=("substation_kv", "first"))
+    info = d.groupby("key").agg(
+        utility=("utility", "first"),
+        circuit=("circuit", "first"),
+        kv=("kv", "first"),
+        sub=("substation", "first"),
+        subkv=("substation_kv", "first"),
+    )
     keys = sorted(info.index)
     ki = {k: i for i, k in enumerate(keys)}
     subs = sorted(info["sub"].unique())
@@ -175,7 +252,16 @@ def main():
         "utilities": [{"id": u, **SOURCES.get(u, {"name": u, "source": u, "url": ""})} for u in utils],
         "step": STEP,
         # name, kV, substation index, substation kV text, utility index
-        "circuits": [[info.loc[k, "circuit"], kv(info.loc[k, "kv"]), si[info.loc[k, "sub"]], info.loc[k, "subkv"], utils.index(info.loc[k, "utility"])] for k in keys],
+        "circuits": [
+            [
+                info.loc[k, "circuit"],
+                kv(info.loc[k, "kv"]),
+                si[info.loc[k, "sub"]],
+                info.loc[k, "subkv"],
+                utils.index(info.loc[k, "utility"]),
+            ]
+            for k in keys
+        ],
         "subs": subs,
         # x, y in grid steps; mw in tenths; c = circuit index
         "x": g["gx"].tolist(),
@@ -187,7 +273,9 @@ def main():
     print(f"capacity.json: {len(g)} points, {len(keys)} circuits, {OUT.stat().st_size / 1e6:.2f} MB")
     for u in utils:
         part = d[d.utility == u]
-        print(f"  {u}: {len(part)} line points, median {part.mw.median():.1f} MW, 90th percentile {part.mw.quantile(0.9):.1f} MW")
+        print(
+            f"  {u}: {len(part)} line points, median {part.mw.median():.1f} MW, 90th percentile {part.mw.quantile(0.9):.1f} MW"
+        )
 
 
 if __name__ == "__main__":

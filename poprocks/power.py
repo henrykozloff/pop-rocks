@@ -5,6 +5,7 @@ estimate from the voltage and distance of the substations and lines nearby, and 
 outside the utility knows how much of that wire is already spoken for.
 The map, the ranking and the site report all ask `answer`, so they can't disagree.
 """
+
 from __future__ import annotations
 
 import math
@@ -75,7 +76,10 @@ def by_rule(grid: dict, mw: float) -> tuple[str, str]:
         if mw <= LOCAL_MW and near and near["mi"] <= 2 and near["kv"] == 0:
             return "maybe", f"A substation is {fmt_mi(near['mi'])} away, but its voltage isn't on the public map."
         if big and big["mi"] <= 3:
-            return "maybe", f"The only close substation runs at {big['kv']:.0f} kV, so the plant would need its own transformer to step that down."
+            return (
+                "maybe",
+                f"The only close substation runs at {big['kv']:.0f} kV, so the plant would need its own transformer to step that down.",
+            )
         if mw > LOCAL_MW and hv and hv["mi"] <= 5:
             return "maybe", f"{line_text(hv)}, but it would need a new substation to tap it."
         return "no", f"No {60 if mw <= LOCAL_MW else 100} kV or stronger substation is within 5 miles."
@@ -92,8 +96,10 @@ def by_rule(grid: dict, mw: float) -> tuple[str, str]:
             return "maybe", f"{kv_text(sub)}, but a load this big wants it closer."
         mid = subs.get("100")
         if mid and mid["mi"] <= 2 and (mw <= 100 or backup(grid, mw)):
-            return "maybe", (f"{kv_text(mid)} and nothing stronger is close. Some utilities feed a load this big "
-                             "at that voltage, over more than one line.")
+            return "maybe", (
+                f"{kv_text(mid)} and nothing stronger is close. Some utilities feed a load this big "
+                "at that voltage, over more than one line."
+            )
         if ehv and ehv["mi"] <= 6:
             return "maybe", f"{line_text(ehv)}, but a load this big wants it closer."
         return "no", "No 220 kV substation or 345 kV line is close enough for a load this big."
@@ -109,11 +115,17 @@ def answer(grid: dict, mw: float) -> dict:
     level, why = by_rule(grid, mw)
     spare = grid.get("spare")
     if spare and spare["mw"] >= mw:
-        return {"level": "yes", "basis": "utility",
-                "why": f"{spare['utility']} publishes {fmt_mw(spare['mw'])} of spare room on a line within half a mile, enough for {fmt_mw(mw)}."}
+        return {
+            "level": "yes",
+            "basis": "utility",
+            "why": f"{spare['utility']} publishes {fmt_mw(spare['mw'])} of spare room on a line within half a mile, enough for {fmt_mw(mw)}.",
+        }
     if spare and mw <= LOCAL_MW:
-        return {"level": "maybe" if level == "yes" else level, "basis": "utility",
-                "why": f"{spare['utility']} publishes only {fmt_mw(spare['mw'])} of spare room on lines within half a mile, short of {fmt_mw(mw)}, so it would take upgrades."}
+        return {
+            "level": "maybe" if level == "yes" else level,
+            "basis": "utility",
+            "why": f"{spare['utility']} publishes only {fmt_mw(spare['mw'])} of spare room on lines within half a mile, short of {fmt_mw(mw)}, so it would take upgrades.",
+        }
     return {"level": level, "basis": "rule", "why": why}
 
 

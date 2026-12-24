@@ -1,4 +1,5 @@
 """The blueprint's floor plan, in meters from the middle of the building."""
+
 import pytest
 
 from poprocks import layout
@@ -14,7 +15,7 @@ def test_everything_fits_inside_the_walls(kind, sqft):
     stages = plan["stages"]
     assert (stages[0]["x0"], stages[-1]["x1"]) == (pytest.approx(-L / 2), pytest.approx(L / 2))
     for a, b in zip(stages, stages[1:]):
-        assert a["x1"] == b["x0"]                    # no gap and no overlap between stages
+        assert a["x1"] == b["x0"]  # no gap and no overlap between stages
     for s in stages:
         for x, z in s["at"]:
             assert s["x0"] <= x <= s["x1"] and abs(z) <= W / 2
@@ -31,9 +32,15 @@ def test_every_feed_starts_at_the_substation_yard(kind):
 
 def test_the_building_slides_off_a_power_line():
     plan = layout.plan("robotics", 1_000_000)
-    around = {"half": 2500, "lines": [{"kv": 345, "path": [[0, -2500], [0, 2500]]}], "subs": [], "highways": [], "rail": []}
+    around = {
+        "half": 2500,
+        "lines": [{"kv": 345, "path": [[0, -2500], [0, 2500]]}],
+        "subs": [],
+        "highways": [],
+        "rail": [],
+    }
     assert layout.place(plan, around, 1500, None)["crosses"] == []
-    assert layout.place(plan, around, 1, None)["crosses"]         # no room to move, so it says so
+    assert layout.place(plan, around, 1, None)["crosses"]  # no room to move, so it says so
 
 
 @pytest.mark.parametrize("supply, turn", [((0, -900), 0), ((900, 0), 270), ((0, 900), 180), ((-900, 0), 90)])

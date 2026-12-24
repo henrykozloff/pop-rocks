@@ -9,6 +9,7 @@ Positions are whole numbers of 100 meters on the flat map (poprocks/albers.py), 
 
 Usage (from the repo root):  python scripts/build_map.py
 """
+
 from __future__ import annotations
 
 import json
@@ -29,8 +30,8 @@ from poprocks.atlas import APP_DATA, GEN_MI, Atlas, rule_score  # noqa: E402
 OUT = APP_DATA / "map"
 CELL_KM = 8
 KM = 1.609344
-LINE_STEPS = (0, 100, 220, 345, 500)       # where each voltage class starts
-UNITS = 10                                 # to a kilometer
+LINE_STEPS = (0, 100, 220, 345, 500)  # where each voltage class starts
+UNITS = 10  # to a kilometer
 
 
 def units(x, y) -> np.ndarray:
@@ -56,7 +57,12 @@ def strength(atlas: Atlas, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     hv_mi = cKDTree(np.concatenate(pts)).query(here)[0] / KM
     plants = cKDTree(np.column_stack(project(atlas.plant_xy[:, 0], atlas.plant_xy[:, 1])))
     gen = np.array([atlas.plant_mw[n].sum() for n in plants.query_ball_point(here, GEN_MI * KM)])
-    return np.array([rule_score({"sub_mi": a, "sub_kv5": b, "sub_n5": c, "hv220_mi": d, "gen_mw25": math.log1p(e)}) for a, b, c, d, e in zip(sub_mi, kv5, n5, hv_mi, gen)])
+    return np.array(
+        [
+            rule_score({"sub_mi": a, "sub_kv5": b, "sub_n5": c, "hv220_mi": d, "gen_mw25": math.log1p(e)})
+            for a, b, c, d, e in zip(sub_mi, kv5, n5, hv_mi, gen)
+        ]
+    )
 
 
 def dots(atlas: Atlas, country) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -74,7 +80,10 @@ def main():
     OUT.mkdir(exist_ok=True)
     atlas = Atlas()
     flat = lambda geom: shapely.transform(geom, lambda p: np.column_stack(project(p[:, 0], p[:, 1])))
-    states = [(f["properties"]["abbr"], f["properties"]["name"], flat(shape(f["geometry"]).buffer(0))) for f in json.loads((APP_DATA / "states.json").read_text())["features"]]
+    states = [
+        (f["properties"]["abbr"], f["properties"]["name"], flat(shape(f["geometry"]).buffer(0)))
+        for f in json.loads((APP_DATA / "states.json").read_text())["features"]
+    ]
     country = shapely.union_all([s[2] for s in states])
     shapely.prepare(country)
 
@@ -100,28 +109,64 @@ def main():
 
     subs = units(*project(atlas.sub_xy[:, 0], atlas.sub_xy[:, 1]))
     plants = units(*project(atlas.plant_xy[:, 0], atlas.plant_xy[:, 1]))
-    (OUT / "points.bin").write_bytes(subs.tobytes() + np.maximum(atlas.sub_kv, 0).astype("<u2").tobytes() + plants.tobytes() + np.round(atlas.plant_mw).astype("<u2").tobytes())
+    (OUT / "points.bin").write_bytes(
+        subs.tobytes()
+        + np.maximum(atlas.sub_kv, 0).astype("<u2").tobytes()
+        + plants.tobytes()
+        + np.round(atlas.plant_mw).astype("<u2").tobytes()
+    )
 
-    outline = lambda g: [np.round(np.asarray(p.exterior.coords), 1).ravel().tolist() for p in getattr(g, "geoms", [g]) if p.area > 60]
-    towns = sorted(zip(atlas.towns["name"], atlas.towns["state"], atlas.towns["xy"].tolist(), atlas.towns["pop"].tolist()), key=lambda t: -t[3])
+    outline = lambda g: [
+        np.round(np.asarray(p.exterior.coords), 1).ravel().tolist() for p in getattr(g, "geoms", [g]) if p.area > 60
+    ]
+    towns = sorted(
+        zip(atlas.towns["name"], atlas.towns["state"], atlas.towns["xy"].tolist(), atlas.towns["pop"].tolist()),
+        key=lambda t: -t[3],
+    )
     names = []
     for name, state, (lon, lat), pop in towns:
         if name in ("Brooklyn", "Queens", "Manhattan", "The Bronx", "Bronx", "Staten Island") or pop < 20_000:
             continue
         x, y = project(lon, lat)
-        names.append([name.replace(" City", "") if name == "New York City" else name, state, round(float(x), 1), round(float(y), 1), pop])
+        names.append(
+            [
+                name.replace(" City", "") if name == "New York City" else name,
+                state,
+                round(float(x), 1),
+                round(float(y), 1),
+                pop,
+            ]
+        )
     # The bit of a state its name sits on, so a label lands on land
-    middle = lambda g: [round(v, 1) for v in max(getattr(g, "geoms", [g]), key=lambda p: p.area).representative_point().coords[0]]
-    (OUT / "map.json").write_text(json.dumps({
-        "units": UNITS, "cell_km": CELL_KM, "dots": len(xy), "lines": lines, "subs": len(subs), "plants": len(plants),
-        "states": [{"id": a, "name": n, "at": middle(g), "rings": outline(shapely.simplify(g, 1.5))} for a, n, g in states], "towns": names,
-    }, separators=(",", ":")))
+    middle = lambda g: [
+        round(v, 1) for v in max(getattr(g, "geoms", [g]), key=lambda p: p.area).representative_point().coords[0]
+    ]
+    (OUT / "map.json").write_text(
+        json.dumps(
+            {
+                "units": UNITS,
+                "cell_km": CELL_KM,
+                "dots": len(xy),
+                "lines": lines,
+                "subs": len(subs),
+                "plants": len(plants),
+                "states": [
+                    {"id": a, "name": n, "at": middle(g), "rings": outline(shapely.simplify(g, 1.5))}
+                    for a, n, g in states
+                ],
+                "towns": names,
+            },
+            separators=(",", ":"),
+        )
+    )
 
     lon, lat = unproject(*project(-97.1, 32.9))
     assert abs(lon + 97.1) < 1e-6 and abs(lat - 32.9) < 1e-6
     for f in sorted(OUT.iterdir()):
         print(f"{f.name:12} {f.stat().st_size / 1e6:.1f} MB")
-    print(f"{len(xy)} dots, {len(allpts)} line points, {len(names)} towns. Median strength {np.median(score):.0f}, 90th percentile {np.percentile(score, 90):.0f}")
+    print(
+        f"{len(xy)} dots, {len(allpts)} line points, {len(names)} towns. Median strength {np.median(score):.0f}, 90th percentile {np.percentile(score, 90):.0f}"
+    )
 
 
 if __name__ == "__main__":

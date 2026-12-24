@@ -9,6 +9,7 @@ upgrades. It is generation and storage only; the queues do not list new factorie
 
 Usage (from the repo root):  python3 scripts/build_queue.py
 """
+
 import csv, json
 from collections import defaultdict
 from pathlib import Path
@@ -30,6 +31,7 @@ def group(kind):
 def norm(name):
     """Lowercase county name without suffixes, accents or periods, for matching."""
     import unicodedata
+
     n = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower().strip()
     n = n.replace("√±", "n").replace(".", "").replace("'", "")
     if n.startswith("city of "):
@@ -43,8 +45,10 @@ def norm(name):
 def county_names():
     """The county names the app uses (data/app/counties.json), keyed by their normalized form."""
     feats = json.loads((ROOT / "data" / "app" / "counties.json").read_text())["features"]
-    return {f"{norm(f['properties']['name'])}|{f['properties']['state']}": f"{f['properties']['name']}|{f['properties']['state']}"
-            for f in feats}
+    return {
+        f"{norm(f['properties']['name'])}|{f['properties']['state']}": f"{f['properties']['name']}|{f['properties']['state']}"
+        for f in feats
+    }
 
 
 def main():
@@ -93,8 +97,10 @@ def main():
         for k, v in counties.items():
             w.writerow([k] + v)
     total = sum(v[0] for v in counties.values()) / 1000
-    print(f"not matched to a county (Mexico, typos): {sum(unmatched.values()) / 1000:.1f} GW, "
-          f"{', '.join(sorted(unmatched, key=lambda k: -unmatched[k])[:8])}")
+    print(
+        f"not matched to a county (Mexico, typos): {sum(unmatched.values()) / 1000:.1f} GW, "
+        f"{', '.join(sorted(unmatched, key=lambda k: -unmatched[k])[:8])}"
+    )
     print(f"queue.json: {len(counties)} counties, {total:,.0f} GW active, {OUT.stat().st_size / 1e3:.0f} KB")
     for k, v in sorted(counties.items(), key=lambda kv: -kv[1][0])[:5]:
         print(f"  {k}: {v[0] / 1000:.1f} GW in {v[1]} projects")

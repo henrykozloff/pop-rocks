@@ -10,6 +10,7 @@ the download; they are stored as 1e-5 degree integers, delta encoded, like the z
 
 Usage (from the repo root):  python scripts/build_flood.py
 """
+
 import json, re
 from pathlib import Path
 
@@ -63,8 +64,16 @@ def main():
                 rings = [r for r in rings if len(r) >= 6]
                 if rings:
                     polys.append([ci[(zone, floodway)]] + rings)
-        out = {"key": key, "name": name, "source": "FEMA National Flood Hazard Layer, 100 year flood zones",
-               "url": "https://msc.fema.gov/portal/search", "asOf": "December 2026", "scale": SCALE, "codes": codes, "polys": polys}
+        out = {
+            "key": key,
+            "name": name,
+            "source": "FEMA National Flood Hazard Layer, 100 year flood zones",
+            "url": "https://msc.fema.gov/portal/search",
+            "asOf": "December 2026",
+            "scale": SCALE,
+            "codes": codes,
+            "polys": polys,
+        }
         (OUT / f"{key}.json").write_text(json.dumps(out, separators=(",", ":")))
         size = (OUT / f"{key}.json").stat().st_size / 1e6
         print(f"{key}: {len(polys):,} polygons, zones {sorted(set(c[0] for c in codes))}, {size:.1f} MB")

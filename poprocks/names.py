@@ -4,6 +4,7 @@
 Utilities are keyed by their EIA number and written by hand from each one's own site. Anything not
 listed keeps its legal name, tidied up.
 """
+
 from __future__ import annotations
 
 import re
@@ -124,29 +125,94 @@ KNOWN_AS = {
 
 # Some go by different names in different states
 BY_STATE = {
-    14354: {"UT": "Rocky Mountain Power", "WY": "Rocky Mountain Power", "ID": "Rocky Mountain Power", "OR": "Pacific Power", "WA": "Pacific Power", "CA": "Pacific Power"},
+    14354: {
+        "UT": "Rocky Mountain Power",
+        "WY": "Rocky Mountain Power",
+        "ID": "Rocky Mountain Power",
+        "OR": "Pacific Power",
+        "WA": "Pacific Power",
+        "CA": "Pacific Power",
+    },
     19876: {"VA": "Dominion Energy Virginia", "NC": "Dominion Energy North Carolina"},
 }
 
-SPELLED_OUT = [(r"'S\b", "'s"), (r"\bE M C\b", "EMC"), (r"\bUt Dt\b", "Utility District"), (r"\bUtils\b", "Utilities"), (r"\bUtil\b", "Utility"),
-               (r"\bDist\b", "District"), (r"\bCoop\b", "Cooperative"), (r"\bElec\b", "Electric"), (r"\bAssn\b", "Association"), (r"\bAep\b", "AEP"),
-               (r"\bDte\b", "DTE"), (r"\bMidamerican\b", "MidAmerican"), (r"\bNorthwestern Energy\b", "NorthWestern Energy")]
+SPELLED_OUT = [
+    (r"'S\b", "'s"),
+    (r"\bE M C\b", "EMC"),
+    (r"\bUt Dt\b", "Utility District"),
+    (r"\bUtils\b", "Utilities"),
+    (r"\bUtil\b", "Utility"),
+    (r"\bDist\b", "District"),
+    (r"\bCoop\b", "Cooperative"),
+    (r"\bElec\b", "Electric"),
+    (r"\bAssn\b", "Association"),
+    (r"\bAep\b", "AEP"),
+    (r"\bDte\b", "DTE"),
+    (r"\bMidamerican\b", "MidAmerican"),
+    (r"\bNorthwestern Energy\b", "NorthWestern Energy"),
+]
 
 # Reporting marks of the railroads that own the most track. Others show their mark.
-RAILROADS = {"UP": "Union Pacific", "BNSF": "BNSF", "CSXT": "CSX", "NS": "Norfolk Southern", "CN": "Canadian National", "CPKC": "CPKC", "AMTK": "Amtrak"}
+RAILROADS = {
+    "UP": "Union Pacific",
+    "BNSF": "BNSF",
+    "CSXT": "CSX",
+    "NS": "Norfolk Southern",
+    "CN": "Canadian National",
+    "CPKC": "CPKC",
+    "AMTK": "Amtrak",
+}
 
 # Virginia's cities stand apart from its counties, and so do these three
 CITIES = {
-    "MD": {"Baltimore city"}, "MO": {"St. Louis city"}, "NV": {"Carson City"},
-    "VA": {"Richmond city", "Franklin city", "Roanoke city", "Fairfax city", "Alexandria", "Bristol", "Buena Vista", "Charlottesville", "Chesapeake",
-           "Colonial Heights", "Covington", "Danville", "Emporia", "Falls Church", "Fredericksburg", "Galax", "Hampton", "Harrisonburg", "Hopewell",
-           "Lexington", "Lynchburg", "Manassas", "Manassas Park", "Martinsville", "Newport News", "Norfolk", "Norton", "Petersburg", "Poquoson",
-           "Portsmouth", "Radford", "Salem", "Staunton", "Suffolk", "Virginia Beach", "Waynesboro", "Williamsburg", "Winchester"},
+    "MD": {"Baltimore city"},
+    "MO": {"St. Louis city"},
+    "NV": {"Carson City"},
+    "VA": {
+        "Richmond city",
+        "Franklin city",
+        "Roanoke city",
+        "Fairfax city",
+        "Alexandria",
+        "Bristol",
+        "Buena Vista",
+        "Charlottesville",
+        "Chesapeake",
+        "Colonial Heights",
+        "Covington",
+        "Danville",
+        "Emporia",
+        "Falls Church",
+        "Fredericksburg",
+        "Galax",
+        "Hampton",
+        "Harrisonburg",
+        "Hopewell",
+        "Lexington",
+        "Lynchburg",
+        "Manassas",
+        "Manassas Park",
+        "Martinsville",
+        "Newport News",
+        "Norfolk",
+        "Norton",
+        "Petersburg",
+        "Poquoson",
+        "Portsmouth",
+        "Radford",
+        "Salem",
+        "Staunton",
+        "Suffolk",
+        "Virginia Beach",
+        "Waynesboro",
+        "Williamsburg",
+        "Winchester",
+    },
 }
 
 
 def county(key: str | None) -> str | None:
-    """"Dallas|TX" to "Dallas County, TX"."""
+    """ "Dallas|TX" to "Dallas County, TX"."""
     if not key:
         return None
     name, state = key.split("|")
@@ -157,7 +223,7 @@ def county(key: str | None) -> str | None:
 
 
 def tidy(name: str) -> str:
-    """"City Of Garland - (Tx)" to "City of Garland"."""
+    """ "City Of Garland - (Tx)" to "City of Garland"."""
     n = re.sub(r"\s+-\s+\([A-Za-z]{2}\)$", "", name)
     n = re.sub(r",?\s+(Inc\.?|LLC)$", "", n, flags=re.I)
     n = re.sub(r"\s+Co-(?!op$)[A-Za-z]{2}$", "", n, flags=re.I)

@@ -8,6 +8,7 @@
 Usage (from the repo root):  python scripts/data/fetch_land.py            all of them
                              python scripts/data/fetch_land.py cover      just one
 """
+
 from __future__ import annotations
 
 import io
@@ -43,12 +44,15 @@ def fetch_cover():
             return "had"
         for attempt in range(4):
             try:
-                with Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY="4"), rasterio.open("/vsicurl/" + COVER.format(lat=lat, lon=-lon)) as r:
+                with (
+                    Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY="4"),
+                    rasterio.open("/vsicurl/" + COVER.format(lat=lat, lon=-lon)) as r,
+                ):
                     np.save(out, r.read(1, out_shape=(9000, 9000)))
                 return "new"
             except rasterio.errors.RasterioIOError as e:
                 if "404" in str(e) or "does not exist" in str(e):
-                    return "sea"          # no tile there, it's all ocean
+                    return "sea"  # no tile there, it's all ocean
                 time.sleep(1 + attempt)
         return "failed"
 
@@ -65,7 +69,7 @@ def fetch_height():
     from shapely.prepared import prep
 
     (OUT / "el").mkdir(parents=True, exist_ok=True)
-    n = 2 ** ZOOM
+    n = 2**ZOOM
     lon_of = lambda x: x / n * 360 - 180
     lat_of = lambda y: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
     col = lambda lon: int((lon + 180) / 360 * n)
@@ -73,7 +77,12 @@ def fetch_height():
     x0, x1, y0, y1 = col(-125), col(-66.7), row(49.6), row(24.3)
     states = json.loads((ROOT / "data" / "app" / "states.json").read_text())["features"]
     land = prep(unary_union([shape(f["geometry"]).buffer(0.05) for f in states]))
-    tiles = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if land.intersects(box(lon_of(x), lat_of(y + 1), lon_of(x + 1), lat_of(y)))]
+    tiles = [
+        (x, y)
+        for y in range(y0, y1 + 1)
+        for x in range(x0, x1 + 1)
+        if land.intersects(box(lon_of(x), lat_of(y + 1), lon_of(x + 1), lat_of(y)))
+    ]
     grid = np.full(((y1 - y0 + 1) * 256, (x1 - x0 + 1) * 256), -9999, np.int16)
     mine, failed = threading.local(), []
 
@@ -86,7 +95,9 @@ def fetch_height():
                 r = mine.web.get(HEIGHT.format(z=ZOOM, x=x, y=y), timeout=20)
                 r.raise_for_status()
                 a = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGB")).astype(np.int32)
-                grid[(y - y0) * 256:(y - y0 + 1) * 256, (x - x0) * 256:(x - x0 + 1) * 256] = np.round(a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768)
+                grid[(y - y0) * 256 : (y - y0 + 1) * 256, (x - x0) * 256 : (x - x0 + 1) * 256] = np.round(
+                    a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+                )
                 return
             except (requests.RequestException, OSError):
                 time.sleep(0.5 * (attempt + 1))
@@ -110,11 +121,32 @@ def fetch_use():
     edge = lambda name: pc.field("bbox", name)
     here = (edge("xmin") > -125) & (edge("xmax") < -66.5) & (edge("ymin") > 24.3) & (edge("ymax") < 49.5)
     big = ((edge("xmax") - edge("xmin")) * (edge("ymax") - edge("ymin"))) > 1.5e-5
-    kinds = ["protected", "military", "park", "golf", "cemetery", "recreation", "education", "residential", "transportation", "aboriginal_land",
-             "medical", "entertainment", "religious", "resource_extraction", "landfill", "campground"]
+    kinds = [
+        "protected",
+        "military",
+        "park",
+        "golf",
+        "cemetery",
+        "recreation",
+        "education",
+        "residential",
+        "transportation",
+        "aboriginal_land",
+        "medical",
+        "entertainment",
+        "religious",
+        "resource_extraction",
+        "landfill",
+        "campground",
+    ]
     works = ["industrial", "works", "warehouse"]
-    for name, theme, keep in (("use", "land_use", pc.field("subtype").isin(kinds) | pc.field("class").isin(works)), ("air", "infrastructure", pc.field("subtype") == "airport")):
-        rows = ds.dataset(f"{OVERTURE}/theme=base/type={theme}/", filesystem=s3).to_table(columns=["subtype", "class", "geometry"], filter=here & big & keep)
+    for name, theme, keep in (
+        ("use", "land_use", pc.field("subtype").isin(kinds) | pc.field("class").isin(works)),
+        ("air", "infrastructure", pc.field("subtype") == "airport"),
+    ):
+        rows = ds.dataset(f"{OVERTURE}/theme=base/type={theme}/", filesystem=s3).to_table(
+            columns=["subtype", "class", "geometry"], filter=here & big & keep
+        )
         pq.write_table(rows, OUT / "ov" / f"{name}.parquet")
         print(f"{name}: {rows.num_rows} areas")
 

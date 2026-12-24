@@ -20,6 +20,7 @@ Usage (from the repo root):
   python3 scripts/build_serving.py --check   also tests it: hides each substation, asks who serves
                                              that spot, and compares the answer with its owner
 """
+
 import csv, json, math, re, sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -43,19 +44,55 @@ GENERIC = set(
 )
 # Operators mapped under a brand name the territory file doesn't use
 BRANDS = {
-    "aep ohio": "ohio", "aes indiana": "indianapolis", "aes ohio": "dayton", "alliant energy": "alliant interstate",
-    "ameren missouri": "union", "aps": "arizona", "bge": "baltimore", "comed": "commonwealth", "coned": "consolidated",
-    "cps energy": "antonio", "dte energy": "dte", "eversource": "eversource nstar", "fpl": "florida",
-    "illuminating company": "cleveland", "jacksonville electric authority": "jea jacksonville", "jcp&l": "jersey",
-    "jea": "jea jacksonville", "kub": "knoxville", "ladwp": "angeles", "lipa": "long", "met-ed": "metropolitan",
-    "montana-dakota utilities": "mdu", "national grid": "niagara massachusetts narragansett grid", "nipsco": "northern",
-    "nv energy": "nevada sierra", "nyseg": "york", "pacific power": "pacificorp", "penelec": "pennsylvania",
-    "pepco": "potomac", "pg&e": "pacific", "pge": "portland", "pse&g": "service", "pseg long island": "long",
-    "rg&e": "rochester", "rhode island energy": "narragansett rhode", "rocky mountain power": "pacificorp",
-    "smud": "sacramento", "srp": "salt", "teco": "tampa", "xcel energy": "xcel",
+    "aep ohio": "ohio",
+    "aes indiana": "indianapolis",
+    "aes ohio": "dayton",
+    "alliant energy": "alliant interstate",
+    "ameren missouri": "union",
+    "aps": "arizona",
+    "bge": "baltimore",
+    "comed": "commonwealth",
+    "coned": "consolidated",
+    "cps energy": "antonio",
+    "dte energy": "dte",
+    "eversource": "eversource nstar",
+    "fpl": "florida",
+    "illuminating company": "cleveland",
+    "jacksonville electric authority": "jea jacksonville",
+    "jcp&l": "jersey",
+    "jea": "jea jacksonville",
+    "kub": "knoxville",
+    "ladwp": "angeles",
+    "lipa": "long",
+    "met-ed": "metropolitan",
+    "montana-dakota utilities": "mdu",
+    "national grid": "niagara massachusetts narragansett grid",
+    "nipsco": "northern",
+    "nv energy": "nevada sierra",
+    "nyseg": "york",
+    "pacific power": "pacificorp",
+    "penelec": "pennsylvania",
+    "pepco": "potomac",
+    "pg&e": "pacific",
+    "pge": "portland",
+    "pse&g": "service",
+    "pseg long island": "long",
+    "rg&e": "rochester",
+    "rhode island energy": "narragansett rhode",
+    "rocky mountain power": "pacificorp",
+    "smud": "sacramento",
+    "srp": "salt",
+    "teco": "tampa",
+    "xcel energy": "xcel",
 }
 # Capacity map utilities by their EIA number
-CAPACITY_IDS = {"SCE": 17609, "Con Edison": 4226, "National Grid": 13573, "National Grid MA": 11804, "Rhode Island Energy": 13214}
+CAPACITY_IDS = {
+    "SCE": 17609,
+    "Con Edison": 4226,
+    "National Grid": 13573,
+    "National Grid MA": 11804,
+    "Rhode Island Energy": 13214,
+}
 
 
 def words(name):
@@ -85,9 +122,12 @@ def main():
         if not row["operator"]:
             continue
         lon, lat = float(row["lon"]), float(row["lat"])
-        found = [int(i) for i in tree.query(Point(lon, lat), predicate="within")
-                 if props[i]["type"] not in WHOLESALE
-                 and any(matches(o, names[i], holdings[i]) for o in re.split("[;/]", row["operator"]))]
+        found = [
+            int(i)
+            for i in tree.query(Point(lon, lat), predicate="within")
+            if props[i]["type"] not in WHOLESALE
+            and any(matches(o, names[i], holdings[i]) for o in re.split("[;/]", row["operator"]))
+        ]
         if not found:
             unmatched[row["operator"]] += 1
         for i in found:
@@ -121,12 +161,19 @@ def main():
             averages[row["state"]] = cents
 
     proof = sorted(set(proof))
-    out = {"source": "OpenStreetMap substation operators and the utilities' own capacity maps",
-           "x": [p[0] for p in proof], "y": [p[1] for p in proof], "u": [p[2] for p in proof],
-           "prices": prices, "averages": averages}
+    out = {
+        "source": "OpenStreetMap substation operators and the utilities' own capacity maps",
+        "x": [p[0] for p in proof],
+        "y": [p[1] for p in proof],
+        "u": [p[2] for p in proof],
+        "prices": prices,
+        "averages": averages,
+    }
     (APP / "serving.json").write_text(json.dumps(out, separators=(",", ":")))
-    print(f"serving.json: {len(proof)} points for {len({p[2] for p in proof})} utilities, "
-          f"{(APP / 'serving.json').stat().st_size / 1e6:.2f} MB")
+    print(
+        f"serving.json: {len(proof)} points for {len({p[2] for p in proof})} utilities, "
+        f"{(APP / 'serving.json').stat().st_size / 1e6:.2f} MB"
+    )
     if skipped:
         print("capacity utilities with no territory:", dict(skipped))
     if "--check" in sys.argv:
@@ -148,8 +195,10 @@ def check(local):
         old += min(here, key=lambda i: s.props[i]["area"]) in owners
         by_sure[sure][0] += pick in owners
         by_sure[sure][1] += 1
-    print(f"{tested} substations in overlapping territories: right {100 * right / tested:.1f}% of the time, "
-          f"smallest territory was right {100 * old / tested:.1f}%")
+    print(
+        f"{tested} substations in overlapping territories: right {100 * right / tested:.1f}% of the time, "
+        f"smallest territory was right {100 * old / tested:.1f}%"
+    )
     for sure, (ok, n) in sorted(by_sure.items()):
         print(f"  {'sure' if sure else 'not sure'}: right {100 * ok / n:.1f}% of {n}")
 

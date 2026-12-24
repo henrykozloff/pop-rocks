@@ -7,9 +7,11 @@ Writes ica_small_1.csv (and _2, _3 if needed, each under 25 MB) next to the shap
 midpoint (lon, lat) and the circuit and load capacity columns. Plain Python,
 nothing to install.
 """
+
 import csv, glob, os, struct, sys
 
 KEEP_WORDS = ("ICA_", "UNIFORM", "MOST_LIMIT", "CIRCUIT_NA", "PHASE", "CIRCUIT_VO", "SUBSTATION", "SUBSTATI_1")
+
 
 def dbf_rows(path):
     with open(path, "rb") as f:
@@ -30,9 +32,10 @@ def dbf_rows(path):
                 break
             pos, out = 1, []
             for _, _, size in fields:
-                out.append(rec[pos:pos + size].decode("utf-8", "replace").strip())
+                out.append(rec[pos : pos + size].decode("utf-8", "replace").strip())
                 pos += size
             yield out
+
 
 def shp_midpoints(path):
     with open(path, "rb") as f:
@@ -50,8 +53,9 @@ def shp_midpoints(path):
             nparts, npts = struct.unpack("<ii", body[36:44])
             start = 44 + 4 * nparts
             mid = npts // 2
-            x, y = struct.unpack("<2d", body[start + 16 * mid:start + 16 * mid + 16])
+            x, y = struct.unpack("<2d", body[start + 16 * mid : start + 16 * mid + 16])
             yield (x, y)
+
 
 def main():
     if len(sys.argv) > 1:
@@ -105,6 +109,7 @@ def main():
         ff.write("\n".join(names))
     print(f"Done: {count} rows, {len(keep)} columns -> {out}")
     print("Also wrote ica_fields.txt with every column name.")
+
 
 if __name__ == "__main__":
     main()

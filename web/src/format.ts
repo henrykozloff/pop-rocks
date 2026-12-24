@@ -18,6 +18,20 @@ export function hour(h: number) {
   return `${t % 12 || 12} ${t < 12 ? "AM" : "PM"}`;
 }
 
-export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
-export const miles = (mi: number) => (mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`);
+export const miles = (mi: number) =>
+  mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;

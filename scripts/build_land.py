@@ -13,6 +13,7 @@ under any spot: how much is open, how steep it is, and whether it is protected o
 Usage (from the repo root):  python scripts/build_land.py
   writes data/raw/land/pads.npz (for build_sites.py) and data/app/land.npz (for the app)
 """
+
 from __future__ import annotations
 
 import json
@@ -27,20 +28,37 @@ ROOT = Path(__file__).resolve().parents[1]
 LAND = ROOT / "data" / "raw" / "land"
 APP = ROOT / "data" / "app"
 
-TILE = 3                      # WorldCover tiles are 3 degrees wide
-PX = 9000                     # pixels across a tile at 40 m
-STEP = TILE / PX              # degrees per pixel
+TILE = 3  # WorldCover tiles are 3 degrees wide
+PX = 9000  # pixels across a tile at 40 m
+STEP = TILE / PX  # degrees per pixel
 M_PER_DEG = 111_320.0
 NORTH, SOUTH, WEST, EAST = 51, 24, -126, -66
-MARGIN = 170                  # pixels borrowed from the tiles next door, so edges aren't cut
-REACH_M = 3200                # two miles
-PADS_M = (1200, 800, 500)     # sides of the squares tried, largest first: 356, 158 and 62 acres
+MARGIN = 170  # pixels borrowed from the tiles next door, so edges aren't cut
+REACH_M = 3200  # two miles
+PADS_M = (1200, 800, 500)  # sides of the squares tried, largest first: 356, 158 and 62 acres
 MIN_OPEN = 0.95
-COARSE = 20                   # pixels to a side of the app's coarse cells, about half a mile
-MAX_SLOPE = 2.5               # percent
-OPEN = (20, 30, 40, 60)       # scrub, grass, crops, bare ground
-BLOCKED = {"protected", "military", "park", "golf", "cemetery", "recreation", "education", "residential", "aboriginal_land",
-           "medical", "entertainment", "religious", "resource_extraction", "landfill", "campground", "airport", "transportation"}
+COARSE = 20  # pixels to a side of the app's coarse cells, about half a mile
+MAX_SLOPE = 2.5  # percent
+OPEN = (20, 30, 40, 60)  # scrub, grass, crops, bare ground
+BLOCKED = {
+    "protected",
+    "military",
+    "park",
+    "golf",
+    "cemetery",
+    "recreation",
+    "education",
+    "residential",
+    "aboriginal_land",
+    "medical",
+    "entertainment",
+    "religious",
+    "resource_extraction",
+    "landfill",
+    "campground",
+    "airport",
+    "transportation",
+}
 
 
 def tile_name(lat: int, lon: int) -> Path:
@@ -61,7 +79,7 @@ def mosaic(lat: int, lon: int) -> np.ndarray:
             rs, re = max(r0, 0), min(r0 + PX, n)
             cs, ce = max(c0, 0), min(c0 + PX, n)
             if rs < re and cs < ce:
-                out[rs:re, cs:ce] = a[rs - r0:re - r0, cs - c0:ce - c0]
+                out[rs:re, cs:ce] = a[rs - r0 : re - r0, cs - c0 : ce - c0]
     return out
 
 
@@ -97,7 +115,11 @@ def land_use(lat: int, lon: int, shape, transform):
     masks = []
     for tree in polygons():
         geoms = tree.geometries[tree.query(area, predicate="intersects")]
-        masks.append(rasterize(geoms, shape, transform=transform, all_touched=True, dtype=np.uint8) if len(geoms) else np.zeros(shape, np.uint8))
+        masks.append(
+            rasterize(geoms, shape, transform=transform, all_touched=True, dtype=np.uint8)
+            if len(geoms)
+            else np.zeros(shape, np.uint8)
+        )
     return masks
 
 
@@ -122,7 +144,7 @@ def box_mean(a: np.ndarray, h: int, w: int) -> np.ndarray:
     out = np.zeros(a.shape, np.float32)
     t = (s[h:, w:] - s[:-h, w:] - s[h:, :-w] + s[:-h, :-w]) / (h * w)
     r, c = h // 2, w // 2
-    out[r:r + t.shape[0], c:c + t.shape[1]] = t
+    out[r : r + t.shape[0], c : c + t.shape[1]] = t
     return out
 
 
@@ -159,20 +181,28 @@ def work(args):
     slope = slope[np.ix_(yy, xx)].astype(np.float32)
 
     # The coarse copy for the app. One byte a cell: open share in eighths, steepness in quarters, blocked or not
-    k, inner = COARSE, np.s_[MARGIN:MARGIN + PX, MARGIN:MARGIN + PX]
+    k, inner = COARSE, np.s_[MARGIN : MARGIN + PX, MARGIN : MARGIN + PX]
     shrink = lambda a: a[inner].reshape(PX // k, k, PX // k, k).mean((1, 3), dtype=np.float32)
     open_share, steep_cell, block_share = shrink(np.isin(cover, OPEN)), shrink(np.minimum(slope, 20)), shrink(blocked)
-    coarse = (np.minimum(open_share * 8, 7).astype(np.uint8) | (np.digitize(steep_cell, (2.5, 5, 10)).astype(np.uint8) << 3)
-              | ((block_share > 0.5).astype(np.uint8) << 5) | ((shrink(cover == 80) > 0.5).astype(np.uint8) << 6))
+    coarse = (
+        np.minimum(open_share * 8, 7).astype(np.uint8)
+        | (np.digitize(steep_cell, (2.5, 5, 10)).astype(np.uint8) << 3)
+        | ((block_share > 0.5).astype(np.uint8) << 5)
+        | ((shrink(cover == 80) > 0.5).astype(np.uint8) << 6)
+    )
 
     # Distance to the nearest industrial land, on every fourth pixel to keep it light
     few = industrial[::4, ::4]
-    ind_m = distance_transform_edt(few == 0, sampling=(my * 4, mx * 4)).astype(np.float32) if few.any() else np.full(few.shape, 99_999, np.float32)
+    ind_m = (
+        distance_transform_edt(few == 0, sampling=(my * 4, mx * 4)).astype(np.float32)
+        if few.any()
+        else np.full(few.shape, 99_999, np.float32)
+    )
 
     sizes = [(side, max(1, round(side / my)), max(1, round(side / mx))) for side in PADS_M]
-    er, ec = sizes[0][1] // 2 + 1, sizes[0][2] // 2 + 1        # extra pixels so a pad at the edge of reach is whole
+    er, ec = sizes[0][1] // 2 + 1, sizes[0][2] // 2 + 1  # extra pixels so a pad at the edge of reach is whole
     rr, rc = int(REACH_M / my), int(REACH_M / mx)
-    dy, dx = np.mgrid[-rr:rr + 1, -rc:rc + 1]
+    dy, dx = np.mgrid[-rr : rr + 1, -rc : rc + 1]
     dist = np.hypot(dy * my, dx * mx)
 
     out = []
@@ -182,7 +212,12 @@ def work(args):
         if r0 < 0 or c0 < 0 or r1 > cover.shape[0] or c1 > cover.shape[1]:
             continue
         o, sl = is_open[r0:r1, c0:c1], slope[r0:r1, c0:c1]
-        ind = ind_m[np.ix_((np.arange(r - rr, r + rr + 1) // 4).clip(0, ind_m.shape[0] - 1), (np.arange(c - rc, c + rc + 1) // 4).clip(0, ind_m.shape[1] - 1))]
+        ind = ind_m[
+            np.ix_(
+                (np.arange(r - rr, r + rr + 1) // 4).clip(0, ind_m.shape[0] - 1),
+                (np.arange(c - rc, c + rc + 1) // 4).clip(0, ind_m.shape[1] - 1),
+            )
+        ]
         inner = np.s_[er:-er, ec:-ec]
         for side, ph, pw in sizes:
             share, steep = box_mean(o, ph, pw)[inner], box_mean(sl, ph, pw)[inner]
@@ -194,8 +229,19 @@ def work(args):
             cost = np.where(good, dist + 350 * steep + 0.15 * np.minimum(ind, 8000), np.inf)
             k = np.unravel_index(int(cost.argmin()), cost.shape)
             pr, pc = r - rr + k[0], c - rc + k[1]
-            kinds = np.bincount(cover[pr - 3:pr + 4, pc - 3:pc + 4].ravel(), minlength=100)
-            out.append((i, west + (pc + 0.5) * STEP, north - (pr + 0.5) * STEP, side, float(share[k]), float(steep[k]), float(ind[k]), int(kinds.argmax())))
+            kinds = np.bincount(cover[pr - 3 : pr + 4, pc - 3 : pc + 4].ravel(), minlength=100)
+            out.append(
+                (
+                    i,
+                    west + (pc + 0.5) * STEP,
+                    north - (pr + 0.5) * STEP,
+                    side,
+                    float(share[k]),
+                    float(steep[k]),
+                    float(ind[k]),
+                    int(kinds.argmax()),
+                )
+            )
             break
     return lat, lon, out, coarse
 
@@ -209,19 +255,35 @@ def main():
     for i in keep:
         lon, lat = xy[i]
         jobs.setdefault((int(lat // TILE * TILE), int(lon // TILE * TILE)), []).append((int(i), lon, lat))
-    tasks = [(lat, lon, subs) for (lat, lon), subs in sorted(jobs.items(), key=lambda j: -len(j[1])) if tile_name(lat, lon).exists()]
+    tasks = [
+        (lat, lon, subs)
+        for (lat, lon), subs in sorted(jobs.items(), key=lambda j: -len(j[1]))
+        if tile_name(lat, lon).exists()
+    ]
     print(f"{len(keep)} substations in {len(tasks)} tiles", flush=True)
-    per = PX // TILE // COARSE     # coarse cells to a degree
+    per = PX // TILE // COARSE  # coarse cells to a degree
     coarse = np.zeros(((NORTH - SOUTH) * per, (EAST - WEST) * per), np.uint8)
     t, rows = time.time(), []
     with ProcessPoolExecutor(3, max_tasks_per_child=None) as pool:
         for n, (lat, lon, out, cells) in enumerate(pool.map(work, tasks)):
             rows += out
             r, c = (NORTH - TILE - lat) * per, (lon - WEST) * per
-            coarse[r:r + cells.shape[0], c:c + cells.shape[1]] = cells
+            coarse[r : r + cells.shape[0], c : c + cells.shape[1]] = cells
             if n % 10 == 0:
                 print(f"  {n + 1}/{len(tasks)} tiles, {len(rows)} pads, {time.time() - t:.0f} s", flush=True)
-    a = np.array(rows, dtype=[("sub", int), ("lon", float), ("lat", float), ("side", int), ("open", float), ("slope", float), ("industrial_m", float), ("cover", int)])
+    a = np.array(
+        rows,
+        dtype=[
+            ("sub", int),
+            ("lon", float),
+            ("lat", float),
+            ("side", int),
+            ("open", float),
+            ("slope", float),
+            ("industrial_m", float),
+            ("cover", int),
+        ],
+    )
     np.savez(LAND / "pads.npz", pads=a)
     np.savez_compressed(APP / "land.npz", cells=coarse, north=NORTH, west=WEST, per=per)
     print(f"{len(a)} pads: " + ", ".join(f"{(a['side'] == s).sum()} of {s} m" for s in PADS_M))

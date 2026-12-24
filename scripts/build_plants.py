@@ -12,6 +12,7 @@ Operating plants come from the Operating sheet (in service, on standby, or out
 of service but expected back). Planned plants come from the Planned sheet and
 carry their planned online month and how far along they are.
 """
+
 import csv, json, re
 from pathlib import Path
 
@@ -27,13 +28,43 @@ COVERED = set(
 
 # EIA energy source codes, grouped into the fuels the app knows.
 FUEL = {
-    "NG": "Gas", "OG": "Gas", "BFG": "Gas", "PG": "Gas",
-    "BIT": "Coal", "SUB": "Coal", "LIG": "Coal", "ANT": "Coal", "RC": "Coal", "WC": "Coal", "SC": "Coal", "SGC": "Coal",
-    "DFO": "Oil", "RFO": "Oil", "JF": "Oil", "KER": "Oil", "WO": "Oil", "PC": "Oil", "SGP": "Oil",
-    "NUC": "Nuclear", "WAT": "Hydro", "GEO": "Geothermal",
-    "SUN": "Solar", "WND": "Wind", "MWH": "Storage",
-    "AB": "Biomass", "BLQ": "Biomass", "LFG": "Biomass", "MSB": "Biomass", "MSN": "Biomass", "MSW": "Biomass",
-    "OBG": "Biomass", "OBL": "Biomass", "OBS": "Biomass", "SLW": "Biomass", "TDF": "Biomass", "WDL": "Biomass",
+    "NG": "Gas",
+    "OG": "Gas",
+    "BFG": "Gas",
+    "PG": "Gas",
+    "BIT": "Coal",
+    "SUB": "Coal",
+    "LIG": "Coal",
+    "ANT": "Coal",
+    "RC": "Coal",
+    "WC": "Coal",
+    "SC": "Coal",
+    "SGC": "Coal",
+    "DFO": "Oil",
+    "RFO": "Oil",
+    "JF": "Oil",
+    "KER": "Oil",
+    "WO": "Oil",
+    "PC": "Oil",
+    "SGP": "Oil",
+    "NUC": "Nuclear",
+    "WAT": "Hydro",
+    "GEO": "Geothermal",
+    "SUN": "Solar",
+    "WND": "Wind",
+    "MWH": "Storage",
+    "AB": "Biomass",
+    "BLQ": "Biomass",
+    "LFG": "Biomass",
+    "MSB": "Biomass",
+    "MSN": "Biomass",
+    "MSW": "Biomass",
+    "OBG": "Biomass",
+    "OBL": "Biomass",
+    "OBS": "Biomass",
+    "SLW": "Biomass",
+    "TDF": "Biomass",
+    "WDL": "Biomass",
     "WDS": "Biomass",
 }
 
@@ -90,9 +121,22 @@ def build(rows, planned):
             continue
         fuel = FUEL.get((r["Energy Source Code"] or "").strip(), "Other")
         key = (int(pid), fuel)
-        g = groups.setdefault(key, {"id": int(pid), "name": r["Plant Name"].strip(), "fuel": fuel, "mw": 0.0, "mwh": 0.0,
-                                    "state": st, "operator": (r["Entity Name"] or "").strip() or None,
-                                    "lon": lon, "lat": lat, "dates": [], "stages": []})
+        g = groups.setdefault(
+            key,
+            {
+                "id": int(pid),
+                "name": r["Plant Name"].strip(),
+                "fuel": fuel,
+                "mw": 0.0,
+                "mwh": 0.0,
+                "state": st,
+                "operator": (r["Entity Name"] or "").strip() or None,
+                "lon": lon,
+                "lat": lat,
+                "dates": [],
+                "stages": [],
+            },
+        )
         g["mw"] += mw
         g["mwh"] += num(r.get("Nameplate Energy Capacity (MWh)") or "") or 0
         y = num(r["Planned Operation Year" if planned else "Operating Year"] or "")
@@ -104,8 +148,14 @@ def build(rows, planned):
 
     feats = []
     for g in groups.values():
-        p = {"id": g["id"], "name": g["name"], "mw": round(g["mw"], 1), "fuel": g["fuel"], "state": g["state"],
-             "operator": g["operator"]}
+        p = {
+            "id": g["id"],
+            "name": g["name"],
+            "mw": round(g["mw"], 1),
+            "fuel": g["fuel"],
+            "state": g["state"],
+            "operator": g["operator"],
+        }
         first = min(g["dates"]) if g["dates"] else None
         p["year"] = first[0] if first else None
         if g["fuel"] == "Storage" and g["mwh"] > 0:
@@ -114,21 +164,32 @@ def build(rows, planned):
             # The first unit's online month, and the stage of the unit furthest along.
             p["plan"] = f"{first[0]}-{first[1]:02d}" if first else None
             p["stage"] = STAGE[list(STAGE)[min(g["stages"])]]
-        feats.append({"type": "Feature", "properties": p,
-                      "geometry": {"type": "Point", "coordinates": [round(g["lon"], 4), round(g["lat"], 4)]}})
+        feats.append(
+            {
+                "type": "Feature",
+                "properties": p,
+                "geometry": {"type": "Point", "coordinates": [round(g["lon"], 4), round(g["lat"], 4)]},
+            }
+        )
     return feats
 
 
 def main():
     operating = build(read("eia860m_operating.csv"), planned=False)
     planned = build(read("eia860m_planned.csv"), planned=True)
-    feats = sorted(operating, key=lambda f: -f["properties"]["mw"]) + sorted(planned, key=lambda f: -f["properties"]["mw"])
-    (OUT / "plants.json").write_text(json.dumps({"type": "FeatureCollection", "features": feats}, separators=(",", ":")))
+    feats = sorted(operating, key=lambda f: -f["properties"]["mw"]) + sorted(
+        planned, key=lambda f: -f["properties"]["mw"]
+    )
+    (OUT / "plants.json").write_text(
+        json.dumps({"type": "FeatureCollection", "features": feats}, separators=(",", ":"))
+    )
 
     plants = len({f["properties"]["id"] for f in operating})
     gw = lambda fs, fuel=None: sum(f["properties"]["mw"] for f in fs if fuel in (None, f["properties"]["fuel"])) / 1000
-    print(f"plants.json: {plants} operating plants ({len(operating)} plant and fuel dots, {gw(operating):.0f} GW), "
-          f"{len(planned)} planned ({gw(planned):.0f} GW), {(OUT / 'plants.json').stat().st_size / 1e6:.2f} MB")
+    print(
+        f"plants.json: {plants} operating plants ({len(operating)} plant and fuel dots, {gw(operating):.0f} GW), "
+        f"{len(planned)} planned ({gw(planned):.0f} GW), {(OUT / 'plants.json').stat().st_size / 1e6:.2f} MB"
+    )
     for fuel in ("Solar", "Storage", "Wind", "Gas"):
         print(f"  {fuel}: {gw(operating, fuel):.1f} GW operating, {gw(planned, fuel):.1f} GW planned")
 

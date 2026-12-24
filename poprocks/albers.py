@@ -1,5 +1,6 @@
 """The flat map's projection: Albers equal area for the lower 48 (EPSG:5070), in kilometers, moved so
 the middle of the country is near zero. web/src/geo.ts has the same formulas for clicks and markers."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -8,7 +9,7 @@ A, F = 6378.137, 1 / 298.257222101
 E2 = 2 * F - F * F
 E = np.sqrt(E2)
 LAT0, LAT1, LAT2, LON0 = np.radians([23, 29.5, 45.5, -96])
-NORTH_KM = 1600          # taken off every y, so the map's middle sits at zero
+NORTH_KM = 1600  # taken off every y, so the map's middle sits at zero
 
 
 def _q(p):
@@ -39,5 +40,7 @@ def unproject(x, y):
     p = np.arcsin(q / 2)
     for _ in range(4):
         s = np.sin(p)
-        p = p + (1 - E2 * s * s) ** 2 / (2 * np.cos(p)) * (q / (1 - E2) - s / (1 - E2 * s * s) + np.log((1 - E * s) / (1 + E * s)) / (2 * E))
+        p = p + (1 - E2 * s * s) ** 2 / (2 * np.cos(p)) * (
+            q / (1 - E2) - s / (1 - E2 * s * s) + np.log((1 - E * s) / (1 + E * s)) / (2 * E)
+        )
     return np.degrees(LON0 + theta / N), np.degrees(p)

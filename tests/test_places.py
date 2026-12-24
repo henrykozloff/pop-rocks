@@ -1,11 +1,18 @@
 """The search box: towns, states, ZIP codes and coordinates."""
+
 import pytest
 
 
-@pytest.mark.parametrize("typed, label, lat, lon", [
-    ("dallas", "Dallas, TX", 32.78, -96.8), ("dallas tx", "Dallas, TX", 32.78, -96.8), ("St. Louis, MO", "St. Louis, MO", 38.63, -90.2),
-    ("columbus, ohio", "Columbus, OH", 39.96, -83.0), ("20147", "20147", 39.04, -77.48),
-])
+@pytest.mark.parametrize(
+    "typed, label, lat, lon",
+    [
+        ("dallas", "Dallas, TX", 32.78, -96.8),
+        ("dallas tx", "Dallas, TX", 32.78, -96.8),
+        ("St. Louis, MO", "St. Louis, MO", 38.63, -90.2),
+        ("columbus, ohio", "Columbus, OH", 39.96, -83.0),
+        ("20147", "20147", 39.04, -77.48),
+    ],
+)
 def test_finds_towns_and_zip_codes(engine, typed, label, lat, lon):
     best = engine.places.search(typed)[0]
     assert best["label"] == label
@@ -26,7 +33,10 @@ def test_nonsense_finds_nothing(engine):
     assert engine.places.search("zzzzqqq") == [] and engine.places.search("") == []
 
 
-@pytest.mark.parametrize("typed, states", [("OH, IN and Kentucky", ["IN", "KY", "OH"]), ("ohio and indiana", ["IN", "OH"]), ("texas", ["TX"])])
+@pytest.mark.parametrize(
+    "typed, states",
+    [("OH, IN and Kentucky", ["IN", "KY", "OH"]), ("ohio and indiana", ["IN", "OH"]), ("texas", ["TX"])],
+)
 def test_reads_several_states(engine, typed, states):
     assert sorted(engine.places.search(typed)[0]["states"]) == states
 

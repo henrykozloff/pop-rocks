@@ -19,11 +19,25 @@ export type Box = { x: number; y: number; z: number; w: number; h: number; d: nu
 // Many boxes in one draw. `fill` is how solid the faces look, `edge` how bright the lines are.
 export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px = 1.1 } = {}) {
   const geo = new THREE.BoxGeometry(1, 1, 1);
-  const system = new Float32Array(list.length), size = new Float32Array(list.length * 3), m = new THREE.Matrix4();
-  const mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uFill: { value: fill }, uEdge: { value: edge }, uPx: { value: px }, uLevel: { value: 1 } },
-    vertexShader: /* glsl */ `
+  const system = new Float32Array(list.length),
+    size = new Float32Array(list.length * 3),
+    m = new THREE.Matrix4();
+  const mesh = new THREE.InstancedMesh(
+    geo,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        ...shared,
+        uColor: { value: new THREE.Color(color) },
+        uFill: { value: fill },
+        uEdge: { value: edge },
+        uPx: { value: px },
+        uLevel: { value: 1 },
+      },
+      vertexShader: /* glsl */ `
       attribute float system; attribute vec3 size;
       varying vec3 vIn, vSize; varying float vY, vSystem;
       void main() {
@@ -32,7 +46,7 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
         vY = w.y;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       uniform vec3 uColor; uniform float uFill, uEdge, uPx, uScan, uLevel;
       varying vec3 vIn, vSize; varying float vY, vSystem;
       ${DIM}
@@ -49,7 +63,9 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
         float scan = exp(-(uScan - vY) * 0.35) * 1.5;
         gl_FragColor = vec4(uColor * (line * uEdge + uFill + scan * 0.35) * focus(vSystem), 1.0);
       }`,
-  }), list.length);
+    }),
+    list.length,
+  );
   list.forEach((b, i) => {
     mesh.setMatrixAt(i, m.makeScale(b.w, b.h, b.d).setPosition(b.x, b.y + b.h / 2, b.z));
     system[i] = b.system ?? -2;
@@ -63,8 +79,13 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
 
 // Robot arms: a base and two bones that keep working, each a little out of step with the next.
 export function arms(at: [number, number][], system: number, color: string) {
-  const bones = [[0, 1.1, 1.6], [1, 0.45, 3], [2, 0.35, 2.6]]; // which one, width, length
-  const pos: number[] = [], bone: number[] = [];
+  const bones = [
+    [0, 1.1, 1.6],
+    [1, 0.45, 3],
+    [2, 0.35, 2.6],
+  ]; // which one, width, length
+  const pos: number[] = [],
+    bone: number[] = [];
   for (const [b, w, h] of bones) {
     const e = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, w).translate(0, h / 2, 0)).getAttribute("position");
     for (let i = 0; i < e.count; i++) {
@@ -79,10 +100,14 @@ export function arms(at: [number, number][], system: number, color: string) {
   at.forEach(([x, z], i) => off.push(x - 1.5, z, i * 1.7, x + 1.5, z, i * 1.7 + 2.4));
   geo.setAttribute("spot", new THREE.InstancedBufferAttribute(new Float32Array(off), 3));
   geo.instanceCount = at.length * 2;
-  const lines = new THREE.LineSegments(geo, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uSystem: { value: system } },
-    vertexShader: /* glsl */ `
+  const lines = new THREE.LineSegments(
+    geo,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uSystem: { value: system } },
+      vertexShader: /* glsl */ `
       attribute float bone; attribute vec3 spot; uniform float uTime; varying float vY, vNear;
       mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
       void main() {
@@ -98,9 +123,10 @@ export function arms(at: [number, number][], system: number, color: string) {
         gl_Position = projectionMatrix * viewMatrix * w;
         vNear = clamp(130.0 / gl_Position.w, 0.10, 0.9);
       }`,
-    fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan, uSystem; varying float vY, vNear; ${DIM}
+      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan, uSystem; varying float vY, vNear; ${DIM}
       void main() { if (vY > uScan) discard; gl_FragColor = vec4(uColor * vNear * focus(uSystem), 1.0); }`,
-  }));
+    }),
+  );
   lines.frustumCulled = false;
   return lines;
 }
@@ -108,13 +134,26 @@ export function arms(at: [number, number][], system: number, color: string) {
 // A tube that carries power. Pulses run along it: the more megawatts, the faster, thicker and brighter.
 export class Flow {
   mesh: THREE.Mesh;
-  private u = { uColor: { value: new THREE.Color() }, uPower: { value: 0 }, uPhase: { value: 0 }, uSystem: { value: -2 }, uWide: { value: 1 }, uGap: { value: 40 } };
+  private u = {
+    uColor: { value: new THREE.Color() },
+    uPower: { value: 0 },
+    uPhase: { value: 0 },
+    uSystem: { value: -2 },
+    uWide: { value: 1 },
+    uGap: { value: 40 },
+  };
 
   // `full` is the megawatts that would light it all the way up
-  constructor(path: THREE.Vector3[], color: string, private full: number, { system = -2, wide = 1, gap = 40 } = {}) {
+  constructor(
+    path: THREE.Vector3[],
+    color: string,
+    private full: number,
+    { system = -2, wide = 1, gap = 40 } = {},
+  ) {
     const curve = new THREE.CurvePath<THREE.Vector3>();
     for (let i = 1; i < path.length; i++) curve.add(new THREE.LineCurve3(path[i - 1], path[i]));
-    const length = curve.getLength(), steps = Math.max(8, Math.min(400, Math.round(length / 4)));
+    const length = curve.getLength(),
+      steps = Math.max(8, Math.min(400, Math.round(length / 4)));
     const geo = new THREE.TubeGeometry(curve, steps, 1, 6);
     const along = new Float32Array(geo.getAttribute("uv").count);
     for (let i = 0; i < along.length; i++) along[i] = geo.getAttribute("uv").getX(i) * length;
@@ -123,10 +162,14 @@ export class Flow {
     this.u.uSystem.value = system;
     this.u.uWide.value = wide;
     this.u.uGap.value = gap;
-    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { ...shared, ...this.u },
-      vertexShader: /* glsl */ `
+    this.mesh = new THREE.Mesh(
+      geo,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { ...shared, ...this.u },
+        vertexShader: /* glsl */ `
         attribute float along; uniform float uPower, uWide; varying float vAlong, vY;
         void main() {
           vAlong = along;
@@ -137,7 +180,7 @@ export class Flow {
           vY = w.y;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
-      fragmentShader: /* glsl */ `
+        fragmentShader: /* glsl */ `
         uniform vec3 uColor; uniform float uPower, uPhase, uSystem, uGap, uScan; varying float vAlong, vY; ${DIM}
         void main() {
           if (vY > uScan) discard;
@@ -147,7 +190,8 @@ export class Flow {
           float on = smoothstep(0.0, 0.04, abs(uPower));
           gl_FragColor = vec4(uColor * (0.13 + on * (0.22 + 1.5 * head)) * focus(uSystem), 1.0);
         }`,
-    }));
+      }),
+    );
     this.mesh.frustumCulled = false;
   }
 
@@ -159,17 +203,23 @@ export class Flow {
   carry(mw: number, dt: number) {
     const p = Math.max(-1, Math.min(1, mw / this.full));
     this.u.uPower.value = p;
-    this.u.uPhase.value += dt * Math.sign(p) * (0.25 + 1.5 * Math.abs(p)) * (40 / this.u.uGap.value) * (Math.abs(p) > 0.002 ? 1 : 0);
+    this.u.uPhase.value +=
+      dt * Math.sign(p) * (0.25 + 1.5 * Math.abs(p)) * (40 / this.u.uGap.value) * (Math.abs(p) > 0.002 ? 1 : 0);
   }
 }
 
 // Fine lines every bay and every hundred meters, fading out toward the edge.
 export function floor(size: number, bay: number, color: string) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uColor: { value: new THREE.Color(color) }, uBay: { value: bay }, uSize: { value: size } },
-    vertexShader: /* glsl */ `varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Color(color) }, uBay: { value: bay }, uSize: { value: size } },
+      vertexShader: /* glsl */ `varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
       uniform vec3 uColor; uniform float uBay, uSize; varying vec2 vAt;
       float grid(float step) {
         vec2 g = abs(fract(vAt / step - 0.5) - 0.5) * step, w = fwidth(vAt);
@@ -180,7 +230,8 @@ export function floor(size: number, bay: number, color: string) {
         float r = length(vAt) / (uSize * 0.5);
         gl_FragColor = vec4(uColor * (grid(uBay) * 0.045 + grid(uBay * 10.0) * 0.09) * pow(max(0.0, 1.0 - r), 1.4), 1.0);
       }`,
-  }));
+    }),
+  );
   mesh.rotation.x = -Math.PI / 2;
   return mesh;
 }
@@ -188,11 +239,22 @@ export function floor(size: number, bay: number, color: string) {
 // The roof as a field of solar panels that lights up with the sun.
 export function roof(length: number, width: number, share: number, color: string) {
   const u = { uSun: { value: 0 }, uOn: { value: 1 } };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(length, width), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { ...shared, ...u, uColor: { value: new THREE.Color(color) }, uBox: { value: new THREE.Vector2(length, width) }, uShare: { value: share } },
-    vertexShader: /* glsl */ `varying vec2 vAt; varying float vY; void main() { vAt = position.xy; vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(length, width),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        ...shared,
+        ...u,
+        uColor: { value: new THREE.Color(color) },
+        uBox: { value: new THREE.Vector2(length, width) },
+        uShare: { value: share },
+      },
+      vertexShader: /* glsl */ `varying vec2 vAt; varying float vY; void main() { vAt = position.xy; vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */ `
       uniform vec3 uColor; uniform vec2 uBox; uniform float uSun, uOn, uShare, uScan, uTime; varying vec2 vAt; varying float vY; ${DIM}
       float box(vec2 p, vec2 cell, vec2 gap) {
         vec2 q = abs(fract(p / cell) - 0.5) * cell, w = fwidth(p) * 0.8 + 0.001;
@@ -213,7 +275,8 @@ export function roof(length: number, width: number, share: number, color: string
         float shimmer = 0.85 + 0.15 * sin(vAt.x * 0.05 + vAt.y * 0.03 - uTime * 1.4);
         gl_FragColor = vec4(uColor * (body * uOn * (0.02 + 0.20 * uSun * shimmer) + rim * mix(0.25, 0.8, uOn)), 1.0);
       }`,
-  }));
+    }),
+  );
   mesh.rotation.x = -Math.PI / 2;
   return { mesh, set: (sun: number, on: number) => ((u.uSun.value = sun), (u.uOn.value = on)) };
 }

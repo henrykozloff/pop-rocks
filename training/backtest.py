@@ -19,6 +19,7 @@ Hiding a whole region is the harder and fairer test.
 
 Usage:  python backtest.py      writes models/backtest.json
 """
+
 from __future__ import annotations
 
 import json
@@ -31,6 +32,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 import store as db
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from poprocks.atlas import FEATURES
 from train import DIVISION, TARGETS, make, select
@@ -78,8 +80,15 @@ def blind_test(target: str) -> dict:
         expect = TOP * len(real) / len(g)
         bar = np.quantile(land.score, 0.8)
         fifth = int((real.score > bar).sum())
-        regions.append({"region": div, "realSites": len(real), "topPicksReal": got, "chance": round(expect, 1),
-                        "topFifth": round(fifth / len(real), 3)})
+        regions.append(
+            {
+                "region": div,
+                "realSites": len(real),
+                "topPicksReal": got,
+                "chance": round(expect, 1),
+                "topFifth": round(fifth / len(real), 3),
+            }
+        )
         hits += got
         chance += expect
         top_fifth += fifth
@@ -98,8 +107,10 @@ def blind_test(target: str) -> dict:
         "regions": k,
         "byRegion": regions,
     }
-    print(f"  {kind:12} {algo:14} head to head {out['pairs']} in 100, {out['picksReal']} of {out['picks']} top picks real "
-          f"(chance {out['picksChance']}), top fifth {out['topFifth']}% of {n_real} real sites in {k} regions")
+    print(
+        f"  {kind:12} {algo:14} head to head {out['pairs']} in 100, {out['picksReal']} of {out['picks']} top picks real "
+        f"(chance {out['picksChance']}), top fifth {out['topFifth']}% of {n_real} real sites in {k} regions"
+    )
     return out
 
 
@@ -108,7 +119,12 @@ def main():
     for t in TARGETS:
         print(f"== {t}")
         results.append(blind_test(t))
-    payload = {"tested": date.today().isoformat(), "split": "leave one Census division out", "top": TOP, "targets": results}
+    payload = {
+        "tested": date.today().isoformat(),
+        "split": "leave one Census division out",
+        "top": TOP,
+        "targets": results,
+    }
     (HERE / "models").mkdir(exist_ok=True)
     (HERE / "models" / "backtest.json").write_text(json.dumps(payload, indent=1))
     print("wrote models/backtest.json")

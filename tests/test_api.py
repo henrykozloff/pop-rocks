@@ -1,4 +1,5 @@
 """The web API, end to end on the real data."""
+
 import csv
 import io
 import json
@@ -17,7 +18,11 @@ def web(tmp_path_factory):
 
 def test_the_first_screen_has_what_it_needs(web):
     start = web.get("/api/start").json()
-    assert start["sites"] == 9000 and any(p["id"] == start["default"]["kind"] for p in start["plants"]) and start["wait"]["url"].startswith("https://")
+    assert (
+        start["sites"] == 9000
+        and any(p["id"] == start["default"]["kind"] for p in start["plants"])
+        and start["wait"]["url"].startswith("https://")
+    )
 
 
 def test_a_listed_site_reports_in_full(web):
@@ -55,7 +60,18 @@ def test_the_csv_matches_the_list(web):
 
 
 def test_saving_and_forgetting(web):
-    row = {"name": "Test field", "lon": -99.0, "lat": 40.7, "site": None, "kind": "robotics", "sqft": 500_000, "mw": 3.0, "own_mw": True, "score": 80, "level": "yes"}
+    row = {
+        "name": "Test field",
+        "lon": -99.0,
+        "lat": 40.7,
+        "site": None,
+        "kind": "robotics",
+        "sqft": 500_000,
+        "mw": 3.0,
+        "own_mw": True,
+        "score": 80,
+        "level": "yes",
+    }
     kept = web.post("/api/saved", json=row).json()
     assert (kept[0]["name"], kept[0]["own_mw"]) == ("Test field", True)
     assert web.delete(f"/api/saved/{kept[0]['id']}").json() == []
@@ -64,7 +80,11 @@ def test_saving_and_forgetting(web):
 def test_the_map_and_the_list_agree(web):
     """The dots answer with one digit a site. They have to match the ranking digit for digit."""
     ask = {"kind": "cells", "sqft": 2_000_000, "states": "OH,IN"}
-    ids, check, found = web.get("/api/sites").json()["ids"], web.get("/api/check", params=ask).json(), web.get("/api/scout", params=ask).json()
+    ids, check, found = (
+        web.get("/api/sites").json()["ids"],
+        web.get("/api/check", params=ask).json(),
+        web.get("/api/scout", params=ask).json(),
+    )
     assert len(check["levels"]) == len(ids) == 9000
     assert [check[k] for k in ("checked", "room", "powered")] == [found[k] for k in ("checked", "room", "powered")]
     level = dict(zip(ids, check["levels"]))

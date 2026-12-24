@@ -12,6 +12,7 @@ Raw inputs (see README for where each comes from):
 Power plants are built separately from EIA-860M by scripts/build_plants.py, and highways
 (interstates and freeways from the FHWA National Highway System) by scripts/build_highways.py.
 """
+
 import json, math, sys, collections
 from pathlib import Path
 from shapely.geometry import shape, mapping, Point, box
@@ -23,11 +24,55 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # Lower 48 states plus DC. Alaska, Hawaii and territories are left out.
 COVERED = {
-    "01": "AL", "04": "AZ", "05": "AR", "06": "CA", "08": "CO", "09": "CT", "10": "DE", "11": "DC", "12": "FL", "13": "GA",
-    "16": "ID", "17": "IL", "18": "IN", "19": "IA", "20": "KS", "21": "KY", "22": "LA", "23": "ME", "24": "MD", "25": "MA",
-    "26": "MI", "27": "MN", "28": "MS", "29": "MO", "30": "MT", "31": "NE", "32": "NV", "33": "NH", "34": "NJ", "35": "NM",
-    "36": "NY", "37": "NC", "38": "ND", "39": "OH", "40": "OK", "41": "OR", "42": "PA", "44": "RI", "45": "SC", "46": "SD",
-    "47": "TN", "48": "TX", "49": "UT", "50": "VT", "51": "VA", "53": "WA", "54": "WV", "55": "WI", "56": "WY",
+    "01": "AL",
+    "04": "AZ",
+    "05": "AR",
+    "06": "CA",
+    "08": "CO",
+    "09": "CT",
+    "10": "DE",
+    "11": "DC",
+    "12": "FL",
+    "13": "GA",
+    "16": "ID",
+    "17": "IL",
+    "18": "IN",
+    "19": "IA",
+    "20": "KS",
+    "21": "KY",
+    "22": "LA",
+    "23": "ME",
+    "24": "MD",
+    "25": "MA",
+    "26": "MI",
+    "27": "MN",
+    "28": "MS",
+    "29": "MO",
+    "30": "MT",
+    "31": "NE",
+    "32": "NV",
+    "33": "NH",
+    "34": "NJ",
+    "35": "NM",
+    "36": "NY",
+    "37": "NC",
+    "38": "ND",
+    "39": "OH",
+    "40": "OK",
+    "41": "OR",
+    "42": "PA",
+    "44": "RI",
+    "45": "SC",
+    "46": "SD",
+    "47": "TN",
+    "48": "TX",
+    "49": "UT",
+    "50": "VT",
+    "51": "VA",
+    "53": "WA",
+    "54": "WV",
+    "55": "WI",
+    "56": "WY",
 }
 SKIP = {"02", "15", "60", "66", "69", "72", "78"}  # AK, HI and territories
 
@@ -64,8 +109,13 @@ for f in states_raw:
     if fips in COVERED:
         covered_geoms[COVERED[fips]] = g
     NAME_TO_ABBR[f["properties"]["name"]] = COVERED.get(fips, "")
-    states.append({"type": "Feature", "properties": {"name": f["properties"]["name"], "abbr": COVERED.get(fips, ""), "covered": fips in COVERED},
-                   "geometry": geom_out(g, 0.01, 3)})
+    states.append(
+        {
+            "type": "Feature",
+            "properties": {"name": f["properties"]["name"], "abbr": COVERED.get(fips, ""), "covered": fips in COVERED},
+            "geometry": geom_out(g, 0.01, 3),
+        }
+    )
 write("states.json", states)
 
 covered_union = unary_union(list(covered_geoms.values()))
@@ -79,9 +129,20 @@ for f in json.load(open(RAW / "counties.raw.geojson"))["features"]:
         continue
     g = shape(f["geometry"])
     nm = f["properties"]["name"]
-    counties.append({"type": "Feature", "properties": {"name": nm, "state": COVERED[sid]}, "geometry": geom_out(g, 0.006, 3)})
+    counties.append(
+        {"type": "Feature", "properties": {"name": nm, "state": COVERED[sid]}, "geometry": geom_out(g, 0.006, 3)}
+    )
     c = g.representative_point()
-    county_centroids.append({"name": f"{nm} County", "kind": "county", "state": COVERED[sid], "lon": round(c.x, 4), "lat": round(c.y, 4), "pop": 0})
+    county_centroids.append(
+        {
+            "name": f"{nm} County",
+            "kind": "county",
+            "state": COVERED[sid],
+            "lon": round(c.x, 4),
+            "lat": round(c.y, 4),
+            "pop": 0,
+        }
+    )
 write("counties.json", counties)
 
 state_tree = STRtree(list(covered_geoms.values()))
@@ -123,8 +184,13 @@ for path in sorted(RAW.glob("tl_*.geojson")):
         pts = list(g.coords) if g.geom_type == "LineString" and len(g.coords) >= 2 else coords
         pts = [list(pt[:2]) for pt in pts]
         pts[0], pts[-1] = list(coords[0][:2]), list(coords[-1][:2])
-        lines.append({"type": "Feature", "properties": {"id": int(p["id"]), "kv": kv if kv is not None else -1, "s": status},
-                      "geometry": {"type": "LineString", "coordinates": rnd(pts, 4)}})
+        lines.append(
+            {
+                "type": "Feature",
+                "properties": {"id": int(p["id"]), "kv": kv if kv is not None else -1, "s": status},
+                "geometry": {"type": "LineString", "coordinates": rnd(pts, 4)},
+            }
+        )
 
 
 def compact_lines(feats):
@@ -190,9 +256,19 @@ for n, members in enumerate(clusters.values()):
     if not st:
         continue
     kvs = [m[2] for m in members if m[2] and m[2] > 0]
-    subs.append({"type": "Feature", "properties": {"id": n, "kv": max(kvs) if kvs else -1, "minKv": min(kvs) if kvs else -1,
-                                                   "n": len(members), "state": st},
-                 "geometry": {"type": "Point", "coordinates": [round(x, 4), round(y, 4)]}})
+    subs.append(
+        {
+            "type": "Feature",
+            "properties": {
+                "id": n,
+                "kv": max(kvs) if kvs else -1,
+                "minKv": min(kvs) if kvs else -1,
+                "n": len(members),
+                "state": st,
+            },
+            "geometry": {"type": "Point", "coordinates": [round(x, 4), round(y, 4)]},
+        }
+    )
 states_list = sorted(set(COVERED.values()))
 compact = {"states": states_list, "xy": [], "kv": [], "minKv": [], "n": [], "st": []}
 for f in subs:
@@ -210,8 +286,16 @@ for f in json.load(open(RAW / "ne_places.geojson"))["features"]:
     p = f["properties"]
     if p["adm0_a3"] != "USA" or not NAME_TO_ABBR.get(p["adm1name"]):
         continue
-    places.append({"name": {"Barlett": "Bartlett"}.get(p["name"], p["name"]), "kind": "city", "state": NAME_TO_ABBR[p["adm1name"]], "lon": round(p["longitude"], 4),
-                   "lat": round(p["latitude"], 4), "pop": int(p["pop_max"] or 0)})
+    places.append(
+        {
+            "name": {"Barlett": "Bartlett"}.get(p["name"], p["name"]),
+            "kind": "city",
+            "state": NAME_TO_ABBR[p["adm1name"]],
+            "lon": round(p["longitude"], 4),
+            "lat": round(p["latitude"], 4),
+            "pop": int(p["pop_max"] or 0),
+        }
+    )
 places.sort(key=lambda x: -x["pop"])
 places += sorted(county_centroids, key=lambda x: (x["state"], x["name"]))
 (OUT / "places.json").write_text(json.dumps(places, separators=(",", ":")))

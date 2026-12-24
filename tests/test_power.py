@@ -1,4 +1,5 @@
 """Can the grid feed it? The rules behind the answer."""
+
 import pytest
 
 from poprocks import power

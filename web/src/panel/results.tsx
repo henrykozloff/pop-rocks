@@ -2,19 +2,37 @@ import * as api from "../api";
 import type { Ask, Found, Pick, Start } from "../api";
 import { count, miles, mw } from "../format";
 
-type Props = { facts: Start; found: Found; ask: Ask; onOpen: (id: number) => void; onLight: (id: number | null) => void; onChange: () => void };
+type Props = {
+  facts: Start;
+  found: Found;
+  ask: Ask;
+  onOpen: (id: number) => void;
+  onLight: (id: number | null) => void;
+  onChange: () => void;
+};
 
 // The ranked list. Hovering a row lights its ring on the map.
 export function Results({ facts, found, ask, onOpen, onLight, onChange }: Props) {
-  const plant = facts.plants.find((p) => p.id === found.kind)!, w = ask.where;
-  const place = !w ? "in the lower 48" : w.states ? `in ${w.kind === "region" ? "the " : ""}${w.label}` : `within 60 miles of ${w.label}`;
+  const plant = facts.plants.find((p) => p.id === found.kind)!,
+    w = ask.where;
+  const place = !w
+    ? "in the lower 48"
+    : w.states
+      ? `in ${w.kind === "region" ? "the " : ""}${w.label}`
+      : `within 60 miles of ${w.label}`;
   const none = found.picks.length === 0;
   return (
     <section className="results">
       <button className="text back" onClick={onChange}>
         Change the plan
       </button>
-      <h1 className="title">{none ? "Nothing here fits this plant" : found.powered ? `The best land for ${plant.one}` : "Nothing here is a likely yes"}</h1>
+      <h1 className="title">
+        {none
+          ? "Nothing here fits this plant"
+          : found.powered
+            ? `The best land for ${plant.one}`
+            : "Nothing here is a likely yes"}
+      </h1>
       <p className="lead">
         {count(found.sqft)} square feet, asking for {mw(found.mw)}. {funnel(found, place)}
       </p>
@@ -29,7 +47,14 @@ export function Results({ facts, found, ask, onOpen, onLight, onChange }: Props)
       <ol>
         {found.picks.map((s) => (
           <li key={s.id}>
-            <button className="pick" onClick={() => onOpen(s.id)} onPointerEnter={() => onLight(s.id)} onPointerLeave={() => onLight(null)} onFocus={() => onLight(s.id)} onBlur={() => onLight(null)}>
+            <button
+              className="pick"
+              onClick={() => onOpen(s.id)}
+              onPointerEnter={() => onLight(s.id)}
+              onPointerLeave={() => onLight(null)}
+              onFocus={() => onLight(s.id)}
+              onBlur={() => onLight(null)}
+            >
               <span className="name">{s.name}</span>
               <span className="score">{s.score}</span>
               <span className="more">
@@ -52,16 +77,21 @@ export function Results({ facts, found, ask, onOpen, onLight, onChange }: Props)
 
 // What sets one site apart from the next
 function detail(s: Pick) {
-  const wire = s.supply_mi === null ? "no strong substation close by" : `${s.supply_kv ? `${s.supply_kv.toFixed(0)}\u00a0kV ` : ""}substation ${miles(s.supply_mi)} away`;
+  const wire =
+    s.supply_mi === null
+      ? "no strong substation close by"
+      : `${s.supply_kv ? `${s.supply_kv.toFixed(0)}\u00a0kV ` : ""}substation ${miles(s.supply_mi)} away`;
   return `, ${wire}, ${s.cents.toFixed(1)}¢ a kWh`;
 }
 
 function funnel(f: Found, place: string) {
   const one = f.checked === 1;
   if (!f.checked) return `Pop Rocks has no open sites ${place} yet.`;
-  if (!f.room) return `Pop Rocks knows ${count(f.checked)} open ${one ? "site" : "sites"} ${place}, and ${one ? "it is" : "all are"} too small for it.`;
+  if (!f.room)
+    return `Pop Rocks knows ${count(f.checked)} open ${one ? "site" : "sites"} ${place}, and ${one ? "it is" : "all are"} too small for it.`;
   const start = `Of ${count(f.checked)} open ${one ? "site" : "sites"} ${place}, ${f.room === f.checked ? (one ? "it has" : "all have") : `${count(f.room)} ${f.room === 1 ? "has" : "have"}`} the acres`;
   if (!f.powered) return `${start}, but none is close enough to strong enough wires.`;
-  if (f.powered > 0.97 * f.room) return `${start}, and nearly every one sits close to strong enough wires. The order comes down to land, workers and price.`;
+  if (f.powered > 0.97 * f.room)
+    return `${start}, and nearly every one sits close to strong enough wires. The order comes down to land, workers and price.`;
   return `${start} and ${count(f.powered)} of those ${f.powered === 1 ? "sits" : "sit"} close to strong enough wires.`;
 }

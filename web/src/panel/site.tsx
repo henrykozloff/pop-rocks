@@ -4,8 +4,16 @@ import { count, money, mw } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
 type Props = {
-  site: Site; facts: Start; moment: Moment; kept: boolean; saving: boolean; backTo: string;
-  onBack: () => void; onKeep: () => void; onFocus: (system: string | null) => void; onNear: () => void;
+  site: Site;
+  facts: Start;
+  moment: Moment;
+  kept: boolean;
+  saving: boolean;
+  backTo: string;
+  onBack: () => void;
+  onKeep: () => void;
+  onFocus: (system: string | null) => void;
+  onNear: () => void;
 };
 
 // Everything about one site: the answer first, then the plant's power, the land, and who to call.
@@ -27,7 +35,11 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
         {site.county}
         <br />
         {site.lat.toFixed(4)}, {site.lon.toFixed(4)}.{" "}
-        <a href={`https://www.google.com/maps/@${site.lat},${site.lon},2500m/data=!3m1!1e3`} target="_blank" rel="noreferrer">
+        <a
+          href={`https://www.google.com/maps/@${site.lat},${site.lon},2500m/data=!3m1!1e3`}
+          target="_blank"
+          rel="noreferrer"
+        >
           See it from above
         </a>
       </p>
@@ -38,8 +50,17 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
           <strong>{answer.label}</strong>
         </h2>
         <p>{answer.why}</p>
-        {answer.reach_mw > site.mw && <p>Lines this size often serve up to about {answer.reach_mw}&nbsp;MW. Only the utility knows how much of that is free.</p>}
-        <small>{answer.basis === "utility" ? `From the utility's own number: ${answer.source}` : `Our estimate. ${answer.source}`}</small>
+        {answer.reach_mw > site.mw && (
+          <p>
+            Lines this size often serve up to about {answer.reach_mw}&nbsp;MW. Only the utility knows how much of that
+            is free.
+          </p>
+        )}
+        <small>
+          {answer.basis === "utility"
+            ? `From the utility's own number: ${answer.source}`
+            : `Our estimate. ${answer.source}`}
+        </small>
         {answer.level === "no" && (
           <button className="solid small" onClick={onNear}>
             See the best sites within 60 miles
@@ -63,13 +84,20 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
             </li>
           ))}
         </ul>
-        <small>Power counts for 35 of the 100 points. The last line comes from a model trained on 2,400 real US factories: it is the share of the land around them that this spot beats.</small>
+        <small>
+          Power counts for 35 of the 100 points. The last line comes from a model trained on 2,400 real US factories: it
+          is the share of the land around them that this spot beats.
+        </small>
       </section>
 
       {site.groups.map((g) => (
         <section className="card" key={g.title}>
           <h2>{g.title}</h2>
-          {g.title === "The grid here" && <p>A substation is where a big line steps down for local use. More kilovolts (kV) means it can carry more.</p>}
+          {g.title === "The grid here" && (
+            <p>
+              A substation is where a big line steps down for local use. More kilovolts (kV) means it can carry more.
+            </p>
+          )}
           <dl>
             {g.rows.map((r) => (
               <Fact key={r.label} row={r} />
@@ -84,7 +112,8 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
           {call.utility ? (
             <>
               {call.sure ? "" : "Most likely "}
-              <strong>{call.utility}</strong>. Ask for the {call.desk}.{call.others.length > 0 && ` If it isn't theirs, try ${call.others.join(" or ")}.`}
+              <strong>{call.utility}</strong>. Ask for the {call.desk}.
+              {call.others.length > 0 && ` If it isn't theirs, try ${call.others.join(" or ")}.`}
             </>
           ) : (
             "No utility is mapped here. The state's utility commission can say who serves it."
@@ -148,13 +177,21 @@ function Gauge({ score }: { score: number }) {
 }
 
 function Power({ site, moment, onFocus }: { site: Site; moment: Moment; onFocus: (s: string | null) => void }) {
-  const { energy } = site, name = caseOf(moment), now = energy.cases[name], plain = energy.cases.grid;
+  const { energy } = site,
+    name = caseOf(moment),
+    now = energy.cases[name],
+    plain = energy.cases.grid;
   const average = energy.systems
     .map((s, k) => ({ id: s, name: energy.names[s], mw: energy.load[moment.month].reduce((a, h) => a + h[k], 0) / 24 }))
     .filter((s) => s.mw > 0.005)
     .sort((a, b) => b.mw - a.mw);
   const saves = plain.cost !== null && now.cost !== null ? plain.cost - now.cost : 0;
-  const with_ = { grid: "no solar or battery", solar: "roof solar", battery: "the battery", both: "roof solar and the battery" }[name];
+  const with_ = {
+    grid: "no solar or battery",
+    solar: "roof solar",
+    battery: "the battery",
+    both: "roof solar and the battery",
+  }[name];
   return (
     <section className="card">
       <h2>What the plant would draw</h2>
@@ -167,19 +204,33 @@ function Power({ site, moment, onFocus }: { site: Site; moment: Moment; onFocus:
         </p>
         <p>
           <strong>{now.cost === null ? `${count(now.bought_mwh)} MWh` : money(now.cost)}</strong>
-          <span>{now.cost === null ? "bought from the grid each year" : `a year for ${count(now.bought_mwh)}\u00a0MWh, running nonstop at the 2025 average price`}</span>
+          <span>
+            {now.cost === null
+              ? "bought from the grid each year"
+              : `a year for ${count(now.bought_mwh)}\u00a0MWh, running nonstop at the 2025 average price`}
+          </span>
         </p>
       </div>
       {now.own_share > 0 && (
         <p>
-          The roof covers {now.own_share}% of what the plant uses{saves > 20_000 ? `, worth ${money(saves)} a year at most` : ""}. Still ask the utility for the full {mw(site.mw)}, because a week of clouds happens.
+          The roof covers {now.own_share}% of what the plant uses
+          {saves > 20_000 ? `, worth ${money(saves)} a year at most` : ""}. Still ask the utility for the full{" "}
+          {mw(site.mw)}, because a week of clouds happens.
         </p>
       )}
-      {name === "battery" && <p>A battery alone doesn't make power. It trims the peak and carries the plant through a short outage.</p>}
+      {name === "battery" && (
+        <p>A battery alone doesn't make power. It trims the peak and carries the plant through a short outage.</p>
+      )}
       <h3>Where it goes</h3>
       <ul className="bars focus" onPointerLeave={() => onFocus(null)}>
         {average.map((s) => (
-          <li key={s.id} tabIndex={0} onPointerEnter={() => onFocus(s.id)} onFocus={() => onFocus(s.id)} onBlur={() => onFocus(null)}>
+          <li
+            key={s.id}
+            tabIndex={0}
+            onPointerEnter={() => onFocus(s.id)}
+            onFocus={() => onFocus(s.id)}
+            onBlur={() => onFocus(null)}
+          >
             <span>{s.name}</span>
             <span>{mw(s.mw)}</span>
             <i>
@@ -189,7 +240,8 @@ function Power({ site, moment, onFocus }: { site: Site; moment: Moment; onFocus:
         ))}
       </ul>
       <small>
-        Point at a line to light it up in the blueprint. These are planning estimates, not a quote. {site.why_mw} Sun and weather are NASA POWER averages.
+        Point at a line to light it up in the blueprint. These are planning estimates, not a quote. {site.why_mw} Sun
+        and weather are NASA POWER averages.
       </small>
     </section>
   );
@@ -216,8 +268,21 @@ function asText(s: Site, facts: Start, m: Moment) {
     `Score ${s.score} of 100: ${s.parts.map((p) => `${p.name.toLowerCase()} ${p.value}`).join(", ")}`,
     `Grid peak on a typical ${now.peak_month} day ${mw(now.peak_mw)}, ${count(now.bought_mwh)} MWh a year${now.cost ? `, about ${money(now.cost)}` : ""} (estimate)`,
   ];
-  for (const g of s.groups) lines.push("", g.title, ...g.rows.map((r) => `${r.label}: ${r.value}${r.detail ? `. ${r.detail}` : ""}${r.source ? ` [${r.source}]` : ""}`));
+  for (const g of s.groups)
+    lines.push(
+      "",
+      g.title,
+      ...g.rows.map(
+        (r) => `${r.label}: ${r.value}${r.detail ? `. ${r.detail}` : ""}${r.source ? ` [${r.source}]` : ""}`,
+      ),
+    );
   lines.push("", "Who to call", `${s.call.utility ?? "No utility mapped"}, ${s.call.desk}`, ...s.call.ask);
-  lines.push("", "Not covered", ...s.gaps.map((g) => `${g.what}: ${g.text}`), "", `Made with Pop Rocks from ${count(facts.sites)} sites and public grid data. Estimates, not a utility study.`);
+  lines.push(
+    "",
+    "Not covered",
+    ...s.gaps.map((g) => `${g.what}: ${g.text}`),
+    "",
+    `Made with Pop Rocks from ${count(facts.sites)} sites and public grid data. Estimates, not a utility study.`,
+  );
   return lines.join("\n");
 }

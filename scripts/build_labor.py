@@ -17,6 +17,7 @@ match the county map, so its counties have no row.
 
 Usage (from the repo root):  python scripts/build_labor.py
 """
+
 import csv, glob, json, re
 from pathlib import Path
 
@@ -27,21 +28,80 @@ RAW = ROOT / "data" / "raw" / "qcew"
 OUT = ROOT / "data" / "app" / "labor.json"
 
 INDUSTRIES = {"manufacturing": "31_33", "warehousing": "493", "trucking": "484", "all": "10"}
-FIELDS = ["mfg_jobs", "mfg_wage", "mfg_lq", "wh_jobs", "wh_wage", "wh_lq", "tr_jobs", "tr_wage", "tr_lq", "all_jobs", "all_wage"]
+FIELDS = [
+    "mfg_jobs",
+    "mfg_wage",
+    "mfg_lq",
+    "wh_jobs",
+    "wh_wage",
+    "wh_lq",
+    "tr_jobs",
+    "tr_wage",
+    "tr_lq",
+    "all_jobs",
+    "all_wage",
+]
 STATES = {
-    "Alabama": "AL", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO", "Connecticut": "CT",
-    "Delaware": "DE", "District of Columbia": "DC", "Florida": "FL", "Georgia": "GA", "Idaho": "ID", "Illinois": "IL",
-    "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA", "Maine": "ME", "Maryland": "MD",
-    "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT",
-    "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY",
-    "North Carolina": "NC", "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
-    "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT",
-    "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY",
+    "Alabama": "AL",
+    "Arizona": "AZ",
+    "Arkansas": "AR",
+    "California": "CA",
+    "Colorado": "CO",
+    "Connecticut": "CT",
+    "Delaware": "DE",
+    "District of Columbia": "DC",
+    "Florida": "FL",
+    "Georgia": "GA",
+    "Idaho": "ID",
+    "Illinois": "IL",
+    "Indiana": "IN",
+    "Iowa": "IA",
+    "Kansas": "KS",
+    "Kentucky": "KY",
+    "Louisiana": "LA",
+    "Maine": "ME",
+    "Maryland": "MD",
+    "Massachusetts": "MA",
+    "Michigan": "MI",
+    "Minnesota": "MN",
+    "Mississippi": "MS",
+    "Missouri": "MO",
+    "Montana": "MT",
+    "Nebraska": "NE",
+    "Nevada": "NV",
+    "New Hampshire": "NH",
+    "New Jersey": "NJ",
+    "New Mexico": "NM",
+    "New York": "NY",
+    "North Carolina": "NC",
+    "North Dakota": "ND",
+    "Ohio": "OH",
+    "Oklahoma": "OK",
+    "Oregon": "OR",
+    "Pennsylvania": "PA",
+    "Rhode Island": "RI",
+    "South Carolina": "SC",
+    "South Dakota": "SD",
+    "Tennessee": "TN",
+    "Texas": "TX",
+    "Utah": "UT",
+    "Vermont": "VT",
+    "Virginia": "VA",
+    "Washington": "WA",
+    "West Virginia": "WV",
+    "Wisconsin": "WI",
+    "Wyoming": "WY",
 }
 
 # Cities that stand apart from a county of the same name, by FIPS code
-CITIES = {"24510": "Baltimore city|MD", "29510": "St. Louis city|MO", "51760": "Richmond city|VA",
-          "51620": "Franklin city|VA", "51770": "Roanoke city|VA", "51600": "Fairfax city|VA"}
+CITIES = {
+    "24510": "Baltimore city|MD",
+    "29510": "St. Louis city|MO",
+    "51760": "Richmond city|VA",
+    "51620": "Franklin city|VA",
+    "51770": "Roanoke city|VA",
+    "51600": "Fairfax city|VA",
+}
 
 
 def num(v, kind=float):
@@ -79,10 +139,19 @@ def main():
         def get(ind, f, kind=float):
             return num(rows.get(ind, {}).get(f), kind)
 
-        row = [get("manufacturing", "jobs", int), get("manufacturing", "avg_weekly_wage", int), get("manufacturing", "location_quotient"),
-               get("warehousing", "jobs", int), get("warehousing", "avg_weekly_wage", int), get("warehousing", "location_quotient"),
-               get("trucking", "jobs", int), get("trucking", "avg_weekly_wage", int), get("trucking", "location_quotient"),
-               get("all", "jobs", int), get("all", "avg_weekly_wage", int)]
+        row = [
+            get("manufacturing", "jobs", int),
+            get("manufacturing", "avg_weekly_wage", int),
+            get("manufacturing", "location_quotient"),
+            get("warehousing", "jobs", int),
+            get("warehousing", "avg_weekly_wage", int),
+            get("warehousing", "location_quotient"),
+            get("trucking", "jobs", int),
+            get("trucking", "avg_weekly_wage", int),
+            get("trucking", "location_quotient"),
+            get("all", "jobs", int),
+            get("all", "avg_weekly_wage", int),
+        ]
         counties[key] = row
 
     out = {
@@ -95,9 +164,15 @@ def main():
     }
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     hidden = sum(1 for r in counties.values() if r[0] is None)
-    print(f"wrote {OUT.relative_to(ROOT)}: {len(counties):,} counties for {year} Q{q}, {OUT.stat().st_size / 1e3:.0f} KB; "
-          f"manufacturing hidden by BLS in {hidden:,}")
-    print(f"not matched to the county map ({len(unmatched)}):", ", ".join(sorted(unmatched)[:12]), "..." if len(unmatched) > 12 else "")
+    print(
+        f"wrote {OUT.relative_to(ROOT)}: {len(counties):,} counties for {year} Q{q}, {OUT.stat().st_size / 1e3:.0f} KB; "
+        f"manufacturing hidden by BLS in {hidden:,}"
+    )
+    print(
+        f"not matched to the county map ({len(unmatched)}):",
+        ", ".join(sorted(unmatched)[:12]),
+        "..." if len(unmatched) > 12 else "",
+    )
     print("US private:", us)
 
 

@@ -5,7 +5,8 @@ const { spawn } = require("node:child_process");
 const net = require("node:net");
 const path = require("node:path");
 
-let engine = null, win = null;
+let engine = null,
+  win = null;
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -19,8 +20,12 @@ const freePort = () =>
 // In the packaged app the engine is one program with its own Python inside. In the repo it is `python -m poprocks`.
 function startEngine(port) {
   const args = ["--port", String(port)];
-  if (app.isPackaged) return spawn(path.join(process.resourcesPath, "pop-rocks-engine", "pop-rocks-engine"), args, { stdio: "ignore" });
-  return spawn(process.env.POP_ROCKS_PYTHON || "python3", ["-m", "poprocks", ...args], { cwd: path.join(__dirname, ".."), stdio: "inherit" });
+  if (app.isPackaged)
+    return spawn(path.join(process.resourcesPath, "pop-rocks-engine", "pop-rocks-engine"), args, { stdio: "ignore" });
+  return spawn(process.env.POP_ROCKS_PYTHON || "python3", ["-m", "poprocks", ...args], {
+    cwd: path.join(__dirname, ".."),
+    stdio: "inherit",
+  });
 }
 
 async function ready(url) {
@@ -56,7 +61,10 @@ async function open() {
     await ready(url);
     await win.loadURL(url);
   } catch (e) {
-    dialog.showErrorBox("Pop Rocks couldn't start", `${e.message} Quit and open it again. If it keeps happening, download the newest version.`);
+    dialog.showErrorBox(
+      "Pop Rocks couldn't start",
+      `${e.message} Quit and open it again. If it keeps happening, download the newest version.`,
+    );
     app.quit();
   }
 }

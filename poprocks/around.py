@@ -1,5 +1,6 @@
 """What surrounds a site, in meters from its center, for the blueprint: the wires, the substations,
 the roads and rail, and the ground itself. x runs east and z runs south, the way three.js draws."""
+
 from __future__ import annotations
 
 import math
@@ -9,7 +10,7 @@ import numpy as np
 from poprocks.atlas import Atlas
 
 M_PER_DEG = 111_320.0
-HALF = 5000            # how far out the wires are drawn
+HALF = 5000  # how far out the wires are drawn
 
 
 class Local:
@@ -58,12 +59,20 @@ def around(atlas: Atlas, lon: float, lat: float) -> dict:
     dx, dy = HALF / at.mx, HALF / M_PER_DEG
     box = (lon - dx, lat - dy, lon + dx, lat + dy)
     pieces = lambda lines, i: clip(at.path(lines.parts[i]), HALF)
-    lines = [{"kv": float(atlas.line_kv[i]), "path": p} for i in atlas.lines.within(*box) if atlas.line_on[i] for p in pieces(atlas.lines, i)]
+    lines = [
+        {"kv": float(atlas.line_kv[i]), "path": p}
+        for i in atlas.lines.within(*box)
+        if atlas.line_on[i]
+        for p in pieces(atlas.lines, i)
+    ]
     near = np.nonzero((np.abs(atlas.sub_xy[:, 0] - lon) < dx) & (np.abs(atlas.sub_xy[:, 1] - lat) < dy))[0]
-    subs = [{"at": at.xz(*atlas.sub_xy[i]), "kv": max(float(atlas.sub_kv[i]), 0), "name": atlas.sub_name[i]} for i in near]
+    subs = [
+        {"at": at.xz(*atlas.sub_xy[i]), "kv": max(float(atlas.sub_kv[i]), 0), "name": atlas.sub_name[i]} for i in near
+    ]
     return {
-        "half": HALF, "lines": lines, "subs": subs,
+        "half": HALF,
+        "lines": lines,
+        "subs": subs,
         "highways": [p for i in atlas.highways.within(*box) for p in pieces(atlas.highways, i)],
         "rail": [p for i in atlas.rail.within(*box) for p in pieces(atlas.rail, i)],
     }
-

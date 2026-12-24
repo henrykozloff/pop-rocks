@@ -14,6 +14,7 @@ model with the best held-out AUC is exported as plain trees that poprocks/model.
 
 Reads the training table through SQLAlchemy (see poprocks/db.py).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,19 +32,33 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import LeaveOneGroupOut
 
 import store as db
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from poprocks.atlas import FEATURES, LABELS, MONOTONE, rule_score
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent / "data" / "app"
 TARGETS = {
-    "datacenter": {"kind": "data center", "name": "Pop Rocks data center model", "file": HERE / "models" / "datacenter.json", "monotone": {}},
+    "datacenter": {
+        "kind": "data center",
+        "name": "Pop Rocks data center model",
+        "file": HERE / "models" / "datacenter.json",
+        "monotone": {},
+    },
     # Warehouses and factories don't need big generation or the high voltage backbone,
     # so those features are free to go either way.
-    "warehouse": {"kind": "warehouse", "name": "Pop Rocks warehouse and depot model", "file": HERE / "models" / "warehouse.json",
-                  "monotone": {"gen_mw25": 0, "hv220_mi": 0, "hv345_mi": 0}},
-    "factory": {"kind": "factory", "name": "Pop Rocks factory model", "file": APP / "factory_model.json",
-                "monotone": {"gen_mw25": 0, "hv345_mi": 0}},
+    "warehouse": {
+        "kind": "warehouse",
+        "name": "Pop Rocks warehouse and depot model",
+        "file": HERE / "models" / "warehouse.json",
+        "monotone": {"gen_mw25": 0, "hv220_mi": 0, "hv345_mi": 0},
+    },
+    "factory": {
+        "kind": "factory",
+        "name": "Pop Rocks factory model",
+        "file": APP / "factory_model.json",
+        "monotone": {"gen_mw25": 0, "hv345_mi": 0},
+    },
 }
 
 # Census divisions: the model is always tested on a part of the country it did not train on.
@@ -67,13 +82,40 @@ def mono(cfg):
 
 def make(name: str, cfg: dict):
     if name == "xgboost":
-        return xgb.XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05, subsample=0.8, colsample_bytree=0.8,
-                                 min_child_weight=5, monotone_constraints=tuple(mono(cfg)), eval_metric="auc", random_state=7)
+        return xgb.XGBClassifier(
+            n_estimators=300,
+            max_depth=3,
+            learning_rate=0.05,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            min_child_weight=5,
+            monotone_constraints=tuple(mono(cfg)),
+            eval_metric="auc",
+            random_state=7,
+        )
     if name == "lightgbm":
-        return lgb.LGBMClassifier(n_estimators=300, num_leaves=8, max_depth=3, learning_rate=0.05, subsample=0.8, subsample_freq=1,
-                                  colsample_bytree=0.8, min_child_samples=20, monotone_constraints=mono(cfg), random_state=7, verbose=-1)
-    return RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=20, max_features=0.5, n_jobs=-1, random_state=7,
-                                  monotonic_cst=mono(cfg))
+        return lgb.LGBMClassifier(
+            n_estimators=300,
+            num_leaves=8,
+            max_depth=3,
+            learning_rate=0.05,
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.8,
+            min_child_samples=20,
+            monotone_constraints=mono(cfg),
+            random_state=7,
+            verbose=-1,
+        )
+    return RandomForestClassifier(
+        n_estimators=150,
+        max_depth=8,
+        min_samples_leaf=20,
+        max_features=0.5,
+        n_jobs=-1,
+        random_state=7,
+        monotonic_cst=mono(cfg),
+    )
 
 
 MODELS = ["xgboost", "lightgbm", "random forest"]
@@ -83,6 +125,7 @@ MODELS = ["xgboost", "lightgbm", "random forest"]
 # A tree is a leaf value, or [feature index, threshold, yes, no]. The app goes "yes" when the
 # value passes the test: float32(x) < t for XGBoost ("lt32"), x <= t for LightGBM ("le") and
 # float32(x) <= t for the forest ("le32"), each matching how its library compares.
+
 
 def xgb_trees(m) -> tuple[list, float]:
     booster = m.get_booster()
@@ -172,6 +215,7 @@ def score_of(exp, X):
 
 # ---------- training ----------
 
+
 def select(df: pd.DataFrame, kind: str) -> pd.DataFrame:
     """The positives of one kind, the land around them, and up to as many random points."""
     pos = df[df.kind == kind]
@@ -198,12 +242,21 @@ def train(target: str) -> dict:
         for tr, te in LeaveOneGroupOut().split(X, y, groups=df["division"]):
             m = make(name, cfg).fit(X.iloc[tr], y.iloc[tr])
             oof[te] = m.predict_proba(X.iloc[te])[:, 1]
-        per_region = {g: round(roc_auc_score(y[df.division == g], oof[df.division == g]), 3)
-                      for g in sorted(df.division.unique()) if y[df.division == g].nunique() == 2}
-        results[name] = {"auc": round(roc_auc_score(y, oof), 3), "aucNearby": round(roc_auc_score(y[local], oof[local]), 3),
-                         "worstRegion": min(per_region.values()), "byRegion": per_region}
-        print(f"  {name:14} held-out AUC {results[name]['auc']:.3f}  vs nearby land {results[name]['aucNearby']:.3f}  "
-              f"worst region {results[name]['worstRegion']:.3f}")
+        per_region = {
+            g: round(roc_auc_score(y[df.division == g], oof[df.division == g]), 3)
+            for g in sorted(df.division.unique())
+            if y[df.division == g].nunique() == 2
+        }
+        results[name] = {
+            "auc": round(roc_auc_score(y, oof), 3),
+            "aucNearby": round(roc_auc_score(y[local], oof[local]), 3),
+            "worstRegion": min(per_region.values()),
+            "byRegion": per_region,
+        }
+        print(
+            f"  {name:14} held-out AUC {results[name]['auc']:.3f}  vs nearby land {results[name]['aucNearby']:.3f}  "
+            f"worst region {results[name]['worstRegion']:.3f}"
+        )
     rules = df[FEATURES].apply(lambda r: rule_score(r.to_dict()), axis=1).to_numpy()
     auc_rules, auc_rules_local = roc_auc_score(y, rules), roc_auc_score(y[local], rules[local])
     print(f"  {'rule score':14} AUC {auc_rules:.3f}  vs nearby land {auc_rules_local:.3f}")
@@ -224,8 +277,10 @@ def train(target: str) -> dict:
     else:
         imp = dict(zip(FEATURES, final.feature_importances_))
     total = sum(imp.values()) or 1
-    importance = sorted(({"feature": f, "label": LABELS[f], "share": round(float(imp[f]) / total, 4)} for f in FEATURES),
-                        key=lambda r: -r["share"])
+    importance = sorted(
+        ({"feature": f, "label": LABELS[f], "share": round(float(imp[f]) / total, 4)} for f in FEATURES),
+        key=lambda r: -r["share"],
+    )
     medians = df[nearby][FEATURES].median().round(3).to_dict()
     counts = df["kind"].value_counts().to_dict()
     out = {
@@ -239,23 +294,48 @@ def train(target: str) -> dict:
         "nearbyPercentiles": pct,
         "nearbyMedians": medians,
         "importance": importance,
-        "metrics": {"aucModel": results[best]["auc"], "aucRules": round(auc_rules, 3),
-                    "aucNearby": results[best]["aucNearby"], "aucNearbyRules": round(auc_rules_local, 3),
-                    "worstRegion": results[best]["worstRegion"]},
+        "metrics": {
+            "aucModel": results[best]["auc"],
+            "aucRules": round(auc_rules, 3),
+            "aucNearby": results[best]["aucNearby"],
+            "aucNearbyRules": round(auc_rules_local, 3),
+            "worstRegion": results[best]["worstRegion"],
+        },
         "benchmark": {n: {k: v for k, v in r.items() if k != "byRegion"} for n, r in results.items()},
-        "training": {"positives": int(counts.get(kind, 0)), "dataCenters": int(counts.get("data center", 0)),
-                     "warehouses": int(counts.get("warehouse", 0)), "factories": int(counts.get("factory", 0)),
-                     "nearbyLand": int(counts.get("nearby land", 0)), "randomLand": int(counts.get("random land", 0)),
-                     "states": int(df.state.nunique()), "split": "leave one Census division out"},
+        "training": {
+            "positives": int(counts.get(kind, 0)),
+            "dataCenters": int(counts.get("data center", 0)),
+            "warehouses": int(counts.get("warehouse", 0)),
+            "factories": int(counts.get("factory", 0)),
+            "nearbyLand": int(counts.get("nearby land", 0)),
+            "randomLand": int(counts.get("random land", 0)),
+            "states": int(df.state.nunique()),
+            "split": "leave one Census division out",
+        },
     }
     path = cfg["file"]
     path.write_text(json.dumps(out, separators=(",", ":")))
-    print(f"  best: {best}. wrote {path.relative_to(HERE.parent)} ({path.stat().st_size / 1e3:.0f} KB), {len(exp['trees'])} trees")
+    print(
+        f"  best: {best}. wrote {path.relative_to(HERE.parent)} ({path.stat().st_size / 1e3:.0f} KB), {len(exp['trees'])} trees"
+    )
     print(pd.DataFrame(importance)[["label", "share"]].to_string(index=False))
-    db.log_run(positives=int(y.sum()), background=int((1 - y).sum()), auc_model=float(results[best]["auc"]), auc_rules=float(auc_rules),
-               params={"algo": best, "benchmark": out["benchmark"]}, notes=f"{kind} model, leave one Census division out")
-    return {"target": target, "kind": kind, "best": best, "results": results, "rules": round(auc_rules, 3),
-            "importance": importance, "training": out["training"]}
+    db.log_run(
+        positives=int(y.sum()),
+        background=int((1 - y).sum()),
+        auc_model=float(results[best]["auc"]),
+        auc_rules=float(auc_rules),
+        params={"algo": best, "benchmark": out["benchmark"]},
+        notes=f"{kind} model, leave one Census division out",
+    )
+    return {
+        "target": target,
+        "kind": kind,
+        "best": best,
+        "results": results,
+        "rules": round(auc_rules, 3),
+        "importance": importance,
+        "training": out["training"],
+    }
 
 
 def main():
@@ -270,7 +350,9 @@ def main():
         summary.append(train(t))
     if a.all:
         (HERE / "models").mkdir(exist_ok=True)
-        (HERE / "models" / "benchmark.json").write_text(json.dumps({"trained": date.today().isoformat(), "targets": summary}, indent=1))
+        (HERE / "models" / "benchmark.json").write_text(
+            json.dumps({"trained": date.today().isoformat(), "targets": summary}, indent=1)
+        )
         print("\nwrote models/benchmark.json")
 
 

@@ -17,6 +17,7 @@ Polygons are simplified to about 3 m and stored as 1e-5 degree integers, delta e
 
 Usage (from the repo root):  python3 scripts/build_zoning.py
 """
+
 import csv, glob, json, re, zipfile
 from pathlib import Path
 
@@ -32,19 +33,47 @@ LETTER = {"allowed": "a", "conditional": "c", "not allowed": "n"}
 
 # key: display name, district table market, source and page shown in the app
 MARKETS = {
-    "nyc": ("New York City", "nyc", "NYC Department of City Planning zoning districts", "https://www.nyc.gov/site/planning/data-maps/open-data.page"),
-    "la_city": ("City of Los Angeles", "la", "City of Los Angeles zoning (LA open data)", "https://data.lacity.org/d/jjxn-vhan"),
-    "la_county": ("Unincorporated LA County", "la_county",
-                  "LA County Regional Planning zoning, last full refresh 2014 (check newer cases on GIS-NET)",
-                  "https://planning.lacounty.gov/maps-and-gis/gis-net-public/"),
+    "nyc": (
+        "New York City",
+        "nyc",
+        "NYC Department of City Planning zoning districts",
+        "https://www.nyc.gov/site/planning/data-maps/open-data.page",
+    ),
+    "la_city": (
+        "City of Los Angeles",
+        "la",
+        "City of Los Angeles zoning (LA open data)",
+        "https://data.lacity.org/d/jjxn-vhan",
+    ),
+    "la_county": (
+        "Unincorporated LA County",
+        "la_county",
+        "LA County Regional Planning zoning, last full refresh 2014 (check newer cases on GIS-NET)",
+        "https://planning.lacounty.gov/maps-and-gis/gis-net-public/",
+    ),
     "sf": ("San Francisco", "sf", "San Francisco zoning districts (DataSF)", "https://data.sf.gov/d/3i4a-hu95"),
     "seattle": ("Seattle", "seattle", "City of Seattle current land use zoning", "https://data.seattle.gov/"),
     "austin": ("Austin", "austin", "City of Austin zoning", "https://data.austintexas.gov/"),
-    "dfw_atlas": ("Dallas Fort Worth cities", "dfw", "National Zoning Atlas, DFW 2024 (Mercatus Center)", "https://www.zoningatlas.org"),
-    "pittsburgh": ("Pittsburgh", "pittsburgh", "City of Pittsburgh zoning (WPRDC)", "https://data.wprdc.org/dataset/zoning"),
+    "dfw_atlas": (
+        "Dallas Fort Worth cities",
+        "dfw",
+        "National Zoning Atlas, DFW 2024 (Mercatus Center)",
+        "https://www.zoningatlas.org",
+    ),
+    "pittsburgh": (
+        "Pittsburgh",
+        "pittsburgh",
+        "City of Pittsburgh zoning (WPRDC)",
+        "https://data.wprdc.org/dataset/zoning",
+    ),
     "indianapolis": ("Indianapolis", "indianapolis", "Indianapolis and Marion County zoning", "https://data.indy.gov/"),
     "miami_city": ("City of Miami", "miami", "City of Miami, Miami 21 zoning", "https://www.miamigov.com/"),
-    "miami_dade": ("Miami-Dade County (unincorporated)", "miami", "Miami-Dade County zoning", "https://gis-mdc.opendata.arcgis.com/"),
+    "miami_dade": (
+        "Miami-Dade County (unincorporated)",
+        "miami",
+        "Miami-Dade County zoning",
+        "https://gis-mdc.opendata.arcgis.com/",
+    ),
 }
 
 
@@ -81,21 +110,68 @@ def by_prefix(code, rules):
 
 
 RULES = {
-    "nyc": [(("PARK",), "open space"), (("BPC",), "mixed"), (("R",), "residential"), (("C",), "commercial"), (("M",), "industrial")],
-    "la_city": [(("OS",), "open space"), (("PF",), "public"), (("A1", "A2"), "agricultural"), (("RAS", "MU", "NMU"), "mixed"),
-                (("UI(", "NI(", "HJ("), "industrial"),
-                (("R", "SL"), "residential"), (("CM",), "industrial"), (("C", "P"), "commercial"), (("M",), "industrial")],
-    "la_county": [(("MPD", "SP"), "planned"), (("MXD",), "mixed"), (("M-",), "industrial"), (("R-", "RPD"), "residential"),
-                  (("A-",), "agricultural"), (("C-", "CPD"), "commercial"), (("O-S", "W"), "open space"), (("IT",), "public")],
-    "austin": [(("PUD",), "planned"), (("P",), "public"), (("AG",), "agricultural"), (("TOD", "DMU", "CBD", "MU"), "mixed"),
-               (("SF", "MF", "MH", "RR", "LA"), "residential"), (("LI", "MI", "IP", "W/LO", "R&D"), "industrial"),
-               (("GR", "CS", "CR", "LR", "NO", "LO", "GO", "CH", "CW"), "commercial")],
-    "indianapolis": [(("DA",), "agricultural"), (("D",), "residential"), (("CBD", "MU"), "mixed"), (("C",), "commercial"),
-                     (("I",), "industrial"), (("PK",), "open space"), (("SU", "HD", "UQ"), "public")],
-    "miami_city": [(("T3",), "residential"), (("T4", "T5", "T6"), "mixed"), (("CS",), "open space"), (("CI",), "public"),
-                   (("D1", "D2"), "industrial"), (("D3",), "industrial")],
-    "miami_dade": [(("RU", "EU", "RE"), "residential"), (("BU",), "commercial"), (("IU",), "industrial"), (("AU",), "agricultural"),
-                   (("OPD", "PAD"), "planned"), (("GU",), "other")],
+    "nyc": [
+        (("PARK",), "open space"),
+        (("BPC",), "mixed"),
+        (("R",), "residential"),
+        (("C",), "commercial"),
+        (("M",), "industrial"),
+    ],
+    "la_city": [
+        (("OS",), "open space"),
+        (("PF",), "public"),
+        (("A1", "A2"), "agricultural"),
+        (("RAS", "MU", "NMU"), "mixed"),
+        (("UI(", "NI(", "HJ("), "industrial"),
+        (("R", "SL"), "residential"),
+        (("CM",), "industrial"),
+        (("C", "P"), "commercial"),
+        (("M",), "industrial"),
+    ],
+    "la_county": [
+        (("MPD", "SP"), "planned"),
+        (("MXD",), "mixed"),
+        (("M-",), "industrial"),
+        (("R-", "RPD"), "residential"),
+        (("A-",), "agricultural"),
+        (("C-", "CPD"), "commercial"),
+        (("O-S", "W"), "open space"),
+        (("IT",), "public"),
+    ],
+    "austin": [
+        (("PUD",), "planned"),
+        (("P",), "public"),
+        (("AG",), "agricultural"),
+        (("TOD", "DMU", "CBD", "MU"), "mixed"),
+        (("SF", "MF", "MH", "RR", "LA"), "residential"),
+        (("LI", "MI", "IP", "W/LO", "R&D"), "industrial"),
+        (("GR", "CS", "CR", "LR", "NO", "LO", "GO", "CH", "CW"), "commercial"),
+    ],
+    "indianapolis": [
+        (("DA",), "agricultural"),
+        (("D",), "residential"),
+        (("CBD", "MU"), "mixed"),
+        (("C",), "commercial"),
+        (("I",), "industrial"),
+        (("PK",), "open space"),
+        (("SU", "HD", "UQ"), "public"),
+    ],
+    "miami_city": [
+        (("T3",), "residential"),
+        (("T4", "T5", "T6"), "mixed"),
+        (("CS",), "open space"),
+        (("CI",), "public"),
+        (("D1", "D2"), "industrial"),
+        (("D3",), "industrial"),
+    ],
+    "miami_dade": [
+        (("RU", "EU", "RE"), "residential"),
+        (("BU",), "commercial"),
+        (("IU",), "industrial"),
+        (("AU",), "agricultural"),
+        (("OPD", "PAD"), "planned"),
+        (("GU",), "other"),
+    ],
 }
 
 
@@ -143,7 +219,9 @@ def districts(key):
         for f in glob.glob(str(folder / "**" / "*.csv"), recursive=True):
             with open(f, newline="", encoding="utf-8-sig") as fh:
                 for r in csv.DictReader(fh):
-                    uses[(r.get("Jurisdiction"), r.get("Abbreviated District Name"))] = r.get("Most Common Nonresidential Use Permitted") or ""
+                    uses[(r.get("Jurisdiction"), r.get("Abbreviated District Name"))] = (
+                        r.get("Most Common Nonresidential Use Permitted") or ""
+                    )
         for f in sorted(glob.glob(str(folder / "**" / "*.geojson"), recursive=True)):
             d = pyogrio.read_dataframe(f)
             for _, r in d.iterrows():
@@ -164,7 +242,11 @@ def districts(key):
                 elif typ.startswith("Mixed"):
                     cat = "mixed"
                 elif typ == "Nonresidential":
-                    cat = "commercial" if use not in ("Open Space/Light Recreation", "Institutional/Government") else "public"
+                    cat = (
+                        "commercial"
+                        if use not in ("Open Space/Light Recreation", "Institutional/Government")
+                        else "public"
+                    )
                 else:
                     cat = "other"
                 yield f"{code} ({juris})", str(r.get("Full District Name") or code), cat, r.geometry
@@ -184,11 +266,21 @@ def districts(key):
             yield str(r["zoning_sim"]), str(r["districtna"]).title(), from_category(r["gen"]), g
         elif key == "seattle":
             z = str(r["ZONING"] or "")
-            yield z.split(" ")[0], str(r["CATEGORY_DESC"] or ""), from_category(f"{r['CLASS_DESC']} {r['CATEGORY_DESC']}"), g
+            yield (
+                z.split(" ")[0],
+                str(r["CATEGORY_DESC"] or ""),
+                from_category(f"{r['CLASS_DESC']} {r['CATEGORY_DESC']}"),
+                g,
+            )
         elif key == "austin":
             yield str(r["ZONING_BASE"] or ""), str(r["ZONING_ZTYPE"] or ""), None, g
         elif key == "pittsburgh":
-            yield str(r["zon_new"] or ""), str(r["full_zoning_type"] or "").title(), from_category(f"{r['legendtype']} {r['full_zoning_type']}"), g
+            yield (
+                str(r["zon_new"] or ""),
+                str(r["full_zoning_type"] or "").title(),
+                from_category(f"{r['legendtype']} {r['full_zoning_type']}"),
+                g,
+            )
         elif key == "indianapolis":
             yield str(r["CODE1"] or ""), None, None, g
         elif key == "miami_city":
@@ -200,8 +292,15 @@ def districts(key):
 GENERIC = {
     "industrial": "????",
     "industrial-commercial": "accn",
-    "residential": "uuuu", "commercial": "uuuu", "mixed": "uuuu", "open space": "uuuu", "public": "uuuu",
-    "agricultural": "uuuu", "planned": "????", "other": "????", "unzoned": "????",
+    "residential": "uuuu",
+    "commercial": "uuuu",
+    "mixed": "uuuu",
+    "open space": "uuuu",
+    "public": "uuuu",
+    "agricultural": "uuuu",
+    "planned": "????",
+    "other": "????",
+    "unzoned": "????",
 }
 # DFW atlas industrial districts: the atlas only says industrial is the main use.
 DFW_INDUSTRIAL = "aaac"
@@ -254,7 +353,13 @@ def build(key, rows):
     size = (OUT / f"{key}.json").stat().st_size / 1e6
     ind = sum(1 for c in codes if c[2] in ("industrial", "industrial-commercial"))
     print(f"{key}: {len(polys)} polygons, {len(codes)} districts ({ind} industrial), {size:.1f} MB")
-    return {"key": key, "name": name, "source": source, "url": url, "bbox": [round(minx, 4), round(miny, 4), round(maxx, 4), round(maxy, 4)]}
+    return {
+        "key": key,
+        "name": name,
+        "source": source,
+        "url": url,
+        "bbox": [round(minx, 4), round(miny, 4), round(maxx, 4), round(maxy, 4)],
+    }
 
 
 def main():

@@ -13,6 +13,7 @@ Files land in data/raw/<source>/ (ignored by git). Small cleaned CSVs that
 the app can use go to data/clean/ (kept in git when under about 20 MB).
 A run is safe to repeat: finished downloads are skipped unless --force.
 """
+
 import argparse, csv, gzip, io, json, sys, time, urllib.parse, urllib.request, zipfile
 from datetime import date
 from pathlib import Path
@@ -31,6 +32,7 @@ STATES = (
 
 
 # ---------- helpers ----------
+
 
 def get(url, dest=None, data=None, tries=4):
     """Fetches a URL into a file (or returns bytes) with simple retries."""
@@ -70,8 +72,15 @@ def arcgis_layer(base, dest, where="1=1", out_fields="*", page=1000, extra=None)
         return dest
     feats, offset = [], 0
     while True:
-        q = {"where": where, "outFields": out_fields, "outSR": "4326", "f": "geojson",
-             "resultOffset": offset, "resultRecordCount": page, "returnGeometry": "true"}
+        q = {
+            "where": where,
+            "outFields": out_fields,
+            "outSR": "4326",
+            "f": "geojson",
+            "resultOffset": offset,
+            "resultRecordCount": page,
+            "returnGeometry": "true",
+        }
         q.update(extra or {})
         body = get(f"{base}/query?" + urllib.parse.urlencode(q))
         fc = json.loads(body)
@@ -80,7 +89,11 @@ def arcgis_layer(base, dest, where="1=1", out_fields="*", page=1000, extra=None)
         got = fc.get("features", [])
         feats += got
         print(f"  {base.split('/rest/services/')[-1]}: {len(feats)} features")
-        if len(got) < page and not fc.get("exceededTransferLimit") and not fc.get("properties", {}).get("exceededTransferLimit"):
+        if (
+            len(got) < page
+            and not fc.get("exceededTransferLimit")
+            and not fc.get("properties", {}).get("exceededTransferLimit")
+        ):
             break
         if not got:
             break
@@ -95,6 +108,7 @@ def arcgis_layer(base, dest, where="1=1", out_fields="*", page=1000, extra=None)
 def excel_sheet_to_csv(xlsx, sheet, dest, header_hint):
     """Writes one sheet of an EIA style workbook to CSV, finding the real header row."""
     import pandas as pd
+
     raw = pd.read_excel(xlsx, sheet_name=sheet, header=None, dtype=str)
     hdr = next(i for i in range(min(10, len(raw))) if header_hint in raw.iloc[i].astype(str).tolist())
     df = pd.read_excel(xlsx, sheet_name=sheet, header=hdr, dtype=str)
@@ -105,6 +119,7 @@ def excel_sheet_to_csv(xlsx, sheet, dest, header_hint):
 
 
 # ---------- sources ----------
+
 
 def eia860m():
     """EIA-860M: every US generator 1 MW and up, operating and planned, with lat/lon. Monthly."""
@@ -127,8 +142,11 @@ def eia860m():
             break
     if not x:
         raise SystemExit("No EIA-860M file found. Check https://www.eia.gov/electricity/data/eia860m/")
-    for sheet, out in [("Operating", "eia860m_operating.csv"), ("Planned", "eia860m_planned.csv"),
-                       ("Retired", "eia860m_retired.csv")]:
+    for sheet, out in [
+        ("Operating", "eia860m_operating.csv"),
+        ("Planned", "eia860m_planned.csv"),
+        ("Retired", "eia860m_retired.csv"),
+    ]:
         excel_sheet_to_csv(x, sheet, CLEAN / out, "Entity ID")
 
 
@@ -148,10 +166,16 @@ def eia861():
     for year in (2025, 2024, 2023):
         for folder in ("zip", "archive/zip"):
             try:
-                z = get(f"https://www.eia.gov/electricity/data/eia861/{folder}/f861{year}.zip", d / f"f861{year}.zip", tries=2)
+                z = get(
+                    f"https://www.eia.gov/electricity/data/eia861/{folder}/f861{year}.zip",
+                    d / f"f861{year}.zip",
+                    tries=2,
+                )
                 with zipfile.ZipFile(z) as zf:
                     zf.extractall(d / str(year))
-                print(f"  EIA-861 {year} unpacked. Sales_Ult_Cust_{year}.xlsx has industrial MWh and revenue per utility.")
+                print(
+                    f"  EIA-861 {year} unpacked. Sales_Ult_Cust_{year}.xlsx has industrial MWh and revenue per utility."
+                )
                 return
             except (SystemExit, zipfile.BadZipFile):
                 continue
@@ -160,14 +184,19 @@ def eia861():
 
 def lbnl():
     """LBNL 'Queued Up': every project in every US interconnection queue through 2025."""
-    x = get("https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx",
-            RAW / "lbnl" / "lbnl_ix_queue_data_file_thru2025.xlsx")
+    x = get(
+        "https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx",
+        RAW / "lbnl" / "lbnl_ix_queue_data_file_thru2025.xlsx",
+    )
     import pandas as pd
+
     sheets = pd.ExcelFile(x).sheet_names
     print(f"  sheets: {sheets[:6]}{' ...' if len(sheets) > 6 else ''}")
     # The full list sits on "03. Complete Queue Data"; other sheets are summaries.
-    main = next((s for s in sheets if "complete queue" in s.lower()),
-                next((s for s in sheets if "data" in s.lower() and "code" not in s.lower()), sheets[0]))
+    main = next(
+        (s for s in sheets if "complete queue" in s.lower()),
+        next((s for s in sheets if "data" in s.lower() and "code" not in s.lower()), sheets[0]),
+    )
     raw = pd.read_excel(x, sheet_name=main, header=None, dtype=str)
     hdr = next(i for i in range(min(10, len(raw))) if any("q_id" in str(v).lower() for v in raw.iloc[i]))
     df = pd.read_excel(x, sheet_name=main, header=hdr, dtype=str).dropna(how="all")
@@ -179,6 +208,7 @@ def lbnl():
 def queues():
     """Live interconnection queues from each ISO's own site, via the open source gridstatus library."""
     import gridstatus
+
     for cls in ["CAISO", "Ercot", "PJM", "MISO", "SPP", "NYISO", "ISONE"]:
         out = CLEAN / f"queue_{cls.lower()}.csv"
         if out.exists() and not FORCE:
@@ -204,25 +234,35 @@ def hifld():
         get(HIFLD + "?f=json", tries=1)
     except SystemExit:
         raise SystemExit("maps.nccs.nasa.gov did not answer (it is IPv6 only). Use 'territories' for service areas.")
-    for layer, name in [(21, "transmission_lines"), (26, "retail_service_territories"),
-                        (2, "power_plants"), (28, "iso_regions"), (25, "planning_areas"),
-                        (23, "control_areas")]:
+    for layer, name in [
+        (21, "transmission_lines"),
+        (26, "retail_service_territories"),
+        (2, "power_plants"),
+        (28, "iso_regions"),
+        (25, "planning_areas"),
+        (23, "control_areas"),
+    ]:
         arcgis_layer(f"{HIFLD}/{layer}", RAW / "hifld" / f"{name}.geojson", page=2000)
 
 
 def territories():
     """Electric retail service territories (which utility serves each place), HIFLD data as hosted by PNNL."""
-    arcgis_layer("https://eedgis.pnnl.gov/arcgis/rest/services/Hosted/Electric_Service_Territories/FeatureServer/0",
-                 RAW / "territories" / "retail_service_territories.geojson", page=500,
-                 extra={"geometryPrecision": 4, "maxAllowableOffset": 0.002})
+    arcgis_layer(
+        "https://eedgis.pnnl.gov/arcgis/rest/services/Hosted/Electric_Service_Territories/FeatureServer/0",
+        RAW / "territories" / "retail_service_territories.geojson",
+        page=500,
+        extra={"geometryPrecision": 4, "maxAllowableOffset": 0.002},
+    )
 
 
 def substations():
     """Substations: the last HIFLD substation file (2017), as published by NOAA's Marine Cadastre."""
     # The zip answered 404 in December 2026; osm_substations is the substation source the app uses.
     try:
-        z = get("https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip",
-                RAW / "substations" / "ElectricPowerSubstation.zip")
+        z = get(
+            "https://marinecadastre.gov/downloads/data/mc/ElectricPowerSubstation.zip",
+            RAW / "substations" / "ElectricPowerSubstation.zip",
+        )
         with zipfile.ZipFile(z) as zf:
             zf.extractall(RAW / "substations" / "noaa_2017")
         print("  Unpacked. Read with geopandas (shapefile or geodatabase inside).")
@@ -273,8 +313,12 @@ def cbp():
     """Census County Business Patterns 2023: factories, warehouses and trucking by county."""
     # The Census API now wants a key, so this reads the county flat file Census posts instead.
     z = get("https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23co.zip", RAW / "cbp" / "cbp23co.zip")
-    codes = {"31----": ("31-33", "manufacturing"), "493///": ("493", "warehousing"), "484///": ("484", "trucking"),
-             "4931//": ("4931", "general_warehousing")}
+    codes = {
+        "31----": ("31-33", "manufacturing"),
+        "493///": ("493", "warehousing"),
+        "484///": ("484", "trucking"),
+        "4931//": ("4931", "general_warehousing"),
+    }
     rows = []
     with zipfile.ZipFile(z) as zf:
         name = next(n for n in zf.namelist() if n.lower().endswith(".txt") or n.lower().endswith(".csv"))
@@ -284,8 +328,16 @@ def cbp():
                 hit = codes.get(r["naics"])
                 if not hit:
                     continue
-                rows.append({"fips": r["fipstate"].zfill(2) + r["fipscty"].zfill(3), "naics": hit[0], "sector": hit[1],
-                             "establishments": r["est"], "employees": r["emp"], "payroll_k": r["ap"]})
+                rows.append(
+                    {
+                        "fips": r["fipstate"].zfill(2) + r["fipscty"].zfill(3),
+                        "naics": hit[0],
+                        "sector": hit[1],
+                        "establishments": r["est"],
+                        "employees": r["emp"],
+                        "payroll_k": r["ap"],
+                    }
+                )
     out = CLEAN / "cbp2023_industry_by_county.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
@@ -304,15 +356,32 @@ def frs():
         kept = 0
         with zf.open(name) as fh, open(out, "w", newline="") as fo:
             r = csv.DictReader(io.TextIOWrapper(fh, encoding="latin-1"))
-            cols = [c for c in r.fieldnames if c.upper() in {
-                "REGISTRY_ID", "PRIMARY_NAME", "LOCATION_ADDRESS", "CITY_NAME", "STATE_CODE", "POSTAL_CODE",
-                "LATITUDE83", "LONGITUDE83", "NAICS_CODES", "NAICS_CODE_DESCRIPTIONS", "SIC_CODES"}]
+            cols = [
+                c
+                for c in r.fieldnames
+                if c.upper()
+                in {
+                    "REGISTRY_ID",
+                    "PRIMARY_NAME",
+                    "LOCATION_ADDRESS",
+                    "CITY_NAME",
+                    "STATE_CODE",
+                    "POSTAL_CODE",
+                    "LATITUDE83",
+                    "LONGITUDE83",
+                    "NAICS_CODES",
+                    "NAICS_CODE_DESCRIPTIONS",
+                    "SIC_CODES",
+                }
+            ]
             w = csv.DictWriter(fo, fieldnames=cols, extrasaction="ignore")
             w.writeheader()
             naics_col = next((c for c in r.fieldnames if c.upper() == "NAICS_CODES"), None)
             for row in r:
                 codes = (row.get(naics_col) or "") if naics_col else ""
-                if any(c.strip()[:2] in {"31", "32", "33"} or c.strip()[:3] in {"493", "484"} for c in codes.split(",")):
+                if any(
+                    c.strip()[:2] in {"31", "32", "33"} or c.strip()[:3] in {"493", "484"} for c in codes.split(",")
+                ):
                     w.writerow(row)
                     kept += 1
     print(f"  wrote {out.relative_to(ROOT)} ({kept} manufacturing, warehouse and trucking sites)")
@@ -321,20 +390,32 @@ def frs():
 # Utility load capacity maps whose data is open through ArcGIS. Each value is the MW of new
 # load a stretch of line can take, or enough to work it out (rating minus peak).
 UTILITY_LAYERS = {
-    "coned_nyc": ("https://services.arcgis.com/ciPnsNFi1JLWVjva/ArcGIS/rest/services/CECONY_EV_Storage_Prod/FeatureServer/0",
-                  "Con Edison (NYC, Westchester). Charging Capacity for 3 phase feeders. SC_SECTION is MW of new load."),
-    "nationalgrid_ny_load": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/EV_Load_Serving_Capacity/MapServer/0",
-                             "National Grid upstate NY (Buffalo, Albany, Syracuse). load_capacity_headroom is MW of new load."),
-    "nationalgrid_ny_substations": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/Hosting_Capacity_Data/MapServer/1",
-                                    "National Grid NY substation banks. Rating minus peak gives load room per bank."),
-    "nationalgrid_ma_feeders": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/MASDP/MASDP_Feeders/MapServer/0",
-                                "National Grid Massachusetts (Boston suburbs, Worcester). SN__MVA_ is the feeder rating, "
-                                "Peak_MVA_* the peak by year, Peak_Pct_Current_Year the loading. Rating minus peak is the room."),
-    "nationalgrid_ri_feeders": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/RISDP_feeders/MapServer/0",
-                                "Rhode Island Energy (all of RI). Potential_Load is available load capacity in MVA, "
-                                "with a ten year peak forecast (Peak_MVA_Year_Plus1 to 9)."),
-    "nationalgrid_ri_banks": ("https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/Hosting_Capacity_All/MapServer/1",
-                              "Rhode Island substation banks. Substation_Bank_SN_Rating minus Substation_Bank_Peak_Load_Last_Year."),
+    "coned_nyc": (
+        "https://services.arcgis.com/ciPnsNFi1JLWVjva/ArcGIS/rest/services/CECONY_EV_Storage_Prod/FeatureServer/0",
+        "Con Edison (NYC, Westchester). Charging Capacity for 3 phase feeders. SC_SECTION is MW of new load.",
+    ),
+    "nationalgrid_ny_load": (
+        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/EV_Load_Serving_Capacity/MapServer/0",
+        "National Grid upstate NY (Buffalo, Albany, Syracuse). load_capacity_headroom is MW of new load.",
+    ),
+    "nationalgrid_ny_substations": (
+        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/NYSDP/Hosting_Capacity_Data/MapServer/1",
+        "National Grid NY substation banks. Rating minus peak gives load room per bank.",
+    ),
+    "nationalgrid_ma_feeders": (
+        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/MASDP/MASDP_Feeders/MapServer/0",
+        "National Grid Massachusetts (Boston suburbs, Worcester). SN__MVA_ is the feeder rating, "
+        "Peak_MVA_* the peak by year, Peak_Pct_Current_Year the loading. Rating minus peak is the room.",
+    ),
+    "nationalgrid_ri_feeders": (
+        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/RISDP_feeders/MapServer/0",
+        "Rhode Island Energy (all of RI). Potential_Load is available load capacity in MVA, "
+        "with a ten year peak forecast (Peak_MVA_Year_Plus1 to 9).",
+    ),
+    "nationalgrid_ri_banks": (
+        "https://systemdataportal.nationalgrid.com/arcgis/rest/services/RISDP/Hosting_Capacity_All/MapServer/1",
+        "Rhode Island substation banks. Substation_Bank_SN_Rating minus Substation_Bank_Peak_Load_Last_Year.",
+    ),
 }
 
 
@@ -345,14 +426,19 @@ def utilities():
         # National Grid sends whole feeders with every bend (40 MB a page), so ask for small,
         # simplified pages. Pop Rocks only needs the lines to within about 50 m.
         page = 200 if "nationalgrid" in url else 2000
-        arcgis_layer(url, RAW / "utilities" / f"{key}.geojson", page=page,
-                     extra={"maxAllowableOffset": 0.0005, "geometryPrecision": 5})
+        arcgis_layer(
+            url,
+            RAW / "utilities" / f"{key}.geojson",
+            page=page,
+            extra={"maxAllowableOffset": 0.0005, "geometryPrecision": 5},
+        )
 
 
 def ornl_catalog():
     """Lists every hosting and load capacity dataset in ORNL's Open Energy Hub (a DOE lab index)."""
-    url = ("https://openenergyhub.ornl.gov/api/explore/v2.1/catalog/datasets?" +
-           urllib.parse.urlencode({"where": 'search("capacity")', "limit": 100}))
+    url = "https://openenergyhub.ornl.gov/api/explore/v2.1/catalog/datasets?" + urllib.parse.urlencode(
+        {"where": 'search("capacity")', "limit": 100}
+    )
     data = json.loads(get(url))
     out = CLEAN / "ornl_capacity_datasets.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -361,9 +447,18 @@ def ornl_catalog():
         w.writerow(["dataset_id", "title", "publisher", "modified", "page"])
         for d in data.get("results", []):
             m = (d.get("metas") or {}).get("default", {})
-            w.writerow([d["dataset_id"], m.get("title"), m.get("publisher"), m.get("modified"),
-                        f"https://openenergyhub.ornl.gov/explore/dataset/{d['dataset_id']}/"])
-    print(f"  wrote {out.relative_to(ROOT)} ({len(data.get('results', []))} datasets). Each page links to the utility's own map.")
+            w.writerow(
+                [
+                    d["dataset_id"],
+                    m.get("title"),
+                    m.get("publisher"),
+                    m.get("modified"),
+                    f"https://openenergyhub.ornl.gov/explore/dataset/{d['dataset_id']}/",
+                ]
+            )
+    print(
+        f"  wrote {out.relative_to(ROOT)} ({len(data.get('results', []))} datasets). Each page links to the utility's own map."
+    )
 
 
 # ---------- freight, water, brownfields, flood ----------
@@ -378,35 +473,48 @@ def market_boxes():
 
 def rail():
     """Every US rail line with its owner and trackage rights (BTS/FRA North American Rail Network, Oct 2026)."""
-    arcgis_layer(f"{BTS}/NTAD_North_American_Rail_Network_Lines/FeatureServer/0",
-                 RAW / "rail" / "rail_lines.geojson", page=1000)  # US, Canada and Mexico, about 250,000 segments
+    arcgis_layer(
+        f"{BTS}/NTAD_North_American_Rail_Network_Lines/FeatureServer/0", RAW / "rail" / "rail_lines.geojson", page=1000
+    )  # US, Canada and Mexico, about 250,000 segments
 
 
 def intermodal():
     """Rail to truck container and trailer terminals (BTS Intermodal Freight Facilities, TOFC/COFC)."""
-    arcgis_layer(f"{BTS}/NTAD_Intermodal_Freight_Facilities_Rail_TOFC_COFC/FeatureServer/0",
-                 RAW / "rail" / "intermodal_terminals.geojson", page=1000)
+    arcgis_layer(
+        f"{BTS}/NTAD_Intermodal_Freight_Facilities_Rail_TOFC_COFC/FeatureServer/0",
+        RAW / "rail" / "intermodal_terminals.geojson",
+        page=1000,
+    )
 
 
 def water():
     """EPA community water system service areas, version 3 (Mar 2026), 44,000+ systems."""
     d = RAW / "water"
     try:
-        z = get("https://github.com/USEPA/ORD_SAB_Model/raw/refs/heads/main/Version_History/PWS_Boundaries_Latest.zip",
-                d / "PWS_Boundaries_Latest.zip")
+        z = get(
+            "https://github.com/USEPA/ORD_SAB_Model/raw/refs/heads/main/Version_History/PWS_Boundaries_Latest.zip",
+            d / "PWS_Boundaries_Latest.zip",
+        )
         with zipfile.ZipFile(z) as zf:
             zf.extractall(d / "pws_boundaries")
         print("  Unpacked. One polygon per water system, with its PWSID and population served.")
     except (SystemExit, zipfile.BadZipFile) as e:
         print(f"  zip failed ({e}), paging EPA's service instead")
-        arcgis_layer(arcgis_find(f"{EPA_AGOL}/Water_System_Boundaries/FeatureServer", ["boundar"]),
-                     d / "pws_boundaries.geojson", page=1000)
+        arcgis_layer(
+            arcgis_find(f"{EPA_AGOL}/Water_System_Boundaries/FeatureServer", ["boundar"]),
+            d / "pws_boundaries.geojson",
+            page=1000,
+        )
 
 
 def brownfields():
     """EPA brownfields: properties assessed or cleaned up with EPA grants (FRS ACRES, ~34,000 points)."""
-    arcgis_layer(f"{EPA_AGOL}/FRS_INTERESTS_ACRES/FeatureServer/0",
-                 RAW / "brownfields" / "acres.geojson", page=2000, extra={"returnGeometry": "false"})
+    arcgis_layer(
+        f"{EPA_AGOL}/FRS_INTERESTS_ACRES/FeatureServer/0",
+        RAW / "brownfields" / "acres.geojson",
+        page=2000,
+        extra={"returnGeometry": "false"},
+    )
     print("  LATITUDE83 and LONGITUDE83 hold the location.")
 
 
@@ -414,17 +522,28 @@ def flood():
     """FEMA 100 year flood zones (NFHL, SFHA only) clipped to each preset market box."""
     # FEMA's own NFHL service first (the publisher). NASA's HIFLD copy is IPv6 only, so it is
     # only a fallback for networks that can reach it.
-    urls = ["https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
-            "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/national_flood_hazard/FeatureServer/5"]
+    urls = [
+        "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
+        "https://maps.nccs.nasa.gov/mapping/rest/services/hifld_open/national_flood_hazard/FeatureServer/5",
+    ]
     failed = []
     for key, (w, s_, e, n) in market_boxes():
         for url in urls:
             try:
-                arcgis_layer(url, RAW / "flood" / f"{key}.geojson", where="SFHA_TF='T'",
-                             out_fields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE,DFIRM_ID", page=1000,
-                             extra={"geometry": f"{w},{s_},{e},{n}", "geometryType": "esriGeometryEnvelope",
-                                    "inSR": "4326", "spatialRel": "esriSpatialRelIntersects",
-                                    "maxAllowableOffset": "0.0002"})
+                arcgis_layer(
+                    url,
+                    RAW / "flood" / f"{key}.geojson",
+                    where="SFHA_TF='T'",
+                    out_fields="FLD_ZONE,ZONE_SUBTY,STATIC_BFE,DFIRM_ID",
+                    page=1000,
+                    extra={
+                        "geometry": f"{w},{s_},{e},{n}",
+                        "geometryType": "esriGeometryEnvelope",
+                        "inSR": "4326",
+                        "spatialRel": "esriSpatialRelIntersects",
+                        "maxAllowableOffset": "0.0002",
+                    },
+                )
                 break
             except (SystemExit, Exception) as ex:
                 print(f"  {key}: {url.split('/')[2]} failed ({ex})")
@@ -437,11 +556,16 @@ def flood():
 def gas():
     """Natural gas: interstate and intrastate pipelines (EIA via USDOT), gas utility territories, hubs, compressors."""
     d = RAW / "gas"
-    arcgis_layer("https://geo.dot.gov/server/rest/services/hosted/Natural_Gas_Pipelines_US_EIA/FeatureServer/0",
-                 d / "pipelines.geojson", page=2000)
-    for words, name in [(["gas", "service", "territor"], "gas_utility_territories"),
-                        (["gas", "compressor"], "compressor_stations"),
-                        (["gas", "market", "hub"], "market_hubs")]:
+    arcgis_layer(
+        "https://geo.dot.gov/server/rest/services/hosted/Natural_Gas_Pipelines_US_EIA/FeatureServer/0",
+        d / "pipelines.geojson",
+        page=2000,
+    )
+    for words, name in [
+        (["gas", "service", "territor"], "gas_utility_territories"),
+        (["gas", "compressor"], "compressor_stations"),
+        (["gas", "market", "hub"], "market_hubs"),
+    ]:
         arcgis_layer(arcgis_find(HIFLD, words), d / f"{name}.geojson", page=2000)
 
 
@@ -450,17 +574,24 @@ def ports():
     failed = []
     # NOAA's copy of the ports layer is gone (404, December 2026); USACE publishes it itself.
     try:
-        arcgis_layer("https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0",
-                     RAW / "ports" / "principal_ports.geojson", page=2000)
+        arcgis_layer(
+            "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0",
+            RAW / "ports" / "principal_ports.geojson",
+            page=2000,
+        )
     except SystemExit as e:
         failed.append(f"ports: {e}")
     # Only Interstates (FCLASS 1) and other freeways and expressways (2): the roads a truck
     # depot or warehouse wants to be near. The full NHS is about 492,000 segments.
     try:
-        arcgis_layer(f"{BTS}/NTAD_National_Highway_System/FeatureServer/0",
-                     RAW / "highways" / "nhs_freeways.geojson", where="FCLASS IN (1,2)",
-                     out_fields="ROUTEID,SIGN1,SIGNT1,SIGNN1,LNAME,FCLASS,STFIPS,AADT,AADT_COM,AADT_SINGL", page=2000,
-                     extra={"maxAllowableOffset": "0.0003"})
+        arcgis_layer(
+            f"{BTS}/NTAD_National_Highway_System/FeatureServer/0",
+            RAW / "highways" / "nhs_freeways.geojson",
+            where="FCLASS IN (1,2)",
+            out_fields="ROUTEID,SIGN1,SIGNT1,SIGNN1,LNAME,FCLASS,STFIPS,AADT,AADT_COM,AADT_SINGL",
+            page=2000,
+            extra={"maxAllowableOffset": "0.0003"},
+        )
     except SystemExit as e:
         failed.append(f"highways: {e}")
     if failed:
@@ -482,28 +613,38 @@ def qcew():
     tries = [(y, qq) for y in (year, year - 1) for qq in (4, 3, 2, 1)]
     for y, qq in tries:
         try:
-            get(f"https://data.bls.gov/cew/data/api/{y}/{qq}/industry/10.csv", RAW / "qcew" / f"{y}q{qq}_10.csv", tries=1)
+            get(
+                f"https://data.bls.gov/cew/data/api/{y}/{qq}/industry/10.csv",
+                RAW / "qcew" / f"{y}q{qq}_10.csv",
+                tries=1,
+            )
             year, q = y, qq
             break
         except SystemExit:
             continue
     if q is None:
-        raise SystemExit("No QCEW quarter found. Check https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm")
+        raise SystemExit(
+            "No QCEW quarter found. Check https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm"
+        )
     out = CLEAN / f"qcew_county_{year}q{q}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["county_fips", "industry", "jobs", "avg_weekly_wage", "location_quotient"])
         for code, name in industries.items():
-            src = get(f"https://data.bls.gov/cew/data/api/{year}/{q}/industry/{code}.csv",
-                      RAW / "qcew" / f"{year}q{q}_{code}.csv")
+            src = get(
+                f"https://data.bls.gov/cew/data/api/{year}/{q}/industry/{code}.csv",
+                RAW / "qcew" / f"{year}q{q}_{code}.csv",
+            )
             for r in csv.DictReader(open(src, newline="")):
                 # Private ownership, county level rows only (agglvl 7x).
                 if r["own_code"] == "5" and r["agglvl_code"].startswith("7") and not r["area_fips"].endswith("999"):
                     # BLS hides counties with too few employers (disclosure code N): leave those blank, not 0.
                     hidden = r["disclosure_code"] == "N"
-                    w.writerow([r["area_fips"], name] + (["", "", ""] if hidden else
-                               [r["month3_emplvl"], r["avg_wkly_wage"], r["lq_month3_emplvl"]]))
+                    w.writerow(
+                        [r["area_fips"], name]
+                        + (["", "", ""] if hidden else [r["month3_emplvl"], r["avg_wkly_wage"], r["lq_month3_emplvl"]])
+                    )
     # County names for the FIPS codes, from the same BLS site.
     get("https://data.bls.gov/cew/doc/titles/area/area_titles.csv", RAW / "qcew" / "area_titles.csv")
     print(f"  wrote {out.relative_to(ROOT)} for {year} Q{q}")
@@ -515,20 +656,27 @@ def parcels():
     # Statewide class 4B is only about 16,000 parcels, and this layer times out when a box filter
     # and paging are combined, so take the whole state.
     try:
-        arcgis_layer("https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",
-                     RAW / "parcels" / "nj_industrial.geojson", where="PROP_CLASS='4B'",
-                     out_fields="PAMS_PIN,PROP_CLASS,COUNTY,MUN_NAME,PROP_LOC,CALC_ACRE,LAND_VAL,IMPRVT_VAL,BLDG_DESC,YR_CONSTR",
-                     page=2000)
+        arcgis_layer(
+            "https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",
+            RAW / "parcels" / "nj_industrial.geojson",
+            where="PROP_CLASS='4B'",
+            out_fields="PAMS_PIN,PROP_CLASS,COUNTY,MUN_NAME,PROP_LOC,CALC_ACRE,LAND_VAL,IMPRVT_VAL,BLDG_DESC,YR_CONSTR",
+            page=2000,
+        )
     except SystemExit as e:
         failed.append(f"New Jersey: {e}")
     # Allegheny County publishes on WPRDC. The assessments have no location, so WPRDC's parcel
     # centroids (one point per PIN) place them. The old datastore dump link was retired in 2023.
     wprdc = "https://data.wprdc.org/dataset"
     try:
-        get(f"{wprdc}/2b3df818-601e-4f06-b150-643557229491/resource/9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5/download/assessments.csv",
-            RAW / "parcels" / "allegheny_assessments.csv")
-        get(f"{wprdc}/2536e5e2-253b-4c58-969d-687828bb94c6/resource/3fab7152-3f11-4788-8372-4c33f86ea813/download/parcel_centroids_2025_march.csv",
-            RAW / "parcels" / "allegheny_parcel_centroids.csv")
+        get(
+            f"{wprdc}/2b3df818-601e-4f06-b150-643557229491/resource/9a1c60bd-f9f7-4aba-aeb7-af8c3aaa44e5/download/assessments.csv",
+            RAW / "parcels" / "allegheny_assessments.csv",
+        )
+        get(
+            f"{wprdc}/2536e5e2-253b-4c58-969d-687828bb94c6/resource/3fab7152-3f11-4788-8372-4c33f86ea813/download/parcel_centroids_2025_march.csv",
+            RAW / "parcels" / "allegheny_parcel_centroids.csv",
+        )
         print("  Allegheny: CLASSDESC INDUSTRIAL marks industrial parcels; PARID joins the centroids.")
     except SystemExit as e:
         failed.append(f"Allegheny: {e}")
@@ -542,6 +690,7 @@ def parcels():
 # Pop Rocks has zoning and flood maps for, plus the regional atlases that exist.
 # Each lands in data/raw/zoning/<key>.geojson with the city's own district codes.
 # data/zoning_districts.csv maps those codes to what each building type is allowed.
+
 
 def arcgis_find(service, words):
     """Returns the URL of the first layer in a Map/FeatureServer whose name has all the words."""
@@ -561,30 +710,63 @@ def arcgis_find(service, words):
 
 ZONING = {
     # key: (how, url or service, note)
-    "nyc": ("arcgis", "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/ArcGIS/rest/services/nyzd/FeatureServer/0",
-            "NYC Dept of City Planning zoning districts (ZONEDIST: M1-1, M2-1, M3-1 ...)"),
-    "la_city": ("file", "https://data.lacity.org/api/v3/views/jjxn-vhan/query.geojson?accessType=DOWNLOAD",
-                "City of Los Angeles zoning (ZONE_CMPLT, e.g. [Q]M2-1-CUGU)"),
-    "sf": ("file", "https://data.sf.gov/api/v3/views/3i4a-hu95/query.geojson?accessType=DOWNLOAD",
-           "San Francisco zoning districts (PDR-1-G, M-1, M-2 ...)"),
+    "nyc": (
+        "arcgis",
+        "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/ArcGIS/rest/services/nyzd/FeatureServer/0",
+        "NYC Dept of City Planning zoning districts (ZONEDIST: M1-1, M2-1, M3-1 ...)",
+    ),
+    "la_city": (
+        "file",
+        "https://data.lacity.org/api/v3/views/jjxn-vhan/query.geojson?accessType=DOWNLOAD",
+        "City of Los Angeles zoning (ZONE_CMPLT, e.g. [Q]M2-1-CUGU)",
+    ),
+    "sf": (
+        "file",
+        "https://data.sf.gov/api/v3/views/3i4a-hu95/query.geojson?accessType=DOWNLOAD",
+        "San Francisco zoning districts (PDR-1-G, M-1, M-2 ...)",
+    ),
     # The city's own server (gisdata.seattle.gov, MapServer/5) was down in December 2026; this is
     # the same layer the city publishes on ArcGIS Online, as listed on data.gov.
-    "seattle": ("arcgis", "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Land_Use_Zoning_Detail_2/FeatureServer/0",
-                "Seattle zoning, detailed (IG1, IG2, IB, IC ...)"),
-    "austin": ("arcgis", "https://services.arcgis.com/0L95CJ0VTaxqcmED/ArcGIS/rest/services/PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0",
-               "Austin and nearby counties (ZONING_BASE: LI, MI, IP ...)"),
-    "dfw_atlas": ("zip", "https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip",
-                  "National Zoning Atlas, Dallas Fort Worth 2024: districts for DFW cities, with type and main nonresidential use"),
-    "pittsburgh": ("file", "https://data.wprdc.org/dataset/01773197-baba-4f5e-aa77-ae87a04afafc/resource/6127f35e-f36b-4a53-80b3-f4409609e9df/download/zoning.geojson",
-                   "City of Pittsburgh zoning (GI, UI ...)"),
-    "indianapolis": ("find", "https://gis.indy.gov/server/rest/services/OpenData/OpenData_PlanningZoning/MapServer",
-                     "Indianapolis and Marion County zoning (I-1 to I-4 ...)"),
-    "miami_city": ("arcgis", "https://gis.miami.gov/gis/rest/services/Zoning/ZoningMiami21/MapServer/5",
-                   "City of Miami, Miami 21 primary zoning (D1, D2 work place and industrial ...)"),
-    "la_county": ("arcgis", "https://arcgis.gis.lacounty.gov/arcgis/rest/services/DRP/Open_Data/MapServer/3",
-                  "LA County unincorporated areas (M-1, M-2, M-1.5 ...). Last full refresh 2014, check new cases on GIS-NET"),
-    "miami_dade": ("arcgis", "https://gisms.miamidade.gov/arcgis/rest/services/BusinessSiteSelection/MapServer/22",
-                   "Miami-Dade County, unincorporated areas (IU-1, IU-2, IU-3, IU-C ...)"),
+    "seattle": (
+        "arcgis",
+        "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Land_Use_Zoning_Detail_2/FeatureServer/0",
+        "Seattle zoning, detailed (IG1, IG2, IB, IC ...)",
+    ),
+    "austin": (
+        "arcgis",
+        "https://services.arcgis.com/0L95CJ0VTaxqcmED/ArcGIS/rest/services/PLANNINGCADASTRE_zoning_small_map_scale/FeatureServer/0",
+        "Austin and nearby counties (ZONING_BASE: LI, MI, IP ...)",
+    ),
+    "dfw_atlas": (
+        "zip",
+        "https://www.mercatus.org/sites/default/files/2024-10/tx_zoning_atlas_dfw_2024.zip",
+        "National Zoning Atlas, Dallas Fort Worth 2024: districts for DFW cities, with type and main nonresidential use",
+    ),
+    "pittsburgh": (
+        "file",
+        "https://data.wprdc.org/dataset/01773197-baba-4f5e-aa77-ae87a04afafc/resource/6127f35e-f36b-4a53-80b3-f4409609e9df/download/zoning.geojson",
+        "City of Pittsburgh zoning (GI, UI ...)",
+    ),
+    "indianapolis": (
+        "find",
+        "https://gis.indy.gov/server/rest/services/OpenData/OpenData_PlanningZoning/MapServer",
+        "Indianapolis and Marion County zoning (I-1 to I-4 ...)",
+    ),
+    "miami_city": (
+        "arcgis",
+        "https://gis.miami.gov/gis/rest/services/Zoning/ZoningMiami21/MapServer/5",
+        "City of Miami, Miami 21 primary zoning (D1, D2 work place and industrial ...)",
+    ),
+    "la_county": (
+        "arcgis",
+        "https://arcgis.gis.lacounty.gov/arcgis/rest/services/DRP/Open_Data/MapServer/3",
+        "LA County unincorporated areas (M-1, M-2, M-1.5 ...). Last full refresh 2014, check new cases on GIS-NET",
+    ),
+    "miami_dade": (
+        "arcgis",
+        "https://gisms.miamidade.gov/arcgis/rest/services/BusinessSiteSelection/MapServer/22",
+        "Miami-Dade County, unincorporated areas (IU-1, IU-2, IU-3, IU-C ...)",
+    ),
 }
 
 
@@ -614,12 +796,31 @@ def zoning():
 
 
 SOURCES = {
-    "eia860m": eia860m, "eia860": eia860, "eia861": eia861, "lbnl": lbnl, "queues": queues,
-    "hifld": hifld, "territories": territories, "substations": substations, "osm_substations": osm_substations,
-    "osm_industrial": osm_industrial, "cbp": cbp, "frs": frs, "utilities": utilities,
-    "ornl_catalog": ornl_catalog, "zoning": zoning, "rail": rail, "intermodal": intermodal,
-    "water": water, "brownfields": brownfields, "flood": flood, "gas": gas, "ports": ports,
-    "rates": rates, "qcew": qcew, "parcels": parcels,
+    "eia860m": eia860m,
+    "eia860": eia860,
+    "eia861": eia861,
+    "lbnl": lbnl,
+    "queues": queues,
+    "hifld": hifld,
+    "territories": territories,
+    "substations": substations,
+    "osm_substations": osm_substations,
+    "osm_industrial": osm_industrial,
+    "cbp": cbp,
+    "frs": frs,
+    "utilities": utilities,
+    "ornl_catalog": ornl_catalog,
+    "zoning": zoning,
+    "rail": rail,
+    "intermodal": intermodal,
+    "water": water,
+    "brownfields": brownfields,
+    "flood": flood,
+    "gas": gas,
+    "ports": ports,
+    "rates": rates,
+    "qcew": qcew,
+    "parcels": parcels,
 }
 # 'all' skips the slow OpenStreetMap industrial pull; ask for it by name. OSM substations are in
 # 'all' because they replaced the NOAA file that went offline.

@@ -1,4 +1,5 @@
 """The local web API the app talks to, and the built app itself. Everything is JSON."""
+
 from __future__ import annotations
 
 import csv
@@ -25,7 +26,7 @@ Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]
 Sqft = Annotated[int, Field(gt=0, le=10**9)]
-Id = Annotated[int, Field(gt=0, lt=2**53)]      # what a browser can count to
+Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 
 class Save(BaseModel):
@@ -43,6 +44,7 @@ class Save(BaseModel):
 
 class Plan(BaseModel):
     """What to build. Every question the app asks carries one."""
+
     kind: str | None = None
     sqft: Sqft | None = None
     mw: MW | None = None
@@ -50,20 +52,39 @@ class Plan(BaseModel):
 
 class Where(BaseModel):
     """Some states ("OH,IN"), a circle around a spot, or neither for the whole country."""
+
     states: str | None = Field(None, max_length=200)
     lon: Lon | None = None
     lat: Lat | None = None
 
     @property
     def ask(self) -> dict:
-        return {"states": tuple(self.states.upper().split(",")) if self.states else None,
-                "near": (self.lon, self.lat) if self.lon is not None and self.lat is not None else None}
+        return {
+            "states": tuple(self.states.upper().split(",")) if self.states else None,
+            "near": (self.lon, self.lat) if self.lon is not None and self.lat is not None else None,
+        }
 
 
 PlanQ, WhereQ = Annotated[Plan, Depends()], Annotated[Where, Depends()]
-CSV = {"Rank": "rank", "Place": "name", "County": "county", "Latitude": "lat", "Longitude": "lon", "Score": "score", "Can the grid feed it (estimated)": "label", "Why": "why",
-       "Supply voltage (kV)": "supply_kv", "Miles to supply": "supply_mi", "Power price (cents per kWh)": "cents", "Open acres": "acres", "Factory jobs within a drive": "people",
-       "Freeway miles": "highway_mi", "Rail miles": "rail_mi", "Flood": "flood", "Zoning": "zoning"}
+CSV = {
+    "Rank": "rank",
+    "Place": "name",
+    "County": "county",
+    "Latitude": "lat",
+    "Longitude": "lon",
+    "Score": "score",
+    "Can the grid feed it (estimated)": "label",
+    "Why": "why",
+    "Supply voltage (kV)": "supply_kv",
+    "Miles to supply": "supply_mi",
+    "Power price (cents per kWh)": "cents",
+    "Open acres": "acres",
+    "Factory jobs within a drive": "people",
+    "Freeway miles": "highway_mi",
+    "Rail miles": "rail_mi",
+    "Flood": "flood",
+    "Zoning": "zoning",
+}
 
 
 def as_csv(found: dict) -> str:
@@ -72,8 +93,23 @@ def as_csv(found: dict) -> str:
     parts = [p["name"] for p in found["picks"][0]["parts"]] if found["picks"] else []
     w.writerow([*CSV, *(f"{p} (0 to 100)" for p in parts), "Plant", "Square feet", "MW asked for"])
     for i, p in enumerate(found["picks"], 1):
-        shown = {**p, "rank": i, "acres": f"{p['acres']:.0f}{' or more' if p['acres'] >= 350 else ''}", "supply_kv": p["supply_kv"] or "Not mapped", "flood": p["flood"] or "", "zoning": p["zoning"] or ""}
-        w.writerow([*(shown[k] for k in CSV.values()), *(q["value"] for q in p["parts"]), plants.KINDS[found["kind"]]["name"], found["sqft"], found["mw"]])
+        shown = {
+            **p,
+            "rank": i,
+            "acres": f"{p['acres']:.0f}{' or more' if p['acres'] >= 350 else ''}",
+            "supply_kv": p["supply_kv"] or "Not mapped",
+            "flood": p["flood"] or "",
+            "zoning": p["zoning"] or "",
+        }
+        w.writerow(
+            [
+                *(shown[k] for k in CSV.values()),
+                *(q["value"] for q in p["parts"]),
+                plants.KINDS[found["kind"]]["name"],
+                found["sqft"],
+                found["mw"],
+            ]
+        )
     return out.getvalue()
 
 
@@ -97,7 +133,14 @@ def create(web: Path = WEB) -> FastAPI:
     @app.get("/api/start")
     def start():
         """What the first screen needs: the problem and the kinds of plant."""
-        return {"wait": WAIT, "plants": plants.catalog(), "default": plants.DEFAULT, "min_sqft": plants.MIN_SQFT, "max_sqft": plants.MAX_SQFT, "sites": len(engine.sites)}
+        return {
+            "wait": WAIT,
+            "plants": plants.catalog(),
+            "default": plants.DEFAULT,
+            "min_sqft": plants.MIN_SQFT,
+            "max_sqft": plants.MAX_SQFT,
+            "sites": len(engine.sites),
+        }
 
     @app.get("/api/sites")
     def sites():
@@ -115,7 +158,9 @@ def create(web: Path = WEB) -> FastAPI:
     def scout_csv(plan: PlanQ, where: WhereQ):
         found = scout(plan, where)
         name = f"pop-rocks-{found['kind']}-{found['mw']:g}-mw{'-' + where.states.lower().replace(',', '-') if where.states else ''}.csv"
-        return Response(as_csv(found), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+        return Response(
+            as_csv(found), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'}
+        )
 
     @app.get("/api/site")
     def site(plan: PlanQ, id: Id | None = None, lon: Lon | None = None, lat: Lat | None = None):

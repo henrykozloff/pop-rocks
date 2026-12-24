@@ -1,6 +1,7 @@
 """Runs the site model that training/train.py exported as plain trees, so the app needs no
 machine learning library. The model learned what sets real factory sites apart from the land around
 them; the number it gives here is the share of nearby land a site beats."""
+
 from __future__ import annotations
 
 import json
@@ -16,12 +17,15 @@ class SiteModel:
         m = json.loads(Path(path).read_text())
         self.features, self.trees = m["features"], m["trees"]
         self.test, self.mean, self.base = m["test"], m["agg"] == "mean", m["base"]
-        self.percentiles, self.info = np.asarray(m["nearbyPercentiles"]), {k: m[k] for k in ("algo", "trained", "metrics", "importance", "training")}
+        self.percentiles, self.info = (
+            np.asarray(m["nearbyPercentiles"]),
+            {k: m[k] for k in ("algo", "trained", "metrics", "importance", "training")},
+        )
 
     def percentile(self, rows: list[dict]) -> np.ndarray:
         """0 to 100 for each site: how much of the land near real factories it beats."""
         x = np.asarray([[r[f] for f in self.features] for r in rows], dtype=float)
-        if self.test != "le":       # XGBoost and scikit-learn compare in 32 bit floats, LightGBM in 64
+        if self.test != "le":  # XGBoost and scikit-learn compare in 32 bit floats, LightGBM in 64
             x = x.astype(np.float32)
         total = np.zeros(len(x))
         for tree in self.trees:

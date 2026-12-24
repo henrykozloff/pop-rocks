@@ -18,6 +18,7 @@ Usage:  python build_training.py            (downloads the list if needed)
                                              and measures their features again, for when the
                                              map data changes)
 """
+
 from __future__ import annotations
 
 import json
@@ -32,6 +33,7 @@ from pathlib import Path
 import pandas as pd
 
 import store as db
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from poprocks.atlas import FEATURES, Atlas, States
 
@@ -42,16 +44,56 @@ SOURCE_URL = "https://raw.githubusercontent.com/Ringmast4r/Global-Data-Center-Ma
 FRS_CSV = HERE.parent / "data" / "clean" / "frs_industrial_facilities.csv"  # scripts/data/fetch.py frs
 PER_STATE = 50
 SEED = 7
-STATE_ABBR = {"Alabama": "AL", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO",
-    "Connecticut": "CT", "Delaware": "DE", "Florida": "FL", "Georgia": "GA", "Idaho": "ID", "Illinois": "IL",
-    "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA", "Maine": "ME",
-    "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN", "Mississippi": "MS",
-    "Missouri": "MO", "Montana": "MT", "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH",
-    "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND",
-    "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA", "Rhode Island": "RI",
-    "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT",
-    "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI",
-    "Wyoming": "WY"}
+STATE_ABBR = {
+    "Alabama": "AL",
+    "Arizona": "AZ",
+    "Arkansas": "AR",
+    "California": "CA",
+    "Colorado": "CO",
+    "Connecticut": "CT",
+    "Delaware": "DE",
+    "Florida": "FL",
+    "Georgia": "GA",
+    "Idaho": "ID",
+    "Illinois": "IL",
+    "Indiana": "IN",
+    "Iowa": "IA",
+    "Kansas": "KS",
+    "Kentucky": "KY",
+    "Louisiana": "LA",
+    "Maine": "ME",
+    "Maryland": "MD",
+    "Massachusetts": "MA",
+    "Michigan": "MI",
+    "Minnesota": "MN",
+    "Mississippi": "MS",
+    "Missouri": "MO",
+    "Montana": "MT",
+    "Nebraska": "NE",
+    "Nevada": "NV",
+    "New Hampshire": "NH",
+    "New Jersey": "NJ",
+    "New Mexico": "NM",
+    "New York": "NY",
+    "North Carolina": "NC",
+    "North Dakota": "ND",
+    "Ohio": "OH",
+    "Oklahoma": "OK",
+    "Oregon": "OR",
+    "Pennsylvania": "PA",
+    "Rhode Island": "RI",
+    "South Carolina": "SC",
+    "South Dakota": "SD",
+    "Tennessee": "TN",
+    "Texas": "TX",
+    "Utah": "UT",
+    "Vermont": "VT",
+    "Virginia": "VA",
+    "Washington": "WA",
+    "West Virginia": "WV",
+    "Wisconsin": "WI",
+    "Wyoming": "WY",
+}
 
 _atlas: Atlas | None = None
 
@@ -76,8 +118,11 @@ def load_positives(states: States) -> pd.DataFrame:
     if not path.exists():
         print("downloading", SOURCE_URL)
         urllib.request.urlretrieve(SOURCE_URL, path)
-    feats = [f for f in json.loads(path.read_text())["features"]
-             if f["properties"].get("country") in ("United States", "USA", "US")]
+    feats = [
+        f
+        for f in json.loads(path.read_text())["features"]
+        if f["properties"].get("country") in ("United States", "USA", "US")
+    ]
     # City-center geocodes repeat the same point many times and have few decimals.
     seen = Counter(tuple(round(v, 4) for v in f["geometry"]["coordinates"]) for f in feats)
     rows, cells = [], set()
@@ -93,8 +138,17 @@ def load_positives(states: States) -> pd.DataFrame:
             continue
         cells.add(cell)
         p = f["properties"]
-        rows.append({"lon": lon, "lat": lat, "label": 1, "kind": "data center", "state": st,
-                     "name": p.get("name") or "", "company": p.get("company") or ""})
+        rows.append(
+            {
+                "lon": lon,
+                "lat": lat,
+                "label": 1,
+                "kind": "data center",
+                "state": st,
+                "name": p.get("name") or "",
+                "company": p.get("company") or "",
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -111,10 +165,12 @@ def load_frs(states: States, kind: str) -> pd.DataFrame:
     if kind == "warehouse":
         keep = codes.map(lambda cs: any(c[:3] in ("493", "484") for c in cs))
     else:
-        keep = codes.map(lambda cs: any(c[:2] in ("31", "32", "33") for c in cs) and not any(c[:3] in ("493", "484") for c in cs))
+        keep = codes.map(
+            lambda cs: any(c[:2] in ("31", "32", "33") for c in cs) and not any(c[:3] in ("493", "484") for c in cs)
+        )
     d = d[keep]
     # Geocodes to a zip or city center repeat many times and carry few decimals.
-    cell = (d.lon.round(4).astype(str) + "," + d.lat.round(4).astype(str))
+    cell = d.lon.round(4).astype(str) + "," + d.lat.round(4).astype(str)
     d = d[cell.map(cell.value_counts()) <= 2]
     d = d[d.lon.map(decimals).clip(upper=d.lat.map(decimals)) >= 4]
     # Shuffle, then keep a few times PER_STATE candidates per state; the loop below keeps PER_STATE.
@@ -130,8 +186,17 @@ def load_frs(states: States, kind: str) -> pd.DataFrame:
             continue  # bad geocode
         cells.add(c)
         per_state[st] += 1
-        rows.append({"lon": r.lon, "lat": r.lat, "label": 1, "kind": kind, "state": st,
-                     "name": r.PRIMARY_NAME.title(), "company": ""})
+        rows.append(
+            {
+                "lon": r.lon,
+                "lat": r.lat,
+                "label": 1,
+                "kind": kind,
+                "state": st,
+                "name": r.PRIMARY_NAME.title(),
+                "company": "",
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -147,16 +212,36 @@ def sample_background(pos: pd.DataFrame, states: States, local_per_site=3, natio
             lat = r.lat + d * math.sin(a)
             st = states.at(lon, lat)
             if st:
-                rows.append({"lon": lon, "lat": lat, "label": 0, "kind": "nearby land", "state": st, "name": "", "company": "",
-                             "near": r.kind})
+                rows.append(
+                    {
+                        "lon": lon,
+                        "lat": lat,
+                        "label": 0,
+                        "kind": "nearby land",
+                        "state": st,
+                        "name": "",
+                        "company": "",
+                        "near": r.kind,
+                    }
+                )
                 made += 1
     target = int(len(pos) * national_share)
     while target:
         lon, lat = rnd.uniform(-124.7, -67), rnd.uniform(25, 49)
         st = states.at(lon, lat)
         if st:
-            rows.append({"lon": lon, "lat": lat, "label": 0, "kind": "random land", "state": st, "name": "", "company": "",
-                         "near": ""})
+            rows.append(
+                {
+                    "lon": lon,
+                    "lat": lat,
+                    "label": 0,
+                    "kind": "random land",
+                    "state": st,
+                    "name": "",
+                    "company": "",
+                    "near": "",
+                }
+            )
             target -= 1
     return pd.DataFrame(rows)
 
@@ -175,8 +260,10 @@ def main():
         bg = sample_background(sites, states, national_share=1.0)
         sites["near"] = ""
         df = pd.concat([sites, bg], ignore_index=True)
-        print(f"{len(pos)} data center sites, {len(wh)} warehouses and depots, {len(fac)} factories, "
-              f"{len(bg)} background points; measuring features...")
+        print(
+            f"{len(pos)} data center sites, {len(wh)} warehouses and depots, {len(fac)} factories, "
+            f"{len(bg)} background points; measuring features..."
+        )
     with Pool(initializer=_init) as pool:
         feats = pool.map(_feat, list(zip(df.lon, df.lat)), chunksize=64)
     df = pd.concat([df, pd.DataFrame(feats)[FEATURES]], axis=1)
@@ -185,7 +272,12 @@ def main():
     df.to_csv(HERE / "data" / "training_sites.csv", index=False)
     print(df.groupby("kind")[FEATURES].median().round(2).T)
     print(df[df.label == 1].groupby("kind").state.nunique().rename("states"))
-    print("saved", len(df), "rows to", db.DEFAULT_URL if "POP_ROCKS_DB" not in __import__("os").environ else "POP_ROCKS_DB")
+    print(
+        "saved",
+        len(df),
+        "rows to",
+        db.DEFAULT_URL if "POP_ROCKS_DB" not in __import__("os").environ else "POP_ROCKS_DB",
+    )
 
 
 if __name__ == "__main__":

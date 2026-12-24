@@ -15,14 +15,28 @@ import { calm, clamp, Flight, Pins, pose, type Pose } from "./view";
 // One unit is a kilometer: x runs east, z runs south, y is up.
 
 type Info = {
-  units: number; cell_km: number; dots: number; lines: { kv: number; lines: number; points: number }[]; subs: number; plants: number;
+  units: number;
+  cell_km: number;
+  dots: number;
+  lines: { kv: number; lines: number; points: number }[];
+  subs: number;
+  plants: number;
   states: { id: string; name: string; at: [number, number]; rings: number[][] }[];
   towns: [name: string, state: string, x: number, y: number, pop: number][];
 };
-type Layer = { material: THREE.Material & { opacity: number }; object: THREE.Object3D; alpha: (across: number) => number; color?: string };
+type Layer = {
+  material: THREE.Material & { opacity: number };
+  object: THREE.Object3D;
+  alpha: (across: number) => number;
+  color?: string;
+};
 const PALE = new THREE.Color("#c9ded3");
 export type Ring = { id: number; name: string; lon: number; lat: number; score: number; level: Level };
-export type MapEvents = { onSite: (id: number) => void; onSpot: (lon: number, lat: number) => void; onClose: (close: boolean) => void };
+export type MapEvents = {
+  onSite: (id: number) => void;
+  onSpot: (lon: number, lat: number) => void;
+  onClose: (close: boolean) => void;
+};
 
 const HOME: Pose = { x: -40, z: 60, far: 6600, tilt: 34, turn: 0 };
 const FOV = 30;
@@ -83,8 +97,21 @@ export class MapView {
   flight: Flight;
   dirty = true;
   private layers: Layer[] = [];
-  private uniforms = { uKm: { value: 5 }, uLift: { value: 0 }, uGrow: { value: 0 }, uDpr: { value: 1 }, uCell: { value: 8 }, uMix: { value: 1 } };
-  private sites: { ids: number[]; at: Float32Array; was: Float32Array; now: Float32Array; geos: THREE.BufferGeometry[] } | null = null;
+  private uniforms = {
+    uKm: { value: 5 },
+    uLift: { value: 0 },
+    uGrow: { value: 0 },
+    uDpr: { value: 1 },
+    uCell: { value: 8 },
+    uMix: { value: 1 },
+  };
+  private sites: {
+    ids: number[];
+    at: Float32Array;
+    was: Float32Array;
+    now: Float32Array;
+    geos: THREE.BufferGeometry[];
+  } | null = null;
   private markers: Pins;
   private names: Pins;
   private labels: { el: HTMLElement; x: number; z: number; w: number; pop: number; at: THREE.Vector3 }[] = [];
@@ -97,9 +124,22 @@ export class MapView {
   private down: { x: number; y: number } | null = null;
   private rings = new Map<number, HTMLButtonElement>();
 
-  constructor(private canvas: HTMLCanvasElement, overlay: HTMLElement, private events: MapEvents) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    overlay: HTMLElement,
+    private events: MapEvents,
+  ) {
     this.controls = new MapControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true, minDistance: 25, maxDistance: 13000, maxPolarAngle: 1.12, zoomSpeed: 1.4, screenSpacePanning: false });
+    Object.assign(this.controls, {
+      enableDamping: true,
+      dampingFactor: 0.12,
+      zoomToCursor: true,
+      minDistance: 25,
+      maxDistance: 13000,
+      maxPolarAngle: 1.12,
+      zoomSpeed: 1.4,
+      screenSpacePanning: false,
+    });
     this.controls.addEventListener("change", () => (this.dirty = true));
     this.controls.addEventListener("start", () => {
       this.moved = true;
@@ -107,7 +147,8 @@ export class MapView {
       this.flight.stop();
     });
     this.flight = new Flight(this);
-    const layer = (name: string) => overlay.appendChild(Object.assign(document.createElement("div"), { className: name }));
+    const layer = (name: string) =>
+      overlay.appendChild(Object.assign(document.createElement("div"), { className: name }));
     this.names = new Pins(layer("map-names"));
     this.markers = new Pins(layer("map-markers"));
     pose(this, HOME);
@@ -115,16 +156,25 @@ export class MapView {
     canvas.addEventListener("pointerup", this.release);
     canvas.addEventListener("pointermove", this.hover);
     // A ring shouldn't swallow the wheel
-    overlay.addEventListener("wheel", (e) => {
-      if (!this.active) return;
-      e.preventDefault();
-      canvas.dispatchEvent(new WheelEvent("wheel", e));
-    }, { passive: false });
+    overlay.addEventListener(
+      "wheel",
+      (e) => {
+        if (!this.active) return;
+        e.preventDefault();
+        canvas.dispatchEvent(new WheelEvent("wheel", e));
+      },
+      { passive: false },
+    );
   }
 
   async load() {
     const bin = async (name: string) => (await fetch(`map/${name}`)).arrayBuffer();
-    const [info, dots, lines, points] = await Promise.all([fetch("map/map.json").then((r) => r.json() as Promise<Info>), bin("dots.bin"), bin("lines.bin"), bin("points.bin")]);
+    const [info, dots, lines, points] = await Promise.all([
+      fetch("map/map.json").then((r) => r.json() as Promise<Info>),
+      bin("dots.bin"),
+      bin("lines.bin"),
+      bin("points.bin"),
+    ]);
     this.info = info;
     this.addLand(info);
     this.addDots(info, dots);
@@ -168,7 +218,10 @@ export class MapView {
   }
 
   private addDots(info: Info, buf: ArrayBuffer) {
-    const n = info.dots, xy = new Int16Array(buf, 0, n * 2), score = new Uint8Array(buf, n * 4, n), level = new Uint8Array(buf, n * 5, n);
+    const n = info.dots,
+      xy = new Int16Array(buf, 0, n * 2),
+      score = new Uint8Array(buf, n * 4, n),
+      level = new Uint8Array(buf, n * 5, n);
     const at = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       at[3 * i] = xy[2 * i] / info.units;
@@ -186,7 +239,16 @@ export class MapView {
         if (a < 0.02) discard;
         gl_FragColor = vec4(vColor, a);
       }`;
-    const dots = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: DOTS_VERTEX, fragmentShader: round, transparent: true, depthWrite: false }));
+    const dots = new THREE.Points(
+      geo,
+      new THREE.ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader: DOTS_VERTEX,
+        fragmentShader: round,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
     dots.renderOrder = 5;
     dots.frustumCulled = false;
 
@@ -195,25 +257,54 @@ export class MapView {
 
   // `at` is longitude, latitude, longitude, latitude...
   addSites(ids: number[], at: number[]) {
-    const n = ids.length, xyz = new Float32Array(n * 3), was = new Float32Array(n), now = new Float32Array(n), luck = Float32Array.from({ length: n }, () => Math.random());
+    const n = ids.length,
+      xyz = new Float32Array(n * 3),
+      was = new Float32Array(n),
+      now = new Float32Array(n),
+      luck = Float32Array.from({ length: n }, () => Math.random());
     for (let i = 0; i < n; i++) {
       const { x, y } = project(at[2 * i], at[2 * i + 1]);
       xyz.set([x, 0, -y], 3 * i);
     }
-    const material = (stem: number, fragmentShader: string) => new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uStem: { value: stem } }, vertexShader: SITES_VERTEX, fragmentShader, transparent: true, depthWrite: false });
-    const twice = (a: Float32Array, size = 1) => Float32Array.from({ length: a.length * 2 }, (_, k) => a[Math.floor(k / size / 2) * size + (k % size)]);
+    const material = (stem: number, fragmentShader: string) =>
+      new THREE.ShaderMaterial({
+        uniforms: { ...this.uniforms, uStem: { value: stem } },
+        vertexShader: SITES_VERTEX,
+        fragmentShader,
+        transparent: true,
+        depthWrite: false,
+      });
+    const twice = (a: Float32Array, size = 1) =>
+      Float32Array.from({ length: a.length * 2 }, (_, k) => a[Math.floor(k / size / 2) * size + (k % size)]);
     const geo = (stem: boolean) => {
-      const g = new THREE.BufferGeometry(), set = (name: string, a: Float32Array, size = 1) => g.setAttribute(name, new THREE.BufferAttribute(stem ? twice(a, size) : a, size));
+      const g = new THREE.BufferGeometry(),
+        set = (name: string, a: Float32Array, size = 1) =>
+          g.setAttribute(name, new THREE.BufferAttribute(stem ? twice(a, size) : a, size));
       set("position", xyz, 3);
       set("was", was);
       set("now", now);
       set("luck", luck);
-      g.setAttribute("tip", new THREE.BufferAttribute(Float32Array.from({ length: stem ? 2 * n : n }, (_, k) => (stem ? k % 2 : 1)), 1));
+      g.setAttribute(
+        "tip",
+        new THREE.BufferAttribute(
+          Float32Array.from({ length: stem ? 2 * n : n }, (_, k) => (stem ? k % 2 : 1)),
+          1,
+        ),
+      );
       return g;
     };
     const geos = [geo(false), geo(true)];
-    const dots = new THREE.Points(geos[0], material(0, /* glsl */ `varying vec4 vLook; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vLook.rgb, vLook.a * (1.0 - smoothstep(0.38, 0.5, d))); if (gl_FragColor.a < 0.02) discard; }`));
-    const stems = new THREE.LineSegments(geos[1], material(1, /* glsl */ `varying vec4 vLook; void main() { gl_FragColor = vLook; }`));
+    const dots = new THREE.Points(
+      geos[0],
+      material(
+        0,
+        /* glsl */ `varying vec4 vLook; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vLook.rgb, vLook.a * (1.0 - smoothstep(0.38, 0.5, d))); if (gl_FragColor.a < 0.02) discard; }`,
+      ),
+    );
+    const stems = new THREE.LineSegments(
+      geos[1],
+      material(1, /* glsl */ `varying vec4 vLook; void main() { gl_FragColor = vLook; }`),
+    );
     dots.renderOrder = 9;
     stems.renderOrder = 8;
     dots.frustumCulled = stems.frustumCulled = false;
@@ -238,8 +329,10 @@ export class MapView {
   }
 
   private addLines(info: Info, buf: ArrayBuffer) {
-    const total = info.lines.reduce((n, l) => n + l.points, 0), rows = info.lines.reduce((n, l) => n + l.lines, 0);
-    const xy = new Int16Array(buf, 0, total * 2), sizes = new Uint16Array(buf, total * 4, rows);
+    const total = info.lines.reduce((n, l) => n + l.points, 0),
+      rows = info.lines.reduce((n, l) => n + l.lines, 0);
+    const xy = new Int16Array(buf, 0, total * 2),
+      sizes = new Uint16Array(buf, total * 4, rows);
     // Weak wires only matter close in. The backbone is always there. `across` is how many km the view spans
     const look: Record<number, { color: string; width: number; alpha: (across: number) => number }> = {
       0: { color: "#7fa694", width: 1, alpha: (a) => 0.8 * fade(a, 420, 180) },
@@ -248,7 +341,8 @@ export class MapView {
       345: { color: "#0f7a4c", width: 1.5, alpha: (a) => 0.3 + 0.6 * fade(a, 4500, 1500) },
       500: { color: "#075c39", width: 2, alpha: (a) => 0.42 + 0.5 * fade(a, 4500, 1500) },
     };
-    let p = 0, r = 0;
+    let p = 0,
+      r = 0;
     for (const l of info.lines) {
       const seg = new Float32Array((l.points - l.lines) * 6);
       let k = 0;
@@ -256,23 +350,52 @@ export class MapView {
         const n = sizes[r++];
         for (let j = 0; j < n; j++, p++)
           if (j) {
-            seg.set([xy[2 * p - 2] / info.units, 0, -xy[2 * p - 1] / info.units, xy[2 * p] / info.units, 0, -xy[2 * p + 1] / info.units], k);
+            seg.set(
+              [
+                xy[2 * p - 2] / info.units,
+                0,
+                -xy[2 * p - 1] / info.units,
+                xy[2 * p] / info.units,
+                0,
+                -xy[2 * p + 1] / info.units,
+              ],
+              k,
+            );
             k += 6;
           }
       }
       const style = look[l.kv];
       if (l.kv >= 220) {
         const geo = new LineSegmentsGeometry().setPositions(seg);
-        const material = new LineMaterial({ color: style.color, linewidth: style.width, transparent: true, depthWrite: false });
+        const material = new LineMaterial({
+          color: style.color,
+          linewidth: style.width,
+          transparent: true,
+          depthWrite: false,
+        });
         this.addLayer(new LineSegments2(geo, material), material, style.alpha, 3, style.color);
       } else {
         const material = new THREE.LineBasicMaterial({ color: style.color, transparent: true, depthWrite: false });
-        this.addLayer(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(seg, 3)), material), material, style.alpha, 2);
+        this.addLayer(
+          new THREE.LineSegments(
+            new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(seg, 3)),
+            material,
+          ),
+          material,
+          style.alpha,
+          2,
+        );
       }
     }
   }
 
-  private addLayer(object: THREE.Object3D, material: Layer["material"], alpha: Layer["alpha"], order: number, color?: string) {
+  private addLayer(
+    object: THREE.Object3D,
+    material: Layer["material"],
+    alpha: Layer["alpha"],
+    order: number,
+    color?: string,
+  ) {
     object.renderOrder = order;
     object.frustumCulled = false;
     this.scene.add(object);
@@ -280,9 +403,19 @@ export class MapView {
   }
 
   private addPoints(info: Info, buf: ArrayBuffer) {
-    const set = (offset: number, n: number, color: string, ring: number, size: (v: number) => number, alpha: Layer["alpha"], order: number) => {
-      const xy = new Int16Array(buf, offset, n * 2), v = new Uint16Array(buf, offset + n * 4, n);
-      const at = new Float32Array(n * 3), px = new Float32Array(n);
+    const set = (
+      offset: number,
+      n: number,
+      color: string,
+      ring: number,
+      size: (v: number) => number,
+      alpha: Layer["alpha"],
+      order: number,
+    ) => {
+      const xy = new Int16Array(buf, offset, n * 2),
+        v = new Uint16Array(buf, offset + n * 4, n);
+      const at = new Float32Array(n * 3),
+        px = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         at[3 * i] = xy[2 * i] / info.units;
         at[3 * i + 2] = -xy[2 * i + 1] / info.units;
@@ -292,8 +425,15 @@ export class MapView {
       geo.setAttribute("position", new THREE.BufferAttribute(at, 3));
       geo.setAttribute("px", new THREE.BufferAttribute(px, 1));
       const material = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, depthTest: false,
-        uniforms: { ...this.uniforms, uColor: { value: new THREE.Color(color) }, uAlpha: { value: 0 }, uRing: { value: ring } },
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        uniforms: {
+          ...this.uniforms,
+          uColor: { value: new THREE.Color(color) },
+          uAlpha: { value: 0 },
+          uRing: { value: ring },
+        },
         vertexShader: /* glsl */ `attribute float px; uniform float uDpr, uKm; varying float vPx;
           void main() { gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); vPx = px * clamp(1.0 / pow(uKm, 0.35), 0.75, 1.7) * uDpr; gl_PointSize = vPx + 2.0; }`,
         fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uAlpha, uRing; varying float vPx;
@@ -305,12 +445,31 @@ export class MapView {
             #include <colorspace_fragment>
           }`,
       });
-      Object.defineProperty(material, "opacity", { set: (a: number) => (material.uniforms.uAlpha.value = a), get: () => material.uniforms.uAlpha.value });
+      Object.defineProperty(material, "opacity", {
+        set: (a: number) => (material.uniforms.uAlpha.value = a),
+        get: () => material.uniforms.uAlpha.value,
+      });
       this.addLayer(new THREE.Points(geo, material), material, alpha, order);
     };
     // Substations are rings that grow with voltage. Power plants are amber, and grow with what they make
-    set(0, info.subs, "#0b6b45", 0.55, (kv) => (kv >= 345 ? 8.5 : kv >= 220 ? 7 : kv >= 100 ? 5.5 : 4), (a) => fade(a, 420, 200), 7);
-    set(info.subs * 6, info.plants, SUN, 0, (mw) => Math.min(3 + Math.sqrt(mw) / 5, 13), (a) => 0.85 * fade(a, 1500, 700), 6);
+    set(
+      0,
+      info.subs,
+      "#0b6b45",
+      0.55,
+      (kv) => (kv >= 345 ? 8.5 : kv >= 220 ? 7 : kv >= 100 ? 5.5 : 4),
+      (a) => fade(a, 420, 200),
+      7,
+    );
+    set(
+      info.subs * 6,
+      info.plants,
+      SUN,
+      0,
+      (mw) => Math.min(3 + Math.sqrt(mw) / 5, 13),
+      (a) => 0.85 * fade(a, 1500, 700),
+      6,
+    );
   }
 
   private addNames(info: Info) {
@@ -324,8 +483,11 @@ export class MapView {
   // Biggest towns first, skipping any that would sit on top of one already placed
   private layNames() {
     if (!this.info) return;
-    const across = this.across(), least = 700_000 * clamp(across / 4500, 0.02, 1.4), taken: [number, number, number][] = [];
-    const v = new THREE.Vector3(), show = new Set<HTMLElement>();
+    const across = this.across(),
+      least = 700_000 * clamp(across / 4500, 0.02, 1.4),
+      taken: [number, number, number][] = [];
+    const v = new THREE.Vector3(),
+      show = new Set<HTMLElement>();
     const spot = (at: THREE.Vector3) => {
       v.copy(at).project(this.camera);
       return [((v.x + 1) / 2) * this.size.w, ((1 - v.y) / 2) * this.size.h];
@@ -399,9 +561,21 @@ export class MapView {
     if (!points.length) return this.home(seconds);
     this.moved = true;
     this.aim = (s) => this.frame(points, least, s);
-    const xy = points.map((p) => project(p.lon, p.lat)), xs = xy.map((p) => p.x), ys = xy.map((p) => p.y);
-    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    this.flight.go({ x: (Math.max(...xs) + Math.min(...xs)) / 2, z: -(Math.max(...ys) + Math.min(...ys)) / 2, far: this.fit(Math.max(w * 1.3, least), Math.max(h * 1.5, least)), tilt: 38, turn: 0 }, seconds);
+    const xy = points.map((p) => project(p.lon, p.lat)),
+      xs = xy.map((p) => p.x),
+      ys = xy.map((p) => p.y);
+    const w = Math.max(...xs) - Math.min(...xs),
+      h = Math.max(...ys) - Math.min(...ys);
+    this.flight.go(
+      {
+        x: (Math.max(...xs) + Math.min(...xs)) / 2,
+        z: -(Math.max(...ys) + Math.min(...ys)) / 2,
+        far: this.fit(Math.max(w * 1.3, least), Math.max(h * 1.5, least)),
+        tilt: 38,
+        turn: 0,
+      },
+      seconds,
+    );
   }
 
   dive(lon: number, lat: number, done: () => void) {
@@ -412,7 +586,8 @@ export class MapView {
   }
 
   private fit(w: number, h: number) {
-    const free = (this.size.w - this.size.left) / this.size.h, half = Math.tan((FOV * Math.PI) / 360);
+    const free = (this.size.w - this.size.left) / this.size.h,
+      half = Math.tan((FOV * Math.PI) / 360);
     return clamp(Math.max(w / free, h * 0.92) / 2 / half, 60, 12500);
   }
 
@@ -426,16 +601,22 @@ export class MapView {
   private press = (e: PointerEvent) => (this.down = { x: e.clientX, y: e.clientY });
 
   private ground(e: PointerEvent) {
-    const r = this.canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
+    const r = this.canvas.getBoundingClientRect(),
+      ray = new THREE.Raycaster();
+    ray.setFromCamera(
+      new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
+      this.camera,
+    );
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
   }
 
   // The site under the pointer, once they are far enough apart to point at one
   private siteAt(p: THREE.Vector3) {
-    const s = this.sites, reach = 8 * this.uniforms.uKm.value;
+    const s = this.sites,
+      reach = 8 * this.uniforms.uKm.value;
     if (!s || this.across() > 1200) return null;
-    let best = -1, close = reach;
+    let best = -1,
+      close = reach;
     for (let i = 0; i < s.ids.length; i++) {
       if (s.now[i] < 1) continue;
       const d = Math.hypot(s.at[3 * i] - p.x, s.at[3 * i + 2] - p.z);
@@ -451,10 +632,18 @@ export class MapView {
   };
 
   private release = (e: PointerEvent) => {
-    if (!this.active || this.flight.going || !this.down || e.button !== 0 || Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5) return;
+    if (
+      !this.active ||
+      this.flight.going ||
+      !this.down ||
+      e.button !== 0 ||
+      Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5
+    )
+      return;
     const p = this.ground(e);
     if (!p) return;
-    const site = this.siteAt(p), { lon, lat } = unproject(p.x, -p.z);
+    const site = this.siteAt(p),
+      { lon, lat } = unproject(p.x, -p.z);
     if (site) this.events.onSite(site);
     else this.events.onSpot(lon, lat);
   };

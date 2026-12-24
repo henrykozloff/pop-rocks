@@ -1,4 +1,5 @@
 """Ties the parts together: one object the API asks for ranked sites and for a full look at one site."""
+
 from __future__ import annotations
 
 import math
@@ -15,8 +16,8 @@ from poprocks.places import Places
 from poprocks.plants import DEFAULT, KINDS, MAX_SQFT, MIN_SQFT, ask_mw
 
 MAX_MW = 2000
-NEAR_MI = 60                  # how far "near Dallas" reaches
-SPOT_M = 900                  # room to slide the building around at a spot nobody measured
+NEAR_MI = 60  # how far "near Dallas" reaches
+SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
 
 class NotCovered(ValueError):
@@ -29,7 +30,12 @@ def plant(kind: str | None, sqft: int | None, mw: float | None) -> dict:
     if kind not in KINDS:
         raise ValueError(f"Pop Rocks doesn't know a plant called {kind}. It knows {', '.join(KINDS)}.")
     sqft = min(max(int(sqft or DEFAULT["sqft"]), MIN_SQFT), MAX_SQFT)
-    return {"kind": kind, "sqft": sqft, "mw": min(max(float(mw), 0.1), MAX_MW) if mw else ask_mw(kind, sqft), "own_mw": bool(mw)}
+    return {
+        "kind": kind,
+        "sqft": sqft,
+        "mw": min(max(float(mw), 0.1), MAX_MW) if mw else ask_mw(kind, sqft),
+        "own_mw": bool(mw),
+    }
 
 
 class Engine:
@@ -45,7 +51,7 @@ class Engine:
 
     @property
     def atlas(self) -> Atlas:
-        with self._lock:          # two requests at once shouldn't read the map twice
+        with self._lock:  # two requests at once shouldn't read the map twice
             return self._atlas
 
     @cached_property
@@ -55,27 +61,71 @@ class Engine:
     def warm(self) -> None:
         """Reads the big files ahead of the first click."""
         atlas = self.atlas
-        atlas.gas, atlas.workers(-97, 33), atlas.towns, atlas.capacity, self.model, self.climate.grid, self.climate.zones, self.land.file
+        (
+            atlas.gas,
+            atlas.workers(-97, 33),
+            atlas.towns,
+            atlas.capacity,
+            self.model,
+            self.climate.grid,
+            self.climate.zones,
+            self.land.file,
+        )
 
     # ---------- the whole list ----------
 
     def scout(self, kind, sqft, mw, states=None, near=None) -> dict:
         want = plant(kind, sqft, mw)
         found = scout.rank(self.sites, want["mw"], want["sqft"], states, near, NEAR_MI)
-        return {**want, **{k: found[k] for k in ("checked", "room", "powered")}, "picks": [self._card(s) for s in found["picks"]]}
+        return {
+            **want,
+            **{k: found[k] for k in ("checked", "room", "powered")},
+            "picks": [self._card(s) for s in found["picks"]],
+        }
 
     @staticmethod
     def _card(s: dict) -> dict:
-        keep = ("id", "name", "state", "county", "lon", "lat", "acres", "cents", "score", "parts", "supply_mi", "supply_kv", "people", "flood", "zoning", "highway_mi", "rail_mi")
+        keep = (
+            "id",
+            "name",
+            "state",
+            "county",
+            "lon",
+            "lat",
+            "acres",
+            "cents",
+            "score",
+            "parts",
+            "supply_mi",
+            "supply_kv",
+            "people",
+            "flood",
+            "zoning",
+            "highway_mi",
+            "rail_mi",
+        )
         level = s["answer"]["level"]
-        return {**{k: s[k] for k in keep}, "level": level, "label": power.LEVELS[level], "why": s["answer"]["why"], "basis": s["answer"]["basis"]}
+        return {
+            **{k: s[k] for k in keep},
+            "level": level,
+            "label": power.LEVELS[level],
+            "why": s["answer"]["why"],
+            "basis": s["answer"]["basis"],
+        }
 
     def spots(self) -> dict:
         """Every site, in the order `check` answers in. `at` runs longitude, latitude, longitude, latitude..."""
         return {"ids": [s["id"] for s in self.sites], "at": [v for s in self.sites for v in (s["lon"], s["lat"])]}
 
     @lru_cache(maxsize=256)
-    def check(self, kind: str | None, sqft: int | None, mw: float | None, states: tuple[str, ...] | None = None, near: tuple[float, float] | None = None) -> dict:
+    def check(
+        self,
+        kind: str | None,
+        sqft: int | None,
+        mw: float | None,
+        states: tuple[str, ...] | None = None,
+        near: tuple[float, float] | None = None,
+    ) -> dict:
         """One digit a site, for the map: 0 not looked at, 1 too small, 2 unlikely, 3 possibly, 4 likely yes."""
         want = plant(kind, sqft, mw)
         out = []
@@ -83,8 +133,17 @@ class Engine:
             if (states and s["state"] not in states) or (near and miles_between(*near, s["lon"], s["lat"]) > NEAR_MI):
                 out.append(0)
             else:
-                out.append(2 + power.RANK[power.answer(s["grid"], want["mw"])["level"]] if scout.fits(s, want["sqft"]) else 1)
-        return {**want, "levels": "".join(map(str, out)), "checked": len(out) - out.count(0), "room": sum(v > 1 for v in out), "powered": out.count(4), "maybe": out.count(3)}
+                out.append(
+                    2 + power.RANK[power.answer(s["grid"], want["mw"])["level"]] if scout.fits(s, want["sqft"]) else 1
+                )
+        return {
+            **want,
+            "levels": "".join(map(str, out)),
+            "checked": len(out) - out.count(0),
+            "room": sum(v > 1 for v in out),
+            "powered": out.count(4),
+            "maybe": out.count(3),
+        }
 
     # ---------- one site ----------
 
@@ -94,8 +153,20 @@ class Engine:
         if county is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This spot is outside them.")
         f = self.atlas.features(lon, lat)
-        return {"id": None, "lon": lon, "lat": lat, "state": county[-2:], "acres": None, "cents": f["price"], "highway_mi": f["hwy_mi"], "rail_mi": f["rail_mi"],
-                "people": self.atlas.workers(lon, lat), "record": int(self.model.percentile([f])[0]), "land": self.land.at(lon, lat), "grid": self.atlas.grid_facts(lon, lat)}
+        return {
+            "id": None,
+            "lon": lon,
+            "lat": lat,
+            "state": county[-2:],
+            "acres": None,
+            "cents": f["price"],
+            "highway_mi": f["hwy_mi"],
+            "rail_mi": f["rail_mi"],
+            "people": self.atlas.workers(lon, lat),
+            "record": int(self.model.percentile([f])[0]),
+            "land": self.land.at(lon, lat),
+            "grid": self.atlas.grid_facts(lon, lat),
+        }
 
     def draw(self, site: dict, want: dict) -> dict:
         """The floor plan, where it sits on the land, and what is really around it. The middle of the building is the
@@ -117,8 +188,16 @@ class Engine:
         site = self.by_id[site_id] if site_id else self.measure(lon, lat)
         lon, lat = site["lon"], site["lat"]
         facts = self.atlas.facts(lon, lat)
-        return report.build(facts, site, want, *self.climate.at(lon, lat, facts["county_key"]), rules.zoning(lon, lat, facts["state"]), rules.flood(lon, lat),
-                            self.land.at(lon, lat), self.draw(site, want))
+        return report.build(
+            facts,
+            site,
+            want,
+            *self.climate.at(lon, lat, facts["county_key"]),
+            rules.zoning(lon, lat, facts["state"]),
+            rules.flood(lon, lat),
+            self.land.at(lon, lat),
+            self.draw(site, want),
+        )
 
     def site(self, kind=None, sqft=None, mw=None, site_id=None, lon=None, lat=None) -> dict:
         """One site off the list, or any spot. A site that has left the list since it was saved is measured as a spot."""

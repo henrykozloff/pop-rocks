@@ -1,4 +1,5 @@
 """The hourly simulation has to add up, or the blueprint is just decoration."""
+
 import numpy as np
 import pytest
 
@@ -51,7 +52,7 @@ def test_the_sun_is_up_at_noon_and_down_at_midnight(climate):
     for spot in PLACES.values():
         sun, _ = climate.at(*spot)
         assert (sun[:, 0] == 0).all() and (sun[:, 12] > 100).all()
-        assert sun[5].sum() > sun[11].sum()          # June beats December
+        assert sun[5].sum() > sun[11].sum()  # June beats December
 
 
 def test_phoenix_makes_more_than_seattle(climate):

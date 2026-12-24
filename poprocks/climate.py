@@ -2,6 +2,7 @@
 
 NASA counts hours in even slices of the globe, 15 degrees each. People and utility bills go by the
 clock on the wall, so `at` moves every month over to it, daylight saving included."""
+
 from __future__ import annotations
 
 import json
@@ -23,7 +24,11 @@ class Climate:
     def grid(self) -> dict:
         c = json.loads(self.path.read_text())
         shape = (c["rows"], c["cols"], 12, 24)
-        return {**c, "sun": np.asarray(c["sun"], float).reshape(shape), "air": np.asarray(c["air"], float).reshape(shape)}
+        return {
+            **c,
+            "sun": np.asarray(c["sun"], float).reshape(shape),
+            "air": np.asarray(c["air"], float).reshape(shape),
+        }
 
     @cached_property
     def zones(self) -> dict:
@@ -38,6 +43,11 @@ class Climate:
         c = int(np.clip(round(lon - g["lon0"]), 0, g["cols"] - 1))
         slice_ = round((g["lon0"] + c) / 15)
         zone = self.zones.get(county or "")
-        ahead = [round(datetime(2026, m, 15, 12, tzinfo=ZoneInfo(zone)).utcoffset().total_seconds() / 3600) - slice_ if zone else 0 for m in range(1, 13)]
+        ahead = [
+            round(datetime(2026, m, 15, 12, tzinfo=ZoneInfo(zone)).utcoffset().total_seconds() / 3600) - slice_
+            if zone
+            else 0
+            for m in range(1, 13)
+        ]
         turn = lambda a: np.stack([np.roll(day, n) for day, n in zip(a[r, c], ahead)])
         return turn(g["sun"]), turn(g["air"])

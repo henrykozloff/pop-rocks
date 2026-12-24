@@ -5,6 +5,7 @@ industry and what it was used for (table 5.3), and floor space (table 9.1). Divi
 kWh a square foot. Everything from there to MW is Pop Rocks' own planning rule, spelled out below.
 Battery cells are too new for the survey, so they come from the loads two real plants asked for.
 """
+
 from __future__ import annotations
 
 # The survey averages in every night and weekend a plant sits idle. An automated plant doesn't stop,
@@ -19,19 +20,28 @@ SQM_PER_SQFT = 0.092903
 
 # What the electricity does. The survey's names on the right.
 SYSTEMS = {
-    "motion": "Robots and motors",        # machine drive, onsite transportation
-    "heat": "Ovens and heat",             # process heating, boilers
-    "cold": "Process cooling",            # process cooling and refrigeration
-    "process": "Process lines",           # electro-chemical and other process use
-    "air": "Building air",                # facility HVAC
-    "building": "Lights and controls",    # lighting, other facility support and the rest
+    "motion": "Robots and motors",  # machine drive, onsite transportation
+    "heat": "Ovens and heat",  # process heating, boilers
+    "cold": "Process cooling",  # process cooling and refrigeration
+    "process": "Process lines",  # electro-chemical and other process use
+    "air": "Building air",  # facility HVAC
+    "building": "Lights and controls",  # lighting, other facility support and the rest
 }
 
 
 def _kind(name, one, stages, height, uses, kwh_sqft=None, ask_watts=None, note="", names=None):
     total = sum(uses.values())
-    return {"name": name, "one": one, "stages": stages, "height_m": height, "kwh_sqft": kwh_sqft, "ask_watts": ask_watts, "note": note,
-            "shares": {k: uses.get(k, 0) / total for k in SYSTEMS}, "systems": {**SYSTEMS, **(names or {})}}
+    return {
+        "name": name,
+        "one": one,
+        "stages": stages,
+        "height_m": height,
+        "kwh_sqft": kwh_sqft,
+        "ask_watts": ask_watts,
+        "note": note,
+        "shares": {k: uses.get(k, 0) / total for k in SYSTEMS},
+        "systems": {**SYSTEMS, **(names or {})},
+    }
 
 
 def _survey(name, one, gwh, msqft, stages, height, note="", names=None, **uses):
@@ -45,39 +55,147 @@ def _survey(name, one, gwh, msqft, stages, height, note="", names=None, **uses):
 KINDS = {
     # Panasonic Energy in De Soto, Kansas: 250 MW for 4.7 million square feet. BlueOval SK in Glendale, Kentucky:
     # 260 MW for 7.1 million. The split is a cell line measured at Johnson Controls (Yuan and others, 2017).
-    "cells": _kind("Battery cells", "a battery cell plant", [
-        ("Mix and coat", "belts", 0.14, "motion"), ("Drying ovens", "oven", 0.26, "heat"), ("Dry rooms", "clean", 0.26, "air"),
-        ("Robot assembly", "robots", 0.2, "motion"), ("Charge and ship", "racks", 0.14, "process")], 12,
-        {"motion": 23.26, "heat": 46.84, "process": 0.53, "air": 29.37}, ask_watts=(250 + 260) / (4.7 + 7.1), names={"heat": "Drying ovens", "air": "Dry rooms", "process": "First charge"},
+    "cells": _kind(
+        "Battery cells",
+        "a battery cell plant",
+        [
+            ("Mix and coat", "belts", 0.14, "motion"),
+            ("Drying ovens", "oven", 0.26, "heat"),
+            ("Dry rooms", "clean", 0.26, "air"),
+            ("Robot assembly", "robots", 0.2, "motion"),
+            ("Charge and ship", "racks", 0.14, "process"),
+        ],
+        12,
+        {"motion": 23.26, "heat": 46.84, "process": 0.53, "air": 29.37},
+        ask_watts=(250 + 260) / (4.7 + 7.1),
+        names={"heat": "Drying ovens", "air": "Dry rooms", "process": "First charge"},
         note="Two US battery plants have said what they need: Panasonic in De Soto, Kansas (250 MW for 4.7 million square feet) and "
-             "BlueOval SK in Glendale, Kentucky (260 MW for 7.1 million). Together that is {ask:.0f} watts a square foot. "
-             "The split between systems comes from a cell line measured in 2017."),
-    "chips": _survey("Computer chips", "a chip plant", 14_215, 90, [
-        ("Gas and chemicals", "racks", 0.12, "process"), ("Clean rooms", "clean", 0.42, "process"), ("Furnaces", "oven", 0.14, "heat"),
-        ("Robot handling", "robots", 0.16, "motion"), ("Test and ship", "racks", 0.16, "motion")], 14,
+        "BlueOval SK in Glendale, Kentucky (260 MW for 7.1 million). Together that is {ask:.0f} watts a square foot. "
+        "The split between systems comes from a cell line measured in 2017.",
+    ),
+    "chips": _survey(
+        "Computer chips",
+        "a chip plant",
+        14_215,
+        90,
+        [
+            ("Gas and chemicals", "racks", 0.12, "process"),
+            ("Clean rooms", "clean", 0.42, "process"),
+            ("Furnaces", "oven", 0.14, "heat"),
+            ("Robot handling", "robots", 0.16, "motion"),
+            ("Test and ship", "racks", 0.16, "motion"),
+        ],
+        14,
         note="US chip plants use {kwh:.0f} kWh a square foot each year. That average takes in old plants and offices, and new ones draw far more, "
-             "so Pop Rocks plans at twice that plus a fifth: {ask:.0f} watts a square foot. The newest can go well past it. Ohio's utility is to bring Intel 500 MW for two.",
-        motion=3_285 + 19, heat=1_113 + 100, cold=2_428, process=320 + 2_532, air=2_971, building=628 + 618 + 190 + 11, names={"air": "Clean room air"}),
-    "electronics": _survey("Electronics assembly", "an electronics plant", 28_801 - 14_215, 448 - 90, [
-        ("Parts store", "racks", 0.16, "motion"), ("Board lines", "belts", 0.24, "process"), ("Solder ovens", "oven", 0.12, "heat"),
-        ("Robot assembly", "robots", 0.32, "motion"), ("Test and ship", "racks", 0.16, "motion")], 10,
-        motion=2_706 + 82, heat=547 + 122, cold=1_249, process=69 + 3_324, air=3_488, building=1_595 + 843 + 217 + 344),
-    "robotics": _survey("Robots and machinery", "a robot and machinery plant", 22_442, 1_018, [
-        ("Parts store", "racks", 0.16, "motion"), ("Machining", "cnc", 0.24, "process"), ("Paint and cure", "oven", 0.12, "heat"),
-        ("Robot assembly", "robots", 0.32, "motion"), ("Test and ship", "racks", 0.16, "motion")], 12,
-        motion=9_198, heat=1_178, cold=775, process=66 + 1_062, air=4_481, building=2_140 + 1_025 + 1_442),
-    "vehicles": _survey("Vehicles and parts", "a vehicle plant", 47_451, 1_408, [
-        ("Stamping", "press", 0.18, "motion"), ("Weld shop", "robots", 0.28, "process"), ("Paint shop", "oven", 0.18, "heat"),
-        ("Final assembly", "robots", 0.24, "motion"), ("Ship out", "racks", 0.12, "motion")], 14,
-        motion=19_836 + 694, heat=3_401, cold=2_663, process=380 + 1_894, air=9_218, building=5_908 + 1_499 + 173 + 1_396),
-    "metal": _survey("Metal parts", "a metal parts plant", 42_069, 1_767, [
-        ("Raw stock", "racks", 0.14, "motion"), ("Stamping", "press", 0.2, "motion"), ("Machining", "cnc", 0.28, "process"),
-        ("Heat treat", "oven", 0.16, "heat"), ("Robot finishing", "robots", 0.22, "motion")], 12,
-        motion=19_312 + 311, heat=6_466, cold=922, process=782 + 1_751, air=6_016, building=3_637 + 1_269 + 1_369),
-    "food": _survey("Food", "a food plant", 86_835, 1_115, [
-        ("Cold store", "cold", 0.24, "cold"), ("Prep lines", "belts", 0.22, "motion"), ("Ovens", "oven", 0.16, "heat"),
-        ("Robot packing", "robots", 0.2, "motion"), ("Ship out", "cold", 0.18, "cold")], 11,
-        motion=38_630 + 846, heat=3_981, cold=22_335, process=389 + 1_512, air=7_132, building=4_880 + 1_971 + 335 + 1_546),
+        "so Pop Rocks plans at twice that plus a fifth: {ask:.0f} watts a square foot. The newest can go well past it. Ohio's utility is to bring Intel 500 MW for two.",
+        motion=3_285 + 19,
+        heat=1_113 + 100,
+        cold=2_428,
+        process=320 + 2_532,
+        air=2_971,
+        building=628 + 618 + 190 + 11,
+        names={"air": "Clean room air"},
+    ),
+    "electronics": _survey(
+        "Electronics assembly",
+        "an electronics plant",
+        28_801 - 14_215,
+        448 - 90,
+        [
+            ("Parts store", "racks", 0.16, "motion"),
+            ("Board lines", "belts", 0.24, "process"),
+            ("Solder ovens", "oven", 0.12, "heat"),
+            ("Robot assembly", "robots", 0.32, "motion"),
+            ("Test and ship", "racks", 0.16, "motion"),
+        ],
+        10,
+        motion=2_706 + 82,
+        heat=547 + 122,
+        cold=1_249,
+        process=69 + 3_324,
+        air=3_488,
+        building=1_595 + 843 + 217 + 344,
+    ),
+    "robotics": _survey(
+        "Robots and machinery",
+        "a robot and machinery plant",
+        22_442,
+        1_018,
+        [
+            ("Parts store", "racks", 0.16, "motion"),
+            ("Machining", "cnc", 0.24, "process"),
+            ("Paint and cure", "oven", 0.12, "heat"),
+            ("Robot assembly", "robots", 0.32, "motion"),
+            ("Test and ship", "racks", 0.16, "motion"),
+        ],
+        12,
+        motion=9_198,
+        heat=1_178,
+        cold=775,
+        process=66 + 1_062,
+        air=4_481,
+        building=2_140 + 1_025 + 1_442,
+    ),
+    "vehicles": _survey(
+        "Vehicles and parts",
+        "a vehicle plant",
+        47_451,
+        1_408,
+        [
+            ("Stamping", "press", 0.18, "motion"),
+            ("Weld shop", "robots", 0.28, "process"),
+            ("Paint shop", "oven", 0.18, "heat"),
+            ("Final assembly", "robots", 0.24, "motion"),
+            ("Ship out", "racks", 0.12, "motion"),
+        ],
+        14,
+        motion=19_836 + 694,
+        heat=3_401,
+        cold=2_663,
+        process=380 + 1_894,
+        air=9_218,
+        building=5_908 + 1_499 + 173 + 1_396,
+    ),
+    "metal": _survey(
+        "Metal parts",
+        "a metal parts plant",
+        42_069,
+        1_767,
+        [
+            ("Raw stock", "racks", 0.14, "motion"),
+            ("Stamping", "press", 0.2, "motion"),
+            ("Machining", "cnc", 0.28, "process"),
+            ("Heat treat", "oven", 0.16, "heat"),
+            ("Robot finishing", "robots", 0.22, "motion"),
+        ],
+        12,
+        motion=19_312 + 311,
+        heat=6_466,
+        cold=922,
+        process=782 + 1_751,
+        air=6_016,
+        building=3_637 + 1_269 + 1_369,
+    ),
+    "food": _survey(
+        "Food",
+        "a food plant",
+        86_835,
+        1_115,
+        [
+            ("Cold store", "cold", 0.24, "cold"),
+            ("Prep lines", "belts", 0.22, "motion"),
+            ("Ovens", "oven", 0.16, "heat"),
+            ("Robot packing", "robots", 0.2, "motion"),
+            ("Ship out", "cold", 0.18, "cold"),
+        ],
+        11,
+        motion=38_630 + 846,
+        heat=3_981,
+        cold=22_335,
+        process=389 + 1_512,
+        air=7_132,
+        building=4_880 + 1_971 + 335 + 1_546,
+    ),
 }
 DEFAULT = {"kind": "cells", "sqft": 2_000_000}
 MIN_SQFT, MAX_SQFT = 50_000, 4_000_000
@@ -106,10 +224,22 @@ def why(kind: str) -> str:
     k, ask = KINDS[kind], ask_watts(kind)
     if k["note"]:
         return k["note"].format(kwh=k["kwh_sqft"] or 0, ask=ask)
-    return (f"US plants of this kind use {k['kwh_sqft']:.0f} kWh a square foot each year, or {k['kwh_sqft'] / 8.76:.1f} watts on average. "
-            f"That average counts idle nights and weekends, so Pop Rocks plans an automated plant at twice that, "
-            f"plus a fifth for the hottest day and motors starting up: {ask:.1f} watts a square foot.")
+    return (
+        f"US plants of this kind use {k['kwh_sqft']:.0f} kWh a square foot each year, or {k['kwh_sqft'] / 8.76:.1f} watts on average. "
+        f"That average counts idle nights and weekends, so Pop Rocks plans an automated plant at twice that, "
+        f"plus a fifth for the hottest day and motors starting up: {ask:.1f} watts a square foot."
+    )
 
 
 def catalog() -> list[dict]:
-    return [{"id": i, "name": k["name"], "one": k["one"], "watts": round(ask_watts(i), 3), "height_m": k["height_m"], "why": why(i)} for i, k in KINDS.items()]
+    return [
+        {
+            "id": i,
+            "name": k["name"],
+            "one": k["one"],
+            "watts": round(ask_watts(i), 3),
+            "height_m": k["height_m"],
+            "why": why(i),
+        }
+        for i, k in KINDS.items()
+    ]

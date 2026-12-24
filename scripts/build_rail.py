@@ -19,6 +19,7 @@ data/clean/intermodal_terminals.csv.
 
 Usage (from the repo root):  python scripts/build_rail.py
 """
+
 import csv, json
 from collections import defaultdict
 from pathlib import Path
@@ -57,7 +58,7 @@ def pieces(coords):
     """Cuts a long line into pieces of PIECE points that share their end points."""
     coords = list(coords)
     for i in range(0, max(len(coords) - 1, 1), PIECE - 1):
-        yield coords[i:i + PIECE]
+        yield coords[i : i + PIECE]
 
 
 def main():
@@ -117,9 +118,16 @@ def main():
             lon, lat = f["geometry"]["coordinates"][:2]
         if lon is None or lat is None:
             continue
-        t_rows.append({"name": (p.get("TERMINAL") or "").strip(), "city": (p.get("CITY") or "").strip().title(),
-                       "state": (p.get("STATE") or "").strip(), "railroad": (p.get("RAIL_CO") or "").strip(),
-                       "lon": round(float(lon), 5), "lat": round(float(lat), 5)})
+        t_rows.append(
+            {
+                "name": (p.get("TERMINAL") or "").strip(),
+                "city": (p.get("CITY") or "").strip().title(),
+                "state": (p.get("STATE") or "").strip(),
+                "railroad": (p.get("RAIL_CO") or "").strip(),
+                "lon": round(float(lon), 5),
+                "lat": round(float(lat), 5),
+            }
+        )
     t_rows.sort(key=lambda r: (r["state"], r["city"], r["name"]))
     with CLEAN.open("w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(t_rows[0]))
@@ -135,11 +143,16 @@ def main():
         "groups": out_groups,
         "runs": runs,
         "c": chain,
-        "terminals": [[round(r["lon"] * 1e4), round(r["lat"] * 1e4), r["name"], r["city"], r["state"], r["railroad"]] for r in t_rows],
+        "terminals": [
+            [round(r["lon"] * 1e4), round(r["lat"] * 1e4), r["name"], r["city"], r["state"], r["railroad"]]
+            for r in t_rows
+        ],
     }
     OUT.write_text(json.dumps(out, separators=(",", ":")))
-    print(f"wrote {OUT.relative_to(ROOT)}: {len(chain):,} pieces in {len(runs):,} groups from {sum(len(g) for g in groups.values()):,} segments, "
-          f"{len(names)} railroads, {len(t_rows)} terminals, {OUT.stat().st_size / 1e6:.1f} MB")
+    print(
+        f"wrote {OUT.relative_to(ROOT)}: {len(chain):,} pieces in {len(runs):,} groups from {sum(len(g) for g in groups.values()):,} segments, "
+        f"{len(names)} railroads, {len(t_rows)} terminals, {OUT.stat().st_size / 1e6:.1f} MB"
+    )
     print("dropped miles by type:", {k: round(v) for k, v in sorted(dropped.items())})
     print(f"wrote {CLEAN.relative_to(ROOT)}")
 

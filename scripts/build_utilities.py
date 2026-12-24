@@ -13,6 +13,7 @@ Writes data/clean/eia861_industrial_price.csv too (small, kept in git).
 
 Usage (from the repo root):  python3 scripts/build_utilities.py
 """
+
 import csv, json
 from collections import defaultdict
 from pathlib import Path
@@ -28,10 +29,19 @@ LOWER48 = set(
     "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
     "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split()
 )
-TYPES = {"INVESTOR OWNED": "Investor owned", "MUNICIPAL": "City owned", "COOPERATIVE": "Co-op",
-         "POLITICAL SUBDIVISION": "Public power district", "STATE": "State owned", "FEDERAL": "Federal",
-         "MUNICIPAL MKTG AUTHORITY": "City owned", "NOT AVAILABLE": "", "WHOLESALE POWER MARKETER": "Marketer",
-         "RETAIL ENERGY MARKETER": "Marketer", "TRANSMISSION": "Transmission"}
+TYPES = {
+    "INVESTOR OWNED": "Investor owned",
+    "MUNICIPAL": "City owned",
+    "COOPERATIVE": "Co-op",
+    "POLITICAL SUBDIVISION": "Public power district",
+    "STATE": "State owned",
+    "FEDERAL": "Federal",
+    "MUNICIPAL MKTG AUTHORITY": "City owned",
+    "NOT AVAILABLE": "",
+    "WHOLESALE POWER MARKETER": "Marketer",
+    "RETAIL ENERGY MARKETER": "Marketer",
+    "TRANSMISSION": "Transmission",
+}
 
 
 def eia861():
@@ -44,8 +54,16 @@ def eia861():
     # Columns repeat (Revenues, Sales, Customers per class); the industrial block is the third.
     cols = list(df.columns)
     ind = [i for i, c in enumerate(cols) if str(c).startswith("Thousand Dollars")][2]
-    df = df.rename(columns={cols[1]: "uid", cols[2]: "name", cols[4]: "service", cols[6]: "state",
-                            cols[ind]: "ind_rev", cols[ind + 1]: "ind_mwh"})
+    df = df.rename(
+        columns={
+            cols[1]: "uid",
+            cols[2]: "name",
+            cols[4]: "service",
+            cols[6]: "state",
+            cols[ind]: "ind_rev",
+            cols[ind + 1]: "ind_mwh",
+        }
+    )
     df = df[df["uid"].str.fullmatch(r"\d+", na=False)]
     for c in ("ind_rev", "ind_mwh"):
         df[c] = pd.to_numeric(df[c].str.replace(",", ""), errors="coerce").fillna(0)
@@ -97,10 +115,16 @@ def main():
         elif st in state_price:
             cents, basis = state_price[st], "s"
         basis_count[basis] += 1
-        props = {"id": uid, "name": (p.get("name") or "").strip().title().replace("Llc", "LLC").replace(" Co ", " Co. "),
-                 "type": TYPES.get((p.get("type") or "").strip().upper(), (p.get("type") or "").title()),
-                 "state": st, "holding": (p.get("holding_co") or "").strip().title() or None,
-                 "cents": cents, "basis": basis, "area": round(g.area, 5)}
+        props = {
+            "id": uid,
+            "name": (p.get("name") or "").strip().title().replace("Llc", "LLC").replace(" Co ", " Co. "),
+            "type": TYPES.get((p.get("type") or "").strip().upper(), (p.get("type") or "").title()),
+            "state": st,
+            "holding": (p.get("holding_co") or "").strip().title() or None,
+            "cents": cents,
+            "basis": basis,
+            "area": round(g.area, 5),
+        }
         geom = json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 3))
         out.append({"type": "Feature", "properties": props, "geometry": geom})
     meta = {"source": f"HIFLD retail service territories (via PNNL) and EIA-861 {year}", "priceYear": year}

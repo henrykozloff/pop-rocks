@@ -12,6 +12,7 @@ long delta chain, with `runs` saying how many pieces each group has.
 
 Usage (from the repo root):  python scripts/build_gas.py
 """
+
 import json, re
 from collections import defaultdict
 from pathlib import Path
@@ -33,7 +34,12 @@ LOWER48 = box(-125, 24, -66.5, 49.5)
 def operator(name):
     """EIA's short names in plain words: 'Algonquin Gas Trans Co' -> 'Algonquin Gas Transmission Co'."""
     n = " ".join((name or "").split())
-    for short, full in ((r"\bTrans\b", "Transmission"), (r"\bPL\b", "Pipeline"), (r"\bNat\b", "Natural"), (r"\bSys\b", "System")):
+    for short, full in (
+        (r"\bTrans\b", "Transmission"),
+        (r"\bPL\b", "Pipeline"),
+        (r"\bNat\b", "Natural"),
+        (r"\bSys\b", "System"),
+    ):
         n = re.sub(short, full, n)
     return n or "Operator not listed"
 
@@ -97,8 +103,10 @@ def main():
         "c": chain,
     }
     OUT.write_text(json.dumps(out, separators=(",", ":")))
-    print(f"wrote {OUT.relative_to(ROOT)}: {len(chain):,} pieces in {len(runs):,} groups, {len(names)} operators, "
-          f"{OUT.stat().st_size / 1e6:.1f} MB")
+    print(
+        f"wrote {OUT.relative_to(ROOT)}: {len(chain):,} pieces in {len(runs):,} groups, {len(names)} operators, "
+        f"{OUT.stat().st_size / 1e6:.1f} MB"
+    )
 
 
 if __name__ == "__main__":

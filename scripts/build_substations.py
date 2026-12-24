@@ -16,6 +16,7 @@ Also writes data/clean/substations_osm.csv (kept in git).
 
 Usage (from the repo root):  python3 scripts/build_substations.py
 """
+
 import csv, json, math, re
 from pathlib import Path
 
@@ -51,7 +52,16 @@ def estimates():
             w = csv.writer(f)
             w.writerow(["lon", "lat", "kv", "min_kv", "line_ends", "state"])
             for i, kv in enumerate(old["kv"]):
-                w.writerow([old["xy"][2 * i] / 1e4, old["xy"][2 * i + 1] / 1e4, kv, old["minKv"][i], old["n"][i], old["states"][old["st"][i]]])
+                w.writerow(
+                    [
+                        old["xy"][2 * i] / 1e4,
+                        old["xy"][2 * i + 1] / 1e4,
+                        kv,
+                        old["minKv"][i],
+                        old["n"][i],
+                        old["states"][old["st"][i]],
+                    ]
+                )
         print(f"saved {path.relative_to(ROOT)} from the v1.1 estimates")
     with open(path, newline="") as f:
         return list(csv.DictReader(f))
@@ -69,10 +79,16 @@ def main():
         for e in json.loads(path.read_text()).get("elements", []):
             t = e.get("tags", {})
             kind = (t.get("substation") or "").strip().lower()
-            if kind not in KEEP or t.get("man_made") == "street_cabinet" or t.get("location") in ("underground", "kiosk"):
+            if (
+                kind not in KEEP
+                or t.get("man_made") == "street_cabinet"
+                or t.get("location") in ("underground", "kiosk")
+            ):
                 skipped += 1
                 continue
-            lon, lat = (e["lon"], e["lat"]) if "lon" in e else (e.get("center", {}).get("lon"), e.get("center", {}).get("lat"))
+            lon, lat = (
+                (e["lon"], e["lat"]) if "lon" in e else (e.get("center", {}).get("lon"), e.get("center", {}).get("lat"))
+            )
             if lon is None:
                 continue
             v = kvs(t.get("voltage"))
@@ -85,9 +101,20 @@ def main():
                     prev["kv"], prev["min_kv"] = max(v), min(v)
                 continue
             seen[key] = len(subs)
-            subs.append({"lon": round(lon, 5), "lat": round(lat, 5), "kv": max(v) if v else -1, "min_kv": min(v) if v else -1,
-                         "type": kind or "unknown", "name": name, "operator": (t.get("operator") or "").strip(),
-                         "state": st, "osm": f"{e['type'][0]}{e['id']}", "est": 0})
+            subs.append(
+                {
+                    "lon": round(lon, 5),
+                    "lat": round(lat, 5),
+                    "kv": max(v) if v else -1,
+                    "min_kv": min(v) if v else -1,
+                    "type": kind or "unknown",
+                    "name": name,
+                    "operator": (t.get("operator") or "").strip(),
+                    "state": st,
+                    "osm": f"{e['type'][0]}{e['id']}",
+                    "est": 0,
+                }
+            )
 
     # Fill rural gaps with the old estimates that sit far from any mapped substation.
     grid = {}
@@ -114,17 +141,41 @@ def main():
         # leaves a state empty.
         if e["state"] in states and (n < 2 or kv < 69 or near_osm(lon, lat, 1.0)):
             continue
-        subs.append({"lon": lon, "lat": lat, "kv": kv, "min_kv": float(e["min_kv"]), "type": "estimated", "name": "", "operator": "",
-                     "state": e["state"], "osm": "", "est": 1})
+        subs.append(
+            {
+                "lon": lon,
+                "lat": lat,
+                "kv": kv,
+                "min_kv": float(e["min_kv"]),
+                "type": "estimated",
+                "name": "",
+                "operator": "",
+                "state": e["state"],
+                "osm": "",
+                "est": 1,
+            }
+        )
         added += 1
 
     with open(CLEAN / "substations_osm.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["lon", "lat", "kv", "min_kv", "type", "name", "operator", "state", "osm", "est"])
+        w = csv.DictWriter(
+            f, fieldnames=["lon", "lat", "kv", "min_kv", "type", "name", "operator", "state", "osm", "est"]
+        )
         w.writeheader()
         w.writerows(subs)
 
     states_list = sorted({s["state"] for s in subs})
-    compact = {"states": states_list, "xy": [], "kv": [], "minKv": [], "n": [], "st": [], "name": [], "op": [], "est": []}
+    compact = {
+        "states": states_list,
+        "xy": [],
+        "kv": [],
+        "minKv": [],
+        "n": [],
+        "st": [],
+        "name": [],
+        "op": [],
+        "est": [],
+    }
     for s in subs:
         compact["xy"] += [round(s["lon"] * 1e4), round(s["lat"] * 1e4)]
         compact["kv"].append(s["kv"])
@@ -140,8 +191,10 @@ def main():
     missing = sorted({e["state"] for e in est} - states)
     if missing:
         print(f"no OSM file yet for {', '.join(missing)}: kept the line-end estimates there")
-    print(f"substations.json: {len(subs)} substations, OSM for {len(states)} states ({len(subs) - added} from OSM, {added} estimated), "
-          f"{known} with voltage, {named} named, skipped {skipped}, {(OUT / 'substations.json').stat().st_size / 1e6:.1f} MB")
+    print(
+        f"substations.json: {len(subs)} substations, OSM for {len(states)} states ({len(subs) - added} from OSM, {added} estimated), "
+        f"{known} with voltage, {named} named, skipped {skipped}, {(OUT / 'substations.json').stat().st_size / 1e6:.1f} MB"
+    )
 
 
 if __name__ == "__main__":

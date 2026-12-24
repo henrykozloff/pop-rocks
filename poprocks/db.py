@@ -1,8 +1,9 @@
 """Storage through SQLAlchemy, in SQLite files.
 
-  data/sites.db    the national list of sites, built by scripts/build_sites.py and read only in the app
-  saved.db         the sites a person saved, in their own folder, so an update to the app keeps them
+data/sites.db    the national list of sites, built by scripts/build_sites.py and read only in the app
+saved.db         the sites a person saved, in their own folder, so an update to the app keeps them
 """
+
 from __future__ import annotations
 
 import os
@@ -10,37 +11,70 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, LargeBinary, MetaData, String, Table, create_engine, delete, event, insert, inspect, select, text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    Integer,
+    LargeBinary,
+    MetaData,
+    String,
+    Table,
+    create_engine,
+    delete,
+    event,
+    insert,
+    inspect,
+    select,
+    text,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SITES_DB = ROOT / "data" / "sites.db"
 
 national = MetaData()
 sites = Table(
-    "sites", national,
-    Column("id", Integer, primary_key=True),       # made from the coordinates, so it survives a rebuild
-    Column("name", String), Column("state", String, index=True), Column("county", String),
-    Column("lon", Float), Column("lat", Float),
-    Column("acres", Float),            # the clear square of open land found there
-    Column("slope", Float),            # percent
-    Column("cover", String),           # what grew there in 2021
-    Column("industrial_mi", Float),    # to land already used for industry
-    Column("cents", Float),            # industrial power price
-    Column("highway_mi", Float), Column("rail_mi", Float),
-    Column("people", Integer),         # factory jobs in the counties within a drive
-    Column("flood", String), Column("zoning", String),     # set only where a map says it's a problem
-    Column("record", Integer),         # share of nearby land it beats in the site model
-    Column("grid", JSON),              # what poprocks/power.py reads
-    Column("ground", LargeBinary),     # land cover and height around it, for the blueprint
+    "sites",
+    national,
+    Column("id", Integer, primary_key=True),  # made from the coordinates, so it survives a rebuild
+    Column("name", String),
+    Column("state", String, index=True),
+    Column("county", String),
+    Column("lon", Float),
+    Column("lat", Float),
+    Column("acres", Float),  # the clear square of open land found there
+    Column("slope", Float),  # percent
+    Column("cover", String),  # what grew there in 2021
+    Column("industrial_mi", Float),  # to land already used for industry
+    Column("cents", Float),  # industrial power price
+    Column("highway_mi", Float),
+    Column("rail_mi", Float),
+    Column("people", Integer),  # factory jobs in the counties within a drive
+    Column("flood", String),
+    Column("zoning", String),  # set only where a map says it's a problem
+    Column("record", Integer),  # share of nearby land it beats in the site model
+    Column("grid", JSON),  # what poprocks/power.py reads
+    Column("ground", LargeBinary),  # land cover and height around it, for the blueprint
 )
 
 personal = MetaData()
 saved = Table(
-    "saved", personal,
+    "saved",
+    personal,
     Column("id", Integer, primary_key=True),
     Column("saved_at", DateTime(timezone=True)),
-    Column("name", String), Column("lon", Float), Column("lat", Float), Column("site", Integer),
-    Column("kind", String), Column("sqft", Integer), Column("mw", Float), Column("own_mw", Boolean), Column("score", Integer), Column("level", String),
+    Column("name", String),
+    Column("lon", Float),
+    Column("lat", Float),
+    Column("site", Integer),
+    Column("kind", String),
+    Column("sqft", Integer),
+    Column("mw", Float),
+    Column("own_mw", Boolean),
+    Column("score", Integer),
+    Column("level", String),
 )
 
 
@@ -97,7 +131,9 @@ class Saved:
 
     def add(self, **row) -> int:
         with self.engine.begin() as conn:
-            return conn.execute(insert(saved).values(saved_at=datetime.now(timezone.utc), **row)).inserted_primary_key[0]
+            return conn.execute(insert(saved).values(saved_at=datetime.now(timezone.utc), **row)).inserted_primary_key[
+                0
+            ]
 
     def remove(self, saved_id: int) -> None:
         with self.engine.begin() as conn:

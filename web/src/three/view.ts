@@ -9,18 +9,33 @@ export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v)
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type Rig = { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; enabled: boolean; update: () => unknown } };
+type Rig = {
+  camera: THREE.PerspectiveCamera;
+  controls: { target: THREE.Vector3; enabled: boolean; update: () => unknown };
+};
 
 export function pose({ camera, controls }: Rig, p: Pose) {
-  const tilt = (p.tilt * Math.PI) / 180, turn = (p.turn * Math.PI) / 180;
+  const tilt = (p.tilt * Math.PI) / 180,
+    turn = (p.turn * Math.PI) / 180;
   controls.target.set(p.x, 0, p.z);
-  camera.position.set(p.x + p.far * Math.sin(tilt) * Math.sin(turn), p.far * Math.cos(tilt), p.z + p.far * Math.sin(tilt) * Math.cos(turn));
+  camera.position.set(
+    p.x + p.far * Math.sin(tilt) * Math.sin(turn),
+    p.far * Math.cos(tilt),
+    p.z + p.far * Math.sin(tilt) * Math.cos(turn),
+  );
   camera.lookAt(controls.target);
 }
 
 export function poseOf({ camera, controls }: Rig): Pose {
-  const d = camera.position.clone().sub(controls.target), far = d.length();
-  return { x: controls.target.x, z: controls.target.z, far, tilt: (Math.acos(clamp(d.y / far, -1, 1)) * 180) / Math.PI, turn: (Math.atan2(d.x, d.z) * 180) / Math.PI };
+  const d = camera.position.clone().sub(controls.target),
+    far = d.length();
+  return {
+    x: controls.target.x,
+    z: controls.target.z,
+    far,
+    tilt: (Math.acos(clamp(d.y / far, -1, 1)) * 180) / Math.PI,
+    turn: (Math.atan2(d.x, d.z) * 180) / Math.PI,
+  };
 }
 
 export class Flight {
@@ -56,9 +71,17 @@ export class Flight {
   step(dt: number) {
     if (!this.from || !this.to) return false;
     this.t = Math.min(1, this.t + dt / this.seconds);
-    const k = ease(this.t), a = this.from, b = this.to;
+    const k = ease(this.t),
+      a = this.from,
+      b = this.to;
     // Distance changes by ratio, so a zoom from the whole country to one field feels even
-    pose(this.rig, { x: mix(a.x, b.x, k), z: mix(a.z, b.z, k), far: a.far * (b.far / a.far) ** k, tilt: mix(a.tilt, b.tilt, k), turn: mix(a.turn, b.turn, k) });
+    pose(this.rig, {
+      x: mix(a.x, b.x, k),
+      z: mix(a.z, b.z, k),
+      far: a.far * (b.far / a.far) ** k,
+      tilt: mix(a.tilt, b.tilt, k),
+      turn: mix(a.turn, b.turn, k),
+    });
     if (this.t === 1) {
       const done = this.done;
       this.stop();
@@ -109,7 +132,8 @@ export class Pins {
     const taken: { x: number; y: number; w: number; h: number }[] = [];
     for (const [el, at] of this.items) {
       this.v.copy(at).project(camera);
-      const x = ((this.v.x + 1) / 2) * width, y = ((1 - this.v.y) / 2) * height;
+      const x = ((this.v.x + 1) / 2) * width,
+        y = ((1 - this.v.y) / 2) * height;
       const off = this.v.z > 1 || x < -200 || y < -100 || x > width + 200 || y > height + 100;
       el.style.visibility = off ? "hidden" : "";
       if (off) continue;
@@ -124,12 +148,15 @@ export class Pins {
         el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${y.toFixed(1)}px)`;
         continue;
       }
-      const w = el.offsetWidth + 6, h = el.offsetHeight + 6;
+      const w = el.offsetWidth + 6,
+        h = el.offsetHeight + 6;
       // Stay readable at the edge while the spot itself is still in view
       const top = y > 0 ? h + 24 : -1e6; // tags float over their point, so one near the top comes down to stay in view
       const box = { x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(y, top), w, h };
       for (let tries = 0; tries < taken.length; tries++) {
-        const hit = taken.find((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h);
+        const hit = taken.find(
+          (b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h,
+        );
         if (!hit) break;
         box.y = hit.y - box.h >= top ? hit.y - box.h : hit.y + hit.h;
       }

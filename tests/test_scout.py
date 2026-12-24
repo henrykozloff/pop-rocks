@@ -1,4 +1,5 @@
 """Ranking the national list."""
+
 from poprocks import scout
 from poprocks.db import site_id
 

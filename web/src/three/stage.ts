@@ -23,7 +23,10 @@ export class Stage {
   private below = 0;
   private trip = 0;
 
-  constructor(private host: HTMLElement, events: MapEvents) {
+  constructor(
+    private host: HTMLElement,
+    events: MapEvents,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setClearColor(0, 0);
     const canvas = this.renderer.domElement;
@@ -52,7 +55,9 @@ export class Stage {
   }
 
   private resize() {
-    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight), dpr = Math.min(devicePixelRatio, 2);
+    const w = Math.max(1, this.host.clientWidth),
+      h = Math.max(1, this.host.clientHeight),
+      dpr = Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(Math.min(dpr, 1.6));

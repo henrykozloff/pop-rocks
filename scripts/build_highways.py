@@ -14,6 +14,7 @@ one delta chain, with `runs` saying how many pieces each route has.
 
 Usage (from the repo root):  python scripts/build_highways.py
 """
+
 import json, re
 from collections import defaultdict
 from pathlib import Path
@@ -28,13 +29,72 @@ SRC = ROOT / "data" / "raw" / "highways" / "nhs_freeways.geojson"
 OUT = ROOT / "data" / "app" / "highways.json"
 SIMPLIFY = 0.0005  # degrees, about 50 m
 LOWER48 = (-125.0, 24.0, -66.5, 49.5)
-FIPS = {1: "AL", 4: "AZ", 5: "AR", 6: "CA", 8: "CO", 9: "CT", 10: "DE", 11: "DC", 12: "FL", 13: "GA", 16: "ID", 17: "IL",
-        18: "IN", 19: "IA", 20: "KS", 21: "KY", 22: "LA", 23: "ME", 24: "MD", 25: "MA", 26: "MI", 27: "MN", 28: "MS",
-        29: "MO", 30: "MT", 31: "NE", 32: "NV", 33: "NH", 34: "NJ", 35: "NM", 36: "NY", 37: "NC", 38: "ND", 39: "OH",
-        40: "OK", 41: "OR", 42: "PA", 44: "RI", 45: "SC", 46: "SD", 47: "TN", 48: "TX", 49: "UT", 50: "VT", 51: "VA",
-        53: "WA", 54: "WV", 55: "WI", 56: "WY"}
-WORDS = {"Thwy": "Thruway", "Tpk": "Turnpike", "Tpke": "Turnpike", "Expy": "Expressway", "Exwy": "Expressway", "Pkwy": "Parkway",
-         "Fwy": "Freeway", "Frwy": "Freeway", "Hwy": "Highway", "Blvd": "Boulevard", "Mem": "Memorial", "Byp": "Bypass", "Brg": "Bridge"}
+FIPS = {
+    1: "AL",
+    4: "AZ",
+    5: "AR",
+    6: "CA",
+    8: "CO",
+    9: "CT",
+    10: "DE",
+    11: "DC",
+    12: "FL",
+    13: "GA",
+    16: "ID",
+    17: "IL",
+    18: "IN",
+    19: "IA",
+    20: "KS",
+    21: "KY",
+    22: "LA",
+    23: "ME",
+    24: "MD",
+    25: "MA",
+    26: "MI",
+    27: "MN",
+    28: "MS",
+    29: "MO",
+    30: "MT",
+    31: "NE",
+    32: "NV",
+    33: "NH",
+    34: "NJ",
+    35: "NM",
+    36: "NY",
+    37: "NC",
+    38: "ND",
+    39: "OH",
+    40: "OK",
+    41: "OR",
+    42: "PA",
+    44: "RI",
+    45: "SC",
+    46: "SD",
+    47: "TN",
+    48: "TX",
+    49: "UT",
+    50: "VT",
+    51: "VA",
+    53: "WA",
+    54: "WV",
+    55: "WI",
+    56: "WY",
+}
+WORDS = {
+    "Thwy": "Thruway",
+    "Tpk": "Turnpike",
+    "Tpke": "Turnpike",
+    "Expy": "Expressway",
+    "Exwy": "Expressway",
+    "Pkwy": "Parkway",
+    "Fwy": "Freeway",
+    "Frwy": "Freeway",
+    "Hwy": "Highway",
+    "Blvd": "Boulevard",
+    "Mem": "Memorial",
+    "Byp": "Bypass",
+    "Brg": "Bridge",
+}
 
 
 def route_name(p):
@@ -42,7 +102,11 @@ def route_name(p):
     kind, num = (p.get("SIGNT1") or "").strip(), (p.get("SIGNN1") or "").strip().lstrip("0")
     local = " ".join(WORDS.get(w, w) for w in (p.get("LNAME") or "").split())
     st = FIPS.get(int(p.get("STFIPS") or 0), "")
-    sign = {"I": f"I-{num}", "U": f"US {num}", "S": f"{st} {num}".strip(), "C": f"County Road {num}"}.get(kind, "") if num else ""
+    sign = (
+        {"I": f"I-{num}", "U": f"US {num}", "S": f"{st} {num}".strip(), "C": f"County Road {num}"}.get(kind, "")
+        if num
+        else ""
+    )
     sign = re.sub(r"\s+", " ", sign)
     return ", ".join(x for x in (sign, local) if x) or "Unnamed freeway"
 
@@ -107,7 +171,9 @@ def main():
         "c": chain,
     }
     OUT.write_text(json.dumps(out, separators=(",", ":")))
-    print(f"wrote {OUT.relative_to(ROOT)}: {len(chain):,} pieces on {len(runs):,} routes, {OUT.stat().st_size / 1e6:.1f} MB")
+    print(
+        f"wrote {OUT.relative_to(ROOT)}: {len(chain):,} pieces on {len(runs):,} routes, {OUT.stat().st_size / 1e6:.1f} MB"
+    )
 
 
 if __name__ == "__main__":

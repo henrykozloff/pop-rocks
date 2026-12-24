@@ -3,6 +3,7 @@
 Set POP_ROCKS_DB to any SQLAlchemy URL to use Postgres instead, for example
 POP_ROCKS_DB=postgresql+psycopg://user:pass@localhost:5432/poprocks
 """
+
 from __future__ import annotations
 
 import json
@@ -18,7 +19,8 @@ DEFAULT_URL = f"sqlite:///{HERE / 'data' / 'poprocks.db'}"
 
 metadata = MetaData()
 model_runs = Table(
-    "model_runs", metadata,
+    "model_runs",
+    metadata,
     Column("id", Integer, primary_key=True),
     Column("trained_at", DateTime(timezone=True)),
     Column("positives", Integer),

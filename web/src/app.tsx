@@ -21,7 +21,8 @@ type Clicked = { lon: number; lat: number; near: string | null };
 const PANEL = 448; // the panel and the gap beside it, in pixels. style.css has the same number
 const BACK = { start: "Back to the plan", list: "All sites", saved: "Saved sites", site: "Back" };
 const wide = () => window.innerWidth > 860;
-const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) => Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
+const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
+  Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
 
 export function App() {
   const [facts, setFacts] = useState<Start | null>(null);
@@ -37,9 +38,12 @@ export function App() {
   const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
   const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: true, battery: true });
-  const host = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
+  const host = useRef<HTMLDivElement>(null),
+    card = useRef<HTMLDivElement>(null),
+    panel = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null);
-  const trail = useRef<Page[]>([page]), here = useRef(page);
+  const trail = useRef<Page[]>([page]),
+    here = useRef(page);
   const turn = useRef(0); // the newest request wins
 
   // ---------- moving between screens ----------
@@ -82,11 +86,25 @@ export function App() {
   const open = (spot: Spot, with_: Ask = ask) => {
     setClicked(null);
     stage.current?.map.light(null);
-    run("Reading the grid around this site", () => api.site(spot, with_), (site) => show({ view: "site", ask: with_, site }));
+    run(
+      "Reading the grid around this site",
+      () => api.site(spot, with_),
+      (site) => show({ view: "site", ask: with_, site }),
+    );
   };
-  const openSaved = (s: Saved) => open({ id: s.site, lon: s.lon, lat: s.lat }, { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null });
-  const scout = (a: Ask) => run("Checking every site against the grid", () => api.scout(a), (found) => show({ view: "list", ask: a, found }));
-  const goTo = (view: "start" | "saved") => (page.view === view ? undefined : page.from === view ? history.back() : show({ view }));
+  const openSaved = (s: Saved) =>
+    open(
+      { id: s.site, lon: s.lon, lat: s.lat },
+      { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
+    );
+  const scout = (a: Ask) =>
+    run(
+      "Checking every site against the grid",
+      () => api.scout(a),
+      (found) => show({ view: "list", ask: a, found }),
+    );
+  const goTo = (view: "start" | "saved") =>
+    page.view === view ? undefined : page.from === view ? history.back() : show({ view });
   // The map keeps one set of handlers for good, so it always calls the newest of these
   const act = useRef({ site: (_: number) => {}, spot: (_: number, __: number) => {} });
   act.current = {
@@ -97,7 +115,10 @@ export function App() {
     },
     spot: (lon, lat) => {
       setClicked({ lon, lat, near: null });
-      api.place(lon, lat).then(({ name }) => setClicked((c) => (c && c.lon === lon && c.lat === lat ? { ...c, near: name ?? "" } : c)), () => {});
+      api.place(lon, lat).then(
+        ({ name }) => setClicked((c) => (c && c.lon === lon && c.lat === lat ? { ...c, near: name ?? "" } : c)),
+        () => {},
+      );
     },
   };
 
@@ -112,9 +133,16 @@ export function App() {
       if (here.current.view !== "start") history.back();
     };
     try {
-      s = stage.current = new Stage(host.current!, { onSite: (id) => act.current.site(id), onSpot: (lon, lat) => act.current.spot(lon, lat), onClose: setClose });
+      s = stage.current = new Stage(host.current!, {
+        onSite: (id) => act.current.site(id),
+        onSpot: (lon, lat) => act.current.spot(lon, lat),
+        onClose: setClose,
+      });
       s.map.load().catch(() => setProblem("The map files didn't load. Restart Pop Rocks."));
-      api.sites().then(({ ids, at }) => (s!.map.addSites(ids, at), setDotted(true)), () => {});
+      api.sites().then(
+        ({ ids, at }) => (s!.map.addSites(ids, at), setDotted(true)),
+        () => {},
+      );
     } catch {
       setNoMap(true); // the list and the reports still work without it
     }
@@ -123,7 +151,10 @@ export function App() {
     window.addEventListener("resize", fit);
     window.addEventListener("popstate", back);
     window.addEventListener("keydown", key);
-    api.start().then((f) => (setFacts(f), setAsk((a) => ({ ...a, ...f.default }))), (e) => setProblem(e.message));
+    api.start().then(
+      (f) => (setFacts(f), setAsk((a) => ({ ...a, ...f.default }))),
+      (e) => setProblem(e.message),
+    );
     api.saved().then(setSaved, () => {});
     return () => {
       window.removeEventListener("resize", fit);
@@ -138,7 +169,14 @@ export function App() {
   // The dots answer while the plant is still being sized
   useEffect(() => {
     let live = true;
-    const wait = setTimeout(() => api.check(ask).then((c) => live && setCheck(c), () => {}), 70);
+    const wait = setTimeout(
+      () =>
+        api.check(ask).then(
+          (c) => live && setCheck(c),
+          () => {},
+        ),
+      70,
+    );
     return () => {
       live = false;
       clearTimeout(wait);
@@ -164,9 +202,15 @@ export function App() {
 
   // The day chart covers the bottom of the blueprint, by more on some screens than others
   useEffect(() => {
-    const deck = document.querySelector<HTMLElement>(".deck"), host_ = host.current;
+    const deck = document.querySelector<HTMLElement>(".deck"),
+      host_ = host.current;
     if (!deck || !host_) return;
-    const watch = new ResizeObserver(() => stage.current?.inset(wide() ? PANEL : 0, Math.max(0, host_.getBoundingClientRect().bottom - deck.getBoundingClientRect().top)));
+    const watch = new ResizeObserver(() =>
+      stage.current?.inset(
+        wide() ? PANEL : 0,
+        Math.max(0, host_.getBoundingClientRect().bottom - deck.getBoundingClientRect().top),
+      ),
+    );
     watch.observe(deck);
     return () => watch.disconnect();
   }, [page]);
@@ -187,7 +231,18 @@ export function App() {
   // ---------- saving ----------
 
   const site = page.view === "site" ? page.site : null;
-  const kept = useMemo(() => site && saved.find((s) => (site.id ? s.site === site.id : same(s, site)) && s.kind === site.kind && s.sqft === site.sqft && s.mw === site.mw), [saved, site]);
+  const kept = useMemo(
+    () =>
+      site &&
+      saved.find(
+        (s) =>
+          (site.id ? s.site === site.id : same(s, site)) &&
+          s.kind === site.kind &&
+          s.sqft === site.sqft &&
+          s.mw === site.mw,
+      ),
+    [saved, site],
+  );
   const change = (work: Promise<Saved[]>) => {
     setSaving(true);
     work.then(setSaved, (e) => setProblem(e.message)).finally(() => setSaving(false));
@@ -195,10 +250,15 @@ export function App() {
   const keep = () => {
     if (!site) return;
     const { name, lon, lat, id, kind, sqft, mw, own_mw, score, answer } = site;
-    change(kept ? api.forget(kept.id) : api.save({ name, lon, lat, site: id, kind, sqft, mw, own_mw, score, level: answer.level }));
+    change(
+      kept
+        ? api.forget(kept.id)
+        : api.save({ name, lon, lat, site: id, kind, sqft, mw, own_mw, score, level: answer.level }),
+    );
   };
 
-  const { view } = page, back = () => history.back();
+  const { view } = page,
+    back = () => history.back();
   return (
     <div className="app" data-view={view}>
       <div className="stage" ref={host} />
@@ -219,24 +279,68 @@ export function App() {
             )
           )}
         </header>
-        {noMap && <p className="problem">This browser has 3D drawing turned off, so the map and blueprint can't show. The site list and reports still work.</p>}
+        {noMap && (
+          <p className="problem">
+            This browser has 3D drawing turned off, so the map and blueprint can't show. The site list and reports still
+            work.
+          </p>
+        )}
         {problem && (
           <p className="problem" role="alert">
             {problem}
           </p>
         )}
-        {facts && view === "start" && <StartPanel facts={facts} ask={ask} check={check} busy={busy} onAsk={setAsk} onGo={scout} onSpot={(p) => open({ lon: p.lon, lat: p.lat })} />}
-        {facts && view === "list" && <Results facts={facts} found={page.found} ask={page.ask} onOpen={(id) => open({ id })} onLight={(id) => stage.current?.map.light(id)} onChange={() => goTo("start")} />}
-        {facts && view === "saved" && <SavedSites facts={facts} rows={saved} onOpen={openSaved} onForget={(id) => change(api.forget(id))} onLight={(id) => stage.current?.map.light(id)} />}
+        {facts && view === "start" && (
+          <StartPanel
+            facts={facts}
+            ask={ask}
+            check={check}
+            busy={busy}
+            onAsk={setAsk}
+            onGo={scout}
+            onSpot={(p) => open({ lon: p.lon, lat: p.lat })}
+          />
+        )}
+        {facts && view === "list" && (
+          <Results
+            facts={facts}
+            found={page.found}
+            ask={page.ask}
+            onOpen={(id) => open({ id })}
+            onLight={(id) => stage.current?.map.light(id)}
+            onChange={() => goTo("start")}
+          />
+        )}
+        {facts && view === "saved" && (
+          <SavedSites
+            facts={facts}
+            rows={saved}
+            onOpen={openSaved}
+            onForget={(id) => change(api.forget(id))}
+            onLight={(id) => stage.current?.map.light(id)}
+          />
+        )}
         {facts && site && (
-          <SiteReport site={site} facts={facts} moment={moment} kept={!!kept} saving={saving} backTo={BACK[page.from ?? "start"]} onBack={back} onKeep={keep} onFocus={(s) => stage.current?.plan.focus(s)}
-            onNear={() => scout({ ...ask, ...("ask" in page ? page.ask : {}), where: near(site) })} />
+          <SiteReport
+            site={site}
+            facts={facts}
+            moment={moment}
+            kept={!!kept}
+            saving={saving}
+            backTo={BACK[page.from ?? "start"]}
+            onBack={back}
+            onKeep={keep}
+            onFocus={(s) => stage.current?.plan.focus(s)}
+            onNear={() => scout({ ...ask, ...("ask" in page ? page.ask : {}), where: near(site) })}
+          />
         )}
       </main>
       <p className="working" role="status" data-on={!!busy && view !== "start"}>
         {busy}
       </p>
-      {site && !noMap && <Deck site={site} moment={moment} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />}
+      {site && !noMap && (
+        <Deck site={site} moment={moment} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />
+      )}
       {!site && !noMap && <Legend check={check} rings={view === "list"} close={close} />}
       <div hidden>
         <div className="spot" ref={card}>
@@ -261,13 +365,25 @@ const near = (s: Site): Place => ({ kind: "spot", label: s.name, sub: "", lon: s
 
 function Legend({ check, rings, close }: { check: Check | null; rings: boolean; close: boolean }) {
   const counts: [string, number, string][] = check
-    ? [["yes", check.powered, "likely yes"], ["maybe", check.maybe, "possibly"], ["no", check.room - check.powered - check.maybe, "unlikely"], ["small", check.checked - check.room, "too small"]]
+    ? [
+        ["yes", check.powered, "likely yes"],
+        ["maybe", check.maybe, "possibly"],
+        ["no", check.room - check.powered - check.maybe, "unlikely"],
+        ["small", check.checked - check.room, "too small"],
+      ]
     : [];
   return (
     <div className="legend">
       {counts.length > 0 && (
         <ul>
-          {counts.map(([level, n, says]) => n > 0 && <li key={level} className={level}>{count(n)} {says}</li>)}
+          {counts.map(
+            ([level, n, says]) =>
+              n > 0 && (
+                <li key={level} className={level}>
+                  {count(n)} {says}
+                </li>
+              ),
+          )}
         </ul>
       )}
       {close && (
@@ -278,7 +394,9 @@ function Legend({ check, rings, close }: { check: Check | null; rings: boolean; 
       )}
       <p>
         {rings ? "Rings are your best sites. " : "Each dot is an open, flat site near strong wires. "}
-        {close ? "Click a dot, or any other spot, to check it." : "The ground is greener where the grid is stronger. Zoom in to see the wires, or click anywhere to check that spot."}
+        {close
+          ? "Click a dot, or any other spot, to check it."
+          : "The ground is greener where the grid is stronger. Zoom in to see the wires, or click anywhere to check that spot."}
       </p>
     </div>
   );

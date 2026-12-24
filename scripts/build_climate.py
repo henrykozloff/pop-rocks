@@ -6,6 +6,7 @@ Source: NASA POWER climatology on AWS (the project's own bucket), local solar ti
 
 Usage (from the repo root):  python scripts/build_climate.py
 """
+
 from __future__ import annotations
 
 import json
@@ -22,7 +23,9 @@ LATS, LONS = np.arange(24.5, 50), np.arange(-124.5, -66)
 MONTHS = 12
 
 
-def read(store: str, name: str, shape: tuple[int, int, int], chunk: tuple[int, int], y: np.ndarray, x: np.ndarray) -> np.ndarray:
+def read(
+    store: str, name: str, shape: tuple[int, int, int], chunk: tuple[int, int], y: np.ndarray, x: np.ndarray
+) -> np.ndarray:
     """The months by lat by lon values of one array, downloading only the chunks the cells fall in."""
     out = np.zeros((MONTHS, len(y), len(x)), np.float32)
     for cy in np.unique(y // chunk[0]):
@@ -40,16 +43,36 @@ def main():
     sun_store = "syn1deg/temporal/power_syn1deg_climatology_temporal_lst.zarr"
     air_store = "merra2/temporal/power_merra2_climatology_temporal_lst.zarr"
     with ThreadPoolExecutor(12) as pool:
-        sun = list(pool.map(lambda h: read(sun_store, f"ALLSKY_SFC_SW_DWN_{h:02d}", (13, 180, 360), (45, 45), sun_y, sun_x), range(24)))
-        air = list(pool.map(lambda h: read(air_store, f"T2M_{h:02d}", (13, 361, 576), (30, 30), air_y, air_x), range(24)))
+        sun = list(
+            pool.map(
+                lambda h: read(sun_store, f"ALLSKY_SFC_SW_DWN_{h:02d}", (13, 180, 360), (45, 45), sun_y, sun_x),
+                range(24),
+            )
+        )
+        air = list(
+            pool.map(lambda h: read(air_store, f"T2M_{h:02d}", (13, 361, 576), (30, 30), air_y, air_x), range(24))
+        )
     # hour, month, lat, lon  ->  lat, lon, month, hour
     sun, air = (np.nan_to_num(np.stack(a)).transpose(2, 3, 1, 0) for a in (sun, air))
-    OUT.write_text(json.dumps({
-        "source": "NASA POWER climatology (CERES SYN1deg and MERRA-2)", "url": "https://power.larc.nasa.gov/", "lat0": 24.5, "lon0": -124.5,
-        "rows": len(LATS), "cols": len(LONS), "sun": np.round(sun).astype(int).clip(0).ravel().tolist(), "air": np.round(air).astype(int).ravel().tolist(),
-    }, separators=(",", ":")))
+    OUT.write_text(
+        json.dumps(
+            {
+                "source": "NASA POWER climatology (CERES SYN1deg and MERRA-2)",
+                "url": "https://power.larc.nasa.gov/",
+                "lat0": 24.5,
+                "lon0": -124.5,
+                "rows": len(LATS),
+                "cols": len(LONS),
+                "sun": np.round(sun).astype(int).clip(0).ravel().tolist(),
+                "air": np.round(air).astype(int).ravel().tolist(),
+            },
+            separators=(",", ":"),
+        )
+    )
     i, j = 33 - 24, 124 - 97
-    print(f"{OUT.name} {OUT.stat().st_size / 1e6:.1f} MB. Near Dallas in July: noon sun {sun[i, j, 6, 12]:.0f} W/m2, 3 pm air {air[i, j, 6, 15]:.0f} C, daily {sun[i, j, 6].sum() / 1000:.1f} kWh/m2")
+    print(
+        f"{OUT.name} {OUT.stat().st_size / 1e6:.1f} MB. Near Dallas in July: noon sun {sun[i, j, 6, 12]:.0f} W/m2, 3 pm air {air[i, j, 6, 15]:.0f} C, daily {sun[i, j, 6].sum() / 1000:.1f} kWh/m2"
+    )
 
 
 if __name__ == "__main__":
