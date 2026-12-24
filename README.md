@@ -171,7 +171,7 @@ To change the web app, keep `python -m poprocks` running and start `npm run dev`
 
 ### The Mac app
 
-`npm run desktop` opens it in its own window. `npm run package:dmg` packs everything into a .dmg that needs neither Python nor Node. It builds for the kind of chip it runs on.
+`npm run desktop` opens it in its own window. `npm run package:dmg` packs everything into a .dmg that needs neither Python nor Node, once you ran `pip install -r requirements-dev.txt` for the tool that packs the engine. It builds for the kind of chip it runs on.
 
 An app you build yourself isn't registered with Apple, so the first time you open it your Mac says it can't verify it. To open it:
 

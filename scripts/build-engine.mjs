@@ -13,9 +13,12 @@ const data = ["data/app", "data/markets.json", "data/sites.db", "data/buildings.
   const inside = fs.statSync(path.join(root, p)).isDirectory() ? p : path.dirname(p);
   return ["--add-data", `${path.join(root, p)}${path.delimiter}${inside}`];
 });
+// Tools for building and testing that packages mention without needing them
+const unused = ["pandas", "scipy", "matplotlib", "PIL", "pyarrow", "tkinter", "IPython", "setuptools", "pkg_resources", "_distutils_hack",
+  "packaging", "pytest", "_pytest", "readline", "curses"];
 execFileSync(python, ["-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--log-level", "WARN", "--name", "pop-rocks-engine",
   "--paths", root, "--distpath", path.join(root, "build"), "--workpath", path.join(root, "build", "work"), "--specpath", path.join(root, "build"),
-  ...["pandas", "scipy", "matplotlib", "PIL", "pyarrow", "tkinter", "IPython"].flatMap((m) => ["--exclude-module", m]),
+  ...unused.flatMap((m) => ["--exclude-module", m]),
   ...data, path.join(root, "poprocks", "__main__.py")], { cwd: root, stdio: "inherit" });
 console.log("built build/pop-rocks-engine");
 // The licenses of what's inside have to travel with it
