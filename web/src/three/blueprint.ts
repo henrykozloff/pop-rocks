@@ -51,7 +51,6 @@ const LINE = "#9fd9c0"; // the drawing itself, a step quieter than the power run
 const DARK = "#54705f"; // the same drawing with no power
 const KEEP = Math.sqrt(0.88); // what a battery keeps each way, from ROUND_TRIP in poprocks/energy.py
 const LIFT = 30; // how far the roof floats above the walls at most, so you can see in
-const WIDE = 1.6; // how thick a line of power gets on it
 const ALL = 1e6; // a reach that covers any floor
 const LENS = 28; // degrees up and down. A long lens keeps parallel walls parallel, the way a drawing does
 const SWAY = 6; // degrees to each side the view drifts, so it never leaves the angle it was framed for
@@ -112,6 +111,7 @@ export class BlueprintView {
   private size = { w: 1, h: 1 };
   private lift = LIFT;
   private full = 1; // the megawatts the thickest line stands for. One scale for every line of power on the drawing
+  private wide = 1; // and how thick that is
   private lit: { el: HTMLElement; share: number }[] = []; // the stage names, and how much of each one's floor is lit
   private under: ReturnType<typeof slab> | null = null; // the lit floor, and the cables that light it
   private drawn: number[] = []; // the megawatts every feed carries now, in the order the plan lists them
@@ -184,6 +184,7 @@ export class BlueprintView {
     this.ground = this.readGround(site);
     const supply = this.supplyAt(site);
     this.full = Math.max(site.energy.peak_mw, site.energy.big_mw ?? 0, ...site.energy.solar.flat());
+    this.wide = clamp(Math.max(site.layout.length, site.layout.width) * 0.0068, 0.8, 2.8);
 
     const plant = (this.plant = new THREE.Group());
     plant.rotation.y = (this.turn * Math.PI) / 180;
@@ -1034,13 +1035,7 @@ export class BlueprintView {
       { fill: 0.5, edge: 1 },
     );
     plant.add(gear);
-    const value = this.tag("grown", "New service", this.local(plant, spots.at(-1)!, 6, s.z)),
-      el = value.parentElement!;
-    value.textContent = site.service!.grown!;
-    this.ticks.push((m) => {
-      gear.visible = m.bigger;
-      el.hidden = !m.bigger;
-    });
+    this.ticks.push((m) => void (gear.visible = m.bigger)); // the note at the meter says how big it is
   }
 
   // How full the battery is at the start of each hour, from 0 to 1, for every month
@@ -1155,7 +1150,7 @@ export class BlueprintView {
     });
     // The floor is lit by the cables over it, each run by what it carries now
     const { under } = this;
-    stages.slice(0, under?.runs.length).forEach((s, i) => {
+    stages.slice(0, under ? under.runs.length : 0).forEach((s, i) => {
       const its = feeds.flatMap((f, k) => (f.to === s.name ? [k] : []));
       if (!its.length) return;
       const [a, b] = wires
@@ -1180,7 +1175,7 @@ export class BlueprintView {
       says(
         name.el.querySelector("b")!,
         (to) => to === s.name,
-        () => !name.share,
+        () => name.share < 0.01,
       );
     });
     if (chillers && feeds.some((f) => f.to === "Chillers"))
@@ -1223,7 +1218,7 @@ export class BlueprintView {
     const far = s ? Math.hypot(s.x - out.x, s.z - out.z) : 0,
       bend = s && far > 60 ? this.wayOut(site, plant, out, s) : out;
     out.y = 9;
-    const flow = new Flow([bend, out, end], GRID, this.full, { wide: WIDE, gap: 26 });
+    const flow = new Flow([bend, out, end], GRID, this.full, { wide: this.wide, gap: 26 });
     this.root.add(flow.mesh);
     const now = (m: Moment) => at(site.energy.cases[caseOf(m)].grid[m.month], m.hour);
     this.flows.push({ flow, mw: now });
@@ -1301,7 +1296,7 @@ export class BlueprintView {
       this.tag("dark", "Too weak or too far for", new THREE.Vector3(end.x, 40, end.z), mwText(site.mw));
       return;
     }
-    const flow = new Flow(path, GRID, this.full, { wide: 2.4, gap: 90 });
+    const flow = new Flow(path, GRID, this.full, { wide: this.wide, gap: 90 });
     this.root.add(flow.mesh);
     const now = (m: Moment) => at(site.energy.cases[caseOf(m)].grid[m.month], m.hour);
     this.flows.push({ flow, mw: now });
@@ -1328,7 +1323,7 @@ export class BlueprintView {
       path.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
       color,
       this.full,
-      { wide: WIDE, gap, from },
+      { wide: this.wide, gap, from },
     );
     plant.add(flow.mesh);
     this.flows.push({ flow, mw });

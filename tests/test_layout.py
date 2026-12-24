@@ -29,9 +29,30 @@ def test_everything_fits_inside_the_walls(kind, sqft):
 @pytest.mark.parametrize("kind", KINDS)
 def test_every_feed_starts_at_the_substation_yard(kind):
     plan = layout.plan(kind, 1_000_000)
-    for feed in plan["feeds"]:
-        assert feed["path"][0][2] < -plan["width"] / 2 + 1
+    assert plan["wires"][0]["path"][0][2] < -plan["width"] / 2 + 1
+    for i, feed in enumerate(plan["feeds"]):
+        assert way(plan, i)[0] == plan["wires"][0]["path"][0]
         assert 0 < feed["share"] <= 1
+
+
+def way(plan, i):
+    """The corners one feed passes on its way, over every wire that carries it."""
+    corners = []
+    for wire in plan["wires"]:
+        if i in wire["feeds"]:
+            assert not corners or corners[-1] == wire["path"][0]  # it picks up where the last one ended
+            corners += wire["path"][bool(corners) :]
+    return corners
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_stretch_of_wire_is_drawn_twice(kind):
+    """Two feeds that go the same way share one wire, so how thick it is says how much is in it."""
+    for plan in (layout.plan(kind, 1_000_000), fit(kind, shapely.Polygon(COURTYARD))):
+        lines = [shapely.LineString([(x, z) for x, _, z in w["path"]]) for w in plan["wires"]]
+        for i, a in enumerate(lines):
+            for b in lines[i + 1 :]:
+                assert a.intersection(b).length < 1
 
 
 def test_the_building_slides_off_a_power_line():
@@ -101,10 +122,10 @@ def box(g, w=None, d=None):
 def test_cables_stay_inside_the_walls(walls, where):
     plan = fit("robotics", walls(where))
     floor = shapely.Polygon(plan["outline"]).buffer(0.5)
-    for feed, stage in zip(plan["feeds"], plan["stages"]):
-        assert stage["x0"] - 2 < feed["path"][-1][0] < stage["x1"] + 2  # and still get where they are going
-    for feed in plan["feeds"]:
-        indoors = shapely.LineString([(x, z) for x, _, z in feed["path"][1:]])  # the first stretch comes from the yard
+    for i, stage in enumerate(plan["stages"]):
+        assert stage["x0"] - 2 < way(plan, i)[-1][0] < stage["x1"] + 2  # and still get where they are going
+    for i in range(len(plan["feeds"])):
+        indoors = shapely.LineString([(x, z) for x, _, z in way(plan, i)[1:]])  # the first stretch comes from the yard
         assert indoors.difference(floor).length < 1
 
 

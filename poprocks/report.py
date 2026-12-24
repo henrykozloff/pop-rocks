@@ -394,6 +394,7 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
             "need_amps": round(need),
             "amps": service.said(has["amps"], has["volts"]) if has.get("main") and not has["known"] else has["amps"],
             "usual": service.said(has["usual"], has["volts"]),
+            "usual_by": has["usual_by"],
             "short_amps": round(max(0.0, need - has["amps"])) if share < service.ALL else 0,
             "cap_mw": round(plan["cap_mw"], 3),
             "share": share,

@@ -187,9 +187,9 @@ def plan(kind: str, sqft: float) -> dict:
     mids = [round((s["x0"] + s["x1"]) / 2, 1) for s in stages]
     ends = [round(side * (length / 2 - 12), 1) for side in (-1, 1)]
     stops = sorted([*mids, *ends], key=abs)
-    along = lambda to: [[0, 6, yard_z], [0, bus_y, bus_z]] + [
-        [x, bus_y, bus_z] for x in stops if x * to > 0 and abs(x) <= abs(to)
-    ]
+    along = lambda to: (
+        [[0, 6, yard_z], [0, bus_y, bus_z]] + [[x, bus_y, bus_z] for x in stops if x * to > 0 and abs(x) <= abs(to)]
+    )
     feeds = [
         {
             "system": s["system"],
@@ -300,7 +300,7 @@ def yard(shape: shapely.Polygon, others: list, supply, need_mw: float, battery_m
     pads = max(1, min(6, math.ceil(need_mw / 2.5)))
     cans = max(2, min(24, math.ceil(battery_mwh / 1.5)))
     gear, store = {"w": 8 * pads + 4, "d": 10}, {"w": 8 * math.ceil(cans / 2) + 2, "d": 14}
-    wide = gear["w"] + 8 + store["w"]
+    wide = gear["w"] + 18 + store["w"]
     middle, half = (x0 + x1) / 2, (x1 - x0) / 2
     others = [shape, *(o for o in others if o.distance(shape) < wide + 24)]
     best = None

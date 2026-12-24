@@ -467,8 +467,9 @@ class Engine:
         whole, record = self._service(row, volts)
         whole, record = main or whole, None if main else record
         usual = whole * sqft / row["sqft"]  # a tenant gets an even share
-        by = "typed" if amps else record["by"] if record else "size"
-        has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual, "by": by, "record": record}
+        found = record["by"] if record else "size"
+        has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "by": "typed" if amps else found}
+        has |= {"usual": usual, "usual_by": found, "record": record}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))
         if space:

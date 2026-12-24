@@ -194,7 +194,8 @@ export type Service = {
   known: boolean;
   by: "typed" | "permit" | "meter" | "size"; // where the amps come from. The last one is a guess
   note: string; // what to do about them, under the box
-  usual: number;
+  usual: number; // and what it goes back to when someone clears the number they typed
+  usual_by: "permit" | "meter" | "size";
   main: { amps: number; known: boolean; share: number } | null; // the whole building's, when someone takes part of it
   ifs: { amps: number; share: number; says: string }[]; // the answer at half the guess, and at twice it
   need_amps: number;

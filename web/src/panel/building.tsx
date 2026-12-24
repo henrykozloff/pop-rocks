@@ -366,10 +366,12 @@ const unsure = ({ by, ifs: [half, twice] }: Service) => {
     : `This rests on a guess of its amps. Half as many would run ${part(half.share)}, and twice as many ${part(twice.share)}.`;
 };
 
+const CAME = { permit: "the city permit", meter: "what its meter shows", size: "our guess" };
+
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
 function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fit>) => void }) {
-  const { main, known, usual, amps, volts } = service;
+  const { main, known, usual, usual_by, amps, volts } = service;
   return (
     <div className="amps">
       {main && (
@@ -406,7 +408,7 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
       </Typed>
       {known && amps !== usual && (
         <button type="button" className="text" onClick={() => onFit({ amps: null })}>
-          Go back to {main ? "an even share" : "the number it came with"}, {count(usual)} amps
+          Go back to {main ? "an even share" : CAME[usual_by]}, {count(usual)} amps
         </button>
       )}
       {service.note && <small>{service.note}</small>}

@@ -258,7 +258,7 @@ export const switchedOn = ({ solar, battery, bigger }: Moment) =>
     solar && battery ? "the roof and a battery" : solar ? "roof solar" : battery && "a battery",
   ]
     .filter(Boolean)
-    .join(", ");
+    .join(solar && battery ? ", " : " and ");
 
 export const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
 
