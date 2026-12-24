@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from poprocks import records, service
+from poprocks import records, report, service
 from poprocks.plants import SWING
 from tests.test_api import web  # noqa: F401
 
@@ -95,8 +95,23 @@ def test_a_building_starts_from_its_permit(web, filed):  # noqa: F811
     assert part["main"]["amps"] == s["amps"] and part["amps"] == pytest.approx(s["amps"] / 2, rel=0.02)
 
 
+def a_listing():
+    """One that names its amps, on a building without a permit."""
+    named = lambda x: f"{x['amps']:,}" in x["words"]
+    return next((s, x) for s, x in SHOWN["listings"].items() if s not in SHOWN["permits"] and named(x))
+
+
+def test_a_listing_never_gets_our_arithmetic_put_in_its_mouth():
+    says = lambda amps, words, volts=480: report.on_listing({"amps": amps, "words": words}, amps * 480 / volts, volts)
+    assert says(4000, "4,000 amp, 480/277v") == "Its listing says this building has 4,000 amps"
+    assert says(18042, "15 megawatts") == "What its listing says about power comes to about 18,000 amps"
+    silent = "Its listing says this building has 1,600 amps. It leaves out the volts, so this takes the usual 480"
+    assert says(1600, "1600 amps of power (volts not given, read as 480)") == silent
+    assert says(1600, "1600 amps (volts not given, read as 480)", 240) == f"{silent}. That is 3,200 amps at 240 volts"
+
+
 def test_a_building_starts_from_its_own_listing(web):  # noqa: F811
-    spot, told = next((s, x) for s, x in SHOWN["listings"].items() if s not in SHOWN["permits"])
+    spot, told = a_listing()
     said = web.get("/api/building", params={**at(spot), "kind": "food"}).json()
     s = said["service"]
     assert (
@@ -131,7 +146,7 @@ def test_the_map_the_list_and_the_page_agree(web, engine):  # noqa: F811
 
 
 def test_a_listing_is_quoted_in_its_own_amps(web):  # noqa: F811
-    spot, told = next((s, x) for s, x in SHOWN["listings"].items() if s not in SHOWN["permits"])
+    spot, told = a_listing()
     page = web.get("/api/building", params={**at(spot), "kind": "food", "volts": 208}).json()
     theirs, here = f"{told['amps']:,.0f} amps at 480 volts", f"{page['service']['amps']:,.0f} amps at 208 volts"
     assert f"Its listing says this building has {theirs}. That is {here}" in page["answer"]["why"]

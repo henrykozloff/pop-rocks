@@ -629,9 +629,7 @@ def usually(has: dict, row: dict, volts: float) -> str:
     elif has["by"] == "permit":
         told = on_permit(has["record"], whole, volts)
     elif has["by"] == "listing":
-        told = f"Its listing says this building has {amps_(has['record']['amps'])}"
-        if volts != service.VOLTS:
-            told += f" at {service.VOLTS} volts. That is {amps_(whole)} at {volts:,.0f} volts"
+        told = on_listing(has["record"], whole, volts)
     elif has["by"] == "meter":
         m = has["record"]
         told = f"The {million(m['kwh'])} kWh on record for {m['year']} usually takes a service of about {amps_(whole)}"
@@ -648,6 +646,19 @@ def usually(has: dict, row: dict, volts: float) -> str:
     if main:
         told += f". An even share of that for your space is about {amps_(service.said(has['amps']))}"
     return f"{told}.{ordinary if has['by'] == 'size' else ''}"
+
+
+def on_listing(said: dict, whole: float, volts: float) -> str:
+    """The amps on a building's listing, or what its megawatts and transformers come to when it names no amps."""
+    if f"{said['amps']:,}" in said["words"] or str(said["amps"]) in said["words"]:
+        told = f"Its listing says this building has {count_amps(said['amps'])}"
+    else:
+        told = f"What its listing says about power comes to about {count_amps(round(said['amps'], -2))}"
+    if silent := "volts not given" in said["words"]:
+        told += ". It leaves out the volts, so this takes the usual 480"
+    if volts != service.VOLTS:
+        told += f"{'' if silent else f' at {service.VOLTS} volts'}. That is {count_amps(whole)} at {volts:,.0f} volts"
+    return told
 
 
 def on_permit(p: dict, whole: float, volts: float) -> str:
@@ -696,7 +707,7 @@ def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, k
             row(
                 "What its listing says",
                 at_480,
-                f"“{listing['words'].strip()}”",
+                f"“{re.sub(r' [(]volts not given.*?[)]', '', listing['words']).strip()}”",
                 "The broker's page",
                 url=listing["url"],
             )
