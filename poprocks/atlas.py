@@ -185,6 +185,7 @@ class Atlas:
         coming = [f for f in plants if "plan" in f["properties"]]
         at = lambda fs: np.asarray([f["geometry"]["coordinates"] for f in fs], dtype=float)
         self.plant_xy, self.plant_mw = at(running), np.asarray([f["properties"]["mw"] for f in running], dtype=float)
+        self.plant_id = np.asarray([f["properties"]["id"] for f in running])  # a plant has a row for each fuel
         self.plant_fuel = np.asarray([f["properties"]["fuel"] for f in running])
         self.plan_xy, self.plan_mw = at(coming), np.asarray([f["properties"]["mw"] for f in coming], dtype=float)
 
@@ -348,7 +349,7 @@ class Atlas:
             "line220": self.big_line(220, lon, lat),
             "line345": self.big_line(345, lon, lat),
             "gen_mw": float(self.plant_mw[pd].sum()),
-            "gen_n": int(pd.sum()),
+            "gen_n": len(np.unique(self.plant_id[pd])),
             "spare": self.spare(lon, lat),
         }
 

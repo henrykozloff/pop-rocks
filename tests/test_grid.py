@@ -7,7 +7,7 @@ import pytest
 import shapely
 
 from poprocks import rules
-from poprocks.atlas import APP_DATA
+from poprocks.atlas import APP_DATA, GEN_MI, miles_between
 
 DORAL, SUMNER, VERNON = (-80.37284, 25.80849), (-122.2351, 47.24795), (-118.22162, 33.99214)
 
@@ -165,3 +165,10 @@ def test_a_building_by_a_river_stays_in_its_own_state(engine, spot, county, stat
 def test_a_substation_that_is_gone_or_not_built_yet_is_left_out():
     gone = re.compile(r"\b(retired|abandoned|former|future)\b", re.I)
     assert not [n for n in read("substations")["name"] if gone.search(n)]
+
+
+def test_a_plant_that_burns_two_fuels_is_one_plant(engine):
+    """The plant list has a row for each fuel, and counting rows once told Carson it had 158 plants, not 143."""
+    atlas, spot = engine.atlas, (-118.2836, 33.8322)
+    near = miles_between(*spot, *atlas.plant_xy.T) <= GEN_MI
+    assert atlas.grid_facts(*spot)["gen_n"] == len(set(atlas.plant_id[near].tolist())) < near.sum()
