@@ -33,8 +33,8 @@ WAITS = {
     "substation": {
         "months": (18, 60),
         "text": "National Grid averages a year and a half to three and a half years for a load that needs a substation or big "
-        "lines, and the National Laboratory of the Rockies says work like that often takes three to five.",
-        "from": (("National Grid", GRID), ("the lab", NLR)),
+        "lines, and a national lab says work like that often takes three to five.",
+        "from": (("National Grid", GRID), ("National Laboratory of the Rockies", NLR)),
     },
 }
 # Months from asking the utility to switching on, for the middle project finished from 2020 to 2024: the lab's five states
