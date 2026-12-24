@@ -5,6 +5,7 @@ Usage: python scripts/licenses.py      (scripts/build-engine.mjs runs it)
 
 import re
 import shutil
+import subprocess
 import sysconfig
 from importlib.metadata import distribution
 from pathlib import Path
@@ -53,6 +54,8 @@ def main():
         if not listed:
             raise SystemExit(f"No license found for {name}")
     copy([Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt"], "python")
+    # npm leaves Electron itself for later, and its licenses come with it
+    subprocess.run(["node", ROOT / "node_modules/electron/install.js"], check=True)
     for name in WEB:
         folder = ROOT / "node_modules" / name
         copy(
