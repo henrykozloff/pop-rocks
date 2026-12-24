@@ -39,7 +39,8 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, onBack, on
       </h1>
       {where?.sub === "Address not mapped" && (
         <p className="lead">
-          That address isn't on the map, but its town is. If you see the building on the map, click it.
+          That address isn't on the map, but its {inside ? "state" : "town"} is. If you see the building on the map,
+          click it.
         </p>
       )}
       <form className="card need" onSubmit={(e) => (e.preventDefault(), set())}>
@@ -66,6 +67,15 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, onBack, on
           />
         </div>
         <p role="status">{told(found, need)}</p>
+        {found.split && (
+          <p>
+            {found.split.count} buildings of about {count(found.split.sqft)} would likely work, because each brings its
+            own service.{" "}
+            <button type="button" className="link" onClick={() => onNeed({ sqft: found.split!.sqft })}>
+              Find those
+            </button>
+          </p>
+        )}
       </form>
       <ol>
         {found.picks.map((b) => (
@@ -82,6 +92,7 @@ export function Finder({ facts, need, found, onNeed, onOpen, onLight, onBack, on
               <span>{count(b.sqft)} sq ft</span>
               <span className="more">
                 {b.place && `${b.place}. `}
+                {b.factory && "Built as a factory. "}
                 <span className={`level ${b.all ? "yes" : "no"}`}>
                   {b.all ? "Likely runs all of it" : `Likely runs ${about(b.runs)}`}
                 </span>
@@ -128,10 +139,7 @@ function told(f: Matches, need: Need) {
       : f.does === f.fit
         ? `, and ${one ? "it" : "every one"} likely has the ${mw(f.mw)} it takes.`
         : `, and ${count(f.does)} likely ${f.does === 1 ? "has" : "have"} the ${mw(f.mw)} it takes.`;
-  const split = f.split
-    ? ` Splitting it over ${f.split.count} buildings of about ${count(f.split.sqft)} would likely work, because each brings its own service.`
-    : "";
-  return tight(start + end + split);
+  return tight(start + end);
 }
 
 // What the grid outside could add

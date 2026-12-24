@@ -269,6 +269,7 @@ export type Match = {
   lat: number;
   runs: number; // square feet of the need it likely powers
   all: boolean;
+  factory: boolean; // built as one, so it likely has more power than a warehouse its size
   level: Level;
   label: string;
   why: string;

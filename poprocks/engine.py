@@ -292,7 +292,16 @@ class Engine:
             or ([] if numbered else self.places.spelled(query))
             or self.places.town_in(query)
             or (self.places.town_in(meant) if meant else [])
+            or self._state_in(query)
         )
+
+    def _state_in(self, query: str) -> list[dict]:
+        """An address in a town too small for the map still names its state."""
+        words = query.replace(",", " ").split()
+        while words and words[-1][:1].isdigit():  # a ZIP comes after it
+            words.pop()
+        found = self.places.search(words[-1]) if len(words) > 2 and len(words[-1]) == 2 else []
+        return [{**p, "sub": "Address not mapped"} for p in found if p["kind"] == "state"][:1]
 
     def _meant(self, query: str) -> str:
         """The same words with the misspelled ones put right, or nothing if they were all fine."""
@@ -340,6 +349,7 @@ class Engine:
                     "name": title(r),
                     "place": ", ".join(v for v in (r["city"], r["state"]) if v),
                     "label": power.LEVELS[p["level"]],
+                    "factory": is_factory(r),
                 }
                 for p, r in zip(found["picks"], rows)
             ],

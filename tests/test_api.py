@@ -231,6 +231,7 @@ def test_a_misspelled_address_still_leads_somewhere(web):
         "350 5th Ave New York": "New York City, NY",
         "NYC": "New York City, NY",
         "qzxv": "",
+        "14449 SD Highway 169, Big Stone City, SD": "South Dakota",
     }.items():
         assert first(typed) == found, typed
 
