@@ -7,7 +7,7 @@ from poprocks import service
 
 N = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
 SERVICES = r"(?:\(?(\d{1,2}|one|two|three|four|five|six|dual|twin)\)?\s*(?:x\s*)?(?:-\s*)?)?"
-AMPS = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*-?\s*(?:amperes?|amps?|a)\b", re.I)
+AMPS = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*\+?\s*-?\s*(?:amperes?|amps?|a)\b", re.I)
 KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*-?\s*(kva|mva)\b", re.I)
 MW = re.compile(rf"(?<![\d.,]){N}\s*-?\s*(mw|mega\s?watts?|kw|kilo\s?watts?)\b(?!\s*-?h)", re.I)
 VOLTS = re.compile(rf"(?<![\d.,]){N}(?:\s*v?(?:olts?)?\s*(?:/|&|and|y/?)\s*{N})?\s*-?\s*(kv|volts?|v)\b", re.I)
@@ -23,11 +23,14 @@ NOT_IT = re.compile(r"solar|batter|generator|lighting|charg|surplus|spare", re.I
 # A part of the building's gear, not its whole service
 GEAR = re.compile(r"^(?:\s*units?\b|[^.;,\n]{0,25}?(?:panel|switch ?gear|breaker|buss?\b))", re.I)
 
+JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
+
 WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
 SIDE = r"(?:north|south|east|west|[nsew])"
 STREET = re.compile(
     rf"\b(\d{{1,6}}\s+{SIDE}\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N"
-    rf"|\d{{1,6}}(?:-\d+)?\s+(?:[A-Za-z0-9.'’-]+\s+){{0,5}}?{WAY}\b\.?(?:\s+(?:\d{{1,4}}[NSEW]?|[NSEW]{{1,2}})\b)?)",
+    rf"|\d{{1,6}}(?:-\d+)?\s+(?:[A-Za-z0-9.'’-]+\s+){{0,5}}?{WAY}\b\.?"
+    r"(?:\s+(?:\d{1,4}[NSEW]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b))?)",
     re.I,
 )
 SQFT = re.compile(
@@ -93,11 +96,17 @@ def power(text: str) -> dict:
         return {"amps": None, "volts": None, "quote": ""}
     # "1x 1,800 amp ... 1x 4,000 amp" are two services that add up
     counted = [f[0] for f in found if f[2].re is not MW and f[2][1]]
+    # and so are "2,000A + 2,600A"
+    runs = [[found[0]]]
+    for a, b in zip(found, found[1:]):
+        joined = JOINED.fullmatch(text[a[2].end() : b[2].start()]) if a[2].end() <= b[2].start() else None
+        runs[-1].append(b) if joined else runs.append([b])
+    together = max(sum(f[0] for f in run) for run in runs)
     most, at, m = max(found, key=lambda f: f[0])
     line = text[text.rfind("\n", 0, m.start()) + 1 :].split("\n")[0]
     start = text.find(" ", m.start() - 40, m.start()) + 1 if m.start() > 40 else 0
     return {
-        "amps": float(round(max(most, sum(counted)), -1)),
+        "amps": float(round(max(most, sum(counted), together), -1)),
         "volts": at,
         "quote": " ".join((line if len(line) <= 90 else text[start : m.end() + 40]).split()),
     }

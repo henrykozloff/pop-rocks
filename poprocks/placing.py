@@ -6,6 +6,7 @@ neighbors stays off the map, and the list says so."""
 
 from __future__ import annotations
 
+import difflib
 import re
 from functools import cached_property
 
@@ -16,13 +17,17 @@ from sqlalchemy import and_, or_, select
 from poprocks.around import Local
 from poprocks.atlas import miles_between
 from poprocks.buildings import SHORT, STREETS, Buildings, buildings, key
-from poprocks.places import Places
+from poprocks.names import STATES
+from poprocks.places import KNOWN_TOWN, Places, plain
 from poprocks.streets import Streets
 
 TOWN_MI = 15  # how far from the middle of town a listed building may stand
+AREA_MI = 40  # or from the middle of the other buildings in the list, when the line names no town
 SAME = 0.10  # how far a roof on the map can be off from the size in a listing
 CLEAR = 0.05  # how much closer than the next one it has to be, when two fit
 EXACT = 0.006, 0.02  # or this close, with the next one at least this far off
+NEXT_DOOR = 20  # how far off the house number on the map can be
+DOWN_THE_ROAD = 100  # or this far, when the size is the same to the percent
 BESIDE = 250  # meters from the walls to the street it is on
 WAYS = STREETS | {
     "ter",
@@ -42,10 +47,16 @@ WAYS = STREETS | {
     "run",
 }
 SIDES = {"n", "s", "e", "w", "ne", "nw", "se", "sw"}
+ENDS = {*SHORT, *SHORT.values(), "way", "bl", "circle", "terrace", "trail"} - SIDES - {"north", "south", "east", "west"}
+BY_NAME = {name.lower(): state for state, name in STATES.items()}
+CODE = re.compile(rf"\b(?:{'|'.join(STATES)})\b")
+SPELLED = re.compile(rf"\b(?:{'|'.join(sorted(BY_NAME, key=len, reverse=True))})\b(?!\s+[a-z])", re.I)
+ZIP = re.compile(r"(?<![\d,.])(\d{5})(?:-\d{4})?(?![\d,.]*\d)")
 
 
 def core(street: str) -> str:
     """What is left of a street's name for two spellings to agree on: "West 12th St." and "W 12 Street" are both 12."""
+    street = re.split(r"\b(?:suite|ste|unit)\b|#", street, maxsplit=1, flags=re.I)[0]
     words = [re.sub(r"^(\d+)(?:st|nd|rd|th|[nsew])$", r"\1", w) for w in key(street).split()]
     left = [w for w in words if w not in WAYS and w not in SIDES]
     if any(
@@ -61,6 +72,22 @@ def halves(street: str) -> tuple[str, str]:
     return (m[1], m[2]) if m else ("", street)
 
 
+def sides(words: list[str]) -> tuple[set, set]:
+    """The side of town before a street's name and the one after it: "N Sam Houston Pkwy W" has both."""
+    at = [i for i, w in enumerate(words) if w not in SIDES] or [0]
+    return {w for w in words[: at[0]] if w in SIDES}, {w for w in words[at[-1] :] if w in SIDES}
+
+
+def alike(a: str, b: str) -> bool:
+    """The same street with a typo in it: "Cajon Raod" and "Cajon". Numbers have to agree."""
+    digits = lambda s: re.findall(r"\d+", s)
+    if digits(a) != digits(b) or not a or not b:
+        return False
+    meant = " ".join(w for w in a.split() if not difflib.get_close_matches(w, ENDS, 1, 0.75))
+    like = lambda x: min(len(x), len(b)) > 3 and difflib.SequenceMatcher(None, x, b).ratio() >= 0.86
+    return meant == b or like(a) or like(meant)
+
+
 def off(a: float, b: float) -> float:
     return abs(np.log(a / b))
 
@@ -69,47 +96,140 @@ class Placing:
     def __init__(self, b: Buildings, streets: Streets, places: Places):
         self.b, self.streets, self.places = b, streets, places
 
-    def town(self, words: str) -> dict | None:
-        """The town at the start of some words, like "Ontario, CA 91761, 2,000 amps"."""
-        words = re.sub(r"^\W*(?:(?:suite|ste|unit|bldg|building|#)\W*[\w-]+\W+)", "", words, flags=re.I).split()[:8]
-        for n in range(len(words), 0, -1):
-            if found := self.places.town_in(" ".join(["0", *words[:n]])):
-                return found[0]
-        return None
+    # ---------- which town ----------
 
-    def state(self, words: str) -> str:
-        """The state in some words, for a town too small to be on the map."""
-        ids = {s["id"] for s in self.places.states}
-        return next((w for w in re.findall(r"\b[A-Z]{2}\b", words) if w in ids), "")
+    def where(self, words: str) -> dict | None:
+        """The place some words start with, like "Ontario, CA 91761, 2,000 amps": its `state` and `zip` when they say,
+        and `spots`, the towns it could be. A town is never looked for in another state than the one that was typed."""
+        words = re.sub(r"[()]", " ", words)[:90]
+        state = CODE.search(words) or next(reversed(list(SPELLED.finditer(words))), None)
+        code = next((m for m in ZIP.finditer(words) if m[1] in self.places.zips), None)
+        ends = [m.start() for m in (state, code) if m and m.start()]
+        name = "" if state and not state.start() else words[: min(ends)] if ends else re.split(r"\d", words)[0]
+        name = plain(re.split(r"[,;:|]\s*|\s[-–]\s", name.strip(" ,;:|.-–"))[-1 if ends else 0])
+        state = state and (state[0] if len(state[0]) == 2 else BY_NAME[state[0].lower()])
+        out = {"state": state or "", "zip": code[1] if code else "", "city": name if ends else "", "spots": []}
+        if code:
+            label, lon, lat = self.places.zips[code[1]]
+            if not state or label.endswith(f", {state}"):
+                return {**out, "state": label[-2:], "spots": [{"label": label, "lon": lon, "lat": lat, "pop": 0}]}
+        parts = name.split()
+        for i in range(len(parts) if state else 1):  # "South Austin, TX" is in Austin, TX
+            tail = " ".join(parts[i:])
+            found = [
+                t for t in self.towns.get(tail, ()) if (t["label"][-2:] == state if state else t["pop"] >= KNOWN_TOWN)
+            ]
+            if found:
+                return {**out, "city": tail, "spots": sorted(found, key=lambda t: -t["pop"])[: 1 if state else 9]}
+        return out if state else None
 
-    def find(self, street: str, town: dict | None, sqft: int | None, state: str = "") -> tuple[dict, str] | None:
-        """The building and how it was told: by its "address", or by its "street" and size."""
+    @cached_property
+    def towns(self) -> dict[str, list[dict]]:
+        """Every town by its plain name, and the ones only the buildings know, in the middle of their buildings."""
+        out: dict[str, list[dict]] = {}
+        for name, label, state, lon, lat, pop in self.places.towns:
+            town = {"label": f"{label}, {state}", "lon": lon, "lat": lat, "pop": pop}
+            out.setdefault(name, []).append(town)
+            if name.endswith(" city"):
+                out.setdefault(name.removesuffix(" city"), []).append(town)
+        c, own = buildings.c, {}
+        for r in self.b._rows(select(c.city, c.state, c.lon, c.lat).where(c.city != "")):
+            own.setdefault((r["city"], r["state"]), []).append((r["lon"], r["lat"]))
+        for (city, state), at in own.items():
+            if not any(t["label"].endswith(f", {state}") for t in out.get(plain(city), ())):
+                lon, lat = np.median(at, axis=0)
+                town = {"label": f"{city}, {state}", "lon": float(lon), "lat": float(lat), "pop": 0}
+                out.setdefault(plain(city), []).append(town)
+        return out
+
+    def land(self, spot: dict | None, state: str) -> dict | None:
+        """A spot to stand in for a building that isn't on the map: the closest one that is, so it is never out at sea.
+        Without a town it is one in the middle of the state."""
+        b = self.b
+        inside = np.nonzero(b.state == state)[0] if state else np.arange(len(b))
+        if not len(inside) or not (spot or state):
+            return None
+        lon, lat = (spot["lon"], spot["lat"]) if spot else (np.median(b.lon[inside]), np.median(b.lat[inside]))
+        i = inside[np.argmin(miles_between(lon, lat, b.lon[inside], b.lat[inside]))]
+        city = spot["label"].rpartition(", ")[0] if spot else ""
+        return {"lon": float(b.lon[i]), "lat": float(b.lat[i]), "city": city, "state": state or str(b.state[i])}
+
+    # ---------- which building ----------
+
+    def find(self, street: str, place: dict | None, town: dict | None, sqft: int | None) -> tuple[dict, str] | None:
+        """The building and how it was told: by its "address", or by its "street" and size. `town` is the one of the
+        place's spots to look around."""
         number, name = halves(street)
         if not name:
             return None
-        near = lambda lon, lat: miles_between(town["lon"], town["lat"], lon, lat) <= TOWN_MI
-        rows = [r for r in self._numbered(number, name) if not town or near(r["lon"], r["lat"])]
-        if not town:  # every state has a 100 Main Street, so only its size can say which
-            close = SAME if state else 0.02
-            rows = [r for r in rows if sqft and off(r["sqft"], sqft) < close and state in ("", r["state"])]
+        place = place or {"state": "", "zip": "", "city": ""}
+        state = town["label"][-2:] if town and "label" in town else place["state"]
+        rows = self._numbered(number, name, state, place, town)
+        apart = lambda r: off(r["sqft"], sqft) if sqft else -r["sqft"]
+        if not rows and not town and place["city"]:  # a town nobody knows
+            place = {**place, "city": ""}
+            rows = self._numbered(number, name, state, place, town)
+        if not town and not place["city"]:  # every state has a 100 Main Street, so only its size can say which
+            rows = [r for r in rows if sqft and off(r["sqft"], sqft) < (SAME if state else 0.02)]
             return (rows[0], "address") if len(rows) == 1 else None
         if rows:
+            # Its own ZIP code or town first, then the street spelled the same way, and only then the size.
             # One address can cover a whole campus
-            return min(rows, key=lambda r: off(r["sqft"], sqft) if sqft else -r["sqft"]), "address"
-        found = self._beside(name, town, sqft) if sqft else None
+            whole = key(name)
+            return min(
+                rows,
+                key=lambda r: (-self.home(r, place), whole != key(halves(r["address"])[1]), apart(r)),
+            ), "address"
+        if not sqft or not town:
+            return None
+        found = self._next_door(number, name, state, place, sqft) or self._beside(
+            name, town, sqft, state, number, place
+        )
         return (found, "street") if found else None
 
-    def _numbered(self, number: str, name: str) -> list[dict]:
+    def _next_door(self, number: str, name: str, state: str, place: dict, sqft: int) -> dict | None:
+        """The one building of about that size a few numbers down the same street: 830 Westwood is on the map as 900."""
+        city = place["city"]
+        if not number or not city:
+            return None
+        here = self.b._rows(select(buildings).where(buildings.c.state == state, buildings.c.city.ilike(f"{city[:2]}%")))
+        fits = []
+        for r in here:
+            its, on = halves(r["address"] or "")
+            if its and plain(r["city"]) == city and core(on) == core(name):
+                doors, apart = abs(int(its) - int(number)), off(r["sqft"], sqft)
+                if doors <= NEXT_DOOR and apart <= SAME or doors <= DOWN_THE_ROAD and apart <= 0.01:
+                    fits.append((apart, r["id"], r))
+        fits.sort()
+        return fits[0][2] if len(fits) == 1 or fits and fits[1][0] - fits[0][0] > 0.02 else None
+
+    @staticmethod
+    def home(r: dict, place: dict) -> int:
+        """2 when the building says it is in the very ZIP code that was typed, 1 for the same town, or else 0."""
+        if place["zip"] and (r["zip"] or "")[:5] == place["zip"]:
+            return 2
+        return int(bool(place["city"]) and plain(r["city"]) == place["city"])
+
+    def _numbered(self, number: str, name: str, state: str, place: dict, town: dict | None) -> list[dict]:
+        """The buildings with this number on a street of this name: anywhere in their own town, or close to it."""
         if not number:
             return []
         c, want, words = buildings.c, core(name), key(name).split()
         ranged = and_(c.number >= f"{number}-", c.number < f"{number}.")  # "1300-1310"
         rows = self.b._rows(select(buildings).where(or_(c.number == number, ranged)))
-        same = [r for r in rows if core(halves(r["address"])[1]) == want]
+        reach = TOWN_MI if town and "label" in town else AREA_MI
+        close = lambda r: town and miles_between(town["lon"], town["lat"], r["lon"], r["lat"]) <= reach
+        nowhere = not town and not place["city"]
+        rows = [r for r in rows if state in ("", r["state"]) and (nowhere or self.home(r, place) or close(r))]
         # 100 East Main isn't 100 West Main, unless one of them doesn't say
-        side = lambda s: {w for w in s if w in SIDES}
-        clash = lambda r: (a := side(words)) and (b := side(key(r["address"]).split())) and not a & b
-        return [r for r in same if not clash(r)]
+        clash = lambda r: any(
+            a and b and not a & b for a, b in zip(sides(words), sides(key(halves(r["address"])[1]).split()))
+        )
+        rows = [r for r in rows if not clash(r)]
+        names = [core(halves(r["address"])[1]) for r in rows]
+        run_on = lambda street: key(street).replace(" ", "")  # "State Line Road" and "Stateline Road"
+        same = [r for r, n in zip(rows, names) if n == want or run_on(halves(r["address"])[1]) == run_on(name)]
+        return same or ([] if nowhere else [r for r, n in zip(rows, names) if alike(want, n)])
 
     @cached_property
     def named(self) -> dict[str, list[int]]:
@@ -118,8 +238,11 @@ class Placing:
             out.setdefault(core(n), []).append(i)
         return out
 
-    def _beside(self, name: str, town: dict, sqft: int) -> dict | None:
-        """The one roof of about that size along a street of that name."""
+    def _beside(
+        self, name: str, town: dict, sqft: int, state: str = "", number: str = "", place: dict | None = None
+    ) -> dict | None:
+        """The one roof of about that size along a street of that name. One with another address of its own is out, and
+        one in the same town comes first."""
         f, reach = self.streets.file, TOWN_MI / 69
         ids = self.named.get(core(name), [])
         if not ids:
@@ -145,10 +268,24 @@ class Placing:
                 here = shapely.Point(at.xz(self.b.lon[i], self.b.lat[i]))
                 if line.distance(here) <= np.sqrt(self.b.sqft[i] / 10.7639) * 0.65 + BESIDE:
                     found[int(i)] = off(self.b.sqft[i], sqft)
-        best = sorted(found, key=found.get)
+        rows = {r["id"]: r for r in self.b.get(found)}
+        city = place["city"] if place else ""
+        best = [i for i in sorted(found, key=found.get) if self._could_be(rows[i], name, number, state, city, found[i])]
+        best = [i for i in best if city and plain(rows[i]["city"]) == city] or best
         if not best:
             return None
         first, second = found[best[0]], found[best[1]] if len(best) > 1 else 1
         if second - first < CLEAR and not (first < EXACT[0] and second > EXACT[1]):
             return None
         return self.b.get(best[:1])[0]
+
+    @staticmethod
+    def _could_be(r: dict, name: str, number: str, state: str, city: str, apart: float) -> bool:
+        """Without an address of its own, a roof has to stand on that street, or be the right size in the right town."""
+        if state not in ("", r["state"]):
+            return False
+        its, on = halves(r["address"])
+        if not on:
+            there = r["street"] and core(r["street"]) == core(name)
+            return bool(there or not city or plain(r["city"]) == city and apart < (0.04 if r["street"] else 0.06))
+        return core(on) == core(name) and (not number or not its or abs(int(number) - int(its)) <= NEXT_DOOR)

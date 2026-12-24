@@ -254,9 +254,11 @@ class Atlas:
 
     # ---------- lookups ----------
 
-    def county(self, lon: float, lat: float) -> str | None:
-        """ "Dallas|TX", the way the county files are keyed."""
+    def county(self, lon: float, lat: float, close: bool = False) -> str | None:
+        """ "Dallas|TX", the way the county files are keyed. A pier just outside every outline counts when `close` does."""
         hit = self.county_tree.query(self._point(lon, lat), predicate="within")
+        if close and not len(hit):
+            hit = self.county_tree.query_nearest(self._point(lon, lat), max_distance=0.1)
         return self.county_keys[hit[0]] if len(hit) else None
 
     def in_urban(self, lon: float, lat: float) -> bool:
@@ -393,9 +395,9 @@ class Atlas:
         way = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][round(math.degrees(math.atan2(east, north)) / 45) % 8]
         return f"{max(1, round(d))} mi {way} of {name}"
 
-    def facts(self, lon: float, lat: float) -> dict:
+    def facts(self, lon: float, lat: float, close: bool = False) -> dict:
         """Everything a person would want to read about the spot."""
-        county = self.county(lon, lat)
+        county = self.county(lon, lat, close)
         state = county[-2:] if county else None
         hw, rl = self.highways.nearest(lon, lat), self.rail.nearest(lon, lat)
         gas_lines, gas_names = self.gas

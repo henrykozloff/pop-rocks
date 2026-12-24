@@ -17,8 +17,9 @@ from poprocks.buildings import Buildings, as_place, is_factory, key, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
-from poprocks.places import Places, closest
-from poprocks.placing import Placing
+from poprocks.places import Places, closest, plain
+from poprocks.names import STATES
+from poprocks.placing import Placing, core, halves
 from poprocks.streets import Streets
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, STORAGE_WATTS, ask_mw
 
@@ -30,6 +31,7 @@ CELL_KM = 24  # the map's squares of industrial floor
 AWAY_MI, LOOK_AT, M_PER_MI = 15, 60, 1609.34  # how far to look for an easier building, and at how many
 FIND_MI = 15  # how far "in Ontario, CA" reaches when looking for buildings
 FEW = 5  # with fewer buildings than this for a need, it helps to know how it would split
+REGION_MI = 150  # buildings closer together than this are one market
 NEAR_TOWN_M = 16_000  # how far from the middle of town a listed building may stand
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
@@ -451,7 +453,7 @@ class Engine:
 
     @lru_cache(maxsize=512)
     def _facts(self, lon: float, lat: float) -> dict:
-        return self.atlas.facts(lon, lat)
+        return self.atlas.facts(lon, lat, close=True)
 
     @lru_cache(maxsize=64)
     def _building(
@@ -639,44 +641,81 @@ class Engine:
         automation. The list's own sizes and amps always win over a guess."""
         told, spots = roster.read(text), self._spots(text)
         rows = []
-        for i, (r, (row, how)) in enumerate(zip(told["rows"], spots)):
-            line = {"line": r["text"], "cells": r["cells"], "quote": r["quote"], "at": i}
+        for i, (r, (row, how, notes)) in enumerate(zip(told["rows"], spots)):
+            line = {k: r[k] for k in ("street", "suite", "cells", "quote")} | {"line": r["text"], "at": i}
             if row is None:
-                rows.append({**line, "how": "lost", "notes": [how]})
+                rows.append({**line, "how": "lost", "notes": notes})
                 continue
-            fit, notes = roster.terms(r, row, how)
-            got = self._powered(row, kind, **fit)
+            fit, more = roster.terms(r, row, how)
+            share_of = fit.pop("share_of")
+            try:
+                got = self._powered(row, kind, **fit)
+            except NotCovered as e:
+                rows.append({**line, "how": "lost", "notes": [str(e)]})
+                continue
             if how == "town":  # its spot isn't known, so neither is the grid outside
                 got.update(outside=None, supply=None, utility=None)
-            rows.append({**line, "how": how, "notes": notes, **got, **fit})
+            if r["unread"]:
+                more.insert(0, f'"{r["unread"]}" couldn\'t be read as amps, so these are a guess.')
+            rows.append({**line, "how": how, "notes": notes + more, "share_of": share_of, **got, **fit})
         found = sorted((r for r in rows if r["how"] != "lost"), key=easiest)
         return {
             "kind": kind,
             "head": told["head"],
             "left": told["left"],
+            "aside": [r["cells"] for r in told["aside"]],
             "rows": found + [r for r in rows if r["how"] == "lost"],
         }
 
     @lru_cache(maxsize=4)
-    def _spots(self, text: str) -> list[tuple[dict | None, str]]:
-        """The building behind each row and how it was found, or nothing and why. Finding them is the slow part, and it
-        stays the same when only the automation changes."""
+    def _spots(self, text: str) -> list[tuple[dict | None, str, list[str]]]:
+        """The building behind each row, how it was found and what to know about that, or nothing and why. Finding them
+        is the slow part, and it stays the same when only the automation changes."""
         told, place = roster.read(text), self.placing
-        above = place.town(told["above"])
-        towns = [place.town(r["town"]) or above for r in told["rows"]]
-        states = [place.state(r["town"]) for r in told["rows"]]
-        found = [
-            place.find(r["street"], t, r["sqft"] or r["space"], state)
-            for r, t, state in zip(told["rows"], towns, states)
-        ]
-        known = [f[0] for f in found if f]
-        if known:  # rows that don't name a town are most likely near the others
-            middle = {k: float(np.median([b[k] for b in known])) for k in ("lon", "lat")}
-            for i, r in enumerate(told["rows"]):
-                if not found[i] and not towns[i] and not states[i]:
-                    found[i] = place.find(r["street"], middle, r["sqft"] or r["space"])
-        middles = [t or (self.places.search(s)[:1] or [None])[0] if t or s else None for t, s in zip(towns, states)]
-        return [f or roster.unplaced(r, t) for f, r, t in zip(found, told["rows"], middles)]
+        rows = told["rows"]
+        above = next(filter(None, map(place.where, told["above"].splitlines())), None)
+        places = [next(filter(None, map(place.where, r["towns"])), None) for r in rows]
+        # A town whose state nobody typed is most likely the one near the others, when the others are near each other
+        sure = [p["spots"][0] for p in places if p and len(p["spots"]) == 1]
+        middle = {k: float(np.median([s[k] for s in sure])) for k in ("lon", "lat")} if sure else None
+        away = lambda s: miles_between(middle["lon"], middle["lat"], s["lon"], s["lat"])
+        if middle and np.median([away(s) for s in sure]) > REGION_MI:
+            middle = None
+        return [self._spot(r, p or above, middle, away) for r, p in zip(rows, places)]
+
+    def _spot(self, r: dict, where: dict | None, middle: dict | None, away) -> tuple[dict | None, str, list[str]]:
+        place, sqft, notes = self.placing, r["sqft"] or r["space"], []
+        spots = where["spots"] if where else [middle] if middle else []
+        if middle and len(spots) > 1:
+            spots = sorted(spots, key=away)
+        look = lambda town: (
+            place.find(r["street"], where, town, sqft)
+            or (r["cell"] not in ("", r["street"]) and place.find(r["cell"], where, town, sqft) or None)
+        )
+        tries = [(look(town), town) for town in spots or [None]]
+        found, town = min(tries, key=lambda t: not t[0])
+        if len(spots) > 1:
+            notes.append(f"Your list doesn't name its state, so this is the one in {town['label']}.")
+        if not found:
+            row, how = roster.unplaced(r, place.land(town if where else None, where["state"] if where else ""))
+            if row is None:
+                return None, "lost", [how]
+            at = f"in {row['city']}" if row["city"] else f"in the middle of {STATES[row['state']]}"
+            return row, how, [f"Not on the map, so this uses the weather {at}.", *notes]
+        row, how = found
+        its, typed = title(row), r["street"]
+        if how == "street":
+            at = its if row["address"] else "a roof with no address on the map"
+            return (
+                row,
+                how,
+                [f"The closest match by street and size is {at}, so check that it is the right one.", *notes],
+            )
+        if where and where["city"] and plain(row["city"]) != where["city"] and not place.home(row, where) == 2:
+            notes.append(f"The map has it in {row['city']}, {row['state']}.")
+        if core(halves(typed)[1]) != core(halves(row["address"])[1]):
+            notes.append(f"The map spells it {row['address']}.")
+        return row, how, notes
 
 
 def easiest(r: dict) -> tuple:

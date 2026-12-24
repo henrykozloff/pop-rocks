@@ -142,7 +142,8 @@ HOW = {
 
 
 def roster_csv(found: dict) -> str:
-    """The list the way it came, row by row, with the answers added on the right."""
+    """The list with its own columns the way they came and the answers on the right, the easiest building first. Rows
+    without an answer are at the end, and say why."""
     out = io.StringIO()
     w = csv.writer(out)
     name = plants.KINDS[found["kind"]]["name"].lower()
@@ -152,9 +153,7 @@ def roster_csv(found: dict) -> str:
         "With roof solar and a battery": lambda r, s: f"{100 * s['helped']:.0f}%",
         "Amps it has": lambda r, s: round(s["amps"]),
         "Volts": lambda r, s: round(s["volts"]),
-        "Where those amps come from": lambda r, s: (
-            "Your list" if s["known"] or s["main"] and s["main"]["known"] else "Guessed from its size"
-        ),
+        "Where those amps come from": lambda r, s: whose(r, s),
         "Amps the whole floor takes": lambda r, s: s["need_amps"],
         "Can the grid outside bring more (estimated)": lambda r, s: (
             r["outside"]["label"] if r["outside"] else "Not checked"
@@ -167,20 +166,27 @@ def roster_csv(found: dict) -> str:
         "Notes": lambda r, s: " ".join(r["notes"]),
     }
     w.writerow([*found["head"], *ours])
-    rows = [{**r, "rank": i} for i, r in enumerate(found["rows"], 1)]
     wide = len(found["head"])
-    for r in sorted(rows, key=lambda r: r["at"]):
+    rest = {k: "" for k in ours}
+    for i, r in enumerate(found["rows"], 1):
         theirs = [*r["cells"], *[""] * wide][:wide]
         if r["how"] == "lost":
-            w.writerow(
-                [
-                    *theirs,
-                    *(HOW["lost"] if k == "Found" else " ".join(r["notes"]) if k == "Notes" else "" for k in ours),
-                ]
-            )
+            says = {**rest, "Found": HOW["lost"], "Notes": " ".join(r["notes"])}.values()
         else:
-            w.writerow([*theirs, *(say(r, r["service"]) for say in ours.values())])
+            says = [say({**r, "rank": i}, r["service"]) for say in ours.values()]
+        w.writerow([*theirs, *says])
+    for cells in found["aside"]:
+        w.writerow(
+            [*cells, *[""] * wide][:wide] + [*{**rest, "Notes": "Left out, because it has no address."}.values()]
+        )
     return out.getvalue()
+
+
+def whose(r: dict, s: dict) -> str:
+    """Who says how many amps there are."""
+    if whole := r["share_of"] or (s["main"] and s["main"]["known"] and s["main"]["amps"]):
+        return f"Even share of the {whole:,.0f} amps in your list"
+    return "Your list" if s["known"] else "Guessed from its size"
 
 
 def aerial(at: dict) -> str:
@@ -388,7 +394,8 @@ def create(web: Path = WEB) -> FastAPI:
             file += piece
             if len(file) > 20_000_000:
                 raise HTTPException(413, "That file is too big. Copy the rows you need and paste them instead.")
-        return {"text": roster.from_sheet(bytes(file))[:400_000]}
+        got = roster.from_sheet(bytes(file))
+        return {**got, "text": got["text"][:400_000]}
 
     @app.get("/api/saved")
     def list_saved():
