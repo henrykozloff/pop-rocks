@@ -3,10 +3,13 @@ import type { Row, Site, Start } from "../api";
 import { count, money, mw } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
+type Props = {
+  site: Site; facts: Start; moment: Moment; kept: boolean; saving: boolean; backTo: string;
+  onBack: () => void; onKeep: () => void; onFocus: (system: string | null) => void; onNear: () => void;
+};
+
 // Everything about one site: the answer first, then the plant's power, the land, and who to call.
-export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, onFocus }: {
-  site: Site; facts: Start; moment: Moment; kept: boolean; backTo: string; onBack: () => void; onKeep: () => void; onFocus: (system: string | null) => void;
-}) {
+export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, onKeep, onFocus, onNear }: Props) {
   const { answer, call } = site;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -19,21 +22,36 @@ export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, 
       <button className="text back" onClick={onBack}>
         {backTo}
       </button>
-      <h2>{site.name}</h2>
+      <h1 className="title">{site.name}</h1>
       <p className="lead">
-        {site.county}. {site.kind_name}, {count(site.sqft)} square feet, asking for {mw(site.mw)}.
+        {site.county}
+        <br />
+        {site.lat.toFixed(4)}, {site.lon.toFixed(4)}.{" "}
+        <a href={`https://www.google.com/maps/@${site.lat},${site.lon},2500m/data=!3m1!1e3`} target="_blank" rel="noreferrer">
+          See it from above
+        </a>
       </p>
 
-      <section className="card answer">
-        <Gauge score={site.score} />
-        <h3 className={`level ${answer.level}`}>{answer.label}</h3>
+      <section className={`card answer ${answer.level}`}>
+        <h2>
+          Can the grid feed {mw(site.mw)} here?
+          <strong>{answer.label}</strong>
+        </h2>
         <p>{answer.why}</p>
-        {answer.reach_mw > site.mw && <p>The wires here look strong enough for about {answer.reach_mw} MW, so there is room to grow.</p>}
-        <small>{answer.basis === "utility" ? `From the utility's own number: ${answer.source}` : `Estimated. ${answer.source}`}</small>
+        {answer.reach_mw > site.mw && <p>Lines this size often serve up to about {answer.reach_mw}&nbsp;MW. Only the utility knows how much of that is free.</p>}
+        <small>{answer.basis === "utility" ? `From the utility's own number: ${answer.source}` : `Our estimate. ${answer.source}`}</small>
+        {answer.level === "no" && (
+          <button className="solid small" onClick={onNear}>
+            See the best sites within 60 miles
+          </button>
+        )}
       </section>
 
+      <Power site={site} moment={moment} onFocus={onFocus} />
+
       <section className="card">
-        <h3>What the score is made of</h3>
+        <h2>How it scores</h2>
+        <Gauge score={site.score} />
         <ul className="bars">
           {site.parts.map((p) => (
             <li key={p.id}>
@@ -45,14 +63,13 @@ export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, 
             </li>
           ))}
         </ul>
-        <small>Track record is how much of the land near 2,400 real US factories this spot beats, in a model trained on EPA's list of facilities.</small>
+        <small>Power counts for 35 of the 100 points. The last line comes from a model trained on 2,400 real US factories: it is the share of the land around them that this spot beats.</small>
       </section>
-
-      <Power site={site} facts={facts} moment={moment} onFocus={onFocus} />
 
       {site.groups.map((g) => (
         <section className="card" key={g.title}>
-          <h3>{g.title}</h3>
+          <h2>{g.title}</h2>
+          {g.title === "The grid here" && <p>A substation is where a big line steps down for local use. More kilovolts (kV) means it can carry more.</p>}
           <dl>
             {g.rows.map((r) => (
               <Fact key={r.label} row={r} />
@@ -62,7 +79,7 @@ export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, 
       ))}
 
       <section className="card">
-        <h3>Who to call next</h3>
+        <h2>Who to call next</h2>
         <p>
           {call.utility ? (
             <>
@@ -79,7 +96,7 @@ export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, 
       </section>
 
       <section className="card">
-        <h3>What Pop Rocks can't see</h3>
+        <h2>What Pop Rocks can't see</h2>
         <dl>
           {site.gaps.map((g) => (
             <div className="gap" key={g.what}>
@@ -90,14 +107,6 @@ export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, 
         </dl>
       </section>
 
-      <div className="acts">
-        <button className="solid" onClick={onKeep}>
-          {kept ? "Remove from saved" : "Save this site"}
-        </button>
-        <button className="line" onClick={copy}>
-          {copied ? "Copied" : "Copy as text"}
-        </button>
-      </div>
       <details className="sources">
         <summary>Where the numbers come from</summary>
         <ul>
@@ -111,13 +120,21 @@ export function SiteReport({ site, facts, moment, kept, backTo, onBack, onKeep, 
           ))}
         </ul>
       </details>
+      <div className="acts">
+        <button className="solid" onClick={onKeep} disabled={saving}>
+          {kept ? "Remove from saved" : "Save this site"}
+        </button>
+        <button className="line" onClick={copy}>
+          {copied ? "Copied" : "Copy as text"}
+        </button>
+      </div>
     </article>
   );
 }
 
 // Half a ring, filled to the score
 function Gauge({ score }: { score: number }) {
-  const r = 80, long = Math.PI * r;
+  const long = Math.PI * 80;
   return (
     <div className="gauge" role="img" aria-label={`Score ${score} out of 100`}>
       <svg viewBox="0 0 200 108">
@@ -130,39 +147,43 @@ function Gauge({ score }: { score: number }) {
   );
 }
 
-function Power({ site, facts, moment, onFocus }: { site: Site; facts: Start; moment: Moment; onFocus: (s: string | null) => void }) {
+function Power({ site, moment, onFocus }: { site: Site; moment: Moment; onFocus: (s: string | null) => void }) {
   const { energy } = site, name = caseOf(moment), now = energy.cases[name], plain = energy.cases.grid;
-  const average = energy.systems.map((s, k) => ({ id: s, name: facts.systems[s], mw: energy.load[moment.month].reduce((a, h) => a + h[k], 0) / 24 })).filter((s) => s.mw > 0.005).sort((a, b) => b.mw - a.mw);
-  const most = average[0].mw;
+  const average = energy.systems
+    .map((s, k) => ({ id: s, name: energy.names[s], mw: energy.load[moment.month].reduce((a, h) => a + h[k], 0) / 24 }))
+    .filter((s) => s.mw > 0.005)
+    .sort((a, b) => b.mw - a.mw);
   const saves = plain.cost !== null && now.cost !== null ? plain.cost - now.cost : 0;
   const with_ = { grid: "no solar or battery", solar: "roof solar", battery: "the battery", both: "roof solar and the battery" }[name];
   return (
     <section className="card">
-      <h3>The plant's power</h3>
+      <h2>What the plant would draw</h2>
       <div className="figures">
         <p>
           <strong>{mw(now.peak_mw)}</strong>
-          <span>most it pulls from the grid on a typical day, with {with_}</span>
+          <span>
+            most it pulls from the grid on a typical {now.peak_month} day, with {with_}
+          </span>
         </p>
         <p>
           <strong>{now.cost === null ? `${count(now.bought_mwh)} MWh` : money(now.cost)}</strong>
-          <span>{now.cost === null ? "bought from the grid each year" : `a year for ${count(now.bought_mwh)} MWh`}</span>
+          <span>{now.cost === null ? "bought from the grid each year" : `a year for ${count(now.bought_mwh)}\u00a0MWh, running nonstop at the 2025 average price`}</span>
         </p>
       </div>
       {now.own_share > 0 && (
         <p>
-          The roof covers {now.own_share}% of what the plant uses{saves > 20_000 ? `, worth about ${money(saves)} a year` : ""}. Keep asking the utility for the full {mw(site.mw)}, because a week of clouds still happens.
+          The roof covers {now.own_share}% of what the plant uses{saves > 20_000 ? `, worth ${money(saves)} a year at most` : ""}. Still ask the utility for the full {mw(site.mw)}, because a week of clouds happens.
         </p>
       )}
-      {name === "battery" && <p>A battery alone doesn't make power. It evens out the peak and keeps the robots moving through a short outage.</p>}
-      <h4>Where it goes</h4>
+      {name === "battery" && <p>A battery alone doesn't make power. It trims the peak and carries the plant through a short outage.</p>}
+      <h3>Where it goes</h3>
       <ul className="bars focus" onPointerLeave={() => onFocus(null)}>
         {average.map((s) => (
           <li key={s.id} tabIndex={0} onPointerEnter={() => onFocus(s.id)} onFocus={() => onFocus(s.id)} onBlur={() => onFocus(null)}>
             <span>{s.name}</span>
             <span>{mw(s.mw)}</span>
             <i>
-              <b style={{ width: `${(s.mw / most) * 100}%` }} />
+              <b style={{ width: `${(s.mw / average[0].mw) * 100}%` }} />
             </i>
           </li>
         ))}
@@ -193,7 +214,7 @@ function asText(s: Site, facts: Start, m: Moment) {
     "",
     `Can the grid feed it? ${s.answer.label}. ${s.answer.why}`,
     `Score ${s.score} of 100: ${s.parts.map((p) => `${p.name.toLowerCase()} ${p.value}`).join(", ")}`,
-    `Grid peak on a typical day ${mw(now.peak_mw)}, ${count(now.bought_mwh)} MWh a year${now.cost ? `, about ${money(now.cost)}` : ""} (estimate)`,
+    `Grid peak on a typical ${now.peak_month} day ${mw(now.peak_mw)}, ${count(now.bought_mwh)} MWh a year${now.cost ? `, about ${money(now.cost)}` : ""} (estimate)`,
   ];
   for (const g of s.groups) lines.push("", g.title, ...g.rows.map((r) => `${r.label}: ${r.value}${r.detail ? `. ${r.detail}` : ""}${r.source ? ` [${r.source}]` : ""}`));
   lines.push("", "Who to call", `${s.call.utility ?? "No utility mapped"}, ${s.call.desk}`, ...s.call.ask);

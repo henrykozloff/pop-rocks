@@ -1,13 +1,14 @@
 export const count = (n: number) => Math.round(n).toLocaleString("en-US");
 
+// \u00a0 is a space that keeps a number and its unit on one line
 export function mw(v: number) {
   const a = Math.abs(v);
-  if (a >= 1000) return `${(v / 1000).toFixed(1)} GW`;
-  return `${a >= 20 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")} MW`;
+  if (a >= 1000) return `${(v / 1000).toFixed(1)}\u00a0GW`;
+  return `${a >= 20 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}\u00a0MW`;
 }
 
 export function money(d: number) {
-  if (d >= 1e6) return `$${(d / 1e6).toFixed(1)} million`;
+  if (d >= 1e6) return `$${(d / 1e6).toFixed(1)}\u00a0million`;
   return `$${count(Math.round(d / 1000) * 1000)}`;
 }
 
@@ -18,3 +19,5 @@ export function hour(h: number) {
 }
 
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export const miles = (mi: number) => (mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`);

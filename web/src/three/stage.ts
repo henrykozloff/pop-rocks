@@ -34,7 +34,7 @@ export class Stage {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.plan.scene, this.plan.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.35);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.45, 0.5);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.watch = new ResizeObserver(() => this.resize());

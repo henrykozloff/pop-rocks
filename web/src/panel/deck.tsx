@@ -1,11 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Site } from "../api";
-import { hour as hourText, MONTHS, mw } from "../format";
+import { hour as hourText, money, MONTHS, mw } from "../format";
 import { at, caseOf, type Moment } from "../three/blueprint";
 
 // The controls under the blueprint: one day of power, hour by hour. Drag across it to move the time.
 
 const W = 720, H = 104, GAP = 2;
+
+// One sentence on what the switches just did, in this site's own numbers
+function story(site: Site, name: ReturnType<typeof caseOf>) {
+  if (site.answer.level === "no") return "The grid here can't feed this plant, so the floor stays dark. The chart shows what it would need.";
+  const { cases } = site.energy, plain = cases.grid, now = cases[name];
+  const cut = `${mw(plain.peak_mw)} to ${mw(now.peak_mw)}`, same = mw(plain.peak_mw) === mw(now.peak_mw);
+  const saved = plain.cost !== null && now.cost !== null && plain.cost - now.cost > 20_000 ? money(plain.cost - now.cost) : "";
+  if (name === "grid") return `On the grid alone it peaks at ${mw(now.peak_mw)} and barely rests, because the plant works all night.`;
+  if (name === "battery") return same ? "The load is so steady that a battery hardly moves the peak. It buys time in an outage." : `Filling up when the plant needs least, the battery trims the peak from ${cut}.`;
+  const bill = saved ? `takes up to ${saved} a year off the bill` : "covers some of the load";
+  if (name === "solar") return same ? `The roof ${bill}, but not a megawatt off the peak, because the plant runs after dark.` : `The roof ${bill}, but the peak only falls from ${cut}, because the plant runs after dark.`;
+  return `Together, sun and battery cut the peak from ${cut}${saved ? ` and take up to ${saved} a year off the bill` : ""}.`;
+}
+
+// What the lines are when the view pulls back
+function key({ around: { lines, highways, rail, ground } }: Site) {
+  const others = [highways.length && "white ones are freeways", rail.length && "dashed ones are rail"].filter(Boolean).join(" and ");
+  const wires = lines.length ? `Solid green lines are real power lines${others && `, ${others}`}.` : `No power line crosses this land${others && `, ${others}`}.`;
+  return `${wires}${ground ? " The dots are what covered the ground in 2021." : ""} Only the floor plan is made up.`;
+}
 
 export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: Moment; onMoment: (m: Moment | ((m: Moment) => Moment)) => void; onLook: (what: "plant" | "around") => void }) {
   const { energy } = site, name = caseOf(moment), day = energy.cases[name];
@@ -27,6 +47,7 @@ export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: M
   }, [playing, onMoment]);
 
   useEffect(() => setNear(true), [site]);
+  const dead = site.answer.level === "no";
 
   // What each source brings, hour by hour. Anything above the white line is charging the battery or going back to the grid
   const { hours, top } = useMemo(() => {
@@ -72,7 +93,7 @@ export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: M
         <Toggle on={moment.battery} label="Battery" size={`${Math.round(energy.battery_mwh)} MWh`} onChange={(battery) => onMoment((m) => ({ ...m, battery }))} />
       </div>
       <div className="deck-now">
-        <span className="key grid">{now.grid < -0.05 ? `Back to the grid ${mw(-now.grid)}` : `Grid ${mw(Math.max(0, now.grid))}`}</span>
+        <span className="key grid">{dead ? `Would need ${mw(Math.max(0, now.grid))}` : now.grid < -0.05 ? `Back to the grid ${mw(-now.grid)}` : `Grid ${mw(Math.max(0, now.grid))}`}</span>
         {moment.battery && <span className="key store">{now.store < -0.05 ? `Battery taking ${mw(-now.store)}` : now.store > 0.05 ? `Battery ${mw(now.store)}` : "Battery resting"}</span>}
         {moment.solar && <span className="key sun">Roof {mw(now.sun)}</span>}
         <span className="key load">Plant uses {mw(at(hours.map((h) => h.load), moment.hour))}</span>
@@ -80,16 +101,16 @@ export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: M
       <svg ref={chart} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="slider" tabIndex={0} aria-label="Hour of the day" aria-valuemin={0} aria-valuemax={23} aria-valuenow={Math.floor(moment.hour)} aria-valuetext={`${hourText(moment.hour)}, ${mw(Math.max(0, now.grid))} from the grid`}
         onPointerDown={drag} onPointerMove={drag}
         onKeyDown={(e) => {
-          const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? 23 : 0;
-          if (!step) return;
+          const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: 23, ArrowDown: 23 }[e.key], end = { Home: 0, End: 23 }[e.key];
+          if (step === undefined && end === undefined) return;
           e.preventDefault();
           setPlaying(false);
-          onMoment((m) => ({ ...m, hour: (Math.floor(m.hour) + step) % 24 }));
+          onMoment((m) => ({ ...m, hour: end ?? (Math.floor(m.hour) + step!) % 24 }));
         }}>
         {hours.map((h, i) => {
           const a = y(h.grid), b = y(h.grid + h.store), c = y(h.grid + h.store + h.sun), lit = Math.floor(moment.hour) === i;
           return (
-            <g key={i} opacity={lit ? 1 : 0.62}>
+            <g key={i} opacity={lit ? 1 : 0.8}>
               <rect className="grid" x={i * bar + GAP / 2} width={bar - GAP} y={a} height={H - a} />
               <rect className="store" x={i * bar + GAP / 2} width={bar - GAP} y={b} height={Math.max(0, a - b - 1)} />
               <rect className="sun" x={i * bar + GAP / 2} width={bar - GAP} y={c} height={Math.max(0, b - c - 1)} />
@@ -104,6 +125,9 @@ export function Deck({ site, moment, onMoment, onLook }: { site: Site; moment: M
           <span key={i}>{t}</span>
         ))}
       </div>
+      <p className="story" role="status">
+        {near ? story(site, name) : key(site)}
+      </p>
     </section>
   );
 }

@@ -63,11 +63,10 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
 
 // Robot arms: a base and two bones that keep working, each a little out of step with the next.
 export function arms(at: [number, number][], system: number, color: string) {
-  const bones = [[0, 0.8, 1.1, 1.6], [1, 1.5, 0.45, 3], [2, 1.3, 0.35, 2.6]]; // bone, y or length, width, height
+  const bones = [[0, 1.1, 1.6], [1, 0.45, 3], [2, 0.35, 2.6]]; // which one, width, length
   const pos: number[] = [], bone: number[] = [];
-  for (const [b, , w, h] of bones) {
-    const base = b === 0 ? 0 : 0;
-    const e = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, w).translate(0, base + h / 2, 0)).getAttribute("position");
+  for (const [b, w, h] of bones) {
+    const e = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, w).translate(0, h / 2, 0)).getAttribute("position");
     for (let i = 0; i < e.count; i++) {
       pos.push(e.getX(i), e.getY(i), e.getZ(i));
       bone.push(b);

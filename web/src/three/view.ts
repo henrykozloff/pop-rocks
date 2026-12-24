@@ -70,7 +70,7 @@ export class Flight {
 }
 
 // Text pinned to points in the scene. Plain HTML, so it stays sharp and can be read aloud.
-// Ones added with `spread` slide up out of each other's way.
+// Ones added with `spread` slide up out of each other's way. `inside` keeps one from hanging over the edge.
 export class Pins {
   private items = new Map<HTMLElement, THREE.Vector3>();
   private lift = new Map<HTMLElement, number>();
@@ -78,11 +78,19 @@ export class Pins {
 
   constructor(public host: HTMLElement) {}
 
+  // Holds an element that is centered on its point inside the free part of the view. --shift is how far it moved,
+  // so the dashed line under it can stay on the point
+  inside: { el: HTMLElement; left: number } | null = null;
+
   add(el: HTMLElement, at: THREE.Vector3, spread = false) {
     this.items.set(el, at);
     if (spread) this.lift.set(el, 0);
     this.host.appendChild(el);
     return el;
+  }
+
+  spots() {
+    return this.items.values();
   }
 
   remove(el: HTMLElement) {
@@ -107,7 +115,13 @@ export class Pins {
       if (off) continue;
       const was = this.lift.get(el);
       if (was === undefined || el.hidden) {
-        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        let shift = 0;
+        if (this.inside?.el === el) {
+          const half = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+          shift = clamp(x, this.inside.left + half / 2 + 8, width - half / 2 - 8) - x;
+          el.style.setProperty("--shift", `${shift.toFixed(1)}px`);
+        }
+        el.style.transform = `translate(${(x + shift).toFixed(1)}px, ${y.toFixed(1)}px)`;
         continue;
       }
       const w = el.offsetWidth + 6, h = el.offsetHeight + 6;
@@ -121,6 +135,7 @@ export class Pins {
       taken.push(box);
       const now = mix(was, box.y - y, 0.25);
       this.lift.set(el, now);
+      el.style.setProperty("--drop", `${(-now).toFixed(1)}px`); // the dashed line back down to the point
       el.style.transform = `translate(${box.x.toFixed(1)}px, ${(y + now).toFixed(1)}px)`;
     }
   }
@@ -130,6 +145,7 @@ export function dispose(root: THREE.Object3D) {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     mesh.geometry?.dispose();
+    if (o instanceof THREE.InstancedMesh) o.dispose();
     for (const m of [mesh.material].flat()) m?.dispose();
   });
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
-import type { Ask, Found, Saved, Site, Spot, Start } from "./api";
+import type { Ask, Check, Found, Place, Saved, Site, Spot, Start } from "./api";
+import { count } from "./format";
 import { Deck } from "./panel/deck";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
@@ -9,29 +10,61 @@ import { StartPanel } from "./panel/start";
 import type { Moment } from "./three/blueprint";
 import { Stage } from "./three/stage";
 
-type View = "start" | "list" | "site" | "saved";
-type Clicked = { lon: number; lat: number; near: string };
+// One screen of the panel. The browser's own back button walks through them, and so does Escape
+type Page = { from?: Page["view"]; scroll?: number } & (
+  | { view: "start" | "saved" }
+  | { view: "list"; ask: Ask; found: Found }
+  | { view: "site"; ask: Ask; site: Site }
+);
+type Clicked = { lon: number; lat: number; near: string | null };
 
 const PANEL = 448; // the panel and the gap beside it, in pixels. style.css has the same number
+const BACK = { start: "Back to the plan", list: "All sites", saved: "Saved sites", site: "Back" };
 const wide = () => window.innerWidth > 860;
+const same = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) => Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
 
 export function App() {
   const [facts, setFacts] = useState<Start | null>(null);
-  const [view, setView] = useState<View>("start");
-  const [ask, setAsk] = useState<Ask>({ kind: "robotics", sqft: 1_000_000, mw: null, where: null });
-  const [found, setFound] = useState<Found | null>(null);
-  const [site, setSite] = useState<Site | null>(null);
+  const [page, setPage] = useState<Page>({ view: "start" });
+  const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
+  const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
+  const [saving, setSaving] = useState(false);
   const [clicked, setClicked] = useState<Clicked | null>(null);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [close, setClose] = useState(false); // zoomed in far enough to see the wires
+  const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
   const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: true, battery: true });
   const host = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null);
+  const trail = useRef<Page[]>([page]), here = useRef(page);
   const turn = useRef(0); // the newest request wins
 
+  // ---------- moving between screens ----------
+
+  const land = useCallback((next: Page) => {
+    turn.current++; // whatever was still loading is no longer wanted
+    here.current.scroll = panel.current?.scrollTop;
+    here.current = next;
+    setBusy("");
+    setProblem("");
+    setClicked(null);
+    setPage(next);
+    if (next.view === "list") setAsk(next.ask);
+  }, []);
+  const show = useCallback(
+    (next: Page) => {
+      const at = Number(history.state ?? 0) + 1;
+      next.from = here.current.view;
+      trail.current.length = at;
+      trail.current[at] = next;
+      history.pushState(at, "");
+      land(next);
+    },
+    [land],
+  );
   const run = useCallback(async <T,>(doing: string, work: () => Promise<T>, then: (t: T) => void) => {
     const mine = ++turn.current;
     setBusy(doing);
@@ -40,119 +73,141 @@ export function App() {
       const got = await work();
       if (mine === turn.current) then(got);
     } catch (e) {
-      if (mine === turn.current) setProblem((e as Error).message);
-    } finally {
-      if (mine === turn.current) setBusy("");
+      if (mine !== turn.current) return;
+      setBusy("");
+      setProblem((e as Error).message);
     }
   }, []);
 
-  const open = useCallback(
-    (spot: Spot, with_: Ask = ask) => {
-      setClicked(null);
-      run("Reading the grid around this site", () => api.site(spot, with_), (s) => {
-        setSite(s);
-        setView("site");
-        stage.current?.enter(s);
-      });
+  const open = (spot: Spot, with_: Ask = ask) => {
+    setClicked(null);
+    stage.current?.map.light(null);
+    run("Reading the grid around this site", () => api.site(spot, with_), (site) => show({ view: "site", ask: with_, site }));
+  };
+  const openSaved = (s: Saved) => open({ id: s.site, lon: s.lon, lat: s.lat }, { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null });
+  const scout = (a: Ask) => run("Checking every site against the grid", () => api.scout(a), (found) => show({ view: "list", ask: a, found }));
+  const goTo = (view: "start" | "saved") => (page.view === view ? undefined : page.from === view ? history.back() : show({ view }));
+  // The map keeps one set of handlers for good, so it always calls the newest of these
+  const act = useRef({ site: (_: number) => {}, spot: (_: number, __: number) => {} });
+  act.current = {
+    site: (id) => {
+      const row = page.view === "saved" && saved.find((s) => s.id === id);
+      if (row) openSaved(row);
+      else open({ id });
     },
-    [ask, run],
-  );
-  const openRef = useRef(open);
-  openRef.current = open;
+    spot: (lon, lat) => {
+      setClicked({ lon, lat, near: null });
+      api.place(lon, lat).then(({ name }) => setClicked((c) => (c && c.lon === lon && c.lat === lat ? { ...c, near: name ?? "" } : c)), () => {});
+    },
+  };
+
+  // ---------- once, at the start ----------
 
   useEffect(() => {
     let s: Stage | null = null;
     const fit = () => s?.inset(wide() ? PANEL : 0);
+    const back = () => land(trail.current[Number(history.state ?? 0)] ?? trail.current[0]);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).matches("input, select")) return;
+      if (here.current.view !== "start") history.back();
+    };
     try {
-      s = stage.current = new Stage(host.current!, {
-        onSite: (id) => openRef.current({ id }),
-        onSpot: (lon, lat, near) => setClicked({ lon, lat, near }),
-        onClose: setClose,
-      });
+      s = stage.current = new Stage(host.current!, { onSite: (id) => act.current.site(id), onSpot: (lon, lat) => act.current.spot(lon, lat), onClose: setClose });
       s.map.load().catch(() => setProblem("The map files didn't load. Restart Pop Rocks."));
+      api.sites().then(({ ids, at }) => (s!.map.addSites(ids, at), setDotted(true)), () => {});
     } catch {
       setNoMap(true); // the list and the reports still work without it
     }
     fit();
+    history.replaceState(0, "");
     window.addEventListener("resize", fit);
-    run("", api.start, (f) => {
-      setFacts(f);
-      setAsk((a) => ({ ...a, ...f.default }));
-    });
+    window.addEventListener("popstate", back);
+    window.addEventListener("keydown", key);
+    api.start().then((f) => (setFacts(f), setAsk((a) => ({ ...a, ...f.default }))), (e) => setProblem(e.message));
     api.saved().then(setSaved, () => {});
     return () => {
       window.removeEventListener("resize", fit);
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("keydown", key);
       s?.dispose();
     };
-  }, [run]);
+  }, [land]);
+
+  // ---------- what the map shows ----------
+
+  // The dots answer while the plant is still being sized
+  useEffect(() => {
+    let live = true;
+    const wait = setTimeout(() => api.check(ask).then((c) => live && setCheck(c), () => {}), 70);
+    return () => {
+      live = false;
+      clearTimeout(wait);
+    };
+  }, [ask]);
+  useEffect(() => void (check && dotted && stage.current?.map.setLevels(check.levels)), [check, dotted]);
+
+  const seen = useRef(false);
+  useEffect(() => {
+    const s = stage.current;
+    if (!s || (!seen.current && page.view === "start")) return;
+    seen.current = true;
+    if (page.view === "site") return s.enter(page.site);
+    s.leave();
+    const rings = page.view === "list" ? page.found.picks : page.view === "saved" ? saved : [];
+    s.map.setRings(rings);
+    const where = page.view === "list" ? page.ask.where : null;
+    if (page.view === "saved") s.map.frame(rings, 500);
+    else if (where) s.map.frame(rings.length ? rings : [where]);
+    else s.map.home();
+    s.map.showStates(where?.states ?? []);
+  }, [page, page.view === "saved" && saved]);
 
   useEffect(() => void stage.current?.map.follow(clicked ? card.current : null, clicked ?? undefined), [clicked]);
   useEffect(() => void stage.current?.plan.set(moment), [moment]);
-  useEffect(() => void panel.current?.scrollTo(0, 0), [view, site?.lon]);
 
-  const leave = () => {
-    turn.current++;
-    setBusy("");
-    stage.current?.leave();
+  // A new screen starts at its heading, or where it was left
+  useEffect(() => {
+    const title = panel.current?.querySelector<HTMLElement>("h1");
+    document.title = page.view === "start" || !title ? "Pop Rocks" : `${title.textContent}, Pop Rocks`;
+    if (!page.from && page.view === "start" && page.scroll === undefined) return;
+    title?.setAttribute("tabindex", "-1");
+    title?.focus({ preventScroll: true });
+    panel.current?.scrollTo(0, page.scroll ?? 0);
+  }, [page]);
+
+  // ---------- saving ----------
+
+  const site = page.view === "site" ? page.site : null;
+  const kept = useMemo(() => site && saved.find((s) => (site.id ? s.site === site.id : same(s, site)) && s.kind === site.kind && s.sqft === site.sqft && s.mw === site.mw), [saved, site]);
+  const change = (work: Promise<Saved[]>) => {
+    setSaving(true);
+    work.then(setSaved, (e) => setProblem(e.message)).finally(() => setSaving(false));
   };
-
-  const scout = (a: Ask) => {
-    setAsk(a);
-    setClicked(null);
-    run("Checking every site against the grid", () => api.scout(a), (f) => {
-      setFound(f);
-      setView("list");
-      stage.current?.map.setPicks(f.picks);
-      stage.current?.map.showState(a.where?.kind === "state" ? a.where.state! : null);
-      if (a.where) stage.current?.map.frame(f.picks.length ? f.picks : [a.where]);
-      else stage.current?.map.home();
-    });
-  };
-
-  const back = () => {
-    leave();
-    setSite(null);
-    if (found) {
-      setView("list");
-      if (ask.where) stage.current?.map.frame(found.picks);
-      else stage.current?.map.home();
-    } else restart();
-  };
-
-  const restart = () => {
-    leave();
-    setSite(null);
-    setFound(null);
-    setClicked(null);
-    setView("start");
-    stage.current?.map.setPicks([]);
-    stage.current?.map.home();
-  };
-
-  const kept = useMemo(() => site && saved.find((s) => (site.id ? s.site === site.id : Math.abs(s.lon - site.lon) < 1e-4 && Math.abs(s.lat - site.lat) < 1e-4) && s.kind === site.kind && s.sqft === site.sqft && s.mw === site.mw), [saved, site]);
   const keep = () => {
     if (!site) return;
-    const { name, lon, lat, id, kind, sqft, mw, score, answer } = site;
-    (kept ? api.forget(kept.id) : api.save({ name, lon, lat, site: id, kind, sqft, mw, score, level: answer.level })).then(setSaved, (e) => setProblem(e.message));
+    const { name, lon, lat, id, kind, sqft, mw, own_mw, score, answer } = site;
+    change(kept ? api.forget(kept.id) : api.save({ name, lon, lat, site: id, kind, sqft, mw, own_mw, score, level: answer.level }));
   };
 
+  const { view } = page, back = () => history.back();
   return (
     <div className="app" data-view={view}>
       <div className="stage" ref={host} />
       <main className="panel" ref={panel} aria-busy={!!busy}>
         <header className="top">
-          <button className="brand" onClick={restart} aria-label="Pop Rocks, start over">
+          <button className="brand" onClick={() => goTo("start")} aria-label="Pop Rocks, start over">
             <img src="./wordmark.svg" alt="Pop Rocks" height="26" />
           </button>
-          {saved.length > 0 && view !== "saved" && (
-            <button className="quiet" onClick={() => (leave(), setSite(null), setView("saved"), stage.current?.map.frame(saved, 500))}>
-              Saved sites, {saved.length}
-            </button>
-          )}
-          {view === "saved" && (
+          {view === "saved" ? (
             <button className="quiet" onClick={back}>
               Close
             </button>
+          ) : (
+            saved.length > 0 && (
+              <button className="quiet" onClick={() => goTo("saved")}>
+                Saved sites, {saved.length}
+              </button>
+            )
           )}
         </header>
         {noMap && <p className="problem">This browser has 3D drawing turned off, so the map and blueprint can't show. The site list and reports still work.</p>}
@@ -161,26 +216,24 @@ export function App() {
             {problem}
           </p>
         )}
-        {view === "start" && facts && <StartPanel facts={facts} ask={ask} busy={busy} onAsk={setAsk} onGo={scout} />}
-        {view === "list" && found && facts && <Results facts={facts} found={found} ask={ask} onOpen={(id) => open({ id })} onLight={(id) => stage.current?.map.light(id)} onChange={restart} />}
-        {view === "site" && site && facts && (
-          <SiteReport site={site} facts={facts} moment={moment} kept={!!kept} backTo={found ? "All sites" : "Start over"} onBack={back} onKeep={keep} onFocus={(s) => stage.current?.plan.focus(s)} />
+        {facts && view === "start" && <StartPanel facts={facts} ask={ask} check={check} busy={busy} onAsk={setAsk} onGo={scout} onSpot={(p) => open({ lon: p.lon, lat: p.lat })} />}
+        {facts && view === "list" && <Results facts={facts} found={page.found} ask={page.ask} onOpen={(id) => open({ id })} onLight={(id) => stage.current?.map.light(id)} onChange={() => goTo("start")} />}
+        {facts && view === "saved" && <SavedSites facts={facts} rows={saved} onOpen={openSaved} onForget={(id) => change(api.forget(id))} onLight={(id) => stage.current?.map.light(id)} />}
+        {facts && site && (
+          <SiteReport site={site} facts={facts} moment={moment} kept={!!kept} saving={saving} backTo={BACK[page.from ?? "start"]} onBack={back} onKeep={keep} onFocus={(s) => stage.current?.plan.focus(s)}
+            onNear={() => scout({ ...ask, ...("ask" in page ? page.ask : {}), where: near(site) })} />
         )}
-        {view === "saved" && facts && <SavedSites facts={facts} rows={saved} onOpen={(s) => {
-          const a = { ...ask, kind: s.kind, sqft: s.sqft, mw: s.mw };
-          open(s.site ? { id: s.site } : { lon: s.lon, lat: s.lat }, a);
-        }} onForget={(id) => api.forget(id).then(setSaved, (e) => setProblem(e.message))} />}
       </main>
       <p className="working" role="status" data-on={!!busy && view !== "start"}>
         {busy}
       </p>
-      {view === "site" && site && <Deck site={site} moment={moment} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />}
-      {view !== "site" && <Legend picks={!!found} close={close} />}
+      {site && !noMap && <Deck site={site} moment={moment} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />}
+      {!site && !noMap && <Legend check={check} rings={view === "list"} close={close} />}
       <div hidden>
         <div className="spot" ref={card}>
           {clicked && (
             <div>
-              <strong>{clicked.near}</strong>
+              <strong>{clicked.near || `${clicked.lat.toFixed(3)}, ${clicked.lon.toFixed(3)}`}</strong>
               <button className="solid small" onClick={() => open({ lon: clicked.lon, lat: clicked.lat })}>
                 Check this spot
               </button>
@@ -195,20 +248,28 @@ export function App() {
   );
 }
 
-function Legend({ picks, close }: { picks: boolean; close: boolean }) {
+const near = (s: Site): Place => ({ kind: "spot", label: s.name, sub: "", lon: s.lon, lat: s.lat });
+
+function Legend({ check, rings, close }: { check: Check | null; rings: boolean; close: boolean }) {
+  const counts: [string, number, string][] = check
+    ? [["yes", check.powered, "likely yes"], ["maybe", check.maybe, "possibly"], ["no", check.room - check.powered - check.maybe, "unlikely"], ["small", check.checked - check.room, "too small"]]
+    : [];
   return (
     <div className="legend">
-      {close ? (
-        <p>
-          <i className="sub" /> Substation, bigger with voltage
-          <br />
-          <i className="plant" /> Power plant, bigger with output
-        </p>
-      ) : (
-        <span className="ramp" aria-hidden="true" />
+      {counts.length > 0 && (
+        <ul>
+          {counts.map(([level, n, says]) => n > 0 && <li key={level} className={level}>{count(n)} {says}</li>)}
+        </ul>
+      )}
+      {close && (
+        <ul>
+          <li className="sub">Substation, bigger with voltage</li>
+          <li className="plant">Power plant, bigger with output</li>
+        </ul>
       )}
       <p>
-        <strong>Taller, greener dots have a stronger grid,</strong> with more substations, big lines and power plants close by. {picks ? "Rings are your best sites." : close ? "Click anywhere to check that spot." : "Zoom in to see the wires, or click anywhere to check that spot."}
+        {rings ? "Rings are your best sites. " : "Each dot is an open, flat site near strong wires. "}
+        {close ? "Click a dot, or any other spot, to check it." : "The ground is greener where the grid is stronger. Zoom in to see the wires, or click anywhere to check that spot."}
       </p>
     </div>
   );

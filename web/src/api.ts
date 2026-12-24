@@ -8,31 +8,32 @@ export type Start = {
   default: { kind: string; sqft: number };
   min_sqft: number;
   max_sqft: number;
-  systems: Record<string, string>;
   sites: number;
-  states: { id: string; name: string }[];
 };
 
 export type Part = { id: string; name: string; value: number };
 export type Pick = {
   id: number; name: string; state: string; county: string; lon: number; lat: number; acres: number; cents: number; score: number; parts: Part[];
-  level: Level; label: string; why: string; basis: "utility" | "rule"; supply_mi: number | null; supply_kv: number | null; reach_mw: number;
+  level: Level; label: string; why: string; basis: "utility" | "rule"; supply_mi: number | null; supply_kv: number | null;
+  people: number; flood: string | null; zoning: string | null;
 };
+// One digit a site, in the order of `sites`: 0 not looked at, 1 too small, 2 unlikely, 3 possibly, 4 likely yes
+export type Check = { mw: number; levels: string; checked: number; room: number; powered: number; maybe: number };
 export type Found = { kind: string; sqft: number; mw: number; own_mw: boolean; checked: number; room: number; powered: number; picks: Pick[] };
 
-export type Row = { label: string; value: string; detail: string; source: string; made: boolean; flag: boolean };
+export type Row = { label: string; value: string; detail: string; source: string; flag: boolean };
 export type CaseName = "grid" | "solar" | "battery" | "both";
-export type Case = { grid: number[][]; battery: number[][]; peak_mw: number; bought_mwh: number; sold_mwh: number; own_share: number; cost: number | null };
+export type Case = { grid: number[][]; battery: number[][]; peak_mw: number; peak_month: string; bought_mwh: number; sold_mwh: number; own_share: number; cost: number | null };
 export type Energy = {
-  mw: number; ask_mw: number; peak_mw: number; peak_month: string; systems: string[]; load: number[][][]; solar: number[][]; air: number[][];
+  mw: number; ask_mw: number; peak_mw: number; systems: string[]; names: Record<string, string>; load: number[][][]; solar: number[][]; air: number[][];
   solar_mwp: number; battery_mwh: number; battery_mw: number; used_mwh: number; cases: Record<CaseName, Case>;
 };
 export type Stage = { name: string; thing: string; system: string; x0: number; x1: number; share: number; size: [number, number, number]; at: [number, number][] };
 export type Feed = { system: string; share: number; to: string; path: [number, number, number][] };
 export type Yard = { x: number; z: number; w: number; d: number };
 export type Layout = {
-  length: number; width: number; height: number; bay: number; stages: Stage[]; feeds: Feed[]; substation: Yard; battery: Yard; chillers: Yard;
-  hvac: [number, number][]; docks: { in: [number, number][]; out: [number, number][] }; solar: { share: number }; machines: number;
+  length: number; width: number; height: number; bay: number; stages: Stage[]; feeds: Feed[]; substation: Yard; battery: Yard; chillers: Yard | null;
+  hvac: [number, number][]; docks: { in: [number, number][]; out: [number, number][] }; solar: { share: number };
 };
 export type Around = {
   half: number; lines: { kv: number; path: [number, number][] }[]; subs: { at: [number, number]; kv: number; name: string }[];
@@ -47,14 +48,16 @@ export type Site = {
   groups: { title: string; rows: Row[] }[]; why_mw: string;
   call: { utility: string | null; sure: boolean; others: string[]; ask: string[]; desk: string };
   gaps: { what: string; text: string }[]; energy: Energy; layout: Layout; around: Around;
+  // Where the middle of the building sits: meters east and south of the site's own spot, and its turn in degrees
+  spot: { x: number; z: number; turn: number; lon: number; lat: number; crosses: string[] };
   sources: { short: string; as_of: string; name: string; url: string }[];
 };
-export type Place = { kind: string; label: string; sub: string; lon: number; lat: number; state?: string; box?: number[] };
-export type Saved = { id: number; saved_at: string; name: string; lon: number; lat: number; site: number | null; kind: string; sqft: number; mw: number; score: number; level: Level };
+export type Place = { kind: string; label: string; sub: string; lon: number; lat: number; states?: string[] };
+export type Saved = { id: number; saved_at: string; name: string; lon: number; lat: number; site: number | null; kind: string; sqft: number; mw: number; own_mw: boolean; score: number; level: Level };
 
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
-export type Spot = { id: number } | { lon: number; lat: number };
+export type Spot = { id?: number | null; lon?: number; lat?: number };
 
 async function get<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -74,10 +77,13 @@ function query(o: Record<string, string | number | null | undefined>) {
 }
 
 const plantQuery = (a: Ask) => ({ kind: a.kind, sqft: a.sqft, mw: a.mw });
-const whereQuery = (w: Place | null) => (!w ? {} : w.kind === "state" ? { state: w.state } : { lon: w.lon, lat: w.lat });
+const whereQuery = (w: Place | null) => (!w ? {} : w.states ? { states: w.states.join(",") } : { lon: w.lon, lat: w.lat });
 
 export const scoutQuery = (a: Ask) => query({ ...plantQuery(a), ...whereQuery(a.where) });
 export const start = () => get<Start>("api/start");
+export const sites = () => get<{ ids: number[]; at: number[] }>("api/sites");
+export const check = (a: Ask) => get<Check>(`api/check?${scoutQuery(a)}`);
+export const place = (lon: number, lat: number) => get<{ name: string | null }>(`api/place?${query({ lon, lat })}`);
 export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const search = (q: string) => get<Place[]>(`api/search?${query({ q })}`);
