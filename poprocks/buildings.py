@@ -218,6 +218,13 @@ class Buildings:
         rows = self._rows(select(c.city, c.state, *middle).group_by(c.city, c.state))
         return [tuple(r.values()) for r in rows]
 
+    def in_zip(self, code: str) -> tuple[float, float] | None:
+        """The middle of the buildings with a ZIP code."""
+        c = buildings.c
+        middle = func.avg(c.lon).label("lon"), func.avg(c.lat).label("lat")
+        [row] = self._rows(select(*middle).where(c.zip == code))
+        return (row["lon"], row["lat"]) if row["lon"] else None
+
     def search(self, query: str, stands=None, state: str = "", limit: int = 6) -> list[dict]:
         """Buildings by street address, or by the name on them. When the town that was typed is known it isn't in the
         `query`, and `stands` tells how well a building fits it: 0 when it's somewhere else, 1 in the next town."""

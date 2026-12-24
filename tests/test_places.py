@@ -1,5 +1,9 @@
 """The search box: towns, states, ZIP codes and coordinates."""
 
+import json
+import math
+from pathlib import Path
+
 import pytest
 
 from poprocks.places import Places, abroad
@@ -200,6 +204,31 @@ def test_a_building_called_canada_is_found(engine):
 def test_a_factory_town_the_post_office_files_under_a_neighbor(engine, typed, label):
     """Vernon is nearly all factories, and every building in it has a Los Angeles or Huntington Park address."""
     assert engine.places.search(typed)[0]["label"] == label
+
+
+@pytest.mark.parametrize(
+    "typed, lat, lon",
+    [
+        ("Jackson, NJ", 40.09, -74.36),  # was at another Jackson, two counties away
+        ("Voorhees, NJ", 39.85, -74.95),
+        ("Florence, NJ", 40.12, -74.81),
+        ("Holly Springs, MS", 34.77, -89.45),
+        ("Otay Mesa, CA", 32.56, -116.97),  # by its factories, not by the middle of San Diego
+    ],
+)
+def test_a_town_stands_where_the_census_puts_it(engine, typed, lat, lon):
+    best = engine.places.search(typed)[0]
+    assert best["label"] == typed and abs(best["lat"] - lat) < 0.03 and abs(best["lon"] - lon) < 0.03
+
+
+def test_no_town_is_on_the_map_twice_far_apart():
+    """The map of towns had 142 of them twice, one of the two miles away from where the town is."""
+    t, seen = json.loads((Path(__file__).parents[1] / "data/app/towns.json").read_text()), {}
+    for i, town in enumerate(zip(t["names"], t["st"], t["pop"])):
+        seen.setdefault(town, []).append(t["xy"][2 * i : 2 * i + 2])
+    # Nocatee, Florida, really is two places, and the Census Bureau knows both
+    far = [n for (n, *_), at in seen.items() if len(at) > 1 and math.dist(*at[:2]) > 2000]
+    assert far == ["Nocatee"]
 
 
 @pytest.mark.parametrize("typed, state", [("Hanover Township, PA", "Pennsylvania"), ("Nowhereville, OH", "Ohio")])

@@ -159,7 +159,8 @@ class Places:
         """The towns too small or too new for the list of towns: the ones the buildings are filed under, each in the
         middle of its own, and then the ones only the post office knows."""
         for (city, state), code in FILED_ELSEWHERE.items():
-            label, lon, lat = self.zips[code]
+            label, *spot = self.zips[code]
+            lon, lat = b.in_zip(code) or spot
             self._add(city, state, lon, lat, 0, f"Filed under {label.rpartition(', ')[0]}")
         for city, state, lon, lat, count in b.towns():
             if city and not city[0].isdigit() and not self.named(plain(city), state):

@@ -582,6 +582,15 @@ def egrid():
     get(f"{site}/other-files/2025-01/egrid2023_subregions.zip", d / "subregions.zip")
 
 
+def gazetteer():
+    """Where the middle of every city, town and township is (US Census Bureau, 2024)."""
+    site = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer"
+    for kind in ("place", "cousubs"):
+        name, d = f"2024_Gaz_{kind}_national", RAW / "towns"
+        get(f"{site}/{name}.zip", d / f"{name}.zip")
+        zipfile.ZipFile(d / f"{name}.zip").extractall(d)
+
+
 def rates():
     """Average residential, commercial and industrial power price per utility, with the zip codes each serves (NREL, 2024)."""
     for kind in ("iou", "non_iou"):
@@ -905,6 +914,7 @@ SOURCES = {
     "gas": gas,
     "ports": ports,
     "egrid": egrid,
+    "gazetteer": gazetteer,
     "rates": rates,
     "qcew": qcew,
     "parcels": parcels,
