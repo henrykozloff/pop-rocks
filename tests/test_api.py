@@ -193,3 +193,27 @@ def test_easier_buildings_are_close_and_about_the_same_size(web):
     found = web.get("/api/easier", params=spot).json()
     assert found and all(b["mi"] <= 15 and 0.75 < b["sqft"] / here["sqft"] < 1.5 for b in found)
     assert web.get("/api/easier", params={"lon": -117.0, "lat": 36.5}).json() == []
+
+
+def test_small_and_odd_buildings_still_open(web):
+    """Stages narrower than one machine used to stop the whole report."""
+    for lon, lat, kind in (
+        (-118.02121, 33.72873, "metal"),
+        (-103.52165, 43.94544, "robotics"),
+        (-117.68451, 34.1016, "coldstore"),
+        (-97.29302, 37.60284, "coldstore"),
+    ):
+        assert web.get("/api/building", params={"lon": lon, "lat": lat, "kind": kind}).status_code == 200
+
+
+def test_the_bigger_service_is_one_you_could_order(web):
+    """208 volts is swapped for 480, the size is one that is sold, and a very big load gets a feed of its own."""
+    bigger = lambda **p: web.get("/api/building", params=p).json()["fixes"][1]["text"]
+    low = bigger(lon=-93.27667, lat=44.99064, kind="robotics", amps=4000, volts=208)
+    assert low.startswith("Ask for 3,000 amps at 480 volts, in place of the 4,000 amps at 208 volts it has.")
+    assert "its own feed at a higher voltage" in bigger(lon=-90.03487, lat=34.99798, kind="electronics")
+
+
+def test_a_service_too_small_for_the_lights_says_so(web):
+    got = web.get("/api/building", params={"lon": -95.53247, "lat": 29.91748, "kind": "robotics", "amps": 800}).json()
+    assert got["energy"]["starved"] and "too small even for the lights" in got["answer"]["why"]

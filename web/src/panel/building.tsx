@@ -56,10 +56,14 @@ export function BuildingReport({
       <p className="lead">
         {building.name && `${building.name}. `}
         {count(building.sqft)} square feet{building.use && `, marked ${building.use.toLowerCase()}`}, in {site.place}.{" "}
-        <From site={site} /> or{" "}
-        <button className="link" onClick={onPrint}>
-          print this page
-        </button>
+        <From site={site} />
+        <span className="offpaper">
+          {" "}
+          or{" "}
+          <button className="link" onClick={onPrint}>
+            print this page
+          </button>
+        </span>
       </p>
 
       <img className="paper" alt="" />
@@ -83,8 +87,8 @@ export function BuildingReport({
         <Reach service={service} />
         {service.ifs.length > 0 && (
           <p className="unsure">
-            This rests on a guess of its amps. Half as many would make it {service.ifs[0].says}, and twice as many{" "}
-            {service.ifs[1].says}.
+            This rests on a guess of its amps. Half as many would run {part(service.ifs[0].share)}, and twice as many{" "}
+            {part(service.ifs[1].share)}.
           </p>
         )}
         <p>{tight(site.answer.why)}</p>
@@ -164,7 +168,7 @@ export function BuildingReport({
               ...(service.known
                 ? []
                 : [
-                    `An estimate. The building's real amps aren't public, so this starts from what is usual for its size. Half as many would make it ${service.ifs[0].says}, and twice as many ${service.ifs[1].says}.`,
+                    `An estimate. The building's real amps aren't public, so this starts from what is usual for its size. Half as many would run ${part(service.ifs[0].share)}, and twice as many ${part(service.ifs[1].share)}.`,
                   ]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...site.fixes!.map((f) => `${f.what}: ${percent(f.share)}. ${f.text}`),
@@ -247,14 +251,18 @@ function Space({ whole, fit, onFit }: { whole: number; fit: Fit; onFit: (f: Fit)
   );
 }
 
+const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
+
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in
 function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: Fit) => void }) {
   const [text, setText] = useState(String(service.amps));
+  const [wrong, setWrong] = useState(false);
   const id = useId();
-  useEffect(() => setText(String(service.amps)), [service.amps]);
+  useEffect(() => (setText(String(service.amps)), setWrong(false)), [service.amps]);
   const set = () => {
     const amps = Number(text.replaceAll(",", ""));
-    if (!(amps >= 50 && amps <= 100_000)) return setText(String(service.amps));
+    if (!(amps >= 50 && amps <= 100_000)) return setWrong(true);
+    setWrong(false);
     if (amps !== service.amps) onFit({ ...fit, amps });
   };
   return (
@@ -284,6 +292,11 @@ function Amps({ service, fit, onFit }: { service: Service; fit: Fit; onFit: (f: 
         </select>
         volts
       </span>
+      {wrong && (
+        <small className="lost" role="alert">
+          Type a number of amps from 50 to 100,000.
+        </small>
+      )}
       {service.known ? (
         service.amps !== service.usual && (
           <button type="button" className="text" onClick={() => onFit({ ...fit, amps: null })}>

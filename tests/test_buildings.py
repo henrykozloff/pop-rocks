@@ -5,7 +5,7 @@ import pytest
 
 from poprocks import energy, service
 from poprocks.buildings import Buildings, key, matches
-from poprocks.plants import KINDS, ask_mw
+from poprocks.plants import KINDS, STORAGE_WATTS, ask_mw
 
 AIR = np.full((12, 24), 25.0)
 SUN = np.tile(np.maximum(0, 900 * np.sin((np.arange(24) - 6) / 12 * np.pi)), (12, 1))
@@ -73,3 +73,27 @@ def test_switchgear_comes_in_the_sizes_it_is_sold_in():
     assert service.order(1100) == (1, 1200)
     assert service.order(9000) == (3, 4000)
     assert service.mw_of(service.amps_for(1.5)) == pytest.approx(1.5)
+
+
+def test_another_voltage_keeps_the_guessed_power():
+    """The guess is about 480 volts. At any other voltage it's the amps that change, not what the building can carry."""
+    for volts in (208, 240, 4160, 12_470):
+        assert service.mw_of(service.usual_amps(300_000, volts=volts), volts) == pytest.approx(
+            service.mw_of(service.usual_amps(300_000)), rel=0.08
+        )
+
+
+def test_a_usual_service_always_carries_a_plain_warehouse():
+    sqft = np.arange(50_000, 6_000_000, 50_000)
+    assert (service.mw_of(1) * service.usual_all(sqft) > sqft * STORAGE_WATTS / 1e6 * 1.1).all()
+
+
+def test_nothing_passes_through_more_than_the_service_carries():
+    """Not in, and not back out when the roof makes more than the floor uses. That sun is counted as wasted."""
+    for amps in (100, 800, 3000):
+        cap = service.mw_of(amps)
+        got = energy.plan("robotics", 500_000, SUN, AIR, 9, ask_mw("robotics", 500_000), cap)
+        for case in got["cases"].values():
+            assert np.abs(case["grid"]).max() <= cap + 0.011
+        assert got["cases"]["solar"]["wasted_mwh"] > 0 and got["cases"]["grid"]["wasted_mwh"] == 0
+        assert got["starved"] == (amps < 1000)

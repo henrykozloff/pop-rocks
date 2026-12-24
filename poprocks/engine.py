@@ -350,7 +350,7 @@ class Engine:
         if facts["county_key"] is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
-        usual = service.usual_amps(sqft, row["sqft"])
+        usual = service.usual_amps(sqft, row["sqft"], volts)
         has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))

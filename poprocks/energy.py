@@ -132,6 +132,7 @@ def plan(
     everything = plain + floor
     roof = solar_mw(sqft, sun, air)
     size = tidy(mw * BATTERY_HOURS)
+    starved = cap is not None and float(plain.max()) > cap  # too small even for a plain warehouse
     year = lambda a: float((a.sum(1) * DAYS).sum())
     cases = {}
     for name, has_sun, has_battery in (("grid", 0, 0), ("solar", 1, 0), ("battery", 0, 1), ("both", 1, 1)):
@@ -140,9 +141,16 @@ def plan(
             spare = (size, size / BATTERY_HOURS) if has_battery else (0, 0)
             run = service.share(plain, floor, roof * has_sun, cap, *spare, ROUND_TRIP)
         total = plain + floor * run
+        dim = starved and run == 0
+        if dim:  # it can't draw more than the service brings, and there is nothing left to charge a battery with
+            total = np.minimum(total, cap)
         net = total - roof * has_sun
-        flow = battery(net, size) if has_battery and size else np.zeros((12, 24))
+        flow = battery(net, size) if has_battery and size and not dim else np.zeros((12, 24))
         grid = net - flow
+        wasted = np.zeros((12, 24))
+        if cap is not None:  # sun the service can't send back out goes to waste
+            wasted = np.maximum(-cap - grid, 0)
+            grid = grid + wasted
         bought, sold = year(np.maximum(grid, 0)), year(np.maximum(-grid, 0))
         cases[name] = {
             "share": run,
@@ -153,6 +161,7 @@ def plan(
             "peak_month": MONTHS[int(grid.max(1).argmax())],
             "bought_mwh": round(bought),
             "sold_mwh": round(sold),
+            "wasted_mwh": round(year(wasted)),
             "own_share": round(100 * (1 - bought / year(total))),
             "cost": round(bought * 1000 * cents / 100) if cents else None,
         }
@@ -162,6 +171,7 @@ def plan(
         "peak_mw": tidy(everything.max()),
         "need_mw": float(everything.max()),
         "cap_mw": cap,
+        "starved": starved,
         "systems": list(SYSTEMS),
         "names": KINDS[kind]["systems"],
         "load": _round(load),

@@ -16,8 +16,13 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
   if (site.building) {
     const { cases } = site.energy,
       [own, sun, both] = [cases.grid.share, cases.solar.share, cases.both.share].map(percent);
+    if (site.energy.starved && !cases[name].share)
+      return "This service looks too small even for plain storage, so the chart stops at the most it can bring in.";
+    const lost = cases[name].wasted_mwh;
+    if (name === "solar" && lost > 0.05 * site.energy.used_mwh)
+      return "This roof makes more at noon than the service can send back out, so some of that sun goes to waste. A battery saves part of it.";
     if (own === "All")
-      return `Its own service carries the whole floor, day and night, with ${mw(site.energy.cap_mw! - site.energy.need_mw)} to spare in the hottest hour.`;
+      return `Its own service carries the whole floor, day and night, with ${mw(site.energy.cap_mw! - site.energy.need_mw)} to spare on a typical summer afternoon.`;
     if (name === "grid")
       return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor is automated and the rest stays plain storage.`;
     if (name === "solar")

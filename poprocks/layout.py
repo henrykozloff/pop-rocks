@@ -94,7 +94,7 @@ def place(kind_plan: dict, around: dict, side: float, supply: tuple[float, float
 def fill(kind: str, x0: float, x1: float, depth: float, budget: int) -> list[list[float]]:
     """Rows of one machine across a stage, spread out evenly. Bigger plants get bigger gaps, not more boxes."""
     t = THINGS[kind]
-    wide, deep = x1 - x0 - 6, depth - 14
+    wide, deep = max(x1 - x0 - 6, 1), max(depth - 14, 1)  # a sliver of a stage still counts, even with nothing in it
     grow = max(1.0, math.sqrt((wide / t["sx"]) * (deep / t["sz"]) / budget))
     nx, nz = max(1, int(wide / (t["sx"] * grow))), max(1, int(deep / (t["sz"] * grow)))
     return [

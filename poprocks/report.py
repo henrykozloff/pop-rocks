@@ -336,14 +336,6 @@ def amps(a: float) -> str:
     return f"{round(a, -1) if a < 1000 else round(a, -2):,.0f} amps"
 
 
-def gear(a: float) -> str:
-    """The service to ask for, in the sizes it is sold in."""
-    n, size = service.order(a)
-    if n > 6:
-        return "That is a feed of its own at a higher voltage"
-    return f"In all that is {f'{n} services of' if n > 1 else 'a service of'} {size:,} amps"
-
-
 PLANT = re.compile(r"\b(plant|factory|mill|manufactur\w*|assembly|foundry|works)\b", re.I)
 
 
@@ -371,14 +363,25 @@ def building(
     answer = power.answer(grid, mw)
     where = ", ".join(p for p in (row["city"], row["state"]) if p)
     part = sqft < row["sqft"]
-    usual = "Your share of what a building this size usually has is" if part else "Buildings this size usually have"
-    known = f"{'It has' if has['known'] else usual + ' about'} {has['amps']:,.0f} amps"
+    at = f"{has['amps']:,.0f} amps"
+    if has["known"]:
+        known = f"It has {at}"
+    elif volts != service.VOLTS:
+        known = f"A building this size would need about {at} at {volts:,.0f} volts to match the power it usually has"
+    elif row["sqft"] > 1_000_000:
+        known = f"No public rule covers a building over a million square feet, so this guesses {'your share at ' if part else ''}about {at}"
+    else:
+        known = f"{'Your share of what a building this size usually has is' if part else 'Buildings this size usually have'} about {at}"
     one = KINDS[kind]["one"]
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
-    why = f"{known}. {one[0].upper()}{one[1:]} on {floor} takes about {amps(need)} at {volts:.0f} volts."
-    tight = share > 0.994 and not has["known"] and need > 0.8 * has["amps"]
-    if tight:
-        why += " It only just fits, so get the real number before counting on it."
+    why = f"{known}. {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need)}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
+    tight = share > 0.994 and need > (0.9 if has["known"] else 0.8) * has["amps"]
+    if plan["starved"]:
+        why = f"{known}. That looks too small even for the lights and forklifts of {floor}, so check the number or look for a second service."
+    elif tight:
+        why += " It only just fits" + (
+            ", with little left for a heat wave." if has["known"] else ", so get the real number before counting on it."
+        )
     elif 0.005 < share <= 0.994:
         why += " Whatever it can't reach would go on as plain storage."
     return {
@@ -423,7 +426,7 @@ def building(
         "parts": [],
         "closest": None,
         "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
-        "fixes": fixes(plan, has, need, short, answer, mw),
+        "fixes": fixes(plan, has, answer, mw),
         "others": sorted(others, key=lambda o: o["amps"]),
         "groups": [
             {"title": "The grid outside", "rows": outside_rows(facts, mw, supply, way, answer)},
@@ -480,28 +483,37 @@ def building(
     }
 
 
-def fixes(plan: dict, has: dict, need: float, short: float, answer: dict, mw: float) -> list[dict]:
+def bigger(has: dict, mw: float) -> str:
+    """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
+    n, size = service.order(service.amps_for(mw))
+    now = f"{has['amps']:,.0f} amps at {has['volts']:,.0f} volts it {'has' if has['known'] else 'likely has'}"
+    if n > 3 or has["volts"] > 600:
+        return f"A load this big usually gets its own feed at a higher voltage, with its own transformers. That is instead of the {now}."
+    asked = f"{size:,} amps at 480 volts" if n == 1 else f"{n} services of {size:,} amps at 480 volts"
+    return f"Ask for {asked}, in place of the {now}."
+
+
+def fixes(plan: dict, has: dict, answer: dict, mw: float) -> list[dict]:
     """What would power the rest of the floor, and how far each way gets."""
-    if not short:
+    own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
+    if own > 0.994:
         return []
-    cases = plan["cases"]
     solar, battery = power.fmt_mw(plan["solar_mwp"]), f"{plan['battery_mwh']:.0f} MWh"
+    helps = (
+        f"take the floor from {percent(own)} to {percent(both)}, with no bigger service. The utility still has to approve the hookup, and the landlord the roof."
+        if both > own + 0.005
+        else "don't stretch this service any further."
+    )
     return [
         {
             "what": "Use the roof and a battery",
-            "share": cases["both"]["share"],
-            "text": f"{solar} of solar and a {battery} battery "
-            + (
-                f"take the floor from {percent(cases['grid']['share'])} to {percent(cases['both']['share'])}, with no bigger service. The utility still has to approve the hookup, and the landlord the roof."
-                if cases["both"]["share"] > cases["grid"]["share"] + 0.005
-                else "don't stretch this service any further."
-            ),
+            "share": both,
+            "text": f"{solar} of solar and a {battery} battery {helps}",
         },
         {
             "what": "Get a bigger service",
             "share": 1,
-            "text": f"It needs about {amps(short)} more than it {'has' if has['known'] else 'likely has'}. {gear(need)}. "
-            f"Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
+            "text": f"{bigger(has, plan['need_mw'])} Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
         },
     ]
 

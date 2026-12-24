@@ -134,8 +134,13 @@ def main():
     works = shapely.STRtree(zone[~np.isin(kinds, [*SKIP, "park", "golf", "recreation", "cemetery"])])
     in_works = np.zeros(len(ok), bool)
     in_works[np.unique(works.query(c, predicate="within")[0])] = True
+    # The county files leave out Washington, DC, so the app can't answer there and its buildings stay off the map
     states = shapely.union_all(
-        [shape(f["geometry"]).buffer(0) for f in json.loads((APP_DATA / "states.json").read_text())["features"]]
+        [
+            shape(f["geometry"]).buffer(0)
+            for f in json.loads((APP_DATA / "states.json").read_text())["features"]
+            if f["properties"]["abbr"] != "DC"
+        ]
     )
     shapely.prepare(states)
     ok &= shapely.contains_xy(states, lon, lat)

@@ -18,8 +18,9 @@ FACTOR = 0.9  # power factor: motors and drives pull a little more current than 
 SIZES = (200, 400, 600, 800, 1000, 1200, 1600, 2000, 2500, 3000, 4000)  # what switchgear is sold in
 # Hines on what warehouses were built with: under 300,000 square feet 2,000 amps, under 500,000 typically 3,000,
 # and only bigger ones 4,000. Each of those is put in the middle of its band, so a building a little past a line
-# doesn't look a lot better than one just short of it. (square feet, amps)
-USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000))
+# doesn't look a lot better than one just short of it. Past a million square feet nobody publishes a rule, so Pop Rocks
+# gives each further million one more service of 4,000 amps. (square feet, amps)
+USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000), (1_000_000, 4000), (9_000_000, 36_000))
 
 
 def mw_of(amps: float, volts: float = VOLTS) -> float:
@@ -36,15 +37,16 @@ def usual_all(sqft: np.ndarray) -> np.ndarray:
     return np.round(np.interp(sqft, *zip(*USUAL)) / 100) * 100
 
 
-def usual_amps(sqft: float, whole: float | None = None) -> int:
-    """The same for one building, or for a tenant who takes only part of the `whole`: their share of its amps."""
-    if whole and sqft < whole:
-        return max(100, round(usual_amps(whole) * sqft / whole / 100) * 100)
-    return int(usual_all(np.array([sqft]))[0])
+def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS) -> int:
+    """The same for one building, or for a tenant who takes only part of the `whole`: their share of its amps.
+    What is usual was said for 480 volts, so another voltage gets the amps that bring the same power."""
+    amps = float(usual_all(np.array([whole or sqft]))[0]) * min(1, sqft / (whole or sqft)) * VOLTS / volts
+    step = 100 if amps >= 500 else 10
+    return max(10, round(amps / step) * step)
 
 
 def order(amps: float) -> tuple[int, int]:
-    """The switchgear that covers a load: how many, and how big each one is."""
+    """The switchgear that covers a load, in amps at 480 volts: how many, and how big each one is."""
     if amps <= SIZES[-1]:
         return 1, next(s for s in SIZES if s >= amps)
     return math.ceil(amps / SIZES[-1]), SIZES[-1]
@@ -61,8 +63,9 @@ def share(plain: np.ndarray, floor: np.ndarray, sun: np.ndarray, cap: float, sto
     out, room = over.sum(-1), under.sum(-1) * keep
     fits = (over.max(-1) <= (rate if store else 0) + 1e-9) & (out <= room + 1e-9)
     if store:
-        # It only takes in what it will give back, and what it holds at once can't pass its size
+        # It only takes in what it will give back, and what it holds at once can't pass its size. Half of what is
+        # lost goes on the way out, so it has to hold a little more than it gives.
         fill = under * np.divide(out, room, out=np.zeros_like(out), where=room > 0)[..., None] * keep
-        fits &= np.ptp(np.cumsum(fill - over, -1), axis=-1) <= store
+        fits &= np.ptp(np.cumsum(fill - over, -1), axis=-1) <= store * math.sqrt(keep)
     good = fits.all(-1)
     return float(s[good].max()) if good.any() else 0.0

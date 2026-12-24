@@ -60,6 +60,7 @@ export type Case = {
   peak_month: string;
   bought_mwh: number;
   sold_mwh: number;
+  wasted_mwh: number; // sun the building's service can't send back out
   own_share: number;
   cost: number | null;
 };
@@ -68,6 +69,7 @@ export type Energy = {
   ask_mw: number;
   peak_mw: number;
   need_mw: number;
+  starved: boolean; // its service is too small even for plain storage
   cap_mw: number | null; // the most its service can carry
   systems: string[];
   names: Record<string, string>;
@@ -261,7 +263,10 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new Error("Pop Rocks lost touch with its engine. Quit the app and open it again.");
   }
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? "Something went wrong. Try that again.");
+  if (!res.ok) {
+    const told = (await res.json().catch(() => null))?.detail;
+    throw new Error(typeof told === "string" ? told : "One of those numbers is out of range. Try another.");
+  }
   return res.json();
 }
 
