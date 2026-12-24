@@ -154,6 +154,10 @@ def test_a_street_that_is_not_there_finds_no_building(engine):
         "Honolulu, HI 96819",
         "Anchorage, ak",
         "Toronto, Ontario, Canada",
+        "50 king st, london, on, 100,000 sf",
+        "vancouver, bc, 100,000 sf",
+        "500 Industrial Way, Halifax, Nova Scotia, or call, 100,000 SF",
+        "Calgary, Alberta, NE quadrant",
     ],
 )
 def test_places_we_do_not_cover(text):

@@ -23,13 +23,13 @@ NICKNAMES = {"new york": "new york city", "salt lake": "salt lake city"}
 ENDS = re.compile(r"(?:-\d{4})?(?:[,\s]+(?:USA?|U\.S\.A?\.?|United States))?\s*$", re.I)
 
 # Places outside the lower 48 share names with towns inside: Hamilton, ON and Hamilton, OH. A code comes after a comma
-# and ends something. In small letters it is mostly a word, so it has to be the last one: "Hi," and ", on-site parking"
+# and ends something. "Hi," at the start of a line and ", on-site parking" are only words
 CODES = "AK|HI|PR|GU|VI|AB|BC|MB|NB|NL|NS|ON|QC|SK|MX"
-# A name counts at the very end too, which leaves out "100 Alaska Ave". There is an Alberta in Virginia as well
+# A name counts at the very end too, which leaves out "100 Alaska Ave". Alberta, VA and Canada, KY are towns of ours
 NAMES = (
-    "Alaska|Hawaii|Puerto Rico|Guam|Alberta|British Columbia|Manitoba|Nova Scotia|Quebec|Saskatchewan|(?<!la )Canada"
+    "Alaska|Hawaii|Puerto Rico|Guam|British Columbia|Manitoba|Nova Scotia|Quebec|Saskatchewan"
+    "|Alberta(?!,? (?:(?-i:VA|MN|AL)|Virginia|Minnesota|Alabama)\\b)|(?<!la )Canada(?!,? (?:(?-i:KY)|Kentucky)\\b)"
 )
-INSIDE = rf",? ?(?:(?:{'|'.join(set(names.STATES) - {'CA'})})\b|(?:{'|'.join(names.STATES.values())})\b)"
 # These are also towns of ours, so the place before them has to be one of theirs
 SHARED = (
     "(?:Toronto|Ottawa|Mississauga|Brampton|Hamilton|London|Markham|Vaughan|Kitchener|Waterloo|Windsor|Burlington|Oakville"
@@ -38,18 +38,22 @@ SHARED = (
     "|(?:Tijuana|Mexicali|Juarez|Monterrey|Reynosa|Matamoros|Nuevo Laredo|Saltillo|Queretaro|Guadalajara|Chihuahua),? Mexico"
 )
 POST = r"[A-Z]\d[A-Z] ?\d[A-Z]\d"  # a Canadian postal code
-ENDED = rf"\b\.? ?(?=$|[,;:|)–]|-(?![a-z])|{POST})"
+ENDED = rf"\b\.? ?(?=$|[,;:|)–]|-(?!\w)|{POST})"
 ABROAD = re.compile(
-    rf"(?:^|, ?)(?:(?-i:{CODES}){ENDED}|(?:{NAMES}){ENDED}(?!{INSIDE}))|, ?(?:{CODES})\.?$"
+    rf"(?:, ?(?:{CODES})|^(?-i:{CODES})|(?:^|, ?)(?:{NAMES})){ENDED}"
     rf"|\b(?:AK 99[5-9]|HI 96[78]|PR 00[679]|(?:{CODES}) {POST})"
-    rf"|\b(?:{NAMES})(?: \d{{5}})?$| (?:AK|HI)$|\b(?:{SHARED})\b ?(?:{POST})?$",
+    rf"|\b(?:{NAMES})(?: \d{{5}})?$| (?:AK|HI)$"
+    rf"|(?<!\bto )(?<!\bfrom )(?<!\bnear )(?<!\bof )(?<!\band )\b(?:{SHARED}){ENDED}(?!,? ?(?-i:{'|'.join(names.STATES)})\b)",
     re.I,
 )
 
 
+ZONED = re.compile(r"\bzon(?:ed|ing)\b[^;|\n]*", re.I)  # "Zoning: LI, HI" is heavy industrial, not Hawaii
+
+
 def abroad(words: str) -> bool:
     """Whether a place is one Pop Rocks doesn't cover."""
-    return bool(ABROAD.search(words.strip()))
+    return bool(ABROAD.search(ZONED.sub(" ", words.strip())))
 
 
 REGIONS = {
