@@ -84,6 +84,7 @@ You need Python 3.11 or newer and Node 22.12 or newer.
 ```bash
 git clone https://github.com/hkozloff4/pop-rocks.git
 cd pop-rocks
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 npm install && npm run build
 python -m poprocks --open
