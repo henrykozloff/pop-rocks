@@ -131,6 +131,7 @@ KNOWN_AS = {
     4065: "City of Columbus Division of Power",
     10704: "Lansing Board of Water & Light",
     17828: "City Water, Light and Power (Springfield)",
+    17839: "Springfield Utility Board",
     9231: "Independence Power & Light",
     9996: "Kansas City Board of Public Utilities",
     9096: "Lafayette Utilities System",

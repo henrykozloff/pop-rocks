@@ -316,7 +316,7 @@ def test_no_row_goes_missing():
 def test_names_far_down_and_a_column_far_right():
     above = "\n".join(f"Disclaimer line {i}" for i in range(14))
     wide = "\t".join(f"Extra {'x' * (i % 5)}" for i in range(60))
-    text = f"{above}\nAddress\tCity\t{wide}\tAmps\n1 Main St\tOntario\t{'\t' * 60}2,000"
+    text = f"{above}\nAddress\tCity\t{wide}\tAmps\n1 Main St\tOntario\t" + "\t" * 60 + "2,000"
     assert roster.read(text)["rows"][0]["amps"] == 2000
 
 
@@ -330,6 +330,9 @@ def test_whose_amps_they_are():
     # The list's own size decides the share when the roof on the map is only a part of the building
     fit, _ = roster.terms({**row, "sqft": 400_000}, roof, "address")
     assert (fit["amps"], fit["share_of"]) == (250, 2000)
+    # A small share is never under 50 amps at 480 volts, and a higher voltage needs fewer amps for the same power
+    small = lambda volts: roster.terms({**row, "sqft": 400_000, "amps": 100.0, "volts": volts}, roof, "address")[0]
+    assert (small(480)["amps"], small(None)["amps"], small(208)["amps"], small(12_470)["amps"]) == (50, 50, 50, 10)
     # More amps can never make the answer worse
     share = [roster.terms({**row, "amps": float(a)}, roof, "address")[0]["main"] for a in range(400, 4000, 100)]
     assert share == sorted(share)
@@ -578,3 +581,173 @@ def test_a_whole_buildings_amps_stay_as_typed(engine):
     row = {"sqft": 198_900}
     fit, _ = roster.terms({"sqft": 236_228, "space": None, "amps": 2500.0, "volts": 480, "own": False}, row, "address")
     assert fit["amps"] == 2500 and fit["share_of"] is None
+
+
+# ---------- what a close reading turned up ----------
+
+CAJON, PHILADELPHIA = "6207 Cajon Blvd|San Bernardino|CA", "3800 E Philadelphia St|Ontario|CA"
+
+
+@pytest.mark.parametrize(
+    "head, cells, amps",
+    [
+        ("Electric Use (kWh/mo)", "84,000", None),
+        ("Proposed Amps|Existing Amps", "10,000|2,000", 2000),
+        ("Amps|Generator (kVA)", "|2,000", None),
+        ("Amps|Generator", "|2,000 kVA", None),
+        ("Electric Meter #", "44100", None),
+        ("Year in Service|Amps", "2019|", None),
+        ("# of Amps", "2,000", 2000),
+        ("Additional Notes", "2,000 amps at 480V", 2000),
+    ],
+)
+def test_only_the_service_it_has_today_is_its_amps(head, cells, amps):
+    (r,) = table(f"Address|City|State|SF|{head}", f"{CAJON}|830,750|{cells}")["rows"]
+    assert (r["amps"], r["sqft"], r["unread"]) == (amps, 830_750, "")
+
+
+def test_planned_amps_are_quoted_and_not_used(engine):
+    text = f"Address|City|State|SF|Proposed Amps\n{CAJON}|830,750|10,000".replace("|", "\t")
+    (r,) = engine.roster(text, "robotics")["rows"]
+    assert not r["service"]["known"] and r["notes"][0].startswith('"Proposed Amps: 10,000" doesn\'t say')
+
+
+def workbook(rows: list[str], styles: str) -> bytes:
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w") as z:
+        z.writestr("xl/styles.xml", f"<styleSheet {ns}>{styles}</styleSheet>")
+        body = "".join(f"<row>{r}</row>" for r in rows)
+        z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{body}</sheetData></worksheet>")
+    return file.getvalue()
+
+
+def test_a_date_in_a_workbook_is_not_a_size():
+    text = lambda v: f'<c t="inlineStr"><is><t>{v}</t></is></c>'
+    head = "".join(map(text, ["Address", "City", "State", "Building SF", "Available", "Vacant", "Amps"]))
+    spot = "".join(map(text, CAJON.split("|")))
+    row = f'{spot}<c s="1"><v>830750</v></c><c s="2"><v>46388</v></c><c s="3"><v>46388.5</v></c><c><v>4000</v></c>'
+    styles = (
+        '<numFmts><numFmt numFmtId="164" formatCode="[$-409]mmm\\-yy"/>'
+        '<numFmt numFmtId="165" formatCode="#,##0 &quot;sq yd&quot;"/></numFmts>'
+        '<cellXfs><xf numFmtId="0"/><xf numFmtId="165"/><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs>'
+    )
+    got = roster.from_sheet(workbook([head, row], styles))["text"]
+    assert got.splitlines()[1].split("\t")[3:] == ["830750", "1/1/2027", "1/1/2027", "4000"]
+    assert seen(got)[0][2:] == (830_750, None, 4000)
+
+
+@pytest.mark.parametrize("name", ["Date Available", "Vacant As Of"])
+def test_a_column_of_dates_is_not_the_space(name):
+    (r,) = table(f"Address|City|State|Building SF|{name}|Amps", f"{CAJON}|830750|46388|4000")["rows"]
+    assert (r["sqft"], r["space"], r["amps"]) == (830_750, None, 4000)
+
+
+@pytest.mark.parametrize(
+    "name, cell", [("Size (sqm)", "77,179"), ("Building m2", "77,179"), ("Size", "77,179 sqm"), ("Size", "77,179 m²")]
+)
+def test_square_meters_become_feet(name, cell):
+    (r,) = table(f"Address|City|State|{name}|Amps", f"{CAJON}|{cell}|2,000")["rows"]
+    assert (r["sqft"], r["space"], r["amps"]) == (830_747, None, 2000)
+
+
+def test_a_heading_with_a_size_stays_over_its_own_building():
+    text = """Cajon Logistics Center - 830,750 SF
+    6207 Cajon Blvd, San Bernardino, CA
+    4,000 amps
+    Philadelphia Building - 248,738 SF
+    3800 E Philadelphia St, Ontario, CA
+    400 amps"""
+    assert [r[2:] for r in seen(text)] == [(830_750, None, 4000), (248_738, None, 400)]
+
+
+@pytest.mark.parametrize("last", ["\n248,738 SF", ""])
+def test_an_opening_with_a_size_is_not_a_heading(last):
+    text = f"""Two over 100,000 SF:
+    6207 Cajon Blvd, San Bernardino, CA
+    4,000 amps
+    830,750 SF
+    3800 E Philadelphia St, Ontario, CA
+    400 amps{last}"""
+    assert [r[2:] for r in seen(text)] == [(830_750, None, 4000), (248_738 if last else None, None, 400)]
+
+
+def test_a_short_email_with_many_details_is_a_list():
+    text = """6207 Cajon Blvd, San Bernardino, CA
+    830,750 SF
+    40' clear
+    4,000 amps
+
+    3800 E Philadelphia St, Ontario, CA
+    248,738 SF
+    30' clear
+    400 amps"""
+    assert not roster.is_one(text)
+    labeled = "Address: {}\nBuilding Size: {} SF\nPower: {} amps\nClear: 32'\n"
+    four = [
+        ("6207 Cajon Blvd, San Bernardino, CA", "830,750", "4,000"),
+        ("3800 E Philadelphia St, Ontario, CA", "248,738", "400"),
+        ("1301 Morse Ave, Elk Grove Village, IL", "80,000", "1,200"),
+        ("2500 N Plaza Drive, Visalia, CA", "632,234", "2,000"),
+    ]
+    assert not roster.is_one("".join(labeled.format(*b) for b in four))
+    assert roster.is_one(labeled.format(*four[0]) + "\n" + labeled.format(*four[0]))  # one flyer, two pages
+
+
+def test_a_total_in_the_notes_is_not_a_sum():
+    got = table(
+        "Address|City|State|Suite|Available SF|Amps|Notes",
+        f"{CAJON}|A|400,000|1,500|",
+        "|||B|430,750|2,500|Total HVAC",
+        "Haven Center|Ontario|CA||248,738|400|140 dock doors total",
+        "|||Total|1,079,488|4,400|",
+        "Portfolio total||||1,079,488||",
+    )
+    assert [(r["street"][:4], r["space"], r["amps"]) for r in got["rows"]] == [
+        ("6207", 400_000, 1500),
+        ("6207", 430_750, 2500),
+        ("", 248_738, 400),
+    ]
+    assert len(got["aside"]) == 2
+
+
+def test_a_table_out_of_a_pdf():
+    text = """Address                 City               State       SF    Amps
+6207 Cajon Blvd         San Bernardino     CA     830,750     400
+3800 E Philadelphia St  Ontario            CA     248,738   4,000
+1301 Morse Ave          Elk Grove Village  IL               1,200
+Total                                           1,079,488"""
+    got = roster.read(text)
+    assert [r[2:] for r in seen(text)] == [(830_750, None, 400), (248_738, None, 4000), (None, None, 1200)]
+    assert [r["towns"] for r in got["rows"]][2] == ["Elk Grove Village IL"] and len(got["aside"]) == 1
+
+
+def test_numbers_without_a_name_are_said_out_loud():
+    text = (
+        "Address City State SF Amps\n6207 Cajon Blvd San Bernardino CA 92407 830,750 400\n1 Main St, Ontario, CA 91761"
+    )
+    assert [(r["amps"], r["unread"]) for r in roster.read(text)["rows"]] == [(None, "830,750 400"), (None, "")]
+
+
+def test_a_name_before_its_number():
+    lines = "Address: 6207 Cajon Blvd, San Bernardino, CA 92407\nSize (SF): 830,750\nAmps: 4,000\nVolts: 480"
+    for text in lines, "6207 Cajon Blvd, San Bernardino, CA - Size: 830,750 SF - Amps: 4,000":
+        (r,) = roster.read(text)["rows"]
+        assert (r["sqft"], r["amps"], r["unread"]) == (830_750, 4000, "")
+
+
+def test_land_is_not_the_building(engine):
+    text = """99 Nowhere Rd, Ontario, CA - 100,000 SF building, 230,000 SF of land, 1,000 amps
+    6207 Cajon Blvd, San Bernardino, CA - 830,750 SF building on 1,700,000 SF of land - 100,000 SF available - 4,000 amps"""
+    assert [r[2:] for r in seen(text)] == [(100_000, None, 1000), (830_750, 100_000, 4000)]
+    rows = {r["at"]: r for r in engine.roster(text, "robotics")["rows"]}
+    assert (rows[1]["main"], rows[1]["space"], rows[1]["notes"]) == (4000, 100_000, [])
+
+
+@pytest.mark.parametrize("mark", ["", "#", "  "])
+def test_row_numbers_are_not_house_numbers(engine, mark):
+    text = f"""{mark}1 6207 Cajon Blvd, San Bernardino, CA
+    {mark}2 3800 E Philadelphia St, Ontario, CA
+    {mark}3 1301 Morse Ave, Elk Grove Village, IL"""
+    assert [r["how"] for r in engine.roster(text, "robotics")["rows"]] == ["address"] * 3
+    assert roster.street("8080 5 Mile Rd, Detroit, MI") == "8080 5 Mile Rd"

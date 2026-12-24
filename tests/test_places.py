@@ -57,3 +57,66 @@ def test_an_address_nobody_mapped_leads_to_its_town():
     assert places.town_in("7130 Krick Rd, Walton Hills, OH")[0]["label"] == "Walton Hills, OH"
     assert places.town_in("1 Nowhere Lane, Dallas, Texas 75201")[0]["label"] == "75201"
     assert places.town_in("12 Purple Street") == []
+
+
+@pytest.mark.parametrize(
+    "typed, label",
+    [
+        ("New York, NY", "New York City, NY"),
+        ("New York, New York", "New York City, NY"),
+        ("Washington, DC", "Washington, DC"),
+        ("Wyoming, MI", "Wyoming, MI"),
+        ("Delaware, OH", "Delaware, OH"),
+        ("Oklahoma, OK", "Oklahoma City, OK"),
+        ("Bedford Park, IL", "Bedford Park, IL"),
+        ("University Park, IL", "University Park, IL"),
+        ("Newark, CA", "Newark, CA"),
+        ("City of Industry, CA", "City of Industry, CA"),
+        ("kansas, missouri", "Kansas and Missouri"),
+        ("Florida, New York", "Florida and New York"),
+    ],
+)
+def test_a_town_named_like_a_state_and_towns_only_the_map_knows(engine, typed, label):
+    assert engine.places.search(typed)[0]["label"] == label
+
+
+def test_a_leftover_word_is_not_a_town(engine):
+    """The "Park" in "Foo Park" isn't Park City, and nobody means a small town called Empire by the Inland Empire."""
+    assert engine.places.town_in("9 Foo Park, IL") == []
+    assert engine.search("Inland Empire, CA")[0]["label"] == "California"
+    assert engine.places.town_in("9 Oak St, Tinytown, Washington") == []
+    assert engine.places.town_in("South Austin, TX")[0]["label"] == "Austin, TX"
+
+
+@pytest.mark.parametrize(
+    "typed, labels",
+    [
+        ("Harris County", ["Harris County, TX", "Harris County, GA"]),
+        ("Cook County", ["Cook County, IL"]),
+        ("King County", ["King County, WA"]),
+        ("Orange County", ["Orange County, CA", "Orange County, FL"]),
+        ("Richmond County, VA", ["Richmond County, VA", "Richmond city, VA"]),
+        ("Baltimore County", ["Baltimore County, MD", "Baltimore city, MD"]),
+    ],
+)
+def test_the_county_with_that_very_name_and_the_most_jobs_comes_first(engine, typed, labels):
+    assert [p["label"] for p in engine.places.search(typed)][: len(labels)] == labels
+
+
+@pytest.mark.parametrize(
+    "words, state, label",
+    [
+        ("LA MIRADA CA 90638", "CA", "La Mirada, CA"),
+        ("LA MIRADA, CA - 227,200 SF - 2,000 AMPS", "CA", "La Mirada, CA"),
+        ("DE SOTO, TX", "TX", "DeSoto, TX"),
+        ("LA PORTE, TX", "TX", "La Porte, TX"),
+        ("columbus, ga - 200,000 SF - 2,000 amps", "GA", "Columbus, GA"),
+        ("portland, me - 200,000 SF", "ME", "Portland, ME"),
+        ("springfield, oh 45501", "OH", "Springfield, OH"),
+        ("Dallas TX Industrial", "TX", "Dallas, TX"),
+        ("FOR LEASE OR SALE IN DALLAS, TX", "TX", "Dallas, TX"),
+    ],
+)
+def test_the_state_is_the_one_after_the_town(engine, words, state, label):
+    place = engine.placing.where(words)
+    assert (place["state"], place["spots"][0]["label"]) == (state, label)

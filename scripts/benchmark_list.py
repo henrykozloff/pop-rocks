@@ -64,7 +64,8 @@ def size(r, low: float, high: float) -> str:
 def off_by(r, least: int, most: int) -> str:
     number, street = r["address"].split(" ", 1)
     away = random.randrange(least, most + 1, 2) * random.choice((-1, 1))
-    return f"{max(1, int(re.match(r'\d+', number)[0]) + away)} {street}"
+    there = int(re.match(r"\d+", number)[0])
+    return f"{max(1, there + away)} {street}"
 
 
 def words(r, keep) -> str | None:

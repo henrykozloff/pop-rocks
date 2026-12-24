@@ -7,16 +7,30 @@ from poprocks import service
 
 N = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
 SERVICES = (
-    r"(?:\(?(\d{1,2}|one|two|three|four|five|six|dual|twin)\)?\s*"
-    r"(?:(?:services?|feeds?|mains?)\s*)?(?:(?:x|×|@|at|of)\s*)?(?:-\s*)?)?"
+    r"(?:(?<![A-Za-z])(?<![A-Za-z]-)\(?(\d{1,2}|one|two|three|four|five|six|dual|twin)\)?\s*"
+    r"(?:(?:services?|feeds?|mains?)\s*)?(?:(?:x|×|@|at|of)\s*)?(?:[-–]\s*)?)?"
 )
+# "(2)" and "2 x" always count services. A bare 2 could be doors or a zone, so it has to come first or before "services"
+MARKED = re.compile(r"(?<=\()\d{1,2}\)|\d{1,2}\s*(?:services?|feeds?|mains?|x|×|@|at|of)", re.I)
+FIRST = re.compile(r"(?:(?:^|[\n,;|(])[^\w\n]*|\b(?:power|electric\w*|services?)\W*)$", re.I)
+MANY = re.compile(r"[^.,;\n]{0,25}?\b(?:services|feeds|mains|panels|transformers)\b", re.I)
 # "4k amps" counts. "65kA" is a fuse's rating, not a service
 AMPS = re.compile(
     rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*\+?\s*-?\s*(?:amperes?|amps?|a)\b", re.I
 )
+# "Amps: 4,000" and "Power: 4,000", with no unit after it. "Power: 480" is volts
+AMPS_FIRST = re.compile(
+    r"(?<![\w/])(?:(?:amps?|amperes?|amperage)(?:\s*/\s*volts?)?"
+    r"|(?:power|electric(?:al|ity)?(?:\s+service)?)"
+    r"(?=\s*[:=]\s*[\d,]+\s*(?:[,;|\n]|[-–]\s|$))(?!\W*(?:208|240|277|480)\b))"
+    rf"\s*[:=]\s*{SERVICES}(?<![\d.,]){N}(?:\s*(k)\b)?"
+    r"(?![\d,.]*\d|[ \t]*\+?[ \t]*-?[ \t]*(?:k|a|amps?|amperes?|k?v|volts?|kva|mva|mw|kw|phase|ph)\b)",
+    re.I,
+)
 KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*-?\s*(kva|mva)\b", re.I)
 MW = re.compile(rf"(?<![\d.,]){N}\s*-?\s*(mw|mega\s?watts?|kw|kilo\s?watts?)\b(?!\s*-?h)", re.I)
 VOLTS = re.compile(rf"(?<![\d.,]){N}(?:\s*v?(?:olts?)?\s*(?:/|&|and|y/?|-)\s*{N})?\s*-?\s*(kv|volts?|v)\b", re.I)
+VOLTS_FIRST = re.compile(rf"\bvolt(?:s|age)\s*[:=]\s*{N}(?:\s*[/&-]\s*{N})?(?![\d,.]*\d|[ \t]*k)", re.I)
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
@@ -37,6 +51,12 @@ JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
 WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
 SIDE = r"(?:north|south|east|west|[nsew])"
 HOUSE = r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?"  # and Wisconsin's "N92W14612"
+# "4100-A Industrial Pkwy" is an address, and "2000A SERVICE ON MAIN ST" isn't
+LETTERED = (
+    rf"(?<![,.])[1-9]\d{{0,5}}-?[A-H]\s+(?:{SIDE}\s+)?"
+    r"(?:(?!(?:service|panel|power|phase|heavy|switch|electric|volt)|(?:on|at|near|with|and|is|from)\b)"
+    rf"(?:(?-i:[A-Z])|\d+(?:st|nd|rd|th)\b)[\w.'’-]*\s+){{1,4}}?{WAY}\b\.?"
+)
 NAME = r"(?:[A-Za-z0-9.'’&-]+\s+)"
 # "FM 2148", "CR 124A", "State Hwy 48", "US 31" and "County Road H"
 ROUTE = (
@@ -56,15 +76,32 @@ STREET = re.compile(
     rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?:{ROUTE}|(?:avenue|ave|road|rd|highway|hwy)\s+[A-Z]\b(?![’']))(?:\s+(?:road|rd)\b)?{TAIL}"
     rf"|{HOUSE}\s+(?:{SIDE}\s+)?{WAY}\b\.?\s+(?:[A-Za-z.'’-]+\s+){{1,4}}?{WAY}\b\.?{TAIL}"  # Dr King, St Louis
     rf"|{HOUSE}\s+(?:avenue|ave)\s+(?:of\s+)?(?:the\s+)?[A-Za-z]{{3,}}"  # "Avenue of Industries"
+    rf"|{LETTERED}"
     # and a name can end in a way of its own: "16725 West Park Circle Drive"
     rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL})",
     re.I,
 )
-SQFT = re.compile(
-    rf"(?<![\d.,]){N}\s*(k|m|million)?\s*\+?\s*(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
-    r"(?:sq\.?\s*ft|r?\.?s\.?\s?f|square\s+f(?:ee|oo)t)\b",
+LETTERED = re.compile(LETTERED, re.I)
+FEET = r"(?:sq\.?\s*f(?:ee)?t|r?\.?s\.?\s?f|square\s+f(?:ee|oo)t(?:age)?|ft\s?[2²])"
+METERS = r"(?:sq\.?\s*m(?:t?rs?|et(?:er|re)s?)?|s\.?m|m\s?[2²]|square\s+met(?:er|re)s?)"
+IN_FEET, IN_METERS = (re.compile(rf"(?<![A-Za-z]){unit}\b", re.I) for unit in (FEET, METERS))
+SQFT_IN_SQM = 10.7639
+SIZE = re.compile(
+    rf"(?<![\d.,])(?P<n>{N})\s*(?P<k>k|m|million)?\s*\+?\s*(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
+    rf"(?:{FEET}|(?P<m>{METERS}))\b",
     re.I,
 )
+# "SF: 200,000" and "Size: 50,000 - 200,000", with no unit after it
+SIZE_FIRST = re.compile(
+    rf"\b(?:{FEET}|(?P<m>{METERS})|size|rba|gla)\b\.?\)?\s*[:=]\s*(?:\d{{1,3}},\d{{3}}\s*(?:[-–]|to\b)\s*(?=\d{{1,3}},\d))?"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d{4,7}|\d+(?:\.\d+)?(?=\s*k\b))"
+    rf"\s*(?P<k>k\b)?(?![\d,.]*\d|[ \t]*(?:[-–]|to\b)[ \t]*\d{{1,3}},\d|[ \t]*(?:{FEET}|{METERS}|acres?|ac|k|m|million)\b)",
+    re.I,
+)
+LAND = r"(?:land|lots?|site|yard|parcel)\b"
+LAND_BEFORE = re.compile(rf"\b{LAND}(?:\s+(?:size|area|of))*\W{{0,3}}(?<!,)(?<!,\s)$", re.I)
+LAND_AFTER = re.compile(rf"\s*(?:\(|of\s+)?(?:(?:\w+ed|gravel|excess|truck|trailer)\s+)?{LAND}", re.I)
+A_BUILDING = re.compile(r"\s*(?:building|bldg|warehouse|facility)\b", re.I)
 
 
 def number(s: str) -> float:
@@ -72,17 +109,43 @@ def number(s: str) -> float:
 
 
 def sizes(text: str) -> list[tuple[int, re.Match]]:
-    """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "1.2 million square feet"."""
+    """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "Size: 200,000". Land isn't a
+    building's size, and square meters count when no feet are given."""
     many = {"k": 1e3, "m": 1e6, "million": 1e6}
-    return [(round(number(m[1]) * many.get((m[2] or "").lower(), 1)), m) for m in SQFT.finditer(text)]
+    feet, meters, told = [], [], 0
+    for m in sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start):
+        before = LAND_BEFORE.search(text, max(told, m.start() - 30), m.start()) and not A_BUILDING.match(text, m.end())
+        after = LAND_AFTER.match(text, m.end())
+        told = after.end() if after else m.end()  # "of land" is about one size, not the next one too
+        if before or after:
+            continue
+        n = number(m["n"]) * many.get((m["k"] or "").lower(), 1)
+        meters.append((round(n * SQFT_IN_SQM), m)) if m["m"] else feet.append((round(n), m))
+    return feet or meters
 
 
-def times(s: str | None) -> int:
-    return 1 if not s else WORDS.get(s.lower()) or int(s)
+def times(m: re.Match) -> int:
+    """How many services it counts: 2 for "(2) 2,000 amp" and "dual 2,000A", and 0 for "Doors: 24 - 400 amps"."""
+    if not m[1] or not m[1].isdigit():
+        return WORDS.get((m[1] or "").lower(), 0)
+    text, start = m.string, m.start(1)
+    own = FIRST.search(text, max(0, start - 30), start) or MANY.match(text, m.end())
+    bare = len(m[1]) == 1 and own and not re.search(r"[\n)]", text[start : m.start(2)])
+    return int(m[1]) if bare or MARKED.match(text, start) else 0
+
+
+def amps_in(text: str) -> list[re.Match]:
+    """Every number of amps, "400 amps" or "Amps: 400", in the order they come."""
+    first = [*AMPS_FIRST.finditer(text)]
+    named = {m.start() for m in first}  # the word in "248,738 - Amps: 400" is about what follows it
+    last = [
+        m for m in AMPS.finditer(text) if named.isdisjoint(range(*m.span())) and not LETTERED.match(text, m.start(2))
+    ]
+    return sorted(first + last, key=re.Match.start)
 
 
 def volts(text: str) -> list[float]:
-    out = []
+    out = [number(v) for pair in VOLTS_FIRST.findall(text) for v in pair if v]
     for a, b, unit in VOLTS.findall(text):
         out += [number(v) * (1000 if unit.lower() == "kv" else 1) for v in (a, b) if v]
     return [v for v in out if 120 <= v <= 35_000]
@@ -105,16 +168,17 @@ def power(text: str) -> dict:
 
     def amps(whole: bool) -> list:
         out = []
-        for m in filter(real, AMPS.finditer(text)):
+        for m in filter(real, amps_in(text)):
             after = text[m.end() :]
-            word = (
-                m[0][-2:] == " a" and not after.startswith("/") or "\n" in m[0]
-            )  # "Suite 200 a great spot" is not a service
+            # "Suite 200 a great spot" is not a service
+            word = m.re is AMPS and (
+                m[0][-2:] == " a" and not after.startswith("/") or "\n" in text[m.start(2) : m.end()]
+            )
             part = GEAR.search(after) or text[: m.start()].endswith("each with ")
             each = number(m[2]) * (1000 if m[3] else 1)
             if each < 100 or word or (whole and part):  # the small ones are outlets and breakers
                 continue
-            many = int(x[1]) if (x := TWICE.match(after)) else times(m[1])
+            many = int(x[1]) if (x := TWICE.match(after)) else times(m) or 1
             out.append((many * each, v if low else max(told, default=service.VOLTS), m))
         return out
 
@@ -123,7 +187,7 @@ def power(text: str) -> dict:
         return [(service.amps_for(mw(m), v), v, m) for m in filter(real, MW.finditer(text))]
 
     def transformers() -> list:
-        mva = lambda m: times(m[1]) * number(m[2]) / (1 if m[3].lower() == "mva" else 1000)
+        mva = lambda m: (times(m) or 1) * number(m[2]) / (1 if m[3].lower() == "mva" else 1000)
         # A transformer carries its rating all day
         return [(service.amps_for(0.9 * mva(m), v), v, m) for m in filter(real, KVA.finditer(text))]
 
@@ -135,7 +199,7 @@ def power(text: str) -> dict:
     if not found:
         return {"amps": None, "volts": None, "quote": ""}
     # "1x 1,800 amp ... 1x 4,000 amp" are two services that add up
-    counted = [f[0] for f in found if f[2].re is not MW and f[2][1]]
+    counted = [f[0] for f in found if f[2].re is not MW and times(f[2])]
     # and so are "2,000A + 2,600A"
     runs = [[found[0]]]
     for a, b in zip(found, found[1:]):

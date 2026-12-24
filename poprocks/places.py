@@ -6,16 +6,21 @@ from __future__ import annotations
 import difflib
 import json
 import re
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from poprocks import names
 from poprocks.atlas import APP_DATA
+from poprocks.buildings import SHORT, SIDES, STREETS, SUITE, Buildings
 
-SAME = ((r"\bsaint\b", "st"), (r"\bfort\b", "ft"), (r"\bmount\b", "mt"), (r"\bnyc\b", "new york city"))
+SAME = {"saint": "st", "fort": "ft", "mount": "mt", "nyc": "new york city"}
+DROP = str.maketrans("-,", "  ", ".'’")
 KNOWN_TOWN = 5000  # people: a town typed without its state has to be at least this big to be the one they meant
+NICKNAMES = {"new york": "new york city", "salt lake": "salt lake city"}
+# What can follow it all: the last four of a ZIP code, and the country in an address copied off a map
+ENDS = re.compile(r"(?:-\d{4})?(?:[,\s]+(?:USA?|U\.S\.A?\.?|United States))?\s*$", re.I)
 
 REGIONS = {
     "Southeast": ["AL", "FL", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"],
@@ -31,11 +36,7 @@ REGIONS = {
 
 def plain(text: str) -> str:
     """ "St. Louis", "Saint Louis" and "st louis" all read the same."""
-    t = re.sub(r"[.'’]", "", text.lower())
-    t = re.sub(r"[-,\s]+", " ", t).strip()
-    for a, b in SAME:
-        t = re.sub(a, b, t)
-    return t
+    return " ".join(SAME.get(w, w) for w in text.lower().translate(DROP).split())
 
 
 def closest(word: str, words) -> list[str]:
@@ -60,13 +61,10 @@ class Places:
         read = lambda name: json.loads((Path(data_dir) / f"{name}.json").read_text())
         t = read("towns")
         xy = np.asarray(t["xy"], float).reshape(-1, 2) / 1e4
-        self.towns = [
-            (plain(n), n, t["states"][s], float(x), float(y), p)
-            for n, s, (x, y), p in zip(t["names"], t["st"], xy, t["pop"])
-        ]
-        self.by_name = {}
-        for t in self.towns:
-            self.by_name.setdefault(t[0], []).append(t)
+        self.towns, self.by_name = [], {}
+        for name, i, (x, y), pop in zip(t["names"], t["st"], xy, t["pop"]):
+            name = name.removesuffix(", D.C.")
+            self._add(name, t["states"][i], float(x), float(y), pop, f"{pop:,} people")
         self.states = []
         for f in read("states")["features"]:
             pts = np.asarray(_points(f["geometry"]["coordinates"]))
@@ -77,15 +75,71 @@ class Places:
                     "box": [*pts.min(0).tolist(), *pts.max(0).tolist()],
                 }
             )
-        self.counties = []
-        for f in read("counties")["features"]:
-            p, pts = f["properties"], np.asarray(_points(f["geometry"]["coordinates"]))
-            self.counties.append((plain(p["name"]), p["name"], p["state"], *((pts.min(0) + pts.max(0)) / 2).tolist()))
+        self.counties = self._counties(read("counties")["features"], read("labor"))
         z = read("zips")
         self.zips = {
             z["zip"][5 * i : 5 * i + 5]: (z["cities"][c], z["xy"][2 * i] / 1000, z["xy"][2 * i + 1] / 1000)
             for i, c in enumerate(z["city"])
         }
+
+    def _add(self, label: str, state: str, lon: float, lat: float, pop: int, sub: str) -> None:
+        town = (plain(label), label, state, lon, lat, pop, sub)
+        self.towns.append(town)
+        for name in [town[0], *(short for short, name in NICKNAMES.items() if name == town[0])]:
+            self.by_name.setdefault(name.replace(" ", ""), []).append(town)  # "De Soto" is also DeSoto
+
+    @staticmethod
+    def _counties(features: list[dict], labor: dict) -> list[tuple]:
+        """The counties, the ones with the most jobs first. Where a city stands apart from the county of the same name,
+        the small one is the city."""
+        found, biggest, jobs = [], {}, labor["fields"].index("all_jobs")
+        for f in features:
+            p, pts = f["properties"], np.asarray(_points(f["geometry"]["coordinates"]))
+            (west, south), (east, north) = pts.min(0).tolist(), pts.max(0).tolist()
+            area, name = (east - west) * (north - south), (p["name"], p["state"])
+            biggest[name] = max(area, biggest.get(name, 0))
+            found.append((*name, (west + east) / 2, (south + north) / 2, area))
+        out = []
+        for name, state, lon, lat, area in found:
+            name += " city" if area < biggest[name, state] else ""
+            row = labor["counties"].get(f"{name}|{state}")
+            out.append((plain(name), name, state, lon, lat, row and row[jobs] or 0))
+        return sorted(out, key=lambda c: -c[-1])
+
+    def learn(self, b: Buildings) -> None:
+        """The towns too small or too new for the list of towns: the ones the buildings are filed under, each in the
+        middle of its own, and then the ones only the post office knows."""
+        for city, state, lon, lat, count in b.towns():
+            if not self.named(plain(city), state):
+                self._add(city, state, lon, lat, 0, f"{count} building{'s' * (count > 1)}")
+        post = {}
+        for label, *spot in self.zips.values():
+            post.setdefault(label, []).append(spot)
+        for label, spots in post.items():
+            city, _, state = label.rpartition(", ")
+            if not self.named(plain(city), state):
+                lon, lat = (sum(v) / len(v) for v in zip(*spots))
+                self._add(city.replace(" Of ", " of "), state, lon, lat, 0, "Town")
+
+    def named(self, name: str, state: str = "", whole: bool = True) -> list[tuple]:
+        """The towns of that name, the biggest first. The map's "Ogden City" is Ogden and "Bossier" is Bossier City, but
+        only when it's the `whole` name: the "Park" at the end of "Foo Park" isn't Park City."""
+        ways = [name, re.sub(r" (?:city|town)$", "", name), f"{name} city" if state else name]
+        for way in ways if whole else ways[:1]:
+            found = [
+                t
+                for t in self.by_name.get(way.replace(" ", ""), ())
+                if (t[2] == state if state else t[5] >= KNOWN_TOWN)
+            ]
+            if found:
+                return sorted(found, key=lambda t: -t[5])
+        return []
+
+    @lru_cache(maxsize=50_000)
+    def called(self, city: str, state: str) -> str:
+        """One name for a town, however the map or a list writes it."""
+        name = plain(city.partition("(")[0])
+        return next((t[0] for t in self.named(name, state)), name)
 
     def search(self, query: str, limit: int = 6) -> list[dict]:
         if c := coordinates(query):
@@ -104,11 +158,8 @@ class Places:
         if len(q) < 2:
             return []
         if several := self._states_in(query):
-            return [
-                self._area(
-                    "states", " and ".join(", ".join(s["name"] for s in several).rsplit(", ", 1)), "States", several
-                )
-            ]
+            label = " and ".join(", ".join(s["name"] for s in several).rsplit(", ", 1))
+            return [self._area("states", label, "States", several)]
         out = [
             self._area("region", name, f"{len(ids)} states", [s for s in self.states if s["id"] in ids])
             for name, ids in REGIONS.items()
@@ -119,12 +170,13 @@ class Places:
             for s in self.states
             if s["id"].lower() == q or (len(q) > 2 and plain(s["name"]).startswith(q))
         ]
-        name, state = self._split_state(q)
+        name, state = self.split_state(q)
         county = name.removesuffix(" county").removesuffix(" parish")
         if county == name:
             found = []
-            for key, label, st, lon, lat, pop in self.towns:
-                if state and st != state:
+            for town in self.towns:
+                key, _, st, _, _, pop, sub = town
+                if name not in key or state and st != state:
                     continue
                 # An exact name counts for more, but a tiny one shouldn't push a big city off the top
                 weight = (
@@ -137,48 +189,57 @@ class Places:
                     else 0
                 )
                 if weight:
-                    found.append(
-                        (
-                            weight * (pop + 1),
-                            {
-                                "kind": "town",
-                                "label": f"{label}, {st}",
-                                "sub": f"{pop:,} people",
-                                "lon": lon,
-                                "lat": lat,
-                            },
-                        )
-                    )
+                    found.append((weight * (pop + 1), self._town(town, sub)))
             out += [f for _, f in sorted(found, key=lambda f: -f[0])[:limit]]
         if len(county) > 2:
-            out += [
-                {"kind": "county", "label": names.county(f"{label}|{st}"), "sub": "County", "lon": lon, "lat": lat}
-                for key, label, st, lon, lat in self.counties
-                if key.startswith(county) and (not state or st == state)
-            ][: limit if county != name else 2]
+            hits = [c for c in self.counties if c[0].startswith(county) and (not state or c[2] == state)]
+            hits.sort(key=lambda c: c[0] != county)  # they come with the biggest first
+            out += [self._county(c) for c in hits[: limit if county != name else 2]]
         return out[:limit]
 
-    def town_in(self, address: str) -> list[dict]:
-        """The town an address is in, for when the building itself isn't on the map: the longest ending that is
-        exactly a ZIP code, or a town with its state."""
-        words = plain(address).split()
+    def ending(self, address: str) -> tuple[str, dict | None]:
+        """An address in two: the street, and the place it ends in, told the way `Placing.where` tells one. The place is
+        the longest ending that is a town, with its state or big enough to need none, or else a ZIP code."""
+        words, starts = [], {0}
+        for part in ENDS.sub("", SUITE.sub(" ", address)).split(","):
+            starts.add(len(words))
+            words += plain(part).split()
+        code = words.pop() if len(words) > 2 and words[-1] in self.zips else ""
+        label, lon, lat = self.zips.get(code, ("", 0, 0))
+        post = {"zip": code, "spots": [{"label": label, "lon": lon, "lat": lat, "pop": 0}]}
+        numbered = address.strip()[:1].isdigit()
+        comma = min((i for i in starts if i > 1), default=len(words))
         for i in range(1, len(words)):
-            tail = " ".join(words[i:])
-            name, state = self._split_state(tail)
-            if words[i:] == words[-1:] and tail in self.zips:
-                return self.search(tail)[:1]
-            same = [
-                t
-                for t in (*self.by_name.get(name, ()), *self.by_name.get(f"{name} city", ()))
-                if (t[2] == state if state else t[5] >= KNOWN_TOWN)
-            ]
-            if same:
-                return [self._town(max(same, key=lambda t: t[5]), "Address not mapped")]
-        return []
+            # A town comes after a comma or a kind of street. "1500 Broadway New York" has neither, so a number will do
+            whole = i in starts or i > 1 and SHORT.get(words[i - 1], words[i - 1]) in STREETS
+            if not whole and not numbered or numbered and all(w in SIDES for w in words[1:i]):
+                continue
+            name, state = self.split_state(" ".join(words[i:]))
+            if i > comma and any(name == plain(s["name"]) for s in self.states):
+                continue  # "Tinytown, Washington" isn't in Washington, DC
+            if found := self.named(name, state or "", whole):
+                spots = [{"label": _label(t), "lon": t[3], "lat": t[4], "pop": t[5]} for t in found]
+                place = {"state": state or "", "zip": "", "city": name, "spots": spots[: 1 if state else 9]}
+                return " ".join(words[:i]), place | (post if label[-2:] in {t[2] for t in found} else {})
+        if code:
+            return " ".join(words[:comma]), {"state": label[-2:], "city": "", **post}
+        name, state = self.split_state(" ".join(words))
+        return f"{name} {(state or '').lower()}".strip(), None
+
+    def town_in(self, address: str) -> list[dict]:
+        """The town an address is in, for when the building itself isn't on the map."""
+        _, place = self.ending(address)
+        if place:
+            code, label = place["zip"], place["spots"][0]["label"]
+            named = {"kind": "zip", "label": code, "sub": f"{label}. Address not mapped"}
+            named = named if code else {"kind": "town", "label": label, "sub": "Address not mapped"}
+            return [named | {k: place["spots"][0][k] for k in ("lon", "lat")}]
+        part = re.sub(r"^(?:(?:north|south|east|west|downtown|greater) )+", "", plain(address))
+        return self.search(part)[:1] if part != plain(address) else []
 
     def spelled(self, query: str) -> list[dict]:
         """The towns a misspelled one could be, the likeliest first."""
-        name, state = self._split_state(plain(query))
+        name, state = self.split_state(plain(query))
         towns = [t for t in self.towns if not state or t[2] == state]
         near = closest(name, {t[0] for t in towns}) if len(name) > 3 else []
         found = sorted((t for t in towns if t[0] in near), key=lambda t: (near.index(t[0]) > 1, -t[5]))
@@ -186,8 +247,13 @@ class Places:
 
     @staticmethod
     def _town(town: tuple, sub: str) -> dict:
-        _, label, state, lon, lat, _ = town
-        return {"kind": "town", "label": f"{label}, {state}", "sub": sub, "lon": lon, "lat": lat}
+        return {"kind": "town", "label": _label(town), "sub": sub, "lon": town[3], "lat": town[4]}
+
+    @staticmethod
+    def _county(county: tuple) -> dict:
+        _, name, state, lon, lat, _ = county
+        sub = "City" if name in names.CITIES.get(state, ()) else "County"
+        return {"kind": "county", "label": names.county(f"{name}|{state}"), "sub": sub, "lon": lon, "lat": lat}
 
     @staticmethod
     def _area(kind: str, label: str, sub: str, states: list[dict]) -> dict:
@@ -203,12 +269,19 @@ class Places:
         }
 
     def _states_in(self, query: str) -> list[dict]:
-        """ "OH, IN and Kentucky" is three states. One word that isn't a state and it's something else."""
+        """ "OH, IN and Kentucky" is three states. One word that isn't a state and it's something else. "Wyoming, MI" is
+        a town, and so is "New York, New York", but "Florida, New York" is only a village when its state is short."""
         words = [plain(w) for w in re.split(r",|;|/|&|\band\b|\bor\b", query) if w.strip()]
         found = [next((s for s in self.states if w in (s["id"].lower(), plain(s["name"]))), None) for w in words]
-        return found if len(found) > 1 and all(found) else []
+        if len(found) < 2 or not all(found) or len({s["id"] for s in found}) < len(found):
+            return []
+        if len(found) == 2 and query.count(",") == 1:
+            towns = self.named(words[0], found[1]["id"], whole=False)
+            if towns and towns[0][5] >= (1 if len(words[1]) == 2 else KNOWN_TOWN):
+                return []
+        return found
 
-    def _split_state(self, q: str) -> tuple[str, str | None]:
+    def split_state(self, q: str) -> tuple[str, str | None]:
         """ "ashburn va" and "ashburn virginia" are both Ashburn in Virginia."""
         for tail, state in self._tails:
             if q.endswith(tail):
@@ -217,7 +290,12 @@ class Places:
 
     @cached_property
     def _tails(self) -> list[tuple[str, str]]:
-        return [(f" {w}", s["id"]) for s in self.states for w in (plain(s["name"]), s["id"].lower())]
+        found = [(f" {w}", s["id"]) for s in self.states for w in (plain(s["name"]), s["id"].lower())]
+        return sorted(found, key=lambda t: -len(t[0]))  # West Virginia before Virginia
+
+
+def _label(town: tuple) -> str:
+    return f"{town[1]}, {town[2]}"
 
 
 def _points(c) -> list:

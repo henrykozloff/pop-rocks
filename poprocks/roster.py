@@ -7,6 +7,7 @@ import csv
 import io
 import re
 import zipfile
+from datetime import date, timedelta
 from functools import lru_cache
 from xml.etree import ElementTree
 
@@ -20,6 +21,7 @@ TOP = 40  # how far down the names of the columns can be
 # ---------- one line ----------
 
 BULLET = re.compile(r"^\s*(?:[-*•‣▪]|\d{1,3}[.)])\s+")
+NUMBERED = re.compile(r"^\W*(\d{1,3})\s+(?=\d{1,6}(?:-\d+)?\s+\S*[A-Za-z])")  # "1 6207 Cajon Blvd", out of a PDF
 PLAIN = re.compile(r"^\s*(\d{1,6}\s+[A-Za-z][A-Za-z0-9 .'’-]{2,40}?)\s*(?:,|\t|$)")  # "1300 S Campus"
 STATED = re.compile(r",?\s[A-Z]{2}\b(?:\s+\d{5})?")  # what has to follow one of those outside a table
 # "3 miles from Highway 60", "4 drive-in doors" and "200,000 SF on Main Street" aren't addresses
@@ -37,6 +39,7 @@ NAMED = re.compile(
     re.I,
 )
 SIZE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*([km]\b)?", re.I)
+DAY = re.compile(r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
 OPEN = re.compile(r"(?:avail\w*|vacan\w*|suite|unit)\W+(?:\w+\W+){0,2}$", re.I)
 OPEN_AFTER = re.compile(r"^\W*(?:is |are )?(?:avail|vacan|suite|unit|for lease|space)", re.I)
 SUITE = re.compile(
@@ -60,10 +63,24 @@ TOWN = re.compile(
 A_NAME = re.compile(r"^[A-Za-z][A-Za-z .'’/&-]{2,30}:?$")  # "Dallas:" or "Airport Center"
 
 
-def size(cell: str) -> int | None:
-    """ "200,000 SF", "200k" and "50,000 - 200,000" are all sizes. A range means its bigger end."""
-    found = [listing.number(n) * {"k": 1e3, "m": 1e6}.get(k.lower(), 1) for n, k in SIZE.findall(cell)]
-    return round(max(found)) if found and max(found) >= 1000 else None
+def uncounted(lines: list[str]) -> list[str]:
+    """The lines without their row numbers, when those count up down the list."""
+    at = {i: int(m[1]) for i, line in enumerate(lines) if (m := NUMBERED.match(line)) and lead(line[m.end() :])}
+    counts = [*at.values()]
+    if len(counts) < 2 or not all(0 < b - a <= 3 for a, b in zip(counts, counts[1:])):
+        return lines
+    return [NUMBERED.sub("", line) if i in at else line for i, line in enumerate(lines)]
+
+
+def size(cell: str, name: str = "") -> int | None:
+    """ "200,000 SF", "200k" and "50,000 - 200,000" are all sizes. A range means its bigger end, and square meters are
+    turned into feet, whether the cell or the `name` over it says so."""
+    found = [listing.number(n) * {"k": 1e3, "m": 1e6}.get(k.lower(), 1) for n, k in SIZE.findall(DAY.sub(" ", cell))]
+    feet, meters = listing.IN_FEET.search, listing.IN_METERS.search
+    says = cell if feet(cell) or meters(cell) else name
+    metric = meters(says) and not feet(says)
+    most = max(found, default=0) * (listing.SQFT_IN_SQM if metric else 1)
+    return round(most) if most >= 1000 else None
 
 
 def is_street(words: str, after: str = "") -> bool:
@@ -74,7 +91,7 @@ def is_street(words: str, after: str = "") -> bool:
 def is_size(cell: str) -> bool:
     """Nothing but a size: "52,000 SF", "52000", "60k" or "20,000 - 52,000", and not a date, a year or a suite."""
     plain = re.sub(
-        r"(?:rentable|r?\.?s\.?\s?f\b\.?|sq(?:uare|\.)?\s*(?:ft|feet|foot)?\b\.?|\+/-|[±+~]|\bto\b)",
+        rf"(?:rentable|(?:{listing.FEET}|{listing.METERS}|sq(?:uare|\.)?)\b\.?|\+/-|[±+~]|\bto\b)",
         " ",
         cell,
         flags=re.I,
@@ -134,7 +151,9 @@ OTHERS = re.compile(
 )
 PRICE = re.compile(r"\brents?\b|\brental\b|\brates?\b|price|psf|\bcost|\bnnn\b|\$|/ ?s\.?f|\btax|\bcam\b", re.I)
 SECOND = re.compile(r"(?:address|addr|street)\W*(?:line)?\W*(?:2|two|ii)\b", re.I)
-AREA = re.compile(r"\bs\.?f\b|\br\.?s\.?f\b|sq\.? ?f|square f|size|\barea\b|footage|\brba\b|\bgla\b", re.I)
+AREA = re.compile(
+    r"\bs\.?f\b|\br\.?s\.?f\b|sq\.? ?f|square f|size|\barea\b|footage|\brba\b|\bgla\b" rf"|\b{listing.METERS}\b", re.I
+)
 NOT_AREA = re.compile(
     r"acre|\blot\b|\bland\b|office|clear|parking|\bsite\b|parcel|yard|mezz|\bbays?\b|market|truck|ratio|\bfar\b|typical|\bmin",
     re.I,
@@ -155,12 +174,25 @@ KNOWN = [AREA, *(p for ways in NAMES.values() for p in ways)]
 SPACE = re.compile(r"avail|for lease|vacan|\bsuite|\bunit|\bspace|divisible", re.I)
 WHOLE_AREA = re.compile(r"building|bldg|total|gross|\brba\b|\bgla\b|rentable", re.I)
 NOT_POWER = re.compile(r"utility|provider|supplier|\brail|water|sewer|\bfire\b|\bgas\b|type|solar|lighting", re.I)
-FEET = re.compile(r"\bs\.?f\b|\bsq|square|foot|\barea\b", re.I)
+# A number of something else, and power that isn't there now
+NOT_AMPS = re.compile(
+    r"\b[kmg]w\W?h|\buse\b|\busage\b|consum|demand|\bload\b|\bbill|meter|generat|back-? ?up|annual|monthly|charg"
+    r"|\baccount|^(?!.*\bamp).*(?:#|\bnumber\b|\bno\b)",
+    re.I,
+)
+NOT_NOW = re.compile(
+    r"proposed|planned|future|potential|\bmax|expan|upgrad|spare|surplus|\bup to\b"
+    r"|additional\W+(?:amp|power|elec|serv|cap)",
+    re.I,
+)
+DATED = re.compile(r"\bdate|\bas of\b|\byear\b|\byr\b", re.I)
+FEET = re.compile(rf"\bs\.?f\b|\bsq|square|foot|\barea\b|\b{listing.METERS}\b", re.I)
 JUST_SIZE = re.compile(
     r"\W*(?:size|area|s\.?f\.?|sq\.? ?f(?:ee)?t\.?|square (?:feet|footage))\W*(?:s\.?f\.?|sq\.? ?ft\.?)?\W*", re.I
 )
 UNIT = re.compile(r"\b(kva|mva|mw|kw)\b", re.I)
 SUM = re.compile(r"\b(?:sub)?totals?\b|\baverage\b|\bcount\b|^\W*sum\b", re.I)
+JUST_SUM = re.compile(r"\W*(?:grand\W*)?(?:(?:sub\W*)?totals?|average|count|sum)\W*", re.I)
 
 
 def roles(head: list[str], rows: list[list[str]]) -> dict[str, list[int]]:
@@ -172,6 +204,8 @@ def roles(head: list[str], rows: list[list[str]]) -> dict[str, list[int]]:
     for i in range(min(CELLS, max(map(len, [head, *rows[:60]]), default=0))):
         name = head[i] if i < len(head) else ""
         if len(name) > 60 or re.search(r"\d{3}", name) or OTHERS.search(name):
+            continue
+        if DATED.search(name) and not AREA.search(name) and not re.search(r"\bamp", name, re.I):
             continue
         ranks = {role: next((k for k, p in enumerate(ways) if p.search(name)), None) for role, ways in NAMES.items()}
         if SECOND.search(name):
@@ -186,7 +220,7 @@ def roles(head: list[str], rows: list[list[str]]) -> dict[str, list[int]]:
             add("zip", i, 0)
         elif ranks["volts"] is not None and not re.search(r"\bamp", name, re.I):
             add("volts", i, 0)
-        elif PRICE.search(name):
+        elif PRICE.search(name) or ranks["amps"] is not None and (NOT_AMPS.search(name) or NOT_NOW.search(name)):
             continue
         elif (
             ranks["amps"] is not None
@@ -195,8 +229,8 @@ def roles(head: list[str], rows: list[list[str]]) -> dict[str, list[int]]:
             and fits(i, lambda c: re.search(r"\d", c)) > 0
         ):
             add("amps", i, ranks["amps"])
-        elif AREA.search(name) and fits(i, listing.AMPS.search) < 0.5:
-            if not NOT_AREA.search(name) and fits(i, size) >= 0.5:
+        elif AREA.search(name) and fits(i, listing.amps_in) < 0.5:
+            if not NOT_AREA.search(name) and fits(i, lambda c: size(c, name)) >= 0.5:
                 space = SPACE.search(name)
                 add(
                     "space" if space else "sqft",
@@ -232,7 +266,7 @@ def tables(text: str) -> list[dict]:
     """The text as rows and columns, when it has a line that names the columns and the lines under it agree. A paste can
     hold more than one, each with names of its own."""
     best = []
-    for mark in "\t", ",", ";", "|":
+    for mark, text in [*((mark, text) for mark in "\t,;|"), ("\t", spaced(text))]:
         if mark not in text:
             continue
         rows, found = [r for r in cut(text, mark) if any(r)], []
@@ -258,6 +292,25 @@ def tables(text: str) -> list[dict]:
                 {**t, "above": "\n".join(" ".join(filter(None, r)) for r in rows[: found[0]["from"]])} for t in found
             ]
     return best
+
+
+def spaced(text: str) -> str:
+    """A table copied out of a PDF, with a tab for every run of spaces between its columns. In a row with an empty cell,
+    each of the others belongs to the name it stands under. Nothing when that can't be told."""
+    head, out = [], []
+    for line in [] if "\t" in text else text.splitlines():
+        spans = [m.span() for m in re.finditer(r"\S+(?: \S+)*", line)]
+        cells = [line[a:b] for a, b in spans]
+        if len(cells) > 2 and _names_columns(cells):
+            head = spans
+        elif head and 1 < len(cells) != len(head):
+            off = lambda a, b, name: min(abs(a - name[0]), abs(b - name[1]))
+            under = {min(range(len(head)), key=lambda i: off(a, b, head[i])): line[a:b] for a, b in spans}
+            if len(under) < len(cells):
+                return ""
+            cells = [under.get(i, "") for i in range(len(head))]
+        out.append("\t".join(cells))
+    return "\n".join(out) if head else ""
 
 
 def _names_columns(cells: list[str]) -> bool:
@@ -400,13 +453,22 @@ def said_power(cell: str, unit: str, amps: bool = True) -> dict:
     return {**got, "volts": volts or got["volts"], "quote": cell if len(cell) <= 90 else got["quote"], "unread": ""}
 
 
+ZIP = r"\s+\d{5}(?:-\d{4})?"
+NAMELESS = re.compile(rf"\b(?:{'|'.join(STATES)})\b(?!{ZIP}\W*$)(?:{ZIP}\b)?[ ,|-]+(\d[\d ,.|]*)$", re.M)
+
+
 def unused(text: str) -> str:
     """Amps that a line names and that aren't its service today, like "up to 4,000 amps"."""
-    for m in listing.AMPS.finditer(text):
+    for m in listing.amps_in(text):
         if listing.number(m[2]) >= 100 and m[0][-2:] != " a":
             start = max(text.rfind("\n", 0, m.start()), text.find(" ", max(0, m.start() - 18), m.start()), 0)
             return " ".join(text[start : m.end() + 12].split())
     return ""
+
+
+def nameless(text: str) -> str:
+    """The numbers after a state that don't say what they are, like "830,750 40 400" in a row copied out of a PDF."""
+    return next((m[1].strip() for m in NAMELESS.finditer(text) if re.search(r"\d{3}|\d,", m[1])), "")
 
 
 def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[str, ...]]:
@@ -414,10 +476,14 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
     at, out, last, sums = t["at"], [], {}, Sums(t)
     get = lambda cells, i: cells[i] if i < len(cells) else ""
     taken = {i for role in ("address", "suite", "sqft", "space", "zip") for i in at.get(role, ())}
-    speaks = [i for i, h in enumerate(t["head"]) if i not in taken and not PRICE.search(h) and not OTHERS.search(h)]
+    head = t["head"]
+    silent = lambda h: any(p.search(h) for p in (PRICE, OTHERS, NOT_AMPS, NOT_NOW))
+    speaks = [i for i, h in enumerate(head) if i not in taken and not silent(h)]
+    later = [i for i, h in enumerate(head) if NOT_NOW.search(h) and not PRICE.search(h)]
+    powers = lambda i: any(p.search(head[i]) for p in NAMES["amps"])
     for cells in t["rows"]:
         first = lambda role: next((c for i in at.get(role, ()) if (c := get(cells, i))), "")
-        sized = lambda role: next((s for i in at.get(role, ()) if (s := size(get(cells, i)))), None)
+        sized = lambda role: next((s for i in at.get(role, ()) if (s := size(get(cells, i), get(head, i)))), None)
         line, sqft, space = get(cells, at["address"][0]), sized("sqft"), sized("space")
         full = [c for c in cells if c]
         if len(full) == 1 and not street(full[0], True) and (TOWN.match(full[0]) or A_NAME.match(full[0])):
@@ -446,7 +512,7 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
         told, unread, named = None, "", ""
         for i in at.get("amps", ()):
             if cell := get(cells, i):
-                named = get(t["head"], i)
+                named = get(head, i)
                 unit = "amps" if re.search(r"\bamp", named, re.I) else (UNIT.search(named) or ["", "amps"])[1]
                 got = said_power(cell, unit, bool(re.search(r"\bamp", named, re.I)))
                 told = got if got["amps"] or not told else told
@@ -456,7 +522,10 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
         if not told or not told["amps"]:
             words = without_address("; ".join(get(cells, i) for i in speaks if get(cells, i)))
             got = listing.power(words)
-            unread = unread or ("" if got["amps"] else unused(words)[:40])
+            unread = unread or unused(words)[:40]
+            for i in later:  # "Proposed Amps" says what could be there, so it is only quoted
+                if not unread and re.search(r"\d{3}|\dk", c := get(cells, i)) and (powers(i) or listing.amps_in(c)):
+                    unread = f"{head[i]}: {c}"[:40]
             told = {**got, "volts": got["volts"] or (told or {}).get("volts")}
         if (v := first("volts")) and (volts := listing.volts(v if re.search(r"v", v, re.I) else f"{v} volts")):
             told["volts"] = max([x for x in volts if x <= 600] or volts)
@@ -498,7 +567,10 @@ class Sums:
         here = {i: size(cells[i]) or 0 if i < len(cells) else 0 for i in self.columns}
         same = lambda rows, i: rows and here[i] and abs(here[i] - sum(r[i] for r in rows)) <= len(rows)
         of = [self.all, self.since, self.here]
-        total = SUM.search(words) and not any(street(c, True) for c in cells)
+        # "Total" in the notes is about the building, so the word has to come first or stand alone
+        first = next(filter(None, cells), "")
+        total = SUM.search(first) or any(map(JUST_SUM.fullmatch, cells))
+        total = total and not any(street(c, True) for c in cells)
         if total or not named and numbers and any(same(rows, i) for rows in of for i in self.columns):
             self.since, self.here = [], []
             return True
@@ -518,7 +590,7 @@ def lead(line: str) -> str:
     if s := street(line):
         return s
     line = BULLET.sub("", line)
-    told = listing.SQFT.search(line), listing.AMPS.search(line)
+    told = listing.sizes(line), listing.amps_in(line)
     start = re.split(r",|\s[-–|]\s|\t|:", line)[0].strip()
     if (all(told) or any(told) and STATED.search(line)) and re.match(r"[NSEW]?\d{2,6}\s+\S*[A-Za-z]{3}", start):
         return start if is_street(start) and len(start) <= 45 and not is_size(start) else ""
@@ -526,7 +598,7 @@ def lead(line: str) -> str:
 
 
 def tells(lines: list[str]) -> bool:
-    return any(listing.SQFT.search(x) or listing.AMPS.search(x) for x in lines)
+    return any(listing.sizes(x) or listing.amps_in(x) for x in lines)
 
 
 def headings(lines: list[str]) -> dict[int, str]:
@@ -554,7 +626,7 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
     the headings over it. An `office` is an address right under a name and a phone number. Then the words above the
     list. A heading over an address belongs to the building under it."""
     lines, over = [], False
-    for line in text.splitlines():
+    for line in uncounted(text.splitlines()):
         line = BULLET.sub("", line).strip()
         over = over or (bool(GOODBYE.match(line)) and any(map(lead, lines)))
         if over:  # what follows a goodbye is about whoever wrote it
@@ -576,7 +648,7 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
         elif parts[-1]:
             parts.append([])
     found, above, loose = [], [], []
-    sized = lambda lines: any(listing.SQFT.search(x) for x in lines)
+    sized = lambda lines: any(map(listing.sizes, lines))
     for part in filter(None, parts):
         said = [line for line, _, _ in part]
         on = [i for i, line in enumerate(said) if lead(line) or unknown(said, i)]
@@ -587,15 +659,12 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
             else:
                 loose += said
             continue
-        top = on[0]
-        heads = top and on[-1] == len(part) - 1 and all(b - a - 1 == top for a, b in zip(on, on[1:]))
-        start = len(found)
-        for a, b in zip(on, [*on[1:], len(part)]):
-            mine = [part[a][0], *([] if heads and len(on) > 1 else said[a + 1 : b])]
+        top, heads, start = on[0], headed(said, on), len(found)
+        for a, b in zip(on, [*on[1:], len(part) + heads]):
+            mine = [said[a], *said[a + 1 : b - heads], *said[a - heads : a]]
             found.append({"lines": mine, "under": part[a][1], "office": part[a][2] and not tells(mine)})
-        if heads and len(on) > 1:
-            for k, i in enumerate(on):
-                found[start + k]["lines"] += said[i - top : i]
+        if heads:
+            above += said[: top - heads]
         elif top and (start or len(on) == 1 and sized(said[:top])):
             found[start]["lines"] += said[:top]
         else:
@@ -615,14 +684,25 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
     return found, above
 
 
+def headed(lines: list[str], on: list[int]) -> int:
+    """How many lines over each address, the ones at `on`, are about it and not about the building before it."""
+    top, pairs = on[0], [*zip(on, on[1:])]
+    if not top or not pairs:
+        return 0
+    if on[-1] == len(lines) - 1 and all(b - a - 1 == top for a, b in pairs):
+        return top
+    # "Haven Center - 166,300 SF" right over every address, and the last one has fewer sizes under it than the others
+    has = [bool(listing.sizes(x)) for x in lines]
+    alike = len({is_size(lines[i - 1]) for i in on}) == 1 and all(has[i - 1] and not has[i] for i in on)
+    return int(alike and sum(has[on[-1] :]) < min(sum(has[a:b]) for a, b in pairs))
+
+
 def unknown(lines: list[str], i: int) -> bool:
     """A line that is about a building of its own, with an address nobody could read: "Airport Center, Memphis, TN,
     200,000 SF, 2,000 amps". It is never added to the building above it."""
     line, after = lines[i], lines[i + 1] if i + 1 < len(lines) else ""
     state = any(m[0].strip(", ")[:2] in STATES for m in STATED.finditer(line))
-    return bool(
-        state and listing.SQFT.search(line) and listing.AMPS.search(line) and not (lead(after) and not tells([after]))
-    )
+    return bool(state and listing.sizes(line) and listing.amps_in(line) and not (lead(after) and not tells([after])))
 
 
 def suites(lines: list[str]) -> list[list[str]]:
@@ -666,7 +746,7 @@ def from_lines(text: str) -> tuple[list[dict], str]:
                     "sqft": most,
                     "space": max(part) if part else None,
                     **told,
-                    "unread": "" if told["amps"] else unused(about)[:40],
+                    "unread": "" if told["amps"] else (unused(about) or nameless(about))[:40],
                     "own": False,
                     "cells": [" ".join(whole.split())],
                 }
@@ -738,8 +818,12 @@ def tidy(text: str) -> str:
 
 
 def is_one(text: str) -> bool:
-    """A single listing names one building, and maybe the broker's own office. A list is mostly addresses."""
+    """A single listing names one building, and maybe the broker's own office. A list is mostly addresses, or has two
+    that each say their own size or amps."""
     if tables(text):
+        return False
+    rows = [r for r in from_lines(tidy(text))[0] if not r.get("aside") and (r["sqft"] or r["amps"])]
+    if len({(r["street"] or r["text"]).split()[0].lower() for r in rows}) > 1:
         return False
     lines = [line for line in text.splitlines() if line.strip()]
     return sum(bool(lead(line)) for line in lines) < max(2, 0.3 * len(lines))
@@ -779,7 +863,8 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
                     f"{amps:,.0f} amps was read as this space's own. If it is the whole building's, an even share is {part:,.0f}."
                 )
         elif amps and (big or whole < WHOLE * roof):
-            fit["amps"], share_of = float(max(50, part)), amps
+            least = min(50, 50 * service.VOLTS / (r["volts"] or service.VOLTS))  # as much power at any voltage
+            fit["amps"], share_of = float(max(least, part)), amps
         elif amps:
             fit.update(amps=None, main=amps)
     return {**fit, "share_of": share_of}, notes
@@ -803,6 +888,13 @@ def unplaced(r: dict, spot: dict | None) -> tuple[dict | None, str]:
 
 SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+LOOK = 100  # rows that show whether a sheet has the list in it
+LONGEST = 1_000_000  # characters in one list, a few seconds of reading
+TOO_LONG = f"That list is too long for Pop Rocks. Copy the rows you want, up to {MOST} of them, and paste those."
+
+
+class Unread(ValueError):
+    """A file nobody could read, in words for the person who opened it."""
 
 
 def from_sheet(file: bytes) -> dict:
@@ -811,24 +903,49 @@ def from_sheet(file: bytes) -> dict:
     try:
         with zipfile.ZipFile(io.BytesIO(file)) as z:
             if sum(i.file_size for i in z.infolist()) > 80_000_000:
-                raise ValueError("That workbook is too big. Copy the rows you need and paste them instead.")
-            names = z.namelist()
+                raise Unread(TOO_LONG)
+            names, best = z.namelist(), None
             read_xml = lambda name: ElementTree.fromstring(z.read(name))
             words = lambda e: "".join(t.text or "" for t in e.iter(f"{SHEET}t"))
             shared = [words(e) for e in read_xml("xl/sharedStrings.xml")] if "xl/sharedStrings.xml" in names else []
-            full = []
-            for title, name in _sheets(names, read_xml):
-                rows = [_row(r, shared, words) for r in read_xml(name).iter(f"{SHEET}row")]
-                if any(any(r) for r in rows):
-                    out = io.StringIO()
-                    csv.writer(out, delimiter="\t", lineterminator="\n").writerows(rows)
-                    full.append({"text": out.getvalue(), "sheet": title})
-            if full:
-                pick = next((f for f in full if tables(f["text"])), full[0])
-                return {**pick, "sheet": pick["sheet"] if len(full) > 1 else ""}
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, IndexError):
-        raise ValueError("That file couldn't be opened as a spreadsheet. Copy the rows and paste them instead.")
-    raise ValueError("That workbook has no rows in it.")
+            sheets, dates = _sheets(names, read_xml), _dates(names, read_xml)
+            for title, name in sheets:
+                rows = _rows(read_xml(name), shared, words, dates)
+                listed = tables(_text(rows[:LOOK]))
+                if rows and (listed or not best):
+                    best = {"text": _text(rows), "sheet": title if len(sheets) > 1 else ""}
+                if listed:
+                    break
+    except Unread:
+        raise
+    except Exception:  # there is no end to what can be wrong inside someone's file
+        raise Unread("That file couldn't be opened as a spreadsheet. Copy the rows and paste them instead.")
+    if not best:
+        raise Unread("That workbook has no rows in it.")
+    if len(best["text"]) > LONGEST:
+        raise Unread(TOO_LONG)
+    return best
+
+
+def _text(rows: list[list[str]]) -> str:
+    out = io.StringIO()
+    csv.writer(out, delimiter="\t", lineterminator="\n").writerows(rows)
+    return out.getvalue()
+
+
+def _rows(sheet, shared: list[str], words, dates: set[int]) -> list[list[str]]:
+    """The cells of a sheet, down to where it gets too long to use anyway. A run of empty rows counts as one."""
+    rows, long = [], 0
+    for r in sheet.iter(f"{SHEET}row"):
+        cells = _row(r, shared, words, dates)
+        if any(cells):
+            rows.append(cells)
+            long += len(cells) + sum(map(len, cells))
+        elif rows and rows[-1]:
+            rows.append([])
+        if long > LONGEST:
+            break
+    return rows
 
 
 def _sheets(names: list[str], read_xml) -> list[tuple[str, str]]:
@@ -846,7 +963,30 @@ def _sheets(names: list[str], read_xml) -> list[tuple[str, str]]:
     return [("", n) for n in sorted(files, key=lambda n: int(re.search(r"\d+", n)[0]))]
 
 
-def _row(row, shared: list[str], words) -> list[str]:
+DATES = {14, 15, 16, 17, 22, *range(27, 37), *range(50, 59)}  # the ones every workbook has, by number
+
+
+def _dates(names: list[str], read_xml) -> set[int]:
+    """The styles that show a number as a date. Excel keeps January 1, 2027 as 46388, which looks like a size."""
+    if "xl/styles.xml" not in names:
+        return set()
+    styles = read_xml("xl/styles.xml")
+    plain = lambda code: re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", code)
+    own = {
+        f.get("numFmtId")
+        for f in styles.iter(f"{SHEET}numFmt")
+        if re.search("[yd]", plain(f.get("formatCode", "")), re.I)
+    }
+    used = [x.get("numFmtId", "0") for part in styles.iter(f"{SHEET}cellXfs") for x in part]
+    return {i for i, n in enumerate(used) if n in own or n in map(str, DATES)}
+
+
+def _written(days: str) -> str:
+    day = date(1899, 12, 30) + timedelta(days=int(float(days)))
+    return f"{day.month}/{day.day}/{day.year}"
+
+
+def _row(row, shared: list[str], words, dates: set[int]) -> list[str]:
     out = []
     for c in row.iter(f"{SHEET}c"):
         at = 0
@@ -862,6 +1002,8 @@ def _row(row, shared: list[str], words) -> list[str]:
             value = ""
         elif c.get("t") == "s":
             value = shared[int(v.text)]
+        elif int(c.get("s") or 0) in dates and re.fullmatch(r"[1-9]\d{0,5}(?:\.\d+)?", v.text):
+            value = _written(v.text)
         else:
             value = re.sub(r"\.0+$", "", v.text)
         out.append(" ".join(value.split()))

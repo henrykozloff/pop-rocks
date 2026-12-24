@@ -33,8 +33,45 @@ def test_it_reads_what_real_listings_say(row):
         ("2,000A/480V now with 3,000A at 480V upgrade potential", 2000, 480),
         ("Up to 4,000 amps available", None, None),
         ("Suite 200 a great spot, 36' clear, LED lighting", None, None),
+        ("Clear height 40 - 2,000 amps", 2000, 480),
+        ("Dock doors: 24 - 400 amps", 400, 480),
+        ("Drive-ins: 4 - 400 amps", 400, 480),
+        ("Zoned M-2 - 4,000 amps", 4000, 480),
+        ("830,750 40 2,000 amps", 2000, 480),
+        ("248,738 ft2 - 400 amps", 400, 480),
+        ("Power: 2 - 2,000 amps", 4000, 480),
+        ("has 2 2,000 amp 480V services", 4000, 480),
+        ("Electrical Service: 2 – 2,500 AMP services", 5000, 480),
+        ("4100-A Industrial Pkwy, Ontario, CA, 248,738 SF", None, None),
+        ("4100A Industrial Pkwy, Ontario, CA, 248,738 SF", None, None),
+        ("2000A SERVICE ON MAIN ST", 2000, 480),
+        ("Size: 830,750 SF - Amps: 400", 400, 480),
+        ("Size (SF): 248,738 - Amps: 400", 400, 480),
+        ("Amps: 4,000\nVolts: 208", 4000, 208),
+        ("Power: 4,000, 24 doors", 4000, 480),
+        ("Power: 480/277, 3 phase", None, None),
+        ("Proposed Amps: 4,000", None, None),
     ],
 )
 def test_wording(text, amps, volts):
     got = listing.power(text)
     assert (got["amps"], got["volts"]) == (amps, volts)
+
+
+@pytest.mark.parametrize(
+    "text, sqft",
+    [
+        ("100,000 SF building, 230,000 SF of land", 100_000),
+        ("Lot size: 230,000 SF. 100,000 SF building", 100_000),
+        ("100,000 SF building with a 150,000 SF fenced yard", 100_000),
+        ("230,000 SF of land", None),
+        ("Size (SF): 830,750", 830_750),
+        ("Size: 50,000 - 200,000", 200_000),
+        ("Size: 5.2 acres", None),
+        ("23,108 sqm", 248_732),
+        ("23,108 m² on two floors", 248_732),
+        ("248,738 SF (23,108 square meters)", 248_738),
+    ],
+)
+def test_how_big_it_is(text, sqft):
+    assert listing.read(text)["sqft"] == sqft
