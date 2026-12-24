@@ -175,10 +175,10 @@ a {
     0 0 0 15px rgb(127 150 139 / 0.14);
 }
 .marker.maybe i {
-  background: #b87a12;
+  background: #6bd4a3;
   box-shadow:
-    0 0 0 7px rgb(217 154 28 / 0.3),
-    0 0 0 15px rgb(217 154 28 / 0.14);
+    0 0 0 7px rgb(107 212 163 / 0.3),
+    0 0 0 15px rgb(107 212 163 / 0.14);
 }
 .marker b {
   position: absolute;
@@ -636,7 +636,7 @@ input[type="range"]::-webkit-slider-thumb {
   font-weight: 500;
 }
 .level.maybe {
-  color: #8a5a06;
+  color: #4c7a65;
 }
 .level.no {
   color: var(--warn);
@@ -667,7 +667,7 @@ input[type="range"]::-webkit-slider-thumb {
   background: #dff5e9;
 }
 .answer.maybe {
-  background: #fbf0d9;
+  background: #eaf1ea;
 }
 .answer.no {
   background: #fae6d8;
@@ -1161,14 +1161,21 @@ blockquote {
   .legend ul + ul {
     display: none;
   }
-  .deck-now,
   .deck-axis,
   .deck .look,
   .deck .push,
   .story,
-  .tag.place,
-  .tag.stage {
+  .tag:not(.dark) {
     display: none;
+  }
+  .deck-now {
+    gap: 0 14px;
+    margin: 0 0 6px;
+    font-size: 11.5px;
+  }
+  .key {
+    gap: 5px;
+    min-width: 0;
   }
   .deck-top {
     flex-wrap: nowrap;

@@ -36,6 +36,8 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
 
 // What the lines are when the view pulls back
 function key({ around: { lines, highways, rail, ground } }: Site) {
+  if (!lines.length && !highways.length && !rail.length)
+    return "No power line, freeway or railroad is mapped within 3 miles of here.";
   const others = [highways.length && "white ones are freeways", rail.length && "dashed ones are rail"]
     .filter(Boolean)
     .join(" and ");
@@ -145,18 +147,22 @@ export function Deck({
           {near ? "See the land around it" : "Back to the plant"}
         </button>
         <span className="push" />
-        <Toggle
-          on={moment.solar}
-          label="Roof solar"
-          size={mw(energy.solar_mwp)}
-          onChange={(solar) => onMoment((m) => ({ ...m, solar }))}
-        />
-        <Toggle
-          on={moment.battery}
-          label="Battery"
-          size={`${Math.round(energy.battery_mwh)} MWh`}
-          onChange={(battery) => onMoment((m) => ({ ...m, battery }))}
-        />
+        {!dead && (
+          <>
+            <Toggle
+              on={moment.solar}
+              label="Roof solar"
+              size={mw(energy.solar_mwp)}
+              onChange={(solar) => onMoment((m) => ({ ...m, solar }))}
+            />
+            <Toggle
+              on={moment.battery}
+              label="Battery"
+              size={`${Math.round(energy.battery_mwh)} MWh`}
+              onChange={(battery) => onMoment((m) => ({ ...m, battery }))}
+            />
+          </>
+        )}
       </div>
       <div className="deck-now">
         <span className="key grid">

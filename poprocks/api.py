@@ -97,7 +97,7 @@ def as_csv(found: dict) -> str:
             **p,
             "rank": i,
             "acres": f"{p['acres']:.0f}{' or more' if p['acres'] >= 350 else ''}",
-            "supply_kv": p["supply_kv"] or "Not mapped",
+            "supply_kv": "None close" if p["supply_kv"] is None else p["supply_kv"] or "Not mapped",
             "flood": p["flood"] or "",
             "zoning": p["zoning"] or "",
         }

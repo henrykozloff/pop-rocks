@@ -81,6 +81,8 @@ class Places:
                 {"kind": "spot", "label": f"{c[1]:.4f}, {c[0]:.4f}", "sub": "Coordinates", "lon": c[0], "lat": c[1]}
             ]
         q = plain(query)
+        if q in ("alaska", "ak", "hawaii", "hi", "puerto rico", "pr"):
+            return []  # not covered, and Hawaiian Gardens in California isn't what they meant
         if re.fullmatch(r"\d{3,5}", q):
             hits = [k for k in self.zips if k.startswith(q)][:limit]
             return [

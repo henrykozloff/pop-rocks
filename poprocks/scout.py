@@ -33,7 +33,7 @@ def score(site: dict, mw: float, sqft: float) -> dict:
     """0 to 100 in six parts, plus the power answer behind the biggest one."""
     grid = site["grid"]
     answer = power.answer(grid, mw)
-    sub = power.supply(grid, mw)
+    sub = power.source(grid, mw)
     parts = {
         "power": power_value(grid, mw, answer["level"], sub),
         "land": land_value(site, sqft),
@@ -50,6 +50,7 @@ def score(site: dict, mw: float, sqft: float) -> dict:
         "answer": answer,
         "supply_mi": sub["mi"] if sub else None,
         "supply_kv": sub["kv"] if sub else None,
+        "supply_tap": bool(sub and sub.get("tap")),
         "parts": [{"id": k, "name": PART_NAMES[k], "value": round(100 * v)} for k, v in parts.items()],
     }
 

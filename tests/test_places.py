@@ -43,3 +43,8 @@ def test_reads_several_states(engine, typed, states):
 
 def test_finds_regions(engine):
     assert {"OH", "IN", "MI"} <= set(engine.places.search("midwest")[0]["states"])
+
+
+def test_states_that_are_not_covered_find_nothing(engine):
+    assert engine.places.search("Hawaii") == [] and engine.places.search("alaska") == []
+    assert engine.places.search("Hawaiian Gardens")[0]["label"] == "Hawaiian Gardens, CA"

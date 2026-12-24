@@ -100,7 +100,7 @@ WORDS = {
 def route_name(p):
     """'I-90, New York State Thruway', 'US 101', 'TX 288' or the local name alone."""
     kind, num = (p.get("SIGNT1") or "").strip(), (p.get("SIGNN1") or "").strip().lstrip("0")
-    local = " ".join(WORDS.get(w, w) for w in (p.get("LNAME") or "").split())
+    local = " ".join(WORDS.get(w, w) for w in (p.get("LNAME") or "").split() if w != "Unknown")
     st = FIPS.get(int(p.get("STFIPS") or 0), "")
     sign = (
         {"I": f"I-{num}", "U": f"US {num}", "S": f"{st} {num}".strip(), "C": f"County Road {num}"}.get(kind, "")

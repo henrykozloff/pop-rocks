@@ -36,7 +36,7 @@ def kvs(tag):
             v = float(part) / 1000
         except ValueError:
             continue
-        if 1 <= v <= 1200:
+        if 1 <= v <= 765:  # the strongest in the US. One mapped at 1,100 is a retired test yard in Oregon
             out.append(round(v, 1))
     return out
 

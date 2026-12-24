@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Row, Site, Start } from "../api";
-import { count, money, mw, tight } from "../format";
+import { count, miles, money, MONTHS, mw, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
 type Props = {
@@ -14,11 +14,24 @@ type Props = {
   onKeep: () => void;
   onFocus: (system: string | null) => void;
   onNear: () => void;
+  onOpen: (id: number) => void;
 };
 
 // Everything about one site: the answer first, then the plant's power, the land, and who to call.
-export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, onKeep, onFocus, onNear }: Props) {
-  const { answer, call } = site;
+export function SiteReport({
+  site,
+  facts,
+  moment,
+  kept,
+  saving,
+  backTo,
+  onBack,
+  onKeep,
+  onFocus,
+  onNear,
+  onOpen,
+}: Props) {
+  const { answer, call, closest } = site;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(asText(site, facts, moment));
@@ -34,7 +47,7 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
       <p className="lead">
         {site.county}
         <br />
-        {site.lat.toFixed(4)}, {site.lon.toFixed(4)}.{" "}
+        {/^[-\d.]+, /.test(site.name) ? "" : `${site.lat.toFixed(4)}, ${site.lon.toFixed(4)}. `}
         <a
           href={`https://www.google.com/maps/@${site.lat},${site.lon},2500m/data=!3m1!1e3`}
           target="_blank"
@@ -61,10 +74,20 @@ export function SiteReport({ site, facts, moment, kept, saving, backTo, onBack, 
             ? `From the utility's own number: ${answer.source}`
             : `Our estimate. ${answer.source}`}
         </small>
-        {answer.level === "no" && (
+        {closest?.within && (
           <button className="solid small" onClick={onNear}>
             See the best sites within 60 miles
           </button>
+        )}
+        {closest && !closest.within && (
+          <>
+            <p>
+              The closest site that could take it is {miles(closest.mi)} {closest.way}, {closest.name}.
+            </p>
+            <button className="solid small" onClick={() => onOpen(closest.id)}>
+              Open that one
+            </button>
+          </>
         )}
       </section>
 
@@ -211,17 +234,21 @@ function Power({ site, moment, onFocus }: { site: Site; moment: Moment; onFocus:
           </span>
         </p>
       </div>
+      <p>
+        It runs at about {mw(energy.mw)} and climbs to {mw(energy.peak_mw)} in the hottest hours. Asking the utility for{" "}
+        {mw(site.mw)} leaves room for motors starting up.
+      </p>
       {now.own_share > 0 && (
         <p>
           The roof covers {now.own_share}% of what the plant uses
-          {saves > 20_000 ? `, worth ${money(saves)} a year at most` : ""}. Still ask the utility for the full{" "}
-          {mw(site.mw)}, because a week of clouds happens.
+          {saves > 20_000 ? `, worth ${money(saves)} a year at most` : ""}. A week of clouds still happens, so it
+          doesn't lower what to ask for.
         </p>
       )}
       {name === "battery" && (
         <p>A battery alone doesn't make power. It trims the peak and carries the plant through a short outage.</p>
       )}
-      <h3>Where it goes</h3>
+      <h3>Where it goes, on average in {MONTHS[moment.month]}</h3>
       <ul className="bars focus" onPointerLeave={() => onFocus(null)}>
         {average.map((s) => (
           <li

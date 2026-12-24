@@ -29,6 +29,7 @@ export type Pick = {
   basis: "utility" | "rule";
   supply_mi: number | null;
   supply_kv: number | null;
+  supply_tap: boolean; // a new substation on a passing line
   people: number;
   flood: string | null;
   zoning: string | null;
@@ -124,6 +125,7 @@ export type Site = {
   score: number;
   parts: Part[];
   answer: { level: Level; label: string; why: string; basis: "utility" | "rule"; reach_mw: number; source: string };
+  closest: { id: number; name: string; mi: number; way: string; within: boolean } | null; // where it would work
   supply: { mi: number; kv: number; lon: number; lat: number; name: string; way: string; text: string } | null;
   groups: { title: string; rows: Row[] }[];
   why_mw: string;

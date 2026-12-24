@@ -49,7 +49,7 @@ def strength(atlas: Atlas, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     n5 = np.array([len(n) for n in near])
     # Big lines as points no more than half a kilometer apart
     pts = []
-    for part in atlas._big[220][0].parts:
+    for part in atlas._tap[220][0].parts:
         px, py = project(part[:, 0], part[:, 1])
         d = np.r_[0, np.cumsum(np.hypot(np.diff(px), np.diff(py)))]
         at = np.linspace(0, d[-1], max(2, int(d[-1] / 0.5)))

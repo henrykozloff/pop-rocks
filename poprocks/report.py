@@ -51,14 +51,14 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
         "answer": {
             **answer,
             "label": power.LEVELS[answer["level"]],
-            "reach_mw": power.reach(grid),
+            "reach_mw": power.reach(grid, mw),
             "source": f"{grid['spare']['source']}"
             if answer["basis"] == "utility"
             else f"{RULE}, from {tag('substations')} and {tag('lines')}",
         },
         "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
         "groups": [
-            {"title": "The grid here", "rows": grid_rows(facts, mw, supply, way)},
+            {"title": "The grid here", "rows": grid_rows(facts, mw, supply, way, answer["level"])},
             {"title": "The land", "rows": land_rows(site, sqft, land, zoning, flood, drawing["spot"]["crosses"])},
             {"title": "People and freight", "rows": other_rows(facts)},
         ],
@@ -91,16 +91,21 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
     }
 
 
-def grid_rows(facts: dict, mw: float, supply: dict | None, way: str | None) -> list[dict]:
+def grid_rows(facts: dict, mw: float, supply: dict | None, way: str | None, level: str) -> list[dict]:
     g, util, out = facts["grid"], facts["utility"], []
     if supply:
-        named = tag("lines" if supply.get("tap") else "substations")
-        out.append(row("Would plug in at", f"{power.fmt_mi(supply['mi'])} {way}", sub_name(supply), named))
+        named, away = tag("lines" if supply.get("tap") else "substations"), f"{power.fmt_mi(supply['mi'])} {way}"
+        if level == "no":
+            weak = f"{sub_name(supply)}. Too weak or too far for {power.fmt_mw(mw)}."
+            out.append(row("Closest it could plug in", away, weak, named, flag=True))
+        else:
+            out.append(row("Would plug in at", away, sub_name(supply), named))
+    if supply and level != "no":
         second = power.backup(g, mw)
         out.append(
             row(
                 "Backup source",
-                power.fmt_mi(second["mi"]) if second else "None within 5 miles",
+                power.fmt_mi(second["mi"]) if second else "None that suits it within 5 miles",
                 f"{sub_name(second)}. A second feed keeps the plant running if the first one trips."
                 if second
                 else "One line down would stop the plant.",
@@ -110,7 +115,7 @@ def grid_rows(facts: dict, mw: float, supply: dict | None, way: str | None) -> l
         )
     near = g["subs"]["any"]
     if near and (not supply or abs(near["mi"] - supply["mi"]) > 0.05):
-        out.append(row("Closest substation", power.fmt_mi(near["mi"]), sub_name(near), tag("substations")))
+        out.append(row("Closest local substation", power.fmt_mi(near["mi"]), sub_name(near), tag("substations")))
     spare = g["spare"]
     if spare:
         out.append(
@@ -153,7 +158,7 @@ def grid_rows(facts: dict, mw: float, supply: dict | None, way: str | None) -> l
             row(
                 "Industrial power price",
                 f"{util['cents']:.1f}¢ a kWh",
-                f"{util['name']}'s average"
+                f"{util['name']}{chr(39) if util['name'].endswith('s') else chr(39) + 's'} average"
                 if util["own_price"]
                 else "State average. A plant this size would get its own rate.",
                 tag("price"),

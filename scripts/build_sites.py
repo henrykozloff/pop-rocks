@@ -29,7 +29,7 @@ APART_MI = 2.5  # one site to a neighborhood
 KEEP = 9000
 COVER = {20: "scrub", 30: "grassland", 40: "cropland", 60: "bare ground"}
 # Typical asks the shortlist has to be good at: MW and square feet
-TYPICAL = ((4, 400_000), (20, 1_000_000), (86, 2_000_000), (170, 4_000_000))
+TYPICAL = ((4, 400_000), (20, 1_000_000), (77, 2_000_000), (170, 4_000_000))
 
 _atlas: Atlas | None = None
 

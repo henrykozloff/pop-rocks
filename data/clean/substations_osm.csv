@@ -41043,7 +41043,7 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -122.77922,45.33266,115.0,115.0,distribution,Oregon City Substation,Bonneville Power Administration,OR,w54674661,0
 -122.8363,45.37173,230.0,115.0,transmission,Sherwood Substation,Bonneville Power Administration,OR,w54675166,0
 -122.69878,44.79986,500.0,500.0,transmission,Marion Substation,Bonneville Power Administration,OR,w54717629,0
--122.66037,44.77097,1100.0,1100.0,transmission,Lyons UHV Transformer,Bonneville Power Administration,OR,w54717927,0
+-122.66037,44.77097,-1,-1,transmission,Lyons UHV Transformer,Bonneville Power Administration,OR,w54717927,0
 -123.03399,46.10798,500.0,115.0,transmission,Allston Substation,Bonneville Power Administration,OR,w55262606,0
 -120.73798,45.67787,500.0,500.0,transmission,John Day Substation,Bonneville Power Administration,OR,w55972035,0
 -121.10798,45.60367,500.0,500.0,transmission,Big Eddy Substation,Bonneville Power Administration,OR,w55975045,0
@@ -61794,7 +61794,7 @@ lon,lat,kv,min_kv,type,name,operator,state,osm,est
 -75.2277,40.0017,230.0,230.0,estimated,,,PA,,1
 -74.6568,40.1687,138.0,138.0,estimated,,,NJ,,1
 -75.1364,39.9141,69.0,69.0,estimated,,,PA,,1
--74.3533,40.4742,500.0,230.0,estimated,,,NJ,,1
+-74.3533,40.4742,230.0,230.0,estimated,,,NJ,,1
 -75.4107,40.9864,138.0,138.0,estimated,,,PA,,1
 -74.3389,41.3889,138.0,138.0,estimated,,,NY,,1
 -74.969,39.9975,230.0,230.0,estimated,,,NJ,,1

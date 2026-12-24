@@ -98,6 +98,7 @@ class Engine:
             "parts",
             "supply_mi",
             "supply_kv",
+            "supply_tap",
             "people",
             "flood",
             "zoning",
@@ -168,6 +169,21 @@ class Engine:
             "grid": self.atlas.grid_facts(lon, lat),
         }
 
+    def closest(self, lon: float, lat: float, mw: float, sqft: int) -> dict | None:
+        """Where to look instead when the grid here can't: the nearest listed site with room that is a likely yes,
+        or else a possibly. `within` says the ordinary search around here would find something."""
+        found = [
+            (float(miles_between(lon, lat, s["lon"], s["lat"])), power.RANK[power.answer(s["grid"], mw)["level"]], s)
+            for s in self.sites
+            if scout.fits(s, sqft)
+        ]
+        found = [f for f in found if f[1]]
+        if not found:
+            return None
+        mi, _, s = min(found, key=lambda f: (-f[1], f[0]))
+        way = scout.compass(lon, lat, s["lon"], s["lat"])
+        return {"id": s["id"], "name": s["name"], "mi": mi, "way": way, "within": min(f[0] for f in found) <= NEAR_MI}
+
     def draw(self, site: dict, want: dict) -> dict:
         """The floor plan, where it sits on the land, and what is really around it. The middle of the building is the
         middle of the drawing, so everything else moves over by as much as the building did."""
@@ -188,7 +204,7 @@ class Engine:
         site = self.by_id[site_id] if site_id else self.measure(lon, lat)
         lon, lat = site["lon"], site["lat"]
         facts = self.atlas.facts(lon, lat)
-        return report.build(
+        out = report.build(
             facts,
             site,
             want,
@@ -198,6 +214,8 @@ class Engine:
             self.land.at(lon, lat),
             self.draw(site, want),
         )
+        stuck = out["answer"]["level"] == "no"
+        return {**out, "closest": self.closest(lon, lat, mw, sqft) if stuck else None}
 
     def site(self, kind=None, sqft=None, mw=None, site_id=None, lon=None, lat=None) -> dict:
         """One site off the list, or any spot. A site that has left the list since it was saved is measured as a spot."""

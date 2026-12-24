@@ -7,6 +7,7 @@
 - The map answers while you size the plant: every site is a dot that rises or falls as the grid around it stops being enough, with live counts beside it
 - Opening a site falls out of the map into a holographic blueprint: the plant on its real ground beside its real substations and lines, with power moving through it hour by hour. Where the grid can't feed it, the floor stays dark. Play the day, change the month, or switch the roof solar and the battery off to see what the grid has to carry
 - The map is drawn from scratch in three.js. The ground is greener where the grid is strong, and zooming in brings up the real lines and substations
+- Every list and site has its own address, so a reload or a copied link opens the same one. A site the grid can't feed points to the closest one it can
 - A new logo and a new look in electric green and deep pine
 
 ### A new engine

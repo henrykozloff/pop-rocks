@@ -80,7 +80,7 @@ function detail(s: Pick) {
   const wire =
     s.supply_mi === null
       ? "no strong substation close by"
-      : `${s.supply_kv ? `${s.supply_kv.toFixed(0)}\u00a0kV ` : ""}substation ${miles(s.supply_mi)} away`;
+      : `${s.supply_kv ? `${s.supply_kv.toFixed(0)}\u00a0kV ` : ""}${s.supply_tap ? "line" : "substation"} ${miles(s.supply_mi)} away`;
   return `, ${wire}, ${s.cents.toFixed(1)}¢ a kWh`;
 }
 

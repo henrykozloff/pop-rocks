@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type { Ask, Check, Found, Place, Saved, Site, Spot, Start } from "./api";
 import { count } from "./format";
+import { fromLink, toLink } from "./link";
 import { Deck } from "./panel/deck";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
@@ -18,6 +19,7 @@ type Page = { from?: Page["view"]; scroll?: number } & (
 );
 type Clicked = { lon: number; lat: number; near: string | null };
 
+const READING = { list: "Checking every site against the grid", site: "Reading the grid around this site" };
 const PANEL = 448; // the panel and the gap beside it, in pixels. style.css has the same number
 const BACK = { start: "Back to the plan", list: "All sites", saved: "Saved sites", site: "Back" };
 const wide = () => window.innerWidth > 860;
@@ -42,7 +44,7 @@ export function App() {
     card = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null);
-  const trail = useRef<Page[]>([page]),
+  const trail = useRef(new Map<string, Page>()), // every screen so far, by the key its history entry carries
     here = useRef(page);
   const turn = useRef(0); // the newest request wins
 
@@ -60,11 +62,14 @@ export function App() {
   }, []);
   const show = useCallback(
     (next: Page) => {
-      const at = Number(history.state ?? 0) + 1;
+      const key = `${performance.timeOrigin} ${trail.current.size}`;
       next.from = here.current.view;
-      trail.current.length = at;
-      trail.current[at] = next;
-      history.pushState(at, "");
+      trail.current.set(key, next);
+      history.pushState(
+        key,
+        "",
+        toLink(next.view, "ask" in next ? next.ask : undefined, "site" in next ? next.site : undefined),
+      );
       land(next);
     },
     [land],
@@ -82,12 +87,35 @@ export function App() {
       setProblem((e as Error).message);
     }
   }, []);
+  // Builds the screen an address asks for, after a reload or from a copied link
+  const restore = useCallback(() => {
+    const to = fromLink(location.search);
+    const put = (next: Page) => {
+      trail.current.set(history.state, next);
+      land(next);
+      if ("ask" in next) setAsk(next.ask);
+    };
+    if (!to || to.view === "saved") return put({ view: to ? "saved" : "start" });
+    const { ask, spot } = to;
+    if (to.view === "list")
+      run(
+        READING.list,
+        () => api.scout(ask),
+        (found) => put({ view: "list", ask, found }),
+      );
+    else
+      run(
+        READING.site,
+        () => api.site(spot, ask),
+        (site) => put({ view: "site", ask, site }),
+      );
+  }, [land, run]);
 
   const open = (spot: Spot, with_: Ask = ask) => {
     setClicked(null);
     stage.current?.map.light(null);
     run(
-      "Reading the grid around this site",
+      READING.site,
       () => api.site(spot, with_),
       (site) => show({ view: "site", ask: with_, site }),
     );
@@ -99,15 +127,17 @@ export function App() {
     );
   const scout = (a: Ask) =>
     run(
-      "Checking every site against the grid",
+      READING.list,
       () => api.scout(a),
       (found) => show({ view: "list", ask: a, found }),
     );
   const goTo = (view: "start" | "saved") =>
     page.view === view ? undefined : page.from === view ? history.back() : show({ view });
+  const back = () => (page.from ? history.back() : show({ view: "start" }));
   // The map keeps one set of handlers for good, so it always calls the newest of these
-  const act = useRef({ site: (_: number) => {}, spot: (_: number, __: number) => {} });
+  const act = useRef({ site: (_: number) => {}, spot: (_: number, __: number) => {}, back: () => {} });
   act.current = {
+    back,
     site: (id) => {
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
@@ -127,10 +157,14 @@ export function App() {
   useEffect(() => {
     let s: Stage | null = null;
     const fit = () => s?.inset(wide() ? PANEL : 0);
-    const back = () => land(trail.current[Number(history.state ?? 0)] ?? trail.current[0]);
+    const moved = () => {
+      const seen = trail.current.get(history.state);
+      if (seen) land(seen);
+      else restore();
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).matches("input, select")) return;
-      if (here.current.view !== "start") history.back();
+      if (here.current.view !== "start") act.current.back();
     };
     try {
       s = stage.current = new Stage(host.current!, {
@@ -147,22 +181,27 @@ export function App() {
       setNoMap(true); // the list and the reports still work without it
     }
     fit();
-    history.replaceState(0, "");
+    history.replaceState(`${performance.timeOrigin} start`, "");
+    trail.current.set(history.state, here.current);
     window.addEventListener("resize", fit);
-    window.addEventListener("popstate", back);
+    window.addEventListener("popstate", moved);
     window.addEventListener("keydown", key);
     api.start().then(
-      (f) => (setFacts(f), setAsk((a) => ({ ...a, ...f.default }))),
+      (f) => {
+        setFacts(f);
+        setAsk((a) => ({ ...a, ...f.default }));
+        if (location.search) restore();
+      },
       (e) => setProblem(e.message),
     );
     api.saved().then(setSaved, () => {});
     return () => {
       window.removeEventListener("resize", fit);
-      window.removeEventListener("popstate", back);
+      window.removeEventListener("popstate", moved);
       window.removeEventListener("keydown", key);
       s?.dispose();
     };
-  }, [land]);
+  }, [land, restore]);
 
   // ---------- what the map shows ----------
 
@@ -223,7 +262,13 @@ export function App() {
   }, [page]);
 
   useEffect(() => void stage.current?.map.follow(clicked ? card.current : null, clicked ?? undefined), [clicked]);
-  useEffect(() => void stage.current?.plan.set(moment), [moment]);
+  // A plant with no power has no use for a roof full of panels either, so its chart shows the bare need
+  const shown = useMemo(
+    () =>
+      page.view === "site" && page.site.answer.level === "no" ? { ...moment, solar: false, battery: false } : moment,
+    [page, moment],
+  );
+  useEffect(() => void stage.current?.plan.set(shown), [shown]);
 
   // A new screen starts at its heading, or where it was left
   useEffect(() => {
@@ -264,7 +309,6 @@ export function App() {
     );
   };
 
-  const back = () => history.back();
   return (
     <div className="app" data-view={view}>
       <div className="stage" ref={host} />
@@ -326,18 +370,19 @@ export function App() {
             onLight={(id) => stage.current?.map.light(id)}
           />
         )}
-        {facts && site && (
+        {facts && page.view === "site" && site && (
           <SiteReport
             site={site}
             facts={facts}
-            moment={moment}
+            moment={shown}
             kept={!!kept}
             saving={saving}
             backTo={BACK[page.from ?? "start"]}
             onBack={back}
             onKeep={keep}
             onFocus={(s) => stage.current?.plan.focus(s)}
-            onNear={() => scout({ ...ask, ...("ask" in page ? page.ask : {}), where: near(site) })}
+            onNear={() => scout({ ...page.ask, where: near(site) })}
+            onOpen={(id) => open({ id }, page.ask)}
           />
         )}
       </main>
@@ -345,7 +390,7 @@ export function App() {
         {busy}
       </p>
       {site && !noMap && (
-        <Deck site={site} moment={moment} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />
+        <Deck site={site} moment={shown} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />
       )}
       {!site && !noMap && <Legend check={check} rings={view === "list"} close={close} />}
       <div hidden>

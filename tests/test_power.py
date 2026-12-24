@@ -64,3 +64,26 @@ def test_a_big_line_can_be_tapped_when_no_substation_suits(grid):
     grid["line345"] = {"mi": 1.7, "kv": 345, "lon": -111.2, "lat": 39.8}
     assert power.answer(grid, 77)["level"] == "yes" and power.supply(grid, 77) is None
     assert power.source(grid, 77)["tap"] and power.source(grid, 77)["mi"] == 1.7
+
+
+@pytest.mark.parametrize("mw", [3, 8, 20])
+def test_a_small_plant_next_to_the_backbone_is_told_so(grid, mw):
+    """With only a 230 kV substation close by, no size gets told that nothing is there."""
+    grid["subs"].update({"any": {"mi": 9.0, "kv": 69}, "60": None, "100": None})
+    got = power.answer(grid, mw)
+    assert got["level"] == "maybe" and "230 kV" in got["why"]
+    assert power.source(grid, mw)["kv"] == 230
+
+
+def test_reach_only_grows_from_a_likely_yes(grid):
+    assert power.reach(grid, 77) == 300
+    grid["subs"].update({"any": {"mi": 9.0, "kv": 69}, "60": None, "100": None})
+    assert power.answer(grid, 15)["level"] == "maybe" and power.reach(grid, 15) == 0
+
+
+def test_direct_current_lines_are_not_supply(engine):
+    """Right under the Pacific Intertie in Nevada and the CU line in North Dakota."""
+    for lon, lat, kv in ((-119.5, 40.5, 1000), (-99.0, 46.6, 400)):
+        line = engine.atlas.big_line(345, lon, lat)
+        assert line is None or line["kv"] != kv
+    assert not {250, 400, 450, 1000} & set(engine.atlas.line_kv[engine.atlas._tap[220][1]])

@@ -42,8 +42,10 @@ export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Pro
       if (!where) return setLost(true);
       setText(where.label);
     }
-    if (where?.kind === "spot") onSpot(where);
-    else onGo({ ...ask, where });
+    if (where?.kind === "spot") {
+      onAsk({ ...ask, where }); // so it is still typed in on the way back
+      onSpot(where);
+    } else onGo({ ...ask, where });
   };
 
   return (
@@ -55,7 +57,7 @@ export function StartPanel({ facts, ask, check, busy, onAsk, onGo, onSpot }: Pro
         <a href={facts.wait.url} target="_blank" rel="noreferrer">
           {facts.wait.short}, {facts.wait.as_of}
         </a>
-        ). Pick the land first and you find that out last.
+        ). Buy the land first and you find out too late.
       </p>
       <p className="lead">
         Pop Rocks starts with the power. Size your plant and watch which sites on the map can still feed it.

@@ -25,6 +25,17 @@ GEN_MI = 25  # how far out power plants count
 KV_STEPS = (60, 100, 220, 345)  # voltages that matter for the power answer (poprocks/power.py)
 BACKBONE_KV = 220  # from here up it is the grid's backbone. A plant under about 50 MW can't plug straight in
 WORK_MI = 40  # how far people drive to a factory job
+# Direct current lines, by voltage and where they start. A plant can't tap one without a converter station of its
+# own, so they never count as supply. HIFLD doesn't say which ones they are.
+DIRECT = {
+    (1000, -121.11, 45.59),  # Pacific Intertie, Oregon to Los Angeles
+    (500, -112.58, 39.5),  # Intermountain, Utah to Adelanto, California
+    (500, -74.35, 40.47),  # Neptune, New Jersey to Long Island
+    (450, -71.52, 42.57),  # Quebec to New England
+    (450, -71.99, 44.32),
+    (400, -101.16, 47.37),  # CU, North Dakota to the Twin Cities
+    (250, -92.29, 46.77),  # Square Butte, North Dakota to Duluth
+}
 
 FEATURES = [
     "sub_mi",  # miles to the nearest substation
@@ -158,10 +169,11 @@ class Atlas:
         parts = [_deltas(c) for c in lines["c"]]
         self.lines = Lines(parts)
         self.line_kv, self.line_on = kv, on
-        self._big = {}
-        for step in (220, 345):
-            keep = np.nonzero((kv >= step) & on)[0]
-            self._big[step] = (Lines([parts[i] for i in keep]), keep)
+        direct = np.asarray([(int(v), *p[0].round(2).tolist()) in DIRECT for v, p in zip(kv, parts)])
+        pick = lambda keep: (Lines([parts[i] for i in keep]), keep)
+        # Every big line for the factory model, and the ones a plant could tap for the power answer
+        self._big = {step: pick(np.nonzero((kv >= step) & on)[0]) for step in (220, 345)}
+        self._tap = {step: pick(np.nonzero((kv >= step) & on & ~direct)[0]) for step in (220, 345)}
 
         subs = read("substations")
         self.sub_xy = np.asarray(subs["xy"], dtype=float).reshape(-1, 2) / 1e4
@@ -251,7 +263,8 @@ class Atlas:
         return len(self.urban_tree.query(self._point(lon, lat), predicate="within")) > 0
 
     def big_line(self, step: int, lon: float, lat: float) -> dict | None:
-        lines, ids = self._big[step]
+        """The closest alternating current line this strong."""
+        lines, ids = self._tap[step]
         h = lines.nearest(lon, lat)
         return {"mi": h.mi, "kv": float(self.line_kv[ids[h.i]]), "lon": h.lon, "lat": h.lat} if h.mi <= CAP_MI else None
 
@@ -299,6 +312,15 @@ class Atlas:
             "est": bool(self.sub_est[i]),
         }
 
+    def _pair(self, ids: np.ndarray, sd: np.ndarray) -> tuple[dict | None, dict | None]:
+        """The closest of these substations, and the next one that could back it up. Mapped twice or side by side
+        is still one source, so the backup has to stand well apart."""
+        ids = ids[np.argsort(sd[ids])]
+        if not len(ids):
+            return None, None
+        apart = [i for i in ids[1:] if miles_between(*self.sub_xy[ids[0]], *self.sub_xy[i]) > 0.5]
+        return self._sub(ids[0], sd[ids[0]]), self._sub(apart[0], sd[apart[0]]) if apart else None
+
     def grid_facts(self, lon: float, lat: float) -> dict:
         """What the power answer needs: the closest substation at each step of voltage, a second one that
         could back it up, and the closest big lines.
@@ -311,16 +333,12 @@ class Atlas:
             fit = self.sub_kv[near] >= step
             if step < BACKBONE_KV:
                 fit &= self.sub_low[near] < BACKBONE_KV
-            ids = near[fit]
-            ids = ids[np.argsort(sd[ids])]
-            subs[str(step)] = self._sub(ids[0], sd[ids[0]]) if len(ids) else None
-            # Mapped twice or side by side is still one source, so the backup has to stand well apart
-            apart = [i for i in ids[1:] if miles_between(*self.sub_xy[ids[0]], *self.sub_xy[i]) > 0.5]
-            second[str(step)] = self._sub(apart[0], sd[apart[0]]) if apart else None
-        local = np.where(self.sub_low < BACKBONE_KV, sd, np.inf)
-        i = int(local.argmin())
-        subs["any"] = self._sub(i, sd[i]) if sd[i] <= 40 else None
-        second["any"] = second["60"]
+            subs[str(step)], second[str(step)] = self._pair(near[fit], sd)
+        local = self.sub_low < BACKBONE_KV
+        subs["any"], second["any"] = self._pair(near[local[near]], sd)
+        if not subs["any"]:
+            i = int(np.where(local, sd, np.inf).argmin())
+            subs["any"] = self._sub(i, sd[i]) if sd[i] <= 40 else None
         pd = miles_between(lon, lat, self.plant_xy[:, 0], self.plant_xy[:, 1]) <= GEN_MI
         return {
             "subs": subs,

@@ -1,5 +1,7 @@
 """Ranking the national list."""
 
+import json
+
 from poprocks import scout
 from poprocks.db import site_id
 
@@ -50,3 +52,10 @@ def test_bad_land_cannot_ride_on_good_power(engine):
     site = next(s for s in engine.sites if not s["flood"] and not s["zoning"])
     dry, wet = scout.score(site, 6, 500_000), scout.score({**site, "flood": "Floods"}, 6, 500_000)
     assert wet["score"] < dry["score"]
+
+
+def test_a_dead_end_points_somewhere_that_works(engine):
+    stuck = json.loads(json.dumps(engine.site("cells", 4_000_000, lon=-108.5, lat=47.9)))  # as the panel gets it
+    there = stuck["closest"]
+    assert stuck["answer"]["level"] == "no" and there["mi"] > 60 and not there["within"]
+    assert engine.site("cells", 4_000_000, site_id=there["id"])["answer"]["level"] == "yes"

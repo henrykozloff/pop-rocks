@@ -39,8 +39,8 @@ same day. The section below lists what came down, what failed and what needs a f
 
 | Layer | Source | Built by | App file | Coverage |
 | --- | --- | --- | --- | --- |
-| Transmission lines | HIFLD lines (state extracts from a public mirror) | earlier build | `lines.json` | Lower 48. Should move to the NASA copy once it is reachable |
-| Substations | OpenStreetMap, plus estimates from HIFLD line ends where OSM has none within a mile | `scripts/build_substations.py` | `substations.json` | Lower 48. Estimated ones are marked and only kept at 69 kV and up |
+| Transmission lines | HIFLD lines (state extracts from a public mirror) | earlier build | `lines.json` | Lower 48. Should move to the NASA copy once it is reachable. HIFLD doesn't say which lines carry direct current, so `poprocks/atlas.py` lists the six long ones by hand (Pacific Intertie, Intermountain, Neptune, Quebec to New England, CU and Square Butte). They are drawn, but never count as supply |
+| Substations | OpenStreetMap, plus estimates from HIFLD line ends where OSM has none within a mile | `scripts/build_substations.py` | `substations.json` | Lower 48. Estimated ones are marked and only kept at 69 kV and up. One estimate in Sayreville, NJ had taken its 500 kV from the Neptune line and was set to 230 by hand. A retired 1,100 kV test yard in Lyons, OR has its voltage left out |
 | Power plants | EIA-860M, October 2026 | `scripts/build_plants.py` | `plants.json` | 14,499 operating plants and 1,573 planned |
 | Spare capacity | SCE ICA (June 2026), Con Edison EV load map, National Grid NY load headroom, National Grid MA feeder room, Rhode Island Energy potential load | `scripts/build_capacity.py` | `capacity.json` | SCE area, New York City and Westchester, upstate New York, Massachusetts (National Grid towns), Rhode Island. 245,464 points on 7,375 circuits. Everywhere else the app says it is not published |
 | Utility and price | PNNL service territories, EIA-861 2025 industrial sales | `scripts/build_utilities.py` | `utilities.json` | Lower 48. 1,061 territories use the utility's own price, the rest their state's average |
