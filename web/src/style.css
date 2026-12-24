@@ -179,6 +179,9 @@ a,
     box-shadow 0.2s,
     transform 0.2s;
 }
+.many .marker:not(:hover, .lit, :focus-visible) i {
+  box-shadow: none; /* the glows of a whole list would run together */
+}
 .marker::after {
   content: "";
   position: absolute;

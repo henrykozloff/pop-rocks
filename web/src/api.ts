@@ -270,7 +270,7 @@ export type Ranked = { line: string; street: string; suite: string; at: number; 
   | ({ how: "town" } & Omit<Answered, "outside"> & { outside: null })
 );
 type Answered = Omit<Compared, "ids"> & { share_of: number | null };
-export type Roster = { kind: string; rows: Ranked[]; aside: string[][]; left: number };
+export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };

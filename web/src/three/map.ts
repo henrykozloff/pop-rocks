@@ -555,8 +555,11 @@ export class MapView {
   setRings(list: Ring[]) {
     this.markers.clear();
     this.rings.clear();
-    // Drawn last to first, so the best site sits on top
-    [...list].reverse().forEach((s) => {
+    this.floor.quiet = list.length > 0;
+    this.markers.host.classList.toggle("many", list.length > 6);
+    // Drawn last to first, so the best site sits on top, and above it the ones that fall short
+    const order = [...list].reverse();
+    [...order.filter((s) => s.level !== "short"), ...order.filter((s) => s.level === "short")].forEach((s) => {
       const { x, y } = project(s.lon, s.lat);
       const el = document.createElement("button");
       el.className = `marker ${s.level}`;

@@ -39,6 +39,7 @@ export class FloorLayer {
   private u = {
     uMix: { value: 1 },
     uRise: { value: 0 },
+    uPale: { value: 0 }, // 1 while rings are on the map, so they stand out
     uNear: { value: 0 },
     uKm: { value: 5 },
     uDpr: { value: 1 },
@@ -50,6 +51,10 @@ export class FloorLayer {
 
   set shown(on: boolean) {
     this.root.visible = on;
+    this.dirty = true;
+  }
+  set quiet(on: boolean) {
+    this.u.uPale.value = on ? 1 : 0;
     this.dirty = true;
   }
   get shown() {
@@ -91,12 +96,12 @@ export class FloorLayer {
             gl_Position = projectionMatrix * viewMatrix * p;
           }`,
           fragmentShader: /* glsl */ `
-          uniform vec3 uLit, uPlain; varying float vUp, vShare, vTall; varying vec3 vN;
+          uniform vec3 uLit, uPlain; uniform float uPale; varying float vUp, vShare, vTall; varying vec3 vN;
           void main() {
             if (vTall < 0.05) discard;
             float shade = vN.y > 0.5 ? 1.0 : vN.x > 0.5 ? 0.74 : vN.z > 0.5 ? 0.87 : 0.7;
             vec3 c = vN.y > 0.5 ? mix(uPlain, uLit, vShare) : vUp <= vShare ? uLit : uPlain; // the top is the whole answer
-            gl_FragColor = vec4(c * shade, 1.0);
+            gl_FragColor = vec4(mix(c * shade, vec3(0.78, 0.86, 0.82), uPale * 0.62), 1.0);
             #include <colorspace_fragment>
           }`,
         }),
@@ -161,13 +166,13 @@ export class FloorLayer {
         }`,
         // A little pie: green for the share of its floor that could run
         fragmentShader: /* glsl */ `
-        uniform vec3 uLit, uPlain; uniform float uNear; varying float vShare, vPx;
+        uniform vec3 uLit, uPlain; uniform float uNear, uPale; varying float vShare, vPx;
         void main() {
           vec2 p = gl_PointCoord - 0.5;
           float d = length(p) * (vPx + 1.0), r = vPx * 0.5, turn = fract(atan(p.x, -p.y) / 6.28318);
           float on = vPx < 9.0 ? smoothstep(0.35, 0.75, vShare) : step(turn, vShare);
           vec3 c = mix(uPlain, uLit, on);
-          gl_FragColor = vec4(c, (1.0 - smoothstep(r - 0.7, r + 0.3, d)) * uNear * 0.92);
+          gl_FragColor = vec4(c, (1.0 - smoothstep(r - 0.7, r + 0.3, d)) * uNear * (0.92 - 0.6 * uPale));
           if (gl_FragColor.a < 0.02) discard;
           #include <colorspace_fragment>
         }`,

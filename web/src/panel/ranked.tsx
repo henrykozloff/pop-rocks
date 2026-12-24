@@ -170,7 +170,8 @@ function Ranking({
   const [wrong, setWrong] = useState("");
   const answered = found.rows.filter(isAnswered),
     lost = found.rows.filter((r) => r.how === "lost");
-  const one = found.rows.length === 1;
+  const one = found.rows.length === 1,
+    aside = found.aside?.length ?? 0;
   const save = async () => {
     setMaking(true);
     setWrong("");
@@ -253,8 +254,8 @@ function Ranking({
         </>
       )}
       <p className="fine">
-        {found.aside.length > 0 &&
-          `${said(found.aside.length)} ${found.aside.length === 1 ? "row has" : "rows have"} no address, so Pop Rocks left ${found.aside.length === 1 ? "it" : "them"} out. `}
+        {aside > 0 &&
+          `${said(aside)} ${aside === 1 ? "row has" : "rows have"} no address, so Pop Rocks left ${aside === 1 ? "it" : "them"} out. `}
         The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
         {kind === "warehouse" && ` ${ROBOTS}`}
       </p>
@@ -315,7 +316,7 @@ const BRINGS = {
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing
-function told(answered: Answered[], { rows, left }: Roster) {
+function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
   const all = answered.filter(isAll).length,
     helped = answered.filter((r) => !isAll(r) && r.service.helped > 0.994).length,
     guessed = answered.filter((r) => !r.service.known && !r.service.main?.known).length,
@@ -327,7 +328,7 @@ function told(answered: Answered[], { rows, left }: Roster) {
       ? `Its own power runs ${percent(answered[0].service.share).toLowerCase()} of the floor.`
       : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} can run the whole floor on ${each(all, "its", "their")} own power.`,
   ];
-  if (n > 1 && helped) out.push(`${said(helped)} more could with roof solar and a battery.`);
+  if (n > 1 && helped) out.push(`${said(helped)} ${all ? "more " : ""}could with roof solar and a battery.`);
   if (guessed)
     out.push(
       guessed === answered.length
@@ -335,6 +336,10 @@ function told(answered: Answered[], { rows, left }: Roster) {
         : `${said(guessed)} ${each(guessed, "has", "have")} no amps in your list, so ${each(guessed, "that one is", "those are")} a guess from size.`,
     );
   if (n > 1 && off) out.push(`${said(off)} ${each(off, "isn't", "aren't")} on the map.`);
+  if (names)
+    out.push(
+      `Your rows came without names over their columns, so Pop Rocks read them as ${names}. Paste the row with the names if that is wrong.`,
+    );
   if (left) out.push(`Pop Rocks reads 200 lines at a time, so the last ${count(left)} were left out.`);
   return tight(out.join(" "));
 }
@@ -342,6 +347,8 @@ function told(answered: Answered[], { rows, left }: Roster) {
 // Nothing in the list could be found: why, when every line has the same trouble
 function none({ rows }: Roster) {
   const why = new Set(rows.map((r) => r.notes[0]));
+  if (rows.length && rows.every((r) => r.notes[0].includes("how big")))
+    return "None of these are on the map. Add the square feet to each line and Pop Rocks can still work out an answer.";
   return why.size === 1
     ? `None of these got an answer. ${[...why][0]}`
     : "None of these could be found. Give each line a street address, its town and state, and its square feet.";

@@ -32,7 +32,7 @@ import type { Near } from "./three/map";
 import { Stage } from "./three/stage";
 
 // One screen of the panel. The browser's own back button walks through them, and so does Escape
-type Page = { from?: Page["view"]; scroll?: number } & (
+type Page = { from?: Page["view"]; scroll?: number; row?: number } & (
   | { view: "start" | "land" | "saved" }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
@@ -101,6 +101,7 @@ export function App() {
   const land = useCallback((next: Page) => {
     turn.current++; // whatever was still loading is no longer wanted
     here.current.scroll = panel.current?.scrollTop;
+    here.current.row = rowsOn(panel.current).indexOf(document.activeElement as HTMLElement);
     here.current = next;
     if (next.view === "building") want.current = next.fit;
     setBusy("");
@@ -432,7 +433,8 @@ export function App() {
               : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
-    if (page.view === "saved" || (page.view === "ranked" && rings.length)) s.map.frame(rings, 500);
+    if (page.view === "saved" || (page.view === "ranked" && rings.length))
+      s.map.frame(rings, page.view === "saved" ? 500 : 14);
     else if (page.view === "find")
       s.map.frame(rings.length ? rings : [page.need.where!], page.need.where?.states ? 260 : 14);
     else if (where) s.map.frame(rings.length ? rings : [where]);
@@ -474,7 +476,8 @@ export function App() {
     document.title = page.view === "start" || !title ? "Pop Rocks" : `${title.textContent}, Pop Rocks`;
     if (!page.from && page.view === "start" && page.scroll === undefined) return;
     title?.setAttribute("tabindex", "-1");
-    title?.focus({ preventScroll: true });
+    // Coming back to a list picks up at the row that was opened, which lights its ring on the map too
+    (rowsOn(panel.current)[page.row ?? -1] ?? title)?.focus({ preventScroll: true });
     panel.current?.scrollTo(0, page.scroll ?? 0);
   }, [page]);
 
@@ -709,6 +712,7 @@ export function App() {
 }
 
 // What the ring on the map says about a building in a search: it runs all of the need, it might, or it falls short
+const rowsOn = (panel: HTMLElement | null) => [...(panel?.querySelectorAll<HTMLElement>("button.pick") ?? [])];
 const RING = { runs: "yes", just: "half", lease: "half", some: "short" } as const;
 const NEED = ["Runs all of it", "Might, if the amps or the lease allow", "Falls short"];
 // And about one in a broker's own list, where the whole floor is the question
