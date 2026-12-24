@@ -218,7 +218,7 @@ export function Mix({ mix }: { mix: Site["mix"] }) {
             <span>{m.name}</span>
             <span>{percent(m.share)}</span>
             <i>
-              <b style={{ width: `${(m.share / mix.made[0].share) * 100}%` }} />
+              <b style={{ width: `${m.share * 100}%` }} />
             </i>
           </li>
         ))}
