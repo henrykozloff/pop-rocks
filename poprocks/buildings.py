@@ -126,7 +126,7 @@ class Buildings:
                 best = (away, row)
         return best and best[1]
 
-    def in_view(self, west: float, south: float, east: float, north: float, limit: int = 1500) -> list[dict]:
+    def in_view(self, west: float, south: float, east: float, north: float, limit: int = 4000) -> list[dict]:
         """The outlines on a piece of the map, biggest first, as corners in degrees."""
         ids = np.nonzero((self.lon > west) & (self.lon < east) & (self.lat > south) & (self.lat < north))[0]
         out = []
@@ -138,6 +138,7 @@ class Buildings:
                     "id": r["id"],
                     "name": title(r),
                     "sqft": r["sqft"],
+                    "height": r["height"],
                     "lon": r["lon"],
                     "lat": r["lat"],
                     "at": np.round(np.column_stack([lon, lat]), 6).ravel().tolist(),
