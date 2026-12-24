@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, tight } from "../format";
-import { Copy, Reach } from "./parts";
+import { Copy, holds, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -146,10 +146,17 @@ const size = ({ building: b }: Compared) =>
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);
 
+const IT = {
+  typed: "It has",
+  permit: "A city permit gives it",
+  meter: "Its meter proves at least",
+  size: "It likely has",
+};
+
 // The same few facts for every building in the same order, so an eye can run down them
 const pairs = ({ service: s, building: b, outside, supply }: Compared) =>
   [
-    [s.known ? "It has" : "It likely has", `${count(s.amps)} amps at ${count(s.volts)} volts`],
+    [IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
     ["The whole floor takes", `${amps(s.need_amps)} amps`],
     s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
@@ -161,7 +168,7 @@ const pairs = ({ service: s, building: b, outside, supply }: Compared) =>
 
 const has = ({ service: s }: Compared) =>
   tight(
-    `${s.known ? "Has" : s.plant ? "Built as a factory, so likely has" : "Likely has"} ${count(s.amps)} amps at ${count(s.volts)} volts`,
+    `${s.by === "size" && s.plant ? "Built as a factory. " : ""}${holds(s)}${s.volts === 480 ? "" : `, at ${count(s.volts)} volts`}`,
   );
 
 // How much of its amps the whole floor would take, which is what tells two buildings that both run it apart
@@ -204,7 +211,7 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
       `https://www.google.com/maps/@${b.lat},${b.lon},900m/data=!3m1!1e3`,
     ]),
     "",
-    found.some((b) => !b.service.known)
+    found.some((b) => b.service.by === "size")
       ? "Where it says likely, the amps are a guess from the building's size. Ask the landlord for the number on the main switchgear."
       : "",
     "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",

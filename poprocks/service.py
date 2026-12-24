@@ -56,9 +56,14 @@ def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS, fa
     """The same for one building, or for a tenant who takes only part of the `whole`: their share of its amps.
     What is usual was said for 480 volts, so another voltage gets the amps that bring the same power."""
     whole = whole or sqft
-    amps = float(usual_all(np.array([whole]), factory)[0]) * min(1, sqft / whole) * VOLTS / volts
-    if sqft < whole:  # a tenant's share isn't a size anyone sells, so it stays as it is until it is shown
-        return amps
+    amps = float(usual_all(np.array([whole]), factory)[0])
+    # A tenant's share isn't a size anyone sells, so it stays as it is until it is shown
+    return amps * sqft / whole * VOLTS / volts if sqft < whole else at_volts(amps, volts)
+
+
+def at_volts(amps: float, volts: float) -> float:
+    """The amps at another voltage that bring the same power as these at 480, to the round number people would say."""
+    amps = amps * VOLTS / volts
     step = 1 if volts > 600 else 100 if amps >= 500 else 10
     return max(step, round(amps / step) * step)
 

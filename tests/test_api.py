@@ -311,7 +311,8 @@ def test_a_need_finds_buildings_that_likely_run_it(web):
     assert found["checked"] > found["fit"] >= found["does"] > 100 and len(found["picks"]) == 24
     best = found["picks"][0]
     assert best["says"] == "runs" and best["level"] == "yes" and 190_000 <= best["sqft"] <= 500_000
-    assert not {p["use"] for p in found["picks"][:8]} - {"Warehouse", "Industrial", "Factory"}
+    # A building nobody marked only comes this far up when its own records show the power
+    assert not {p["use"] for p in found["picks"][:8] if p["by"] == "size"} - {"Warehouse", "Industrial", "Factory"}
 
 
 @pytest.mark.parametrize("need", [100_000, 300_000])

@@ -290,10 +290,15 @@ def matches(typed: list[str], real: list[str], town: list[str] | None = None) ->
     return enough and sum(hits) / len(typed)
 
 
+NTH = re.compile(r"\d(?:st|nd|rd|th)\b", re.I)  # some cities file 11th Street as "11Th Street"
+
+
 def title(row: dict) -> str:
     """What to call it: its address, or the name on the map, or the street it stands on."""
-    if row["address"] or row["name"]:
-        return row["address"] or row["name"]
+    if row["address"]:
+        return NTH.sub(lambda m: m[0].lower(), row["address"])
+    if row["name"]:
+        return row["name"]
     if not row["street"]:
         return "Building with no address on the map"
     return f"Building {'' if ' miles ' in row['street'] else 'on '}{row['street']}"

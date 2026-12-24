@@ -107,11 +107,12 @@ export function BuildingReport({
           <strong>{percent(now)}</strong>
         </h2>
         <Reach service={service} now={now} on={on} />
-        {service.ifs.length > 0 && <p className="unsure">{unsure(service)}</p>}
+        {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {robots(site.kind) && <p>{robots(site.kind)}</p>}
         <Amps service={service} onFit={onFit} />
       </section>
+      {site.record && <Facts {...site.record} />}
 
       {site.fixes!.length > 0 && (
         <section className="card">
@@ -190,9 +191,7 @@ export function BuildingReport({
               `https://www.google.com/maps/@${site.lat},${site.lon},900m/data=!3m1!1e3`,
               `${building.space ? `${count(building.space)} of its ` : ""}${count(building.sqft)} square feet, checked for ${site.kind_name.toLowerCase()}`,
               "",
-              ...(service.known
-                ? []
-                : [`An estimate, because the building's real amps aren't public. ${unsure(service)}`]),
+              ...(service.by === "typed" ? [] : [`An estimate. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...(robots(site.kind) ? [robots(site.kind)!] : []),
               ...site.fixes!.map(
@@ -359,10 +358,13 @@ const rounded = (amps: number) => {
 };
 
 // How far off the answer could be, since real services run from about half the guess to twice it
-const unsure = ({ ifs: [half, twice] }: Service) =>
-  isAll(half.share)
+const unsure = ({ by, ifs: [half, twice] }: Service) => {
+  if (by === "permit") return "This rests on a real number, the amps on a city permit.";
+  if (by === "meter") return "This rests on what its meter proves it can carry, and it may have more.";
+  return isAll(half.share)
     ? "This rests on a guess of its amps, and even half as many would run all of it."
     : `This rests on a guess of its amps. Half as many would run ${part(half.share)}, and twice as many ${part(twice.share)}.`;
+};
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
@@ -404,16 +406,10 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
       </Typed>
       {known && amps !== usual && (
         <button type="button" className="text" onClick={() => onFit({ amps: null })}>
-          Go back to {main ? "an even share" : "what is usual"}, {count(usual)} amps
+          Go back to {main ? "an even share" : "the number it came with"}, {count(usual)} amps
         </button>
       )}
-      {!known && !main?.known && (
-        <small>
-          {service.plant
-            ? "This is an average, and factories vary a lot. No public record lists the real number, but it's on the main switchgear, so type it when you have it."
-            : "No public record lists this. The number is on the main switchgear, so type the real one when you have it."}
-        </small>
-      )}
+      {service.note && <small>{service.note}</small>}
     </div>
   );
 }

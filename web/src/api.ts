@@ -62,7 +62,7 @@ export type Found = {
   picks: Pick[];
 };
 
-export type Row = { label: string; value: string; detail: string; source: string; flag: boolean };
+export type Row = { label: string; value: string; detail: string; source: string; flag: boolean; url: string };
 // One way to power the rest of the floor, and how long others have waited for it
 export type Fix = { id: "lease" | "roof" | "service"; what: string; share: number; text: string; wait: Wait | null };
 export type Wait = {
@@ -167,6 +167,7 @@ export type Site = {
   answer: { level: Level; label: string; why: string; basis: "utility" | "rule"; reach_mw: number; source: string };
   closest: { id: number; name: string; mi: number; way: string; within: boolean } | null; // where it would work
   supply: { mi: number; kv: number; lon: number; lat: number; name: string; way: string; text: string } | null;
+  record?: { title: string; rows: Row[] } | null; // what permits and its meter say about a building's own power
   groups: { title: string; rows: Row[] }[];
   why_mw: string;
   call: { utility: string | null; sure: boolean; others: string[]; ask: string[]; desk: string };
@@ -189,6 +190,8 @@ export type Service = {
   amps: number;
   volts: number;
   known: boolean;
+  by: "typed" | "permit" | "meter" | "size"; // where the amps come from. The last one is a guess
+  note: string; // what to do about them, under the box
   usual: number;
   main: { amps: number; known: boolean; share: number } | null; // the whole building's, when someone takes part of it
   ifs: { amps: number; share: number; says: string }[]; // the answer at half the guess, and at twice it
@@ -198,7 +201,7 @@ export type Service = {
   share: number;
   helped: number; // with a roof of solar and a battery
   says: string;
-  source: string;
+  source: string; // where the amps come from, in words
   plant: boolean; // it was built as a factory
   like: { address: string; place: string; sqft: number; amps: number; url: string }[]; // real ones about this size
   tested: { good: number; of: number }; // how many real ones have between half the guess and twice it
@@ -328,6 +331,7 @@ export type Match = {
   use: string;
   height: number | null; // meters to the roof
   factory: boolean; // built as one, so it likely has more power than a warehouse its size
+  by: Service["by"];
   level: Level;
   label: string;
   why: string;
@@ -342,6 +346,7 @@ export type Matches = {
   mw: number;
   checked: number;
   fit: number;
+  filed: number; // of the ones that do it, how many go by a permit or a meter
   free: number; // of the ones that do it, how many aren't named factories
   does: number;
   just: number; // of those, how many only just

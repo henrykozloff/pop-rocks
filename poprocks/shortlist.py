@@ -33,12 +33,13 @@ def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, 
     return ids[b.offered[ids]]
 
 
-def pick(b, ids: np.ndarray, share: np.ndarray, strain: np.ndarray, need: float, mw: float, grid_at, wide: bool):
+def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_at, wide: bool):
     """The best of `ids` for `need` square feet. `share` is how much of the client's floor each one likely runs, and
-    `strain` how much of its part of the service that floor would take, both in the same order."""
+    `strain` how much of its part of the service that floor would take. `filed` says which ones go by a permit or a
+    meter instead of a guess. All of them are in the same order."""
     size = b.sqft[ids]
     fits = (size >= TIGHT * need) & (size <= LOOSE * need)
-    ids, size, share, strain = ids[fits], size[fits], share[fits], strain[fits]
+    ids, size, share, strain, filed = (v[fits] for v in (ids, size, share, strain, filed))
     want = np.minimum(size, need)
     runs, most = share * want, np.minimum(share * size, want)
     all_ = share >= service.ALL
@@ -85,6 +86,7 @@ def pick(b, ids: np.ndarray, share: np.ndarray, strain: np.ndarray, need: float,
     return {
         "fit": len(ids),
         "does": int((says < 2).sum()),
+        "filed": int(((says < 2) & filed).sum()),
         "just": int((says == 1).sum()),
         "lease": int((says == 2).sum()),
         "free": int(((says < 2) & ~working).sum()),  # the ones that aren't clearly someone's working plant

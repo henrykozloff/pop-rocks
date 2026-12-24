@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, tight } from "../format";
-import { Reach, robots } from "./parts";
+import { holds, Reach, robots } from "./parts";
 
 // The last list stays on this computer, so a reload or tomorrow morning finds it again
 const KEEP = "pop-rocks-list";
@@ -300,9 +300,7 @@ function power(r: Answered) {
   const { service: s } = r,
     whole = r.share_of ?? (s.main?.known ? s.main.amps : null),
     times = s.amps / Math.max(s.need_amps, 1);
-  const has = whole
-    ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}`
-    : `${s.known ? "Has" : "Likely has"} ${count(s.amps)} amps`;
+  const has = whole ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}` : holds(s);
   return runsAll(r) && times >= 1.05
     ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what the whole floor takes.`
     : `${has}. The whole floor takes ${amps(s.need_amps)}.`;
@@ -319,7 +317,8 @@ const BRINGS = {
 function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
   const all = answered.filter(runsAll).length,
     helped = answered.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
-    guessed = answered.filter((r) => !r.service.known && !r.service.main?.known).length,
+    guessed = answered.filter((r) => r.service.by === "size").length,
+    filed = answered.filter((r) => ["permit", "meter"].includes(r.service.by)).length,
     off = answered.filter((r) => r.how === "town").length;
   const n = rows.length,
     each = (k: number, one: string, more: string) => (k === 1 ? one : more);
@@ -335,6 +334,7 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
         ? `Your list has no amps, so ${each(guessed, "this is", "these are")} a guess from size.`
         : `${said(guessed)} ${each(guessed, "has", "have")} no amps in your list, so ${each(guessed, "that one is", "those are")} a guess from size.`,
     );
+  if (filed) out.push(`${said(filed)} ${each(filed, "goes", "go")} by a city permit or a yearly meter report.`);
   if (n > 1 && off) out.push(`${said(off)} ${each(off, "isn't", "aren't")} on the map.`);
   if (names)
     out.push(

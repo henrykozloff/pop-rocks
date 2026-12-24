@@ -90,9 +90,9 @@ def test_heavy_ones_are_few(engine):
 
 def test_a_data_centers_page_says_the_guess_is_not_for_it():
     row = {"name": "Digital Realty ACC5", "address": "", "use": "Industrial", "sqft": 300_000}
-    guess = {"amps": 2500, "known": False}
+    guess = {"amps": 2500, "known": False, "by": "size"}
     assert is_data_center(row) and "looks like a data center" in report.usually(guess, row, 480)
-    assert "data center" not in report.usually({**guess, "known": True}, row, 480)
+    assert "data center" not in report.usually({**guess, "known": True, "by": "typed"}, row, 480)
     assert "data center" not in report.usually(guess, {**row, "name": "Meta Tool Technologies"}, 480)
 
 

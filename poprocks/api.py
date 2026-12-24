@@ -149,13 +149,21 @@ FOUND_CSV = {
     "Square feet": "sqft",
     "Feet to the roof": "feet",
     "Marked as": "marked",
-    "Does its power cover it (guessed from its size)": "told",
+    "Does its power cover it": "told",
+    "Where its amps come from": "from",
     "Square feet it likely runs on an even share of its power": "runs",
     "Can the grid bring more (estimated)": "label",
     "Why": "why",
     "Spare room the utility publishes (MW)": "spare",
     "Supply voltage (kV)": "supply_kv",
     "Miles to supply": "supply_mi",
+}
+
+FROM = {
+    "typed": "Your list",
+    "permit": "A city permit",
+    "meter": "The least its meter proves",
+    "size": "Guessed from its size",
 }
 
 SAYS = {
@@ -234,7 +242,7 @@ def whose(r: dict, s: dict) -> str:
     """Who says how many amps there are."""
     if whole := r["share_of"] or (s["main"] and s["main"]["known"] and s["main"]["amps"]):
         return f"Even share of the {whole:,.0f} amps in your list"
-    return "Your list" if s["known"] else "Guessed from its size"
+    return FROM["typed" if s["known"] else "size" if s["main"] else s["by"]]
 
 
 def aerial(at: dict) -> str:
@@ -284,6 +292,7 @@ def found_csv(found: dict) -> str:
             "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
             "marked": p["use"] or "Not marked",
             "told": SAYS[p["says"]],
+            "from": FROM[p["by"]],
             "spare": "Not published" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }

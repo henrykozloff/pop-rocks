@@ -21,6 +21,7 @@ from poprocks.model import SiteModel
 from poprocks.places import Places, closest, plain
 from poprocks.names import STATES
 from poprocks.placing import Placing, core, halves
+from poprocks.records import Records
 from poprocks.streets import Streets
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, STORAGE_WATTS, ask_mw
 
@@ -60,7 +61,7 @@ class Engine:
         self.sites = db.load_sites()
         self.by_id = {s["id"]: s for s in self.sites}
         self.places, self.climate, self.land, self.buildings = Places(), Climate(), Land(), Buildings()
-        self.streets = Streets()
+        self.streets, self.records = Streets(), Records()
         self.placing = Placing(self.buildings, self.streets, self.places)
         self._lock = threading.Lock()
 
@@ -358,14 +359,14 @@ class Engine:
         size = np.minimum(b.sqft[ids], need)
         lent = c["cell"][ids], c["air"], c["cap"][ids] * size / b.sqft[ids]
         share, strain = energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
-        found = shortlist.pick(b, ids, share, strain, need, mw, self.atlas.grid_facts, wide=not near)
+        found = shortlist.pick(b, ids, share, strain, c["filed"][ids], need, mw, self.atlas.grid_facts, wide=not near)
         rows = b.get(p["id"] for p in found["picks"])
         return {
             "kind": kind,
             "need": need,
             "mw": mw,
             "checked": len(ids),
-            **{k: found[k] for k in ("fit", "does", "just", "lease", "free")},
+            **{k: found[k] for k in ("fit", "does", "filed", "just", "lease", "free")},
             "split": None if found["free"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
             "picks": [
                 {
@@ -376,6 +377,7 @@ class Engine:
                     "place": ", ".join(v for v in (r["city"], r["state"]) if v),
                     "label": power.LEVELS[p["level"]],
                     "factory": is_factory(r),
+                    "by": (self._service(r)[1] or {"by": "size"})["by"],
                 }
                 for p, r in zip(found["picks"], rows)
             ],
@@ -407,13 +409,19 @@ class Engine:
         row = np.clip(np.round(b.lat - g["lat0"]), 0, g["rows"] - 1).astype(int)
         col = np.clip(np.round(b.lon - g["lon0"]), 0, g["cols"] - 1).astype(int)
         climate, cell = np.unique(row * g["cols"] + col, return_inverse=True)
+        amps, filed = service.usual_all(b.sqft, b.factory).astype(float), np.zeros(len(b.sqft), bool)
+        for i in map(b.middles.get, self.records.spots() & b.middles.keys()):  # the few with a permit or a meter
+            here = {"lon": b.lon[i], "lat": b.lat[i], "sqft": b.sqft[i]}
+            amps[i], record = self.records.service(here, amps[i])
+            filed[i] = bool(record)
         return {
             "at": (spot + 0.5) * CELL_KM,
             "where": where.ravel(),
             "count": count,
             "cell": cell.ravel(),
             "air": g["air"].reshape(-1, 288)[climate],
-            "cap": service.mw_of(1) * service.usual_all(b.sqft, b.factory),
+            "cap": service.mw_of(1) * amps,
+            "filed": filed,
         }
 
     @lru_cache(maxsize=16)
@@ -442,6 +450,11 @@ class Engine:
         """What share of each building's floor could run, 0 to 255, in the order `dots` answers in."""
         return np.round(255 * self._shares(kind)).astype("u1").tobytes()
 
+    def _service(self, row: dict, volts: float = service.VOLTS) -> tuple[float, dict | None]:
+        """The amps to start from for a whole building, and the record they come from when it isn't just its size."""
+        amps, record = self.records.service(row, float(service.usual_all(np.array([row["sqft"]]), is_factory(row))[0]))
+        return service.at_volts(amps, volts), record
+
     def _read(self, row, kind, mw=None, amps=None, volts=service.VOLTS, space=None, main=None, grown=False) -> dict:
         """The power side of a building, without its drawing: what it has, what the floor takes and how far that goes.
         `grown` works out the bigger service too, which only a building's own page shows."""
@@ -451,20 +464,20 @@ class Engine:
         if facts["county_key"] is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
-        usual = service.usual_amps(sqft, row["sqft"], volts, is_factory(row))
-        if main:  # an even share of what is really there beats an even share of a guess
-            usual = main * sqft / row["sqft"]
-        has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual}
+        whole, record = self._service(row, volts)
+        whole, record = main or whole, None if main else record
+        usual = whole * sqft / row["sqft"]  # a tenant gets an even share
+        by = "typed" if amps else record["by"] if record else "size"
+        has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual, "by": by, "record": record}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))
         if space:
             # The others in the building keep enough for a plain warehouse, and the rest could go to this tenant
-            whole = main or service.usual_amps(row["sqft"], None, volts, is_factory(row))
             left = whole - service.amps_for(STORAGE_WATTS * (row["sqft"] - space) / 1e6, volts)
             most = max(running(kind, max(left, 1)), running(kind, has["amps"]))
             has["main"] = {"amps": whole, "known": bool(main), "share": most, "left": left}
         # Real services run from about half the guess to twice it, so say what either would mean
-        ifs = [] if amps or main else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
+        ifs = [] if amps or main or record else [{"amps": a, "share": running(kind, a)} for a in (usual / 2, usual * 2)]
         peak = energy.peak(kind, want["mw"], air)
         big = service.grown(peak, volts) if grown and peak > cap else None
         plan = energy.plan(
@@ -535,6 +548,8 @@ class Engine:
             read["ifs"],
             plan,
             others,
+            self.records.permits(row),
+            self.records.meter(row),
             rules.zoning(lon, lat, facts["state"]),
             rules.flood(lon, lat, self.buildings.outline(row, lon, lat)),
             {
@@ -591,7 +606,7 @@ class Engine:
         def runs(r: dict) -> float:
             """The share of its floor that would run on what is usual for its size."""
             sun, air, *_ = self.climate.at(r["lon"], r["lat"], self.atlas.county(r["lon"], r["lat"], close=True))
-            cap = service.mw_of(service.usual_amps(r["sqft"], factory=is_factory(r)))
+            cap = service.mw_of(self._service(r)[0])
             ask = mw * r["sqft"] / sqft if want["own_mw"] else ask_mw(kind, r["sqft"])
             return energy.running(kind, r["sqft"], sun, air, ask, cap)
 

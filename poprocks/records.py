@@ -1,7 +1,61 @@
-"""What is on record about a real building's own electricity. A record belongs to a spot on the map and not to a
-building's number, so it survives a rebuild of the buildings."""
+"""What is on record about a real building's own electricity: the service a city's permit names, and the electricity
+its owner had to report. Built by scripts/build_records.py from the files in data/clean.
+
+A record belongs to a spot on the map and not to a building's number, so it survives a rebuild of the buildings."""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+from poprocks import service
+from poprocks.atlas import APP_DATA
+from poprocks.plants import SWING
+
+FILE = APP_DATA / "records.json"
+HOURS = 8760
 
 
 def spot(lon: float, lat: float) -> str:
     """A building's middle to about a meter, the way a link to its page says it."""
     return f"{lon:.5f},{lat:.5f}"
+
+
+def at_480(p: dict) -> float:
+    """A permit's service in amps at 480 volts, which is what one that doesn't say most likely means."""
+    return p["amps"] * p["count"] * (p["volts"] or service.VOLTS) / service.VOLTS
+
+
+def average_mw(meter: dict, row: dict) -> float:
+    """What the building drew over that year. A report can count more floor than the outline has, an upper floor or the
+    building next door, and then only an even part of it surely belongs here."""
+    return meter["kwh"] / HOURS / 1000 * min(1, row["sqft"] / meter["sqft"])
+
+
+class Records:
+    def __init__(self, path: Path = FILE):
+        told = json.loads(path.read_text())
+        self._permits, self._meters, self._reports = told["permits"], told["meters"], told["reports"]
+
+    def permits(self, row: dict) -> list[dict]:
+        """Every permit that names this building's main service, the newest first."""
+        return self._permits.get(spot(row["lon"], row["lat"]), [])
+
+    def meter(self, row: dict) -> dict | None:
+        """The last year its owner reported, and who to."""
+        m = self._meters.get(spot(row["lon"], row["lat"]))
+        return m and {**m, "to": self._reports[m["source"]]}
+
+    def service(self, row: dict, guess: float) -> tuple[float, dict | None]:
+        """The amps at 480 volts to start from, and the record behind them. The newest permit for the whole building beats
+        the `guess` from its size. A meter only counts when it proves either of them too small: a service has to carry the
+        busy hours, which stand at least half again over the yearly average."""
+        permit = next((p for p in self.permits(row) if p["covers"] == "building"), None)
+        amps = at_480(permit) if permit else guess
+        if (meter := self.meter(row)) and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:
+            return math.ceil(least / 100) * 100.0, {"by": "meter", **meter}
+        return amps, permit and {"by": "permit", **permit}
+
+    def spots(self) -> set[tuple[float, float]]:
+        return {tuple(map(float, s.split(","))) for s in {*self._permits, *self._meters}}

@@ -141,7 +141,7 @@ def test_a_building_never_runs_more_than_there_is(web, need):
     assert rows
     for r in rows:
         runs, size = int(r["Square feet it likely runs on an even share of its power"]), int(r["Square feet"])
-        if r["Does its power cover it (guessed from its size)"] in ("Likely", "Only just"):
+        if r["Does its power cover it"] in ("Likely", "Only just"):
             assert runs == min(need, size)
         else:
             assert runs < min(need, size) and runs % 1000 == 0

@@ -1,0 +1,111 @@
+"""What is on record about one building's own power, and how the app puts it to use."""
+
+import json
+
+import pytest
+
+from poprocks import records, service
+from poprocks.plants import SWING
+from tests.test_api import web  # noqa: F401
+
+SHOWN = json.loads(records.FILE.read_text())
+
+
+@pytest.fixture(scope="module")
+def filed():
+    return records.Records()
+
+
+def at(spot: str) -> dict:
+    lon, lat = map(float, spot.split(","))
+    return {"lon": lon, "lat": lat}
+
+
+def whole(its: list[dict]) -> dict | None:
+    return next((p for p in its if p["covers"] == "building"), None)
+
+
+def test_every_record_is_whole():
+    """Real amps, a place to look them up, the newest first, and never the same job twice."""
+    for its in SHOWN["permits"].values():
+        years = [p["year"] or 0 for p in its]
+        assert years == sorted(years, reverse=True)
+        assert len({(p["city"], p["number"], p["amps"]) for p in its}) == len(its)
+        for p in its:
+            assert 100 <= p["amps"] <= 10_000 and 1 <= p["count"] <= 12 and p["url"].startswith("https://")
+            assert p["covers"] in ("building", "part", "") and p["number"] and p["words"]
+    for m in SHOWN["meters"].values():
+        assert m["kwh"] > 0 and m["sqft"] > 0 and m["source"] in SHOWN["reports"]
+
+
+def test_a_permit_beats_the_guess_and_a_meter_beats_a_small_one(filed, tmp_path):
+    permit = {
+        "city": "Dallas",
+        "number": "1",
+        "year": 2021,
+        "amps": 2000,
+        "count": 2,
+        "volts": 208,
+        "covers": "building",
+    }
+    kwh = 1000 * records.HOURS  # a megawatt around the clock
+    told = {
+        "permits": {"-97.00000,33.00000": [permit], "-98.00000,33.00000": [{**permit, "covers": "part"}]},
+        "meters": {
+            s: {"kwh": kwh, "sqft": 100_000, "year": 2025, "source": "Denver"}
+            for s in ("-97.00000,33.00000", "-99.00000,33.00000")
+        },
+        "reports": {"Denver": {"name": "the City of Denver", "url": "https://denvergov.org"}},
+    }
+    (tmp_path / "records.json").write_text(json.dumps(told))
+    r = records.Records(tmp_path / "records.json")
+    row = lambda lon, sqft=100_000: {"lon": lon, "lat": 33.0, "sqft": sqft}
+    assert r.service(row(-98.0), 1500) == (1500, None)  # a permit for one wing says nothing about the rest
+    amps, said = r.service(row(-99.0), 1500)
+    assert said["by"] == "meter" and amps >= service.amps_for(SWING) and amps % 100 == 0
+    assert r.service(row(-99.0), 9000) == (9000, None)
+    # Its meter proves more than the 1,733 amps its permit comes to at 480 volts
+    assert r.service(row(-97.0), 1500)[1]["by"] == "meter"
+    # and half the floor of the report has to answer for only half of the power
+    amps, said = r.service(row(-97.0, 20_000), 1500)
+    assert said["by"] == "permit" and amps == pytest.approx(2 * 2000 * 208 / 480)
+
+
+def test_a_building_starts_from_its_permit(web, filed):  # noqa: F811
+    spot, its = next(
+        (s, p)
+        for s, p in SHOWN["permits"].items()
+        if whole(p) and whole(p)["volts"] == 480 and s not in SHOWN["meters"]
+    )
+    p, said = whole(its), web.get("/api/building", params={**at(spot), "kind": "food"}).json()
+    s = said["service"]
+    assert s["by"] == "permit" and s["amps"] == p["amps"] * p["count"] and not s["known"] and not s["ifs"]
+    assert f"{p['city']} permit gives this building" in said["answer"]["why"]
+    assert said["record"]["title"] == "On record for this building"
+    assert said["record"]["rows"][0]["url"] == its[0]["url"]
+    assert f"{p['city']} permits" in [x["short"] for x in said["sources"]]
+    # The number on the switchgear always wins, and a tenant gets an even share of what the permit says
+    typed = web.get("/api/building", params={**at(spot), "kind": "food", "amps": 700}).json()["service"]
+    assert typed["by"] == "typed" and typed["amps"] == 700 and typed["usual"] == s["amps"]
+    half = said["building"]["sqft"] // 2
+    part = web.get("/api/building", params={**at(spot), "kind": "food", "space": half}).json()["service"]
+    assert part["main"]["amps"] == s["amps"] and part["amps"] == pytest.approx(s["amps"] / 2, rel=0.02)
+
+
+def test_a_meter_shows_up_on_the_page(web):  # noqa: F811
+    spot, m = max(
+        SHOWN["meters"].items(), key=lambda x: x[1]["kwh"] / x[1]["sqft"] if x[0] not in SHOWN["permits"] else 0
+    )
+    said = web.get("/api/building", params=at(spot)).json()
+    assert said["service"]["by"] == "meter" and "at least" in said["answer"]["why"]
+    row = said["record"]["rows"][-1]
+    assert str(m["year"]) in row["label"] and "kWh" in row["value"] and row["url"].startswith("https://")
+
+
+def test_the_map_the_list_and_the_page_agree(web, engine):  # noqa: F811
+    """A building with a permit runs the same share of its floor wherever it shows up."""
+    share, b = engine._shares("robotics"), engine.buildings
+    for spot in [s for s, p in SHOWN["permits"].items() if whole(p)][:12]:
+        i = b.middles[tuple(map(float, spot.split(",")))]
+        page = web.get("/api/building", params={**at(spot), "kind": "robotics"}).json()["service"]["share"]
+        assert page == pytest.approx(float(share[i]), abs=0.02), spot

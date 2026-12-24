@@ -198,6 +198,60 @@ Looked at and not used:
 - San Jose, Washington DC, Boston and Montgomery County have 20 to 72 such buildings each. Good for a later round.
 - EnerNOC's open data is for non-commercial use, and the same curve is filed under a mall and under factories.
 
+## Permits that name a building's electrical service (added December 24, 2026)
+
+Script: `scripts/build_permits.py fetch`, then `match`. The cities, the address each one answers at and what its columns
+are called are in `scripts/permit_cities.json`. Only permits whose words name 600 amps or more were asked for.
+
+| Source | Permits used |
+| --- | --- |
+| [Seattle](https://cos-data.seattle.gov/d/c4tj-daue) | 21 |
+| [Los Angeles, 2020 on](https://data.lacity.org/d/ysqd-apz7) | 65 |
+| [Los Angeles, 2010 to 2019](https://data.lacity.org/d/yaaf-cyfa) | 63 |
+| [Los Angeles, before 2010](https://data.lacity.org/d/h8me-eag6) | 52 |
+| [Chicago](https://data.cityofchicago.org/d/ydr8-5enu) | 75 |
+| [New Orleans](https://data.nola.gov/d/72f9-bi28) | 4 |
+| [New York City](https://data.cityofnewyork.us/d/dm9a-ab7w) | 47 |
+| [Mesa](https://citydata.mesaaz.gov/d/dzpk-hxfb) | 31 |
+| [Austin](https://datahub.austintexas.gov/d/3syk-w9eu) | 31 |
+| [Dallas](https://www.dallasopendata.com/d/e7gq-4sah) | 39 |
+| [Montgomery County](https://data.montgomerycountymd.gov/d/qxie-8qnp) | 3 |
+| [Baton Rouge](https://data.brla.gov/d/7fq7-8j7r) | 7 |
+| [Cleveland](https://services3.arcgis.com/dty2kHktVXHrqO8i/arcgis/rest/services/Building_Permits/FeatureServer/0) | 9 |
+| [Detroit](https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/bseed_trades_permits/FeatureServer/0) | 9 |
+| [Fort Worth](https://services5.arcgis.com/3ddLCBXe1bRt7mzj/arcgis/rest/services/CFW_Open_Data_Development_Permits_View/FeatureServer/0) | 6 |
+| [Irving](https://services3.arcgis.com/OfsJXUlu8pSkbl7B/arcgis/rest/services/Commercial_Permits_Issued_2_15_22_Present/FeatureServer/0) | 6 |
+| [Philadelphia](https://opendataphilly.org/datasets/licenses-and-inspections-building-and-zoning-permits/) | 106 |
+| [Boston](https://data.boston.gov/dataset/approved-building-permits) | 21 |
+| [Buffalo](https://data.buffalony.gov/d/9p2d-f3yt) | 27 |
+| [Cambridge](https://data.cambridgema.gov/d/hvtc-3ab9) | 1 |
+| [Baltimore, 2015 to 2018](https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/Housing_and_Building_Permits__2015_to_2018/FeatureServer/0) | 10 |
+| [Baltimore, 2019 on](https://baltegis.baltimorecity.gov/mapping/rest/services/Housing/DHCD_Open_Baltimore_Datasets/FeatureServer/3) | 20 |
+| [Somerville](https://data.somervillema.gov/d/nneb-s3f7) | 1 |
+| [Providence](https://data.providenceri.gov/d/ufmm-rbej) | 3 |
+| [Tucson, by issue date](https://gis.tucsonaz.gov/public/rest/services/PublicMaps/PermitsCode/MapServer/81) | 7 |
+| [Tucson, all](https://gis.tucsonaz.gov/public/rest/services/MapTucsonSearches/PermitCodeSearch/MapServer/1) | 17 |
+| [Tempe](https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0) | 5 |
+| [Aurora](https://ags.auroragov.org/aurora/rest/services/OpenData/MapServer/44) | 10 |
+| [Phoenix](https://mapportal.phoenix.gov/pds/rest/services/ShapePHX/ShapePHXPermitsPoints_DL/MapServer/0) | 1 |
+| [Las Vegas](https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/BuildingPermits_MapData/FeatureServer/0) | 1 |
+| [Pittsburgh](https://data.wprdc.org/dataset/pli-permits) | 2 |
+| [Cook County](https://datacatalog.cookcountyil.gov/d/6yjf-dfxs) | 6 |
+
+Kept in `data/clean/service_permits.csv`: 706 permits at 523 buildings, with the city's own words. Every permit found at one of
+our buildings was read twice, each time without seeing the other reading, and only stays where both say that it is the
+building's main service and give the same amps, count and volts. `covers` is "building" when both say it feeds all of
+it. Phone numbers, emails and names were taken out of the words.
+
+`scripts/build_records.py` puts them in `data/app/records.json`, beside the metered buildings above. It leaves out 12
+buildings whose permits show they are homes or hotels, and permits whose words don't show the amps.
+
+Read them with these in mind:
+
+- Two in three don't say the volts. The app takes 480, which is what a service this big usually has, and says so.
+- A permit says what was approved. The service can have changed since, so the newest one counts and the year is shown.
+- Maricopa County's permits were looked at and left out, because its terms don't allow commercial use.
+
 ## Utility load capacity (the part that matters most)
 
 Load capacity means MW of new load a stretch of line can take without upgrades. That is the

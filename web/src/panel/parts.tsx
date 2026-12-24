@@ -29,7 +29,17 @@ export function Facts({ title, rows, note }: { title: string; rows: Row[]; note?
             <dt>{row.label}</dt>
             <dd>{row.value}</dd>
             {row.detail && <p>{tight(row.detail)}</p>}
-            {row.source && rows[i + 1]?.source !== row.source && <small>{row.source}</small>}
+            {row.source && rows[i + 1]?.source !== row.source && (
+              <small>
+                {row.url ? (
+                  <a href={row.url} target="_blank" rel="noreferrer">
+                    {row.source}
+                  </a>
+                ) : (
+                  row.source
+                )}
+              </small>
+            )}
           </div>
         ))}
       </dl>
@@ -204,7 +214,7 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
     `${s.call.utility ?? "No utility mapped"}, ${s.call.desk}`,
     ...s.call.ask,
   ];
-  for (const g of s.groups)
+  for (const g of [s.record, ...s.groups].filter((g) => !!g))
     lines.push(
       "",
       g.title,
@@ -214,6 +224,15 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
     );
   lines.push("", "Not covered", ...s.gaps.map((g) => `${g.what}: ${g.text}`), "", end);
   return lines.join("\n");
+}
+
+// What it has, and how sure that is
+export function holds({ amps, known, main, by }: Service) {
+  const all = `${count(amps)} amps`;
+  if (known) return `Has ${all}`;
+  if (main) return `Gets ${all} as an even share`;
+  if (by === "permit") return `Has ${all} on a city permit`;
+  return by === "meter" ? `Has at least ${all}, going by its meter` : `Likely has ${all}`;
 }
 
 // Amps out of a pasted listing whose building isn't found yet. They go to the next one that gets opened

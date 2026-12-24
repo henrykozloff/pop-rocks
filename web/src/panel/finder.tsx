@@ -84,7 +84,9 @@ export function Finder(p: Props) {
               <span className="more">
                 {[b.known_as, b.place].filter(Boolean).join(", ")}
                 {(b.known_as || b.place) && ". "}
-                <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>. {stands(b)} {more(b)}
+                <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>
+                {b.by === "permit" ? ", going by its city permit" : b.by === "meter" && ", going by its meter"}.{" "}
+                {stands(b)} {more(b)}
               </span>
             </button>
           </li>
@@ -93,9 +95,9 @@ export function Finder(p: Props) {
       {found.picks.length > 0 ? (
         <>
           <p className="fine">
-            What each one runs is a guess from its size, or from being a factory, so ask for the amps on the main
-            switchgear before a tour. A plant that still works may already use its power.{" "}
-            {robots(need.kind) && `${robots(need.kind)} `}
+            Unless it names a permit or a meter, what each one runs is a guess from its size, or from being a factory,
+            so ask for the amps on the main switchgear before a tour. A plant that still works may already use its
+            power. {robots(need.kind) && `${robots(need.kind)} `}
             Sizes are measured from the roof, and some roofs cover more than one building. Pop Rocks can't tell which
             ones are for lease or sale.
           </p>
@@ -144,6 +146,9 @@ function told(f: Matches, need: Need) {
   const runs = !f.does
     ? `None likely has the ${mw(f.mw)} it takes on ${usual}.`
     : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
+  const filed = f.filed
+    ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a city permit or a yearly meter report.`
+    : "";
   const named = f.does - f.free,
     taken = named
       ? ` ${named === f.does ? (named === 1 ? "That one is" : "All of those are") : named === 1 ? "One of those is" : `${count(named)} of those are`} named as a company's plant, so ${named === 1 ? "it" : "they"} may already be in use.`
@@ -151,7 +156,7 @@ function told(f: Matches, need: Need) {
   const lease = f.lease
     ? ` ${f.does ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
     : "";
-  return tight(`${start}. ${runs}${taken}${lease}`);
+  return tight(`${start}. ${runs}${filed}${taken}${lease}`);
 }
 const all = (n: number, of: number) => (n === of ? (n === 1 ? "it" : "every one") : count(n));
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 import math
 import re
 
-from poprocks import buildings, comps, energy, power, scout, service, unfit, waits
-from poprocks.plants import KINDS, acres_needed, sized_by, why as why_mw
+from poprocks import buildings, comps, energy, power, records, scout, service, unfit, waits
+from poprocks.plants import KINDS, MARGIN, acres_needed, ask_mw, sized_by, why as why_mw
 from poprocks.sources import SOURCES, tag
 
 RULE = "Pop Rocks rule of thumb"
@@ -17,8 +17,8 @@ THIRSTY = {
 }
 
 
-def row(label, value, detail="", source="", flag=False) -> dict:
-    return {"label": label, "value": value, "detail": detail, "source": source, "flag": flag}
+def row(label, value, detail="", source="", flag=False, url="") -> dict:
+    return {"label": label, "value": value, "detail": detail, "source": source, "flag": flag, "url": url}
 
 
 def sub_name(s: dict) -> str:
@@ -388,7 +388,7 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
             "height": row["height"],
         },
         "service": {
-            **has,
+            **{k: v for k, v in has.items() if k != "record"},
             "ifs": [{"amps": round(i["amps"]), "share": i["share"], "says": percent(i["share"])} for i in ifs],
             "main": has.get("main"),
             "need_amps": round(need),
@@ -399,7 +399,8 @@ def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dic
             "share": share,
             "helped": plan["cases"]["both"]["share"],
             "says": percent(share),
-            "source": "" if has["known"] else guessed_from(row),
+            "source": rests_on(has, row),
+            "note": to_type(has, factory, filed=False),
             "plant": factory,
         },
         "outside": {
@@ -421,12 +422,14 @@ def building(
     ifs: list,
     plan: dict,
     others: list,
+    permits: list,
+    meter: dict | None,
     zoning: dict,
     flood: dict,
     drawing: dict,
 ):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
-    what someone typed in, or what a building its size usually gets."""
+    what someone typed in, what a city permit or its own meter says, or what a building its size usually gets."""
     told = powered(row, facts, plant, has, ifs, plan)
     kind, sqft, mw = plant["kind"], plant["sqft"], plant["mw"]
     util, volts, supply = facts["utility"], has["volts"], told["supply"]
@@ -436,15 +439,16 @@ def building(
     answer = asks(facts, plan, has, mw)
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
-    one = KINDS[kind]["one"]
+    sure = has["known"] or has["by"] == "permit"
+    one, told_by = KINDS[kind]["one"], recorded(permits, meter, row, kind)
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
     why = f"{known} {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need, has['amps'])}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
-    tight = share >= service.ALL and need > (0.9 if has["known"] else 0.8) * has["amps"]
+    tight = share >= service.ALL and need > (0.9 if sure else 0.8) * has["amps"]
     if plan["starved"]:
         why = f"{known} That looks too small even for the lights and forklifts of {floor}, so check the number or look for a second service."
     elif tight:
         why += " It only just fits" + (
-            ", with little left for a heat wave." if has["known"] else ", so get the real number before counting on it."
+            ", with little left for a heat wave." if sure else ", so get the real number before counting on it."
         )
     elif main and main["share"] > share + 0.005:
         rest = "all of it" if main["share"] >= service.ALL else percent(main["share"])
@@ -460,7 +464,8 @@ def building(
         "kind_name": KINDS[kind]["name"],
         "service": {
             **told["service"],
-            "like": comps.like(row["sqft"], factory),
+            "note": to_type(has, factory, filed=bool(permits)),
+            "like": comps.like(row["sqft"], factory) if has["by"] in ("size", "typed") else [],
             "tested": comps.tested(factory),
             "grown": plan["big_mw"] and grown(plan["need_mw"], volts),
         },
@@ -477,6 +482,7 @@ def building(
         "closest": None,
         "fixes": fixes(plan, has, answer, mw, facts["state"]),
         "others": sorted(others, key=lambda o: o["amps"]),
+        "record": {"title": "On record for this building", "rows": told_by} if told_by else None,
         "groups": [
             {"title": "The grid outside", "rows": outside_rows(facts, mw, supply, supply and supply["way"], answer)},
             {"title": "The building", "rows": inside_rows(row, zoning, flood)},
@@ -495,7 +501,9 @@ def building(
         "gaps": [
             {
                 "what": "The service it has",
-                "text": "No public map lists a building's amps. The main breaker or the switchgear nameplate says it, and so does the landlord's electrician.",
+                "text": "A permit says what the city approved, and service can change after it. The main breaker or the switchgear nameplate says what is there today."
+                if has["by"] == "permit"
+                else "No public map lists a building's amps. The main breaker or the switchgear nameplate says it, and so does the landlord's electrician.",
             },
             {
                 "what": "The local wires",
@@ -516,7 +524,7 @@ def building(
             for k in (
                 "buildings",
                 "addresses",
-                *(() if has["known"] else ("service",)),
+                *(("service",) if has["by"] == "size" else ()),
                 *sized_by(kind),
                 "substations",
                 "lines",
@@ -528,12 +536,36 @@ def building(
                 "rail",
                 "labor",
             )
-        ],
+        ]
+        + filed(permits, meter),
     }
 
 
-def guessed_from(row: dict) -> str:
+def rests_on(has: dict, row: dict) -> str:
+    """Where the amps come from, in a few words."""
+    if has["by"] == "typed":
+        return ""
+    if has["by"] == "permit":
+        return f"{has['record']['city']} permit {has['record']['number']}"
+    if has["by"] == "meter":
+        return f"What its meter showed in {has['record']['year']}, reported to {has['record']['to']['name']}"
     return MAKERS if buildings.is_factory(row) else HOSTS if row["sqft"] >= 200_000 else SCALED
+
+
+def to_type(has: dict, factory: bool, filed: bool) -> str:
+    """What to do about the amps box, right under it. `filed` when there are permits, but none for the whole building."""
+    if has["by"] == "typed":
+        return ""
+    nameplate = "is on the main switchgear, so type it when you have it"
+    if has["by"] == "permit":
+        return f"From {rests_on(has, {})}. What is there today {nameplate}."
+    if has["by"] == "meter":
+        return f"The least its meter leaves room for. The real number {nameplate}."
+    if filed:
+        return f"The permits further down don't say what the whole building has. The real number {nameplate}."
+    if factory:
+        return f"This is an average, and factories vary a lot. We found no public record of the real number, but it {nameplate}."
+    return f"We found no public record of this one. The real number {nameplate}."
 
 
 def usually(has: dict, row: dict, volts: float) -> str:
@@ -547,6 +579,13 @@ def usually(has: dict, row: dict, volts: float) -> str:
         return f"{'Your space' if main else 'It'} has {amps_(has['amps'])}."
     if main and main["known"]:
         told = f"The building has {amps_(whole)}"
+    elif has["by"] == "permit":
+        told = on_permit(has["record"], whole, volts)
+    elif has["by"] == "meter":
+        m = has["record"]
+        told = (
+            f"The {million(m['kwh'])} kWh its owner reported for {m['year']} takes a service of at least {amps_(whole)}"
+        )
     elif volts != service.VOLTS:
         told = f"A building this size would need about {amps_(whole)} at {volts:,.0f} volts to match the power it usually has"
     elif plant:
@@ -559,8 +598,91 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = f"Buildings this size usually have about {amps_(whole)}"
     if main:
         told += f". An even share of that for your space is about {amps_(service.said(has['amps']))}"
-    guessed = not (main and main["known"])
+    guessed = has["by"] == "size"
     return f"{told}.{ordinary if guessed and unfit.is_data_center(row) else ''}"
+
+
+def on_permit(p: dict, whole: float, volts: float) -> str:
+    """What the city approved, in its own amps and volts, and what that comes to at the volts on the page."""
+    when = f"A {p['year']} {p['city']}" if p["year"] else f"{'An' if p['city'][0] in 'AEIO' else 'A'} {p['city']}"
+    told = f"{when} permit gives this building {approved(p)}"
+    if not p["volts"]:
+        told += ". It leaves out the volts, so this takes the usual 480"
+    if (p["volts"] or service.VOLTS) != volts or p["count"] > 1:
+        told += f". That is {count_amps(whole)} at {volts:,.0f} volts"
+    return told
+
+
+def approved(p: dict) -> str:
+    """The service on a permit, as the city wrote it down."""
+    each = f"{p['count']} services of {count_amps(p['amps'])}" if p["count"] > 1 else count_amps(p["amps"])
+    return f"{each} at {p['volts']:,} volts" if p["volts"] else each
+
+
+def million(kwh: float) -> str:
+    return f"{kwh / 1e6:,.{0 if kwh >= 2e7 else 1}f} million" if kwh >= 1e6 else f"{kwh:,.0f}"
+
+
+COVERS = {
+    "building": "It is for the whole building.",
+    "part": "It is for one part of the building.",
+    "": "It doesn't say how much of the building this feeds.",
+}
+
+
+def recorded(permits: list, meter: dict | None, r: dict, kind: str) -> list[dict]:
+    """What public records say about this one building's electricity: the city's permits, and its own meter."""
+    rows = [
+        row(
+            f"Permit {p['number']}",
+            approved(p),
+            f"“{p['words'].strip()}” {COVERS[p['covers']]}",
+            f"{p['city']}, {p['year'] or 'undated'}",
+            url=p["url"],
+        )
+        for p in permits[:3]
+    ]
+    if meter:
+        mean = meter["kwh"] / records.HOURS
+        plant = ask_mw(kind, meter["sqft"]) / MARGIN / KINDS[kind]["swing"] * 1000
+        more = f" The report counts {meter['sqft']:,} square feet, so it takes in more than this outline."
+        rows.append(
+            row(
+                f"What its meter counted in {meter['year']}",
+                f"{million(meter['kwh'])} kWh",
+                f"That is about {mean:,.0f} kW around the clock, or {meter['kwh'] / meter['sqft']:,.0f} kWh a square foot. "
+                f"{KINDS[kind]['one'].capitalize()} on that much floor would average about {plant:,.0f} kW."
+                + (more if meter["sqft"] > 1.1 * r["sqft"] else ""),
+                f"Reported by the owner to {meter['to']['name']}",
+                url=meter["to"]["url"],
+            )
+        )
+    return rows
+
+
+def filed(permits: list, meter: dict | None) -> list[dict]:
+    """The same records as sources, each city once."""
+    cities = {
+        p["city"]: {
+            "short": f"{p['city']} permits",
+            "as_of": "Dec 2026",
+            "name": f"{p['city']} building and electrical permits",
+            "url": p["url"],
+        }
+        for p in permits
+    }
+    if not meter:
+        return [*cities.values()]
+    to, name = meter["to"], meter["to"]["name"].removeprefix("the ")
+    return [
+        *cities.values(),
+        {
+            "short": name,
+            "as_of": str(meter["year"]),
+            "name": f"{name}, yearly energy reports from owners of large buildings",
+            "url": to["url"],
+        },
+    ]
 
 
 def grown(mw: float, volts: float) -> str:
@@ -574,10 +696,19 @@ def grown(mw: float, volts: float) -> str:
     return name if volts == service.VOLTS else f"{name} at {service.VOLTS} volts"
 
 
+def holds(has: dict) -> str:
+    """How sure the amps are, as a verb. A tenant's even share of a real number is still a guess."""
+    if has["known"]:
+        return "has"
+    if has.get("main"):
+        return "likely has"
+    return {"permit": "has on its permit", "meter": "has at the least"}.get(has["by"], "likely has")
+
+
 def bigger(has: dict, mw: float) -> str:
     """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
     n = service.order(service.amps_for(mw))[0]
-    now = f"{has['amps']:,.0f} amps at {has['volts']:,.0f} volts it {'has' if has['known'] else 'likely has'}"
+    now = f"{has['amps']:,.0f} amps at {has['volts']:,.0f} volts it {holds(has)}"
     if has["volts"] > 600:
         return f"Ask the utility to raise the {now} to about {service.raised(mw, has['volts']):,}. The transformers after it may need to grow too."
     if n > service.MANY:
@@ -721,7 +852,8 @@ def questions(has: dict, part: bool, more: bool, mw: float, need: float) -> list
     ask = []
     if not has["known"]:
         where = "serve this space" if part else "are on the main switchgear"
-        ask.append(f"For the landlord: how many amps {where}, and at what volts?")
+        still = f" The city's permit says {count_amps(has['amps'])}." if has["by"] == "permit" and not part else ""
+        ask.append(f"For the landlord: how many amps {where}, and at what volts?{still}")
     ask += [
         "For the landlord: is any of that power promised to another tenant?",
         "For the landlord: what was the highest demand on the last twelve power bills, in kW?",
