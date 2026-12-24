@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from poprocks import energy, power, scout
-from poprocks.plants import KINDS, acres_needed, why
+from poprocks import buildings, energy, power, scout, service
+from poprocks.plants import KINDS, acres_needed, why as why_mw
 from poprocks.sources import SOURCES, tag
 
 RULE = "Pop Rocks rule of thumb"
@@ -64,7 +64,7 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
         ],
         "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
         if plant["own_mw"]
-        else why(kind),
+        else why_mw(kind),
         "call": call(facts, supply, mw),
         "gaps": gaps(kind, zoning, flood),
         "energy": energy.plan(kind, sqft, sun, air, util["cents"], mw),
@@ -308,3 +308,203 @@ def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
             "text": "None of these are checked. USGS maps the shaking, and an environmental survey finds the rest.",
         },
     ]
+
+
+# ---------- a building that already stands ----------
+
+HOSTS = "Hines, on what warehouses were built with"
+
+
+def percent(share: float) -> str:
+    return "All" if share > 0.994 else "None" if share < 0.01 else f"{100 * share:.0f}%"
+
+
+def amps(a: float) -> str:
+    return f"{round(a, -1) if a < 1000 else round(a, -2):,.0f} amps"
+
+
+def gear(a: float) -> str:
+    """The service to ask for, in the sizes it is sold in."""
+    n, size = service.order(a)
+    return f"{size:,} amps" if n == 1 else f"{n} services of {size:,} amps" if n <= 6 else "its own feed at higher voltage"
+
+
+def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others: list, zoning: dict, flood: dict, drawing: dict):
+    """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
+    what someone typed in, or what a building its size usually gets."""
+    kind, sqft, mw = plant["kind"], plant["sqft"], plant["mw"]
+    grid, util, volts = facts["grid"], facts["utility"], has["volts"]
+    share, helped = plan["cases"]["grid"]["share"], plan["cases"]["both"]["share"]
+    need = service.amps_for(plan["need_mw"], volts)
+    short = max(0.0, need - has["amps"])
+    supply = power.source(grid, mw)
+    way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
+    answer = power.answer(grid, mw)
+    where = ", ".join(p for p in (row["city"], row["state"]) if p)
+    known = f"{'It has' if has['known'] else 'Buildings this size usually have about'} {has['amps']:,.0f} amps"
+    one = KINDS[kind]["one"]
+    why = f"{known}. {one[0].upper()}{one[1:]} on the whole floor takes about {amps(need)} at {volts:.0f} volts."
+    return {
+        "id": None,
+        "lon": row["lon"],
+        "lat": row["lat"],
+        "name": buildings.title(row),
+        "place": f"{where} {row['zip'] or ''}".strip(),
+        "county": facts["county"],
+        "state": facts["state"],
+        **plant,
+        "kind_name": KINDS[kind]["name"],
+        "building": {
+            "sqft": sqft,
+            "use": row["use"],
+            "name": row["name"] if row["address"] else "",
+            "height": row["height"],
+        },
+        "service": {
+            **has,
+            "usual": service.usual_amps(sqft),
+            "need_amps": round(need),
+            "short_amps": round(short),
+            "ask_for": gear(need),
+            "cap_mw": round(plan["cap_mw"], 3),
+            "share": share,
+            "helped": helped,
+            "says": percent(share),
+            "source": "" if has["known"] else HOSTS,
+        },
+        "answer": {
+            "level": "yes" if share > 0.994 else "maybe" if share >= 0.3 else "no",
+            "label": percent(share),
+            "why": why,
+            "basis": "rule",
+            "reach_mw": 0,
+            "source": "",
+        },
+        "score": round(100 * share),
+        "parts": [],
+        "closest": None,
+        "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
+        "fixes": fixes(plan, has, need, short, answer, mw),
+        "others": sorted(others, key=lambda o: o["amps"]),
+        "groups": [
+            {"title": "The grid outside", "rows": outside_rows(facts, mw, supply, way, answer)},
+            {"title": "The building", "rows": inside_rows(row, zoning, flood)},
+            {"title": "People and freight", "rows": other_rows(facts)},
+        ],
+        "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
+        if plant["own_mw"]
+        else why_mw(kind),
+        "call": {
+            "utility": util["name"],
+            "sure": util["sure"],
+            "others": util["others"],
+            "desk": "new service or load desk",
+            "ask": questions(row, has, need, short, mw),
+        },
+        "gaps": [
+            {
+                "what": "The service it has",
+                "text": "No public map lists a building's amps. The main breaker or the switchgear nameplate says it, and so does the landlord's electrician.",
+            },
+            {
+                "what": "The local wires",
+                "text": "The street lines and transformers that feed it aren't mapped here. Only the utility knows what they have left.",
+            },
+            {
+                "what": "The floor and the roof",
+                "text": "Clear height, slab strength and what the roof can carry aren't on any national map. A site visit settles all of them.",
+            },
+            {"what": "Who owns it", "text": "Pop Rocks doesn't track owners, tenants or listings."},
+            *([] if zoning["known"] else [{"what": "Zoning", "text": zoning["text"]}]),
+            *([] if flood["known"] else [{"what": "Flood risk", "text": flood["text"]}]),
+        ],
+        "energy": plan,
+        **drawing,
+        "sources": [
+            SOURCES[k]
+            for k in (
+                "buildings",
+                "addresses",
+                *(() if has["known"] else ("service",)),
+                *(("cells", "cell_split") if kind == "cells" else ("mecs",)),
+                "substations",
+                "lines",
+                "plants",
+                "price",
+                "sun",
+                "clock",
+                "highways",
+                "rail",
+                "labor",
+            )
+        ],
+    }
+
+
+def fixes(plan: dict, has: dict, need: float, short: float, answer: dict, mw: float) -> list[dict]:
+    """What would power the rest of the floor, and how far each way gets."""
+    if not short:
+        return []
+    cases = plan["cases"]
+    solar, battery = power.fmt_mw(plan["solar_mwp"]), f"{plan['battery_mwh']:.0f} MWh"
+    return [
+        {
+            "what": "Use the roof and a battery",
+            "share": cases["both"]["share"],
+            "text": f"{solar} of solar and a {battery} battery take the floor from {percent(cases['grid']['share'])} to {percent(cases['both']['share'])}, without asking the utility for more.",
+        },
+        {
+            "what": "Get a bigger service",
+            "share": 1,
+            "text": f"Ask for {gear(need)}, about {amps(short)} more than it {'has' if has['known'] else 'likely has'}. "
+            f"Can the grid outside bring {power.fmt_mw(mw)}? {power.LEVELS[answer['level']]}. {answer['why']}",
+        },
+    ]
+
+
+def outside_rows(facts: dict, mw: float, supply, way, answer) -> list[dict]:
+    rows = [
+        row(
+            f"Can it bring {power.fmt_mw(mw)}?",
+            power.LEVELS[answer["level"]],
+            answer["why"],
+            facts["grid"]["spare"]["source"]
+            if answer["basis"] == "utility"
+            else f"{RULE}, from {tag('substations')} and {tag('lines')}",
+            flag=answer["level"] == "no",
+        )
+    ]
+    skip = {"Would plug in at", "Closest it could plug in", "Backup source"}
+    if supply:
+        rows.append(row("Closest substation that suits it", f"{power.fmt_mi(supply['mi'])} {way}", sub_name(supply), tag("substations")))
+    return rows + [r for r in grid_rows(facts, mw, supply, way, answer["level"]) if r["label"] not in skip]
+
+
+def inside_rows(r: dict, zoning: dict, flood: dict) -> list[dict]:
+    out = [
+        row("Footprint", f"{r['sqft']:,} square feet", "Measured from its outline. Upper floors and mezzanines aren't counted.", tag("buildings")),
+        row(
+            "Height",
+            f"{r['height'] * 3.281:.0f} feet" if r["height"] else "Not mapped",
+            "To the roof. Clear height inside is less." if r["height"] else "The blueprint draws an ordinary 32 feet.",
+            tag("buildings") if r["height"] else "",
+        ),
+        row("Marked on the map as", r["use"] or "Not marked", "", tag("buildings") if r["use"] else ""),
+    ]
+    if zoning["known"]:
+        out.append(row("Zoning for a factory", zoning["verdict"], zoning["text"], zoning["source"], flag=not zoning["good"]))
+    if flood["known"]:
+        out.append(row("Flood risk", flood["verdict"], flood["text"], tag("flood"), flag=not flood["good"]))
+    return out
+
+
+def questions(r: dict, has: dict, need: float, short: float, mw: float) -> list[str]:
+    ask = [] if has["known"] else ["For the landlord: what are the amps and volts on the main switchgear, and is any of it promised to another tenant?"]
+    ask.append("For the landlord: what was the highest demand on the last twelve power bills, in kW?")
+    if short:
+        ask += [
+            f"For the utility: can the lines on this street carry {power.fmt_mw(mw)} at this address, and what is the earliest date?",
+            "For the utility: who pays for the transformer and the line work, and does the building have to go dark for the switch?",
+        ]
+    ask.append("For an electrician: is there room for new switchgear, and what is the delivery time on it today?")
+    return ask

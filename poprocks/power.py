@@ -39,6 +39,17 @@ def mid_fits(grid: dict, mw: float) -> bool:
     return bool(mid and mid["mi"] <= 2 and (mw <= 100 or second))
 
 
+def plants_for(mw: float) -> float:
+    """MW of power plants that should stand within 25 miles before a big load counts as a likely yes."""
+    return max(1000, 10 * mw)
+
+
+def strong(grid: dict, mw: float) -> bool:
+    """A 220 kV substation next door with plenty made around it. Past 100 MW it takes a second one as well."""
+    big, second = grid["subs"].get("220"), (grid.get("second") or {}).get("220")
+    return bool(big and big["mi"] <= 2 and grid["gen_mw"] >= plants_for(mw) and (mw <= 100 or second))
+
+
 def supply(grid: dict, mw: float) -> dict | None:
     """The closest substation that suits the load, not the strongest one around."""
     return grid["subs"].get(plug(grid, mw))
@@ -51,6 +62,8 @@ def hookup(grid: dict, mw: float) -> str | None:
     ehv = grid["line345"]
     if suits and mw > BIG_MW and ehv and ehv["mi"] < suits["mi"]:
         return None  # the line passing by is closer
+    if LOCAL_MW / 2 < mw <= MID_MW and strong(grid, mw) and not (suits and suits["mi"] <= 3):
+        return "220"
     if suits and suits["mi"] <= 8:
         return step
     if unmapped(near, mw):
@@ -89,10 +102,18 @@ def fmt_mi(mi: float) -> str:
 def fmt_mw(mw: float) -> str:
     if mw >= 1000:
         return f"{mw / 1000:.1f} GW"
+    if mw < 0.995:
+        return f"{round(mw * 1000, -1):.0f} kW"
     return f"{mw:.1f} MW".replace(".0 ", " ") if mw < 20 else f"{mw:.0f} MW"
 
 
 def by_rule(grid: dict, mw: float) -> tuple[str, str]:
+    """The estimate for a load this size. Ground that can feed a bigger one can feed this one too."""
+    tries = [rule_at(grid, size) for size in (mw, *(s + 0.1 for s in (5, LOCAL_MW, MID_MW) if s >= mw))]
+    return max(tries, key=lambda t: RANK[t[0]])  # the first of the best
+
+
+def rule_at(grid: dict, mw: float) -> tuple[str, str]:
     subs, hv, ehv = grid["subs"], grid["line220"], grid["line345"]
     sub = subs.get(step_for(mw))
     mi = sub["mi"] if sub else math.inf
@@ -115,8 +136,10 @@ def by_rule(grid: dict, mw: float) -> tuple[str, str]:
     if mw <= MID_MW:
         if mi <= 3:
             return "yes", f"{kv_text(sub)}, the usual way to feed a load this size."
-        if mi <= 5:
+        if mi <= 5 and not strong(grid, mw):
             return "maybe", f"{kv_text(sub)}, a little far for a load this size."
+        if strong(grid, mw):
+            return "yes", f"{kv_text(big)}, strong enough for far more. The plant may need its own transformer to step it down."
         near = subs.get("any")
         if unmapped(near, mw):
             return "maybe", f"A substation is {fmt_mi(near['mi'])} away, but its voltage isn't on the public map."
@@ -126,14 +149,14 @@ def by_rule(grid: dict, mw: float) -> tuple[str, str]:
             return "maybe", f"{line_text(hv)}, but it would need a new substation to tap it."
         return "no", f"No {60 if mw <= LOCAL_MW else 100} kV or stronger substation is within 5 miles."
     if mw <= BIG_MW:
-        line = ehv if ehv and ehv["mi"] <= 2 and ehv["mi"] < mi else None
-        if mi <= 2 or line:
-            what, near = line_text(line) if line else kv_text(sub), supply(grid, mw)
-            if line and near and near["mi"] <= 5:
-                what += f" and a {near['kv']:.0f} kV substation {fmt_mi(near['mi'])}"
-            if grid["gen_mw"] >= 1000:
-                return "yes", f"{what}, with {fmt_mw(grid['gen_mw'])} of power plants within 25 miles."
-            return "maybe", f"{what}, but little power is made nearby."
+        if strong(grid, mw):
+            return "yes", f"{kv_text(sub)}, with {fmt_mw(grid['gen_mw'])} of power plants within 25 miles."
+        if mi <= 2 and grid["gen_mw"] < plants_for(mw):
+            return "maybe", f"{kv_text(sub)}, but not enough power is made nearby to be sure of {fmt_mw(mw)}."
+        if mi <= 2:
+            return "maybe", f"{kv_text(sub)}, but a load this big wants a second one to lean on, and none is mapped close by."
+        if ehv and ehv["mi"] <= 2:
+            return "maybe", f"{line_text(ehv)}, but it would need a new substation to tap it."
         if mi <= 5:
             return "maybe", f"{kv_text(sub)}, but a load this big wants it closer."
         if mid_fits(grid, mw):

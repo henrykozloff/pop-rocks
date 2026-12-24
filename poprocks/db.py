@@ -75,6 +75,9 @@ saved = Table(
     Column("own_mw", Boolean),
     Column("score", Integer),
     Column("level", String),
+    Column("building", Boolean),
+    Column("amps", Float),
+    Column("volts", Float),
 )
 
 

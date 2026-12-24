@@ -26,6 +26,8 @@ Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]
 Sqft = Annotated[int, Field(gt=0, le=10**9)]
+Amps = Annotated[float, Field(ge=50, le=100_000, allow_inf_nan=False)]
+Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 
@@ -40,6 +42,9 @@ class Save(BaseModel):
     own_mw: bool = False
     score: int = Field(ge=0, le=100)
     level: str = Field(max_length=10)
+    building: bool = False  # one that already stands, and not open land
+    amps: Amps | None = None  # its service, when someone typed it in
+    volts: Volts | None = None
 
 
 class Plan(BaseModel):
@@ -137,6 +142,8 @@ def create(web: Path = WEB) -> FastAPI:
             "wait": WAIT,
             "plants": plants.catalog(),
             "default": plants.DEFAULT,
+            "indoors": plants.DEFAULT_INDOORS,
+            "buildings": len(engine.buildings),
             "min_sqft": plants.MIN_SQFT,
             "max_sqft": plants.MAX_SQFT,
             "sites": len(engine.sites),
@@ -171,6 +178,29 @@ def create(web: Path = WEB) -> FastAPI:
         except KeyError:
             raise HTTPException(404, "That site isn't on the list any more. Run the search again.")
 
+    @app.get("/api/building")
+    def building(lon: Lon, lat: Lat, plan: PlanQ, amps: Amps | None = None, volts: Volts | None = None):
+        """The building at a spot, and how much automation its power can run."""
+        return engine.building(lon, lat, plan.kind, plan.mw, amps, volts)
+
+    @app.get("/api/buildings")
+    def buildings(west: Lon, south: Lat, east: Lon, north: Lat):
+        """The outlines in view, once the map is close enough to see one."""
+        return engine.buildings.in_view(west, south, east, north)
+
+    @app.get("/api/skyline")
+    def skyline(kind: str = plants.DEFAULT_INDOORS):
+        """The country's industrial floor, and how much of it could run one kind of automation as it stands."""
+        return engine.skyline(kind)
+
+    @app.get("/api/buildings.bin")
+    def dots():
+        return Response(engine.dots(), media_type="application/octet-stream")
+
+    @app.get("/api/lit.bin")
+    def lit(kind: str = plants.DEFAULT_INDOORS):
+        return Response(engine.lit(kind), media_type="application/octet-stream")
+
     @app.get("/api/place")
     def place(lon: Lon, lat: Lat):
         """What to call a spot someone clicked, in the same words the report will use."""
@@ -179,7 +209,7 @@ def create(web: Path = WEB) -> FastAPI:
 
     @app.get("/api/search")
     def search(q: str = Query("", max_length=120)):
-        return engine.places.search(q)
+        return engine.search(q)
 
     @app.get("/api/saved")
     def list_saved():

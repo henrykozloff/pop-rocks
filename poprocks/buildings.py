@@ -1,0 +1,192 @@
+"""Every big building in the lower 48 that could hold automation: its real outline, its size and its address.
+The list is data/buildings.db, made by scripts/build_buildings.py from Overture Maps."""
+
+from __future__ import annotations
+
+import math
+import re
+from pathlib import Path
+
+import numpy as np
+import shapely
+from sqlalchemy import Column, Float, Integer, LargeBinary, MetaData, String, Table, select
+
+from poprocks.around import M_PER_DEG
+from poprocks.db import ROOT, open_db
+
+BUILDINGS_DB = ROOT / "data" / "buildings.db"
+CLOSE = 60  # meters: how near a click has to land
+SHORT = {
+    "street": "st",
+    "avenue": "ave",
+    "av": "ave",
+    "road": "rd",
+    "boulevard": "blvd",
+    "drive": "dr",
+    "parkway": "pkwy",
+    "pky": "pkwy",
+    "highway": "hwy",
+    "lane": "ln",
+    "court": "ct",
+    "place": "pl",
+    "circle": "cir",
+    "terrace": "ter",
+    "trail": "trl",
+    "expressway": "expy",
+    "freeway": "fwy",
+    "turnpike": "tpke",
+    "square": "sq",
+    "north": "n",
+    "south": "s",
+    "east": "e",
+    "west": "w",
+    "northeast": "ne",
+    "northwest": "nw",
+    "southeast": "se",
+    "southwest": "sw",
+    "saint": "st",
+    "fort": "ft",
+    "mount": "mt",
+}
+
+tables = MetaData()
+buildings = Table(
+    "buildings",
+    tables,
+    Column("id", Integer, primary_key=True),  # its place in the list, which the map's file shares
+    Column("lon", Float),
+    Column("lat", Float),
+    Column("sqft", Integer),  # of ground it covers
+    Column("use", String),  # what the map says it is, or empty
+    Column("name", String),
+    Column("address", String),  # "1200 Main St"
+    Column("city", String),
+    Column("state", String),
+    Column("zip", String),
+    Column("height", Float),  # meters, or empty
+    Column("shape", LargeBinary),  # its corners, in tenths of a meter east and south of lon and lat
+    Column("number", String, index=True),  # the house number, which is how an address gets found
+    Column("name_key", String, index=True),
+)
+
+
+def key(text: str) -> str:
+    """ "1200 North Main Street, Suite 4" and "1200 n main st" read the same."""
+    words = re.sub(r"[^a-z0-9 ]+", " ", re.sub(r"[.'’]", "", text.lower())).split()
+    return " ".join(SHORT.get(w, w) for w in words)
+
+
+def pack(corners: np.ndarray) -> bytes:
+    return np.round(corners * 10).astype("<i2").tobytes()
+
+
+def unpack(shape: bytes) -> np.ndarray:
+    return np.frombuffer(shape, "<i2").reshape(-1, 2) / 10
+
+
+class Buildings:
+    def __init__(self, path: Path = BUILDINGS_DB):
+        self.engine = open_db(path, tables) if path.exists() else None
+        rows = self._rows(select(buildings.c.lon, buildings.c.lat, buildings.c.sqft).order_by(buildings.c.id))
+        self.lon, self.lat, self.sqft = (np.array([r[k] for r in rows], float) for k in ("lon", "lat", "sqft"))
+
+    def __len__(self):
+        return len(self.lon)
+
+    def _rows(self, query) -> list[dict]:
+        if not self.engine:
+            return []
+        with self.engine.connect() as conn:
+            return [dict(r) for r in conn.execute(query).mappings()]
+
+    def near(self, lon: float, lat: float, meters: float) -> np.ndarray:
+        """The ids of the buildings whose middles are in the square around a spot, closest first."""
+        x = np.abs(self.lon - lon) * M_PER_DEG * math.cos(math.radians(lat))
+        y = np.abs(self.lat - lat) * M_PER_DEG
+        ids = np.nonzero((x < meters) & (y < meters))[0]
+        return ids[np.hypot(x[ids], y[ids]).argsort()]
+
+    def get(self, ids) -> list[dict]:
+        ids = [int(i) for i in ids]
+        by_id = {r["id"]: r for r in self._rows(select(buildings).where(buildings.c.id.in_(ids)))}
+        return [by_id[i] for i in ids]
+
+    def outline(self, row: dict, lon: float, lat: float) -> shapely.Polygon:
+        """A building's walls in meters east and south of any spot."""
+        x = (row["lon"] - lon) * M_PER_DEG * math.cos(math.radians(lat))
+        z = (lat - row["lat"]) * M_PER_DEG
+        return shapely.Polygon(unpack(row["shape"]) + (x, z))
+
+    def at(self, lon: float, lat: float) -> dict | None:
+        """The building someone pointed at: the one they are inside, or the closest within a short walk."""
+        here, best = shapely.Point(0, 0), None
+        for row in self.get(self.near(lon, lat, 900)[:60]):
+            away = self.outline(row, lon, lat).distance(here)
+            if away <= CLOSE and (best is None or away < best[0]):
+                best = (away, row)
+        return best and best[1]
+
+    def in_view(self, west: float, south: float, east: float, north: float, limit: int = 1500) -> list[dict]:
+        """The outlines on a piece of the map, biggest first, as corners in degrees."""
+        ids = np.nonzero((self.lon > west) & (self.lon < east) & (self.lat > south) & (self.lat < north))[0]
+        out = []
+        for r in self.get(ids[self.sqft[ids].argsort()[::-1][:limit]]):
+            corners = unpack(r["shape"]) / M_PER_DEG
+            lon, lat = r["lon"] + corners[:, 0] / math.cos(math.radians(r["lat"])), r["lat"] - corners[:, 1]
+            out.append(
+                {
+                    "id": r["id"],
+                    "name": title(r),
+                    "sqft": r["sqft"],
+                    "lon": r["lon"],
+                    "lat": r["lat"],
+                    "at": np.round(np.column_stack([lon, lat]), 6).ravel().tolist(),
+                }
+            )
+        return out
+
+    def search(self, query: str, limit: int = 6) -> list[dict]:
+        """Buildings by street address, or by the name on them."""
+        words = key(query).split()
+        words = [w for w in words if w not in ("usa", "us")]
+        if not words or len(" ".join(words)) < 4:
+            return []
+        c = buildings.c
+        if words[0][0].isdigit() and len(words) > 1:
+            found = self._rows(select(buildings).where(c.number == words[0]))
+            # The last word may still be half typed, and a ZIP or town can be missing from the map
+            score = lambda r: matches(words[1:], key(f"{r['address']} {r['city']} {r['state']} {r['zip']}").split()[1:])
+            found = [(s, r) for r in found if (s := score(r))]
+        else:
+            start = " ".join(words)
+            found = [
+                (1, r)
+                for r in self._rows(
+                    select(buildings).where(c.name_key >= start, c.name_key < start + "~").limit(200)
+                )
+            ]
+        found.sort(key=lambda f: (-f[0], -f[1]["sqft"]))
+        return [
+            {
+                "kind": "building",
+                "label": ", ".join(p for p in (title(r), r["city"], r["state"]) if p),
+                "sub": f"{r['sqft']:,} sq ft",
+                "lon": r["lon"],
+                "lat": r["lat"],
+            }
+            for _, r in found[:limit]
+        ]
+
+
+def matches(typed: list[str], real: list[str]) -> float:
+    """0 when it isn't the one, more the better it fits. The street itself has to be right."""
+    if not typed:
+        return 0
+    hits = [any(w == r or (i == len(typed) - 1 and r.startswith(w)) for r in real) for i, w in enumerate(typed)]
+    street = next((i for i, w in enumerate(typed) if len(w) > 2 and w not in SHORT.values()), 0)
+    return sum(hits) / len(typed) if hits[street] and sum(hits) >= 0.6 * len(typed) else 0
+
+
+def title(row: dict) -> str:
+    """What to call it: its address, or the name on the map, or neither."""
+    return row["address"] or row["name"] or "Building with no address on the map"

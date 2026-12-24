@@ -64,6 +64,18 @@ SOURCES = {
         "https://github.com/jannikmi/timezonefinder",
     ),
     "buildings": _s("Overture Maps", "Dec 2026", "Overture Maps buildings", "https://overturemaps.org/"),
+    "addresses": _s(
+        "Overture Maps",
+        "Dec 2026",
+        "Overture Maps addresses, from OpenAddresses and the National Address Database",
+        "https://overturemaps.org/",
+    ),
+    "service": _s(
+        "Hines",
+        "2026",
+        "Hines on what electrical service US warehouses were built with",
+        "https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power",
+    ),
     "cells": _s(
         "Battery plants",
         "2023",

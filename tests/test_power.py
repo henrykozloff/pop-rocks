@@ -35,7 +35,7 @@ def test_an_empty_grid_is_unlikely():
     assert power.reach(nothing) == 0
 
 
-@pytest.mark.parametrize("mw, text", [(0.4, "0.4 MW"), (6, "6 MW"), (24.4, "24 MW"), (1500, "1.5 GW")])
+@pytest.mark.parametrize("mw, text", [(0.4, "400 kW"), (6, "6 MW"), (24.4, "24 MW"), (1500, "1.5 GW")])
 def test_megawatts_read_well(mw, text):
     assert power.fmt_mw(mw) == text
 
@@ -59,10 +59,19 @@ def test_more_than_100_mw_at_138_kv_wants_a_second_substation(grid):
     assert power.answer(grid, 130)["level"] == "maybe"
 
 
+def test_a_bigger_plant_never_gets_a_better_answer(engine):
+    """On every real site, with no published number in the way."""
+    sizes = (0.5, 2, 5, 6, 10, 11, 20, 50, 51, 77, 100, 101, 150, 300, 301, 600)
+    for s in engine.sites[::7]:
+        grid = {**s["grid"], "spare": None}
+        ranks = [power.RANK[power.answer(grid, mw)["level"]] for mw in sizes]
+        assert ranks == sorted(ranks, reverse=True), s["name"]
+
+
 def test_a_big_line_can_be_tapped_when_no_substation_suits(grid):
     grid["subs"].update({"220": None, "100": None, "345": None})
     grid["line345"] = {"mi": 1.7, "kv": 345, "lon": -111.2, "lat": 39.8}
-    assert power.answer(grid, 77)["level"] == "yes" and power.supply(grid, 77) is None
+    assert power.answer(grid, 77)["level"] == "maybe" and power.supply(grid, 77) is None
     assert power.source(grid, 77)["tap"] and power.source(grid, 77)["mi"] == 1.7
 
 
@@ -71,13 +80,16 @@ def test_a_small_plant_next_to_the_backbone_is_told_so(grid, mw):
     """With only a 230 kV substation close by, no size gets told that nothing is there."""
     grid["subs"].update({"any": {"mi": 9.0, "kv": 69}, "60": None, "100": None})
     got = power.answer(grid, mw)
-    assert got["level"] == "maybe" and "230 kV" in got["why"]
+    assert got["level"] == "yes" and "230 kV" in got["why"] and "transformer" in got["why"]
+    assert power.answer({**grid, "gen_mw": 200}, mw)["level"] == "maybe"
     assert power.source(grid, mw)["kv"] == 230
 
 
 def test_reach_only_grows_from_a_likely_yes(grid):
-    assert power.reach(grid, 77) == 300
-    grid["subs"].update({"any": {"mi": 9.0, "kv": 69}, "60": None, "100": None})
+    assert power.reach(grid, 77) == 100  # past that it takes a second substation
+    grid["second"] = {"220": {"mi": 3.0, "kv": 230}}
+    assert power.reach(grid, 77) == 200  # and past that, more power plants than stand around here
+    grid["subs"].update({"any": {"mi": 9.0, "kv": 69}, "60": None, "100": None, "220": {"mi": 2.6, "kv": 230}})
     assert power.answer(grid, 15)["level"] == "maybe" and power.reach(grid, 15) == 0
 
 

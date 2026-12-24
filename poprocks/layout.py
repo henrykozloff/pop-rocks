@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import shapely
 
 from poprocks.energy import PANEL, ROOF_SHARE
 from poprocks.plants import KINDS, SQM_PER_SQFT
@@ -213,3 +214,160 @@ def plan(kind: str, sqft: float) -> dict:
         "docks": {"in": dock(-1), "out": dock(1)},
         "solar": {"share": ROOF_SHARE, "panel": PANEL},
     }
+
+
+# ---------- a building that already stands ----------
+
+
+def square_up(outline: shapely.Polygon) -> tuple[shapely.Polygon, float]:
+    """The outline turned so its long side runs along x, and the turn that puts it back, in degrees."""
+    box = shapely.minimum_rotated_rectangle(outline)
+    c = shapely.get_coordinates(box)
+    long = max((c[1] - c[0], c[2] - c[1]), key=lambda s: math.hypot(*s)) if len(c) > 3 else np.array([1.0, 0.0])
+    turn = -math.degrees(math.atan2(long[1], long[0]))
+    return spin(outline, -turn), turn
+
+
+def spin(shape, turn: float):
+    """Turns a shape around the middle the way three.js turns a group about its y axis."""
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    return shapely.transform(shape, lambda p: np.column_stack([p[:, 0] * c + p[:, 1] * s, p[:, 1] * c - p[:, 0] * s]))
+
+
+def runs(shape, x: float) -> list[list[float]]:
+    """Where a line across the building at x is indoors: pairs of z, back to front."""
+    z0, z1 = shape.bounds[1] - 1, shape.bounds[3] + 1
+    cut = shape.intersection(shapely.LineString([(x, z0), (x, z1)]))
+    parts = [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "LineString" and g.length > 1]
+    return sorted([round(g.bounds[1], 1), round(g.bounds[3], 1)] for g in parts)
+
+
+def fit(kind: str, outline: shapely.Polygon, height: float, neighbors: list, supply, need_mw: float, battery_mwh: float):
+    """A floor plan inside a real building's walls. The walls are real. What stands between them is an example.
+    Returns the plan and how far to turn it, with the power yard on the clearer long side."""
+    shape, turn = square_up(outline)
+    k = KINDS[kind]
+    x0, z0, x1, z1 = shape.bounds
+    trucks = [spin(n, -turn) for n in neighbors]
+    pads = max(1, min(6, math.ceil(need_mw / 2.5)))
+    cans = max(2, min(24, math.ceil(battery_mwh / 1.5)))
+    yard = {"w": 8 * pads + 4, "d": 10}
+    store = {"w": 8 * math.ceil(cans / 2) + 2, "d": 14}
+    wide = yard["w"] + 8 + store["w"]
+    toward = spin(shapely.Point(supply), -turn) if supply else None
+
+    # Try the power yard all along both long sides, and keep the spot with the most room
+    best = None
+    for side in (-1, 1):
+        for at in np.linspace(x0 + wide / 2, x1 - wide / 2, 9) if x1 - x0 > wide else [(x0 + x1) / 2]:
+            near = runs(shape, at) or [[z0, z1]]
+            wall = near[0][0] if side < 0 else near[-1][1]
+            z = wall + side * 16
+            spot = shapely.box(at - wide / 2, z - 8, at + wide / 2, z + 8)
+            hit = spot.intersection(shape).area + sum(spot.intersection(n).area for n in trucks)
+            far = math.hypot(at - toward.x, z - toward.y) if toward else 0
+            cost = hit * 50 + abs(at - (x0 + x1) / 2) + far * 0.02
+            if best is None or cost < best[0]:
+                best = (cost, side, at, z)
+    _, side, at, z = best
+    if side > 0:  # the drawing always keeps its yard at the back, so turn the whole thing around instead
+        shape, turn, at, z = spin(shape, 180), turn + 180, -at, -z
+        x0, z0, x1, z1 = shape.bounds
+    left = at - wide / 2
+    substation = {"x": round(left + yard["w"] / 2, 1), "z": round(z, 1), **yard, "pads": pads}
+    battery = {"x": round(left + wide - store["w"] / 2, 1), "z": round(z, 1), **store, "cans": cans}
+
+    # Stages take their share of the real floor, whatever its shape
+    steps = np.linspace(x0, x1, 240)
+    depth = np.array([sum(b - a for a, b in runs(shape, x)) for x in (steps[:-1] + steps[1:]) / 2])
+    filled = np.r_[0, np.cumsum(depth)] / max(depth.sum(), 1e-9)
+    edges = np.interp(np.cumsum([0, *(s[2] for s in k["stages"])]), filled, steps)
+    inside = shapely.buffer(shape, -4)
+    shapely.prepare(inside)
+    on_floor = {}
+    for _, _, share, system in k["stages"]:
+        on_floor[system] = on_floor.get(system, 0) + share
+    budget = MAX_THINGS // len(k["stages"]) * (x1 - x0) * (z1 - z0) / shape.area
+    stages = []
+    for (name, thing, share, system), a, b in zip(k["stages"], edges[:-1], edges[1:]):
+        t = THINGS[thing]
+        tall = min(t["h"], height - 1.5)
+        spots = fill(thing, a, b, z1 - z0, budget)
+        mid = (z0 + z1) / 2
+        half_w, half_d = t["w"] / 2, t["d"] / 2
+        ok = [
+            [x, round(z + mid, 1)]
+            for x, z in spots
+            if inside.contains(shapely.box(x - half_w, z + mid - half_d, x + half_w, z + mid + half_d))
+        ]
+        stages.append(
+            {
+                "name": name,
+                "thing": thing,
+                "system": system,
+                "x0": round(a, 1),
+                "x1": round(b, 1),
+                "share": round(share / on_floor[system], 3),
+                "size": [t["w"], round(tall, 1), t["d"]],
+                "at": ok,
+                "wall": runs(shape, a) if stages else [],
+                "front": (runs(shape, (a + b) / 2) or [[z0, z1]])[-1][1],
+            }
+        )
+
+    # The main run follows the back wall from the yard, then drops down the middle of each stage
+    top = round(height - 1.2, 1)
+    back = lambda x: round((runs(shape, x) or [[z0, z1]])[0][0] + 3, 1)
+    mids = [round((s["x0"] + s["x1"]) / 2, 1) for s in stages]
+    start = [[substation["x"], 3, substation["z"]], [substation["x"], top, back(substation["x"])]]
+
+    def run(x: float, y: float) -> list[list[float]]:
+        way = sorted((m for m in mids if min(x, substation["x"]) < m < max(x, substation["x"])), reverse=x < substation["x"])
+        path, last = [list(p) for p in start], start[-1][2]
+        path[-1][1] = y
+        for m in [*way, x]:
+            if back(m) != last:  # the wall steps in or out, so the run turns two corners
+                bend = round((path[-1][0] + m) / 2, 1)
+                path += [[bend, y, last], [bend, y, back(m)]]
+                last = back(m)
+            path.append([m, y, last])
+        return path
+
+    feeds = [
+        {
+            "system": s["system"],
+            "share": s["share"],
+            "to": s["name"],
+            "path": [*run(m, top), [m, top, round(s["front"] - 6, 1)]],
+        }
+        for s, m in zip(stages, mids)
+    ]
+    for system in ("cold", "process"):
+        if system not in on_floor:
+            feeds.append({"system": system, "share": 1, "to": stages[1]["name"], "path": feeds[1]["path"]})
+    ends = (round(x0 + 8, 1), round(x1 - 8, 1))
+    for x in ends:
+        feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": run(x, round(height + 1.5, 1))})
+    feeds.append({"system": "building", "share": 1, "to": "Lights and controls", "path": run(ends[0], round(top - 1.5, 1))})
+    n = max(2, int((x1 - x0) // 36))
+    roof = [
+        [round(x, 1), round(a + (b - a) * f, 1)]
+        for x in x0 + (x1 - x0) * (np.arange(n) + 0.5) / n
+        for a, b in runs(shape, x)
+        for f in ((0.3, 0.7) if b - a > 50 else (0.5,))
+    ]
+    return {
+        "length": round(x1 - x0, 1),
+        "width": round(z1 - z0, 1),
+        "height": round(height, 1),
+        "bay": BAY,
+        "outline": np.round(shapely.get_coordinates(shape), 1).tolist(),
+        "stages": stages,
+        "feeds": [f for f in feeds if k["shares"][f["system"]] > 0],
+        "substation": substation,
+        "battery": battery,
+        "chillers": None,
+        "hvac": roof,
+        "docks": {"in": [], "out": []},
+        "solar": {"share": ROOF_SHARE, "panel": PANEL},
+    }, round(turn, 2) % 360

@@ -13,7 +13,8 @@ import math
 
 import numpy as np
 
-from poprocks.plants import KINDS, MARGIN, SQM_PER_SQFT, SYSTEMS, tidy
+from poprocks import service
+from poprocks.plants import KINDS, MARGIN, SQM_PER_SQFT, SYSTEMS, always_on, ask_watts, tidy
 
 # Roof solar, with the standard assumptions NREL's PVWatts uses for a flat commercial roof
 ROOF_SHARE = 0.6  # of the roof that panels can cover, after walkways, air handlers and skylights
@@ -85,22 +86,66 @@ def battery(net: np.ndarray, size: float) -> np.ndarray:
     return best
 
 
-def plan(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float | None, ask: float) -> dict:
+def split(kind: str, mw: float, air: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """MW by month and hour: what the building always needs, and what the whole floor would add."""
+    load = loads(kind, mw, air)
+    always = load[..., [list(SYSTEMS).index(s) for s in always_on(kind)]].sum(-1)
+    return always, load.sum(-1) - always
+
+
+def peak(kind: str, ask: float, air: np.ndarray) -> float:
+    return float(sum(split(kind, ask / MARGIN, air)).max())
+
+
+def running(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, ask: float, cap: float, helped=False) -> float:
+    """The share of the floor a service can run, by itself or `helped` by roof solar and a battery."""
+    always, floor = split(kind, ask / MARGIN, air)
+    if not helped:
+        return service.share(always, floor, np.zeros((12, 24)), cap, 0, 0, ROUND_TRIP)
+    size = tidy(ask / MARGIN * BATTERY_HOURS)
+    return service.share(always, floor, solar_mw(sqft, sun, air), cap, size, size / BATTERY_HOURS, ROUND_TRIP)
+
+
+def shares(kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: np.ndarray) -> np.ndarray:
+    """`running` for every building in the country at once, with no help. `air` has one climate a row, 288 hours
+    each, `cell` says which row each building is in, and `cap` is what its service carries."""
+    rate = ask_watts(kind) / MARGIN / 1e6  # MW a square foot
+    year = [split(kind, 1, a.reshape(12, 24)) for a in air]
+    always, floor = (np.array([y[i].ravel() for y in year]) for i in (0, 1))
+    room = cap / (sqft * rate)
+    # The tightest hour decides. For any amount of room it is one of the hottest, so the top few are enough to look at
+    worst = np.argsort(-(always + floor), axis=1)[:, :4]
+    a, f = (np.take_along_axis(v, worst, 1)[cell] for v in (always, floor))
+    return np.clip(((room[:, None] - a) / f).min(1), 0, 1)
+
+
+def plan(
+    kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float | None, ask: float, cap: float | None = None
+) -> dict:
     """The whole year for four versions of the site: with and without solar, with and without a battery.
-    `ask` is the MW asked of the utility, which leaves the plant's running load some room."""
+    `ask` is the MW asked of the utility, which leaves the plant's running load some room. `cap` is the most
+    the building's service can carry, if there is one. Then only as much of the floor runs as fits under it."""
     mw = ask / MARGIN
     load = loads(kind, mw, air)
-    total = load.sum(-1)
+    always, floor = split(kind, mw, air)
+    everything = always + floor
     roof = solar_mw(sqft, sun, air)
     size = tidy(mw * BATTERY_HOURS)
     year = lambda a: float((a.sum(1) * DAYS).sum())
     cases = {}
     for name, has_sun, has_battery in (("grid", 0, 0), ("solar", 1, 0), ("battery", 0, 1), ("both", 1, 1)):
+        run = 1.0
+        if cap is not None:
+            spare = (size, size / BATTERY_HOURS) if has_battery else (0, 0)
+            run = service.share(always, floor, roof * has_sun, cap, *spare, ROUND_TRIP)
+        total = always + floor * run
         net = total - roof * has_sun
         flow = battery(net, size) if has_battery and size else np.zeros((12, 24))
         grid = net - flow
         bought, sold = year(np.maximum(grid, 0)), year(np.maximum(-grid, 0))
         cases[name] = {
+            "share": run,
+            "load": _round(total),
             "grid": _round(grid),
             "battery": _round(flow),
             "peak_mw": tidy(grid.max()),
@@ -113,7 +158,10 @@ def plan(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float 
     return {
         "mw": tidy(mw),
         "ask_mw": ask,
-        "peak_mw": tidy(total.max()),
+        "peak_mw": tidy(everything.max()),
+        "need_mw": float(everything.max()),
+        "cap_mw": cap,
+        "always": always_on(kind),
         "systems": list(SYSTEMS),
         "names": KINDS[kind]["systems"],
         "load": _round(load),
@@ -122,7 +170,7 @@ def plan(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, cents: float 
         "solar_mwp": tidy(sqft * SQM_PER_SQFT * ROOF_SHARE * PANEL / 1000),
         "battery_mwh": size,
         "battery_mw": tidy(size / BATTERY_HOURS),
-        "used_mwh": round(year(total)),
+        "used_mwh": round(year(everything)),
         "cases": cases,
     }
 

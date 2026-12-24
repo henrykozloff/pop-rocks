@@ -198,7 +198,14 @@ KINDS = {
     ),
 }
 DEFAULT = {"kind": "cells", "sqft": 2_000_000}
+DEFAULT_INDOORS = "robotics"  # what a building that already stands is tried with first
 MIN_SQFT, MAX_SQFT = 50_000, 4_000_000
+
+
+def always_on(kind: str) -> list[str]:
+    """The systems the building needs whether or not the floor is running. A dry room or clean room isn't one:
+    its air is part of making the thing."""
+    return ["building"] if KINDS[kind]["systems"]["air"] != SYSTEMS["air"] else ["air", "building"]
 
 
 def ask_watts(kind: str) -> float:
@@ -213,7 +220,7 @@ def ask_mw(kind: str, sqft: float) -> float:
 
 
 def tidy(mw: float) -> float:
-    return round(float(mw), 1 if mw < 20 else 0)
+    return round(float(mw), 2 if mw < 2 else 1 if mw < 20 else 0)
 
 
 def acres_needed(sqft: float) -> float:

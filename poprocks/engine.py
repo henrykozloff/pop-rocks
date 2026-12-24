@@ -6,17 +6,25 @@ import math
 import threading
 from functools import cached_property, lru_cache
 
-from poprocks import db, ground, layout, power, report, rules, scout
+import numpy as np
+import shapely
+
+from poprocks import db, energy, ground, layout, power, report, rules, scout, service
+from poprocks.albers import project
 from poprocks.around import Local, around
 from poprocks.atlas import Atlas, miles_between
+from poprocks.buildings import Buildings
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
 from poprocks.places import Places
-from poprocks.plants import DEFAULT, KINDS, MAX_SQFT, MIN_SQFT, ask_mw
+from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, ask_mw
 
 MAX_MW = 2000
 NEAR_MI = 60  # how far "near Dallas" reaches
+NEIGHBORS_M = 1100  # how far out the blueprint draws the big buildings next door
+USUAL_HEIGHT = 9.8  # meters, 32 feet clear: what Pop Rocks draws when the map has no height
+CELL_KM = 24  # the map's squares of industrial floor
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
 
@@ -42,7 +50,7 @@ class Engine:
     def __init__(self):
         self.sites = db.load_sites()
         self.by_id = {s["id"]: s for s in self.sites}
-        self.places, self.climate, self.land = Places(), Climate(), Land()
+        self.places, self.climate, self.land, self.buildings = Places(), Climate(), Land(), Buildings()
         self._lock = threading.Lock()
 
     @cached_property
@@ -226,3 +234,130 @@ class Engine:
         if site_id:
             lon = lat = 0.0
         return self._site(site_id, round(float(lon), 5), round(float(lat), 5), **plant(kind, sqft, mw))
+
+    # ---------- one building ----------
+
+    def search(self, query: str) -> list[dict]:
+        """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
+        buildings, places = self.buildings.search(query), self.places.search(query)
+        return (buildings + places if query.strip()[:1].isdigit() and buildings else places + buildings)[:7]
+
+    @cached_property
+    def _cells(self) -> dict:
+        """The country in squares, for the map: which one each building stands in, and what the weather there is."""
+        b, g = self.buildings, self.climate.grid
+        x, y = project(b.lon, b.lat)
+        spot, where, count = np.unique(
+            np.column_stack([np.floor(x / CELL_KM), np.floor(y / CELL_KM)]).astype(int), axis=0, return_inverse=True, return_counts=True
+        )
+        row = np.clip(np.round(b.lat - g["lat0"]), 0, g["rows"] - 1).astype(int)
+        col = np.clip(np.round(b.lon - g["lon0"]), 0, g["cols"] - 1).astype(int)
+        climate, cell = np.unique(row * g["cols"] + col, return_inverse=True)
+        return {
+            "at": (spot + 0.5) * CELL_KM,
+            "where": where.ravel(),
+            "count": count,
+            "cell": cell.ravel(),
+            "air": g["air"].reshape(-1, 288)[climate],
+            "cap": service.mw_of(1) * service.usual_all(b.sqft),
+        }
+
+    @lru_cache(maxsize=16)
+    def skyline(self, kind: str) -> dict:
+        """How much of the country's industrial floor could run one kind of automation on the power buildings that size
+        usually have. By the square for the far view, and by the building, as a percent, for the near one."""
+        if kind not in KINDS:
+            raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
+        c, sqft = self._cells, self.buildings.sqft
+        share = energy.shares(kind, sqft, c["cell"], c["air"], c["cap"])
+        total, lit = (np.bincount(c["where"], v) / 1e6 for v in (sqft, sqft * share))
+        return {
+            "kind": kind,
+            "cell_km": CELL_KM,
+            "at": np.round(c["at"], 1).ravel().tolist(),
+            "floor": np.round(total, 2).tolist(),  # million square feet
+            "lit": np.round(lit, 2).tolist(),
+            "count": c["count"].tolist(),
+            "share": float(lit.sum() / total.sum()),
+            "all": int((share > 0.994).sum()),
+        }
+
+    def dots(self) -> bytes:
+        """Every building for the near view of the map: kilometers east and north, then its size, four bytes each."""
+        b = self.buildings
+        return np.column_stack([*project(b.lon, b.lat), b.sqft / 1000]).astype("<f4").tobytes()
+
+    def lit(self, kind: str) -> bytes:
+        """What share of each building's floor could run, 0 to 255, in the order `dots` answers in."""
+        c = self._cells
+        return np.round(255 * energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"])).astype("u1").tobytes()
+
+    @lru_cache(maxsize=64)
+    def _building(self, building_id: int, kind: str, mw: float | None, amps: float | None, volts: float) -> dict:
+        row = self.buildings.get([building_id])[0]
+        lon, lat, sqft = row["lon"], row["lat"], row["sqft"]
+        want = {"kind": kind, "sqft": sqft, "mw": mw or ask_mw(kind, sqft), "own_mw": bool(mw)}
+        facts = self.atlas.facts(lon, lat)
+        if facts["county_key"] is None:
+            raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
+        sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
+        has = {"amps": amps or service.usual_amps(sqft), "volts": volts, "known": bool(amps)}
+        cap = service.mw_of(has["amps"], has["volts"])
+        plan = energy.plan(kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap)
+        others = [
+            {
+                "id": k,
+                "name": KINDS[k]["name"],
+                "share": energy.running(k, sqft, sun, air, ask_mw(k, sqft), cap),
+                "amps": round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts)),
+            }
+            for k in KINDS
+        ]
+        near = self.buildings.get(i for i in self.buildings.near(lon, lat, NEIGHBORS_M)[:260] if i != building_id)
+        outlines = [self.buildings.outline(r, lon, lat) for r in near]
+        surround = around(self.atlas, lon, lat)
+        supply = power.source(facts["grid"], want["mw"])
+        drawing, turn = layout.fit(
+            kind,
+            self.buildings.outline(row, lon, lat),
+            row["height"] or USUAL_HEIGHT,
+            [o for o in outlines if o.distance(shapely.Point(0, 0)) < 400],
+            Local(lon, lat).xz(supply["lon"], supply["lat"]) if supply else None,
+            want["mw"],
+            plan["battery_mwh"],
+        )
+        return report.building(
+            row,
+            facts,
+            want,
+            has,
+            plan,
+            others,
+            rules.zoning(lon, lat, facts["state"]),
+            rules.flood(lon, lat),
+            {
+                "layout": drawing,
+                "spot": {"x": 0, "z": 0, "turn": turn, "lon": lon, "lat": lat, "crosses": []},
+                "around": {
+                    **surround,
+                    "ground": None,
+                    "buildings": [
+                        {
+                            "height": r["height"] or USUAL_HEIGHT,
+                            "at": np.round(shapely.get_coordinates(o)[:-1], 1).ravel().tolist(),
+                        }
+                        for r, o in zip(near, outlines)
+                    ],
+                },
+            },
+        )
+
+    def building(self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None) -> dict:
+        """The building at a spot, and how much automation its power can run."""
+        row = self.buildings.at(lon, lat)
+        if row is None:
+            raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
+        want = plant(kind or DEFAULT_INDOORS, None, mw)
+        return self._building(
+            row["id"], want["kind"], want["mw"] if mw else None, amps and float(amps), float(volts or service.VOLTS)
+        )
