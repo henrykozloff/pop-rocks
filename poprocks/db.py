@@ -96,6 +96,9 @@ def own_folder() -> Path:
     return Path.home() / ".pop-rocks"
 
 
+LOG = own_folder() / "poprocks.log"
+
+
 def open_db(path: Path, tables: MetaData):
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})

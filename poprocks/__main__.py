@@ -1,14 +1,17 @@
 """Starts Pop Rocks on this computer:  python -m poprocks [--port 47615] [--open]"""
 
 import argparse
+import logging
 import os
 import sys
 import threading
 import webbrowser
+from logging.handlers import RotatingFileHandler
 
 import uvicorn
 
 from poprocks.api import create
+from poprocks.db import LOG
 
 
 def follow():
@@ -16,6 +19,17 @@ def follow():
     this pipe, so the read only comes back once nobody does."""
     sys.stdin.buffer.read()
     os._exit(0)
+
+
+def take_notes():
+    """What goes wrong is written down next to the saved list, since a window has nowhere else to show it."""
+    notes = [logging.StreamHandler()]
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        notes.append(RotatingFileHandler(LOG, maxBytes=500_000, backupCount=1, encoding="utf-8"))
+    except OSError:
+        pass  # a full or locked disk is no reason to stay closed
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", handlers=notes)
 
 
 def main():
@@ -26,11 +40,16 @@ def main():
     args = p.parse_args()
     if args.follow:
         threading.Thread(target=follow, daemon=True).start()
-    app = create()
+    take_notes()
+    try:
+        app = create()
+    except BaseException:
+        logging.exception("Pop Rocks couldn't start")
+        raise
     if args.open:
         threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{args.port}"]).start()
     # Only this computer can reach it
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", log_config=None)
 
 
 if __name__ == "__main__":
