@@ -157,7 +157,11 @@ class Buildings:
         """A building's walls in meters east and south of any spot."""
         x = (row["lon"] - lon) * M_PER_DEG * math.cos(math.radians(lat))
         z = (lat - row["lat"]) * M_PER_DEG
-        return shapely.Polygon(unpack(row["shape"]) + (x, z))
+        walls = shapely.Polygon(unpack(row["shape"]) + (x, z))
+        if walls.is_valid:
+            return walls
+        # A few outlines cross or touch themselves. Two inches more all round joins what only met at a corner
+        return max(shapely.get_parts(walls.buffer(0).buffer(0.05, join_style="mitre")), key=shapely.area)
 
     @cached_property
     def middles(self) -> dict[tuple[float, float], int]:

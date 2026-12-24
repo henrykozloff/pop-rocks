@@ -15,7 +15,7 @@ from poprocks.atlas import APP_DATA
 MILL = re.compile(
     r"\bhot strip|\b(?:strip|rolling|roll|slabbing|slab|plate|sheet|tin|hot) mill|mill aisle|blast furnace|melt shop|"
     r"\bq?-?bo[fp]\b|slab caster|annealing line|batch anneal|anneal bay|pickle line|sinter plant|"
-    r"coke (?:plant|works|ovens?)|steelworks|smelter|refinery|cogen",
+    r"coke (?:plant|works|ovens?)|steelworks|smelter|refinery|cogen|observatory",
     re.I,
 )
 POWER = re.compile(

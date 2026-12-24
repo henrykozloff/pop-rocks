@@ -71,6 +71,15 @@ def test_the_outline_is_as_big_as_it_says(known):
     assert known.outline(row, *CORONA).area * 10.7639 == pytest.approx(row["sqft"], rel=0.05)
 
 
+@pytest.mark.parametrize("building_id", [77330, 192817])
+def test_an_outline_that_crosses_itself_still_opens(engine, building_id):
+    """The first crosses itself, and the second is two halves that only touch at a corner."""
+    row = engine.buildings.get([building_id])[0]
+    walls = engine.buildings.outline(row, row["lon"], row["lat"])
+    assert walls.is_valid and walls.area * 10.7639 == pytest.approx(row["sqft"], rel=0.05)
+    assert engine.building(row["lon"], row["lat"], "vehicles", amps=40_000, volts=208)["answer"]
+
+
 def run(kind, sqft, amps, helped=False):
     return energy.running(kind, sqft, SUN, AIR, ask_mw(kind, sqft), service.mw_of(amps), helped)
 
