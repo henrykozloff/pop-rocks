@@ -64,7 +64,7 @@ What each part of the engine decides:
   building. A column is told by its name and by what is in its cells, and no row is dropped without a word. `placing.py`
   finds the building: by its address in the town, ZIP code or state that was typed, never in another state, or by its street
   and size when only one roof fits. `on_street` lists the buildings on a street when the number typed isn't on the map. Rows that can't be placed are answered from their size and town, and wrong matches are
-  worse than none. `scripts/benchmark_list.py` measures it.
+  worse than none. `scripts/benchmark_list.py` measures it, and `scripts/benchmark_paste.py` how well an email is cut into its buildings.
 - `energy.py`: `shares` answers for every building at once, for the map. `plan` is one site: 12 months by 24 hours, with and without roof solar and a battery. In a building that already stands, both are sized
   for a dull day (`dull` in climate.json), and the battery is the smallest that gets as far as the biggest. The ask to the utility never shrinks
   because of solar or the battery, since a cloudy week still happens.
