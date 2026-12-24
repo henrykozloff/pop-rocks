@@ -4,7 +4,9 @@ Takes the pads scripts/build_land.py found next to substations, drops the ones s
 since the satellite passed, measures the rest the way the app does (power, price, workers, roads,
 rail, the site model), and keeps the best of every neighborhood.
 
-Usage (from the repo root):  python scripts/build_sites.py
+Usage (from the repo root):
+    python scripts/build_sites.py              the whole list, which needs the satellite tiles
+    python scripts/build_sites.py --again      only measures the sites on the list again, after a grid or zoning file changed
 """
 
 from __future__ import annotations
@@ -129,6 +131,48 @@ def ground_reader():
     return read
 
 
+def measure(rows: list[dict]) -> list[dict]:
+    """Adds what the app would say about each place, and drops the ones in a floodway."""
+    with ProcessPoolExecutor(4, initializer=_start) as pool:
+        found = list(pool.map(_measure, [(r["lon"], r["lat"]) for r in rows], chunksize=100))
+    rows = [{**r, "found": f} for r, f in zip(rows, found) if f and f[5] != "Floodway"]
+    record = SiteModel().percentile([r["found"][3] for r in rows])
+    for r, pct in zip(rows, record):
+        county, name, grid, f, people, flood, zoning = r.pop("found")
+        r.update(
+            name=name,
+            county=names.county(county),
+            people=people,
+            flood=flood,
+            zoning=zoning,
+            state=county[-2:],
+            grid=grid,
+            record=int(pct),
+            cents=round(f["price"], 2),
+            highway_mi=round(f["hwy_mi"], 2),
+            rail_mi=round(f["rail_mi"], 2),
+        )
+    return rows
+
+
+def again():
+    """The same sites, measured with today's files. The land under them only comes from the satellite tiles."""
+    engine = db.open_db(db.SITES_DB, db.national)
+    with engine.connect() as conn:
+        old = [dict(r._mapping) for r in conn.execute(db.sites.select())]
+    new = measure([dict(r) for r in old])
+    changed = {k: sum(a[k] != b[k] for a, b in zip(old, new)) for k in old[0]} if len(old) == len(new) else {}
+    save(new)
+    print(f"{len(old)} sites, now {len(new)}. Changed: {changed}")
+
+
+def save(rows: list[dict]):
+    db.SITES_DB.unlink(missing_ok=True)
+    engine = db.open_db(db.SITES_DB, db.national)
+    with engine.begin() as conn:
+        conn.execute(db.sites.insert(), sorted(rows, key=lambda r: r["id"]))
+
+
 def main():
     pads = np.load(LAND / "pads.npz")["pads"]
     rows = [
@@ -149,26 +193,11 @@ def main():
     rows = apart(rows, sorted(range(len(rows)), key=lambda i: (-rows[i]["side"], rows[i]["slope"])), 1.0, len(rows))
     t = time.time()
     print(f"{len(rows)} different places. Measuring each one...", flush=True)
-    with ProcessPoolExecutor(4, initializer=_start) as pool:
-        found = list(pool.map(_measure, [(r["lon"], r["lat"]) for r in rows], chunksize=100))
+    rows = measure(rows)
     print(f"  {time.time() - t:.0f} s", flush=True)
-    rows = [{**r, "found": f} for r, f in zip(rows, found) if f and f[5] != "Floodway"]
-    record = SiteModel().percentile([r["found"][3] for r in rows])
-    for r, pct in zip(rows, record):
-        county, name, grid, f, people, flood, zoning = r.pop("found")
+    for r in rows:
         r.update(
-            name=name,
-            county=names.county(county),
-            people=people,
-            flood=flood,
-            zoning=zoning,
-            state=county[-2:],
-            grid=grid,
-            record=int(pct),
             acres=round(r.pop("side") ** 2 / 4046.86),
-            cents=round(f["price"], 2),
-            highway_mi=round(f["hwy_mi"], 2),
-            rail_mi=round(f["rail_mi"], 2),
             slope=round(r["slope"], 2),
             industrial_mi=round(r["industrial_mi"], 2),
             lon=round(r["lon"], 5),
@@ -182,10 +211,7 @@ def main():
         r.pop("rank")
         r["ground"] = read(r["lon"], r["lat"])
         r["id"] = db.site_id(r["lon"], r["lat"])
-    db.SITES_DB.unlink(missing_ok=True)
-    engine = db.open_db(db.SITES_DB, db.national)
-    with engine.begin() as conn:
-        conn.execute(db.sites.insert(), sorted(kept, key=lambda r: r["id"]))
+    save(kept)
     states = {}
     for r in kept:
         states[r["state"]] = states.get(r["state"], 0) + 1
@@ -196,4 +222,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    again() if "--again" in sys.argv else main()

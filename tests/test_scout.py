@@ -1,6 +1,7 @@
 """Ranking the national list."""
 
 import json
+from pathlib import Path
 
 from poprocks import scout
 from poprocks.db import site_id
@@ -41,6 +42,17 @@ def test_a_harder_ask_leaves_fewer_sites(engine):
 def test_picks_spread_out(engine):
     spots = [(p["lon"], p["lat"]) for p in engine.scout("robotics", 1_000_000, None)["picks"]]
     assert len(set(spots)) == len(spots)
+
+
+def test_the_list_says_what_the_page_says(engine):
+    """The list keeps its own copy of the grid numbers, so a file that changed or left has to reach it too."""
+    for s in engine.sites[::300]:
+        page = engine.site("robotics", lon=s["lon"], lat=s["lat"])
+        assert (page["name"], page["county"], page["state"]) == (s["name"], s["county"], s["state"])
+    shared = {
+        u["id"] for u in json.loads((Path(__file__).parents[1] / "data/app/capacity.json").read_text())["utilities"]
+    }
+    assert {s["grid"]["spare"]["utility"] for s in engine.sites if s["grid"]["spare"]} <= shared
 
 
 def test_ids_come_from_the_spot(engine):
