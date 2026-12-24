@@ -176,3 +176,11 @@ def test_big_services_are_counted_at_a_higher_voltage():
     has = {"amps": 700, "volts": 12_470, "known": True}
     said = report.bigger(has, 20)
     assert "12,470 volts" in said and "raise" in said
+
+
+def test_every_town_is_put_where_its_buildings_are(known):
+    """Two averages without names came back as one, so 6,002 towns sat at 40 east instead of 80 west."""
+    towns = known.towns()
+    assert all(-125 < lon < -66 and 24 < lat < 50 for _, _, lon, lat, _ in towns)
+    medley = next(t for t in towns if t[:2] == ("Medley", "FL"))
+    assert medley[2:4] == pytest.approx((-80.35, 25.86), abs=0.05)

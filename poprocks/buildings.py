@@ -213,7 +213,8 @@ class Buildings:
     def towns(self) -> list[tuple[str, str, float, float, int]]:
         """Every town the map files buildings under, its state, the middle of them and how many there are."""
         c = buildings.c
-        middle = func.avg(c.lon), func.avg(c.lat), func.count()
+        # Named, because two averages without a name come back as one
+        middle = func.avg(c.lon).label("lon"), func.avg(c.lat).label("lat"), func.count().label("count")
         rows = self._rows(select(c.city, c.state, *middle).group_by(c.city, c.state))
         return [tuple(r.values()) for r in rows]
 
