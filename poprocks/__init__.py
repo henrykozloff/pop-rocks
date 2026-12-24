@@ -1,1 +1,1 @@
-"""Pop Rocks: finds land that can power an automated factory."""
+"""Pop Rocks: how much automation a building can power, and what would power the rest."""

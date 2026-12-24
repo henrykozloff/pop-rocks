@@ -1,0 +1,55 @@
+# Credits
+
+The Pop Rocks code is under the [MIT License](LICENSE). The data and the packages inside the app keep their own terms, listed here. [data/MANIFEST.md](data/MANIFEST.md) has the full list of files, with their dates and addresses.
+
+## The map
+
+**Buildings, streets, land use, substations and time zones.** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org). Contains information from OpenStreetMap and Overture Maps, which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Overture's buildings also include Microsoft Global ML Building Footprints (Open Database License) and Esri Community Maps contributors (CC BY 4.0). The databases Pop Rocks made from these are offered under the same license, in the data folder at https://github.com/hkozloff4/pop-rocks.
+
+**Addresses.** The National Address Database, from the US Department of Transportation and the states that contribute to it, and OpenAddresses, both through Overture. Each source is listed at https://docs.overturemaps.org/attribution.
+
+**Land cover.** © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. CC BY 4.0, summed up into larger squares.
+
+**Towns and ZIP codes.** [GeoNames](https://www.geonames.org), CC BY 4.0, shortened to the lower 48 states.
+
+**Terrain.** United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+
+## Power
+
+**Power plants, prices, energy surveys and gas pipelines.** US Energy Information Administration.
+
+**What each part of the grid makes its power from.** US Environmental Protection Agency, eGRID2023.
+
+**Power lines and utility areas.** HIFLD, the areas through Pacific Northwest National Laboratory.
+
+**Interconnection queues.** Lawrence Berkeley National Laboratory, CC BY 4.0, added up by county.
+
+**Spare capacity on local lines.** Southern California Edison and Con Edison. It is for information only, and no guarantee of a connection.
+
+**Plant visits.** US Department of Energy, Industrial Training and Assessment Centers.
+
+**Sun and air temperature.** The NASA Langley Research Center POWER Project, funded through the NASA Earth Science Division.
+
+## Records about single buildings
+
+**City permits, shortened.** Los Angeles and Tempe (CC BY 4.0), Baltimore for 2015 to 2018 (CC BY 3.0), Pittsburgh (CC BY), Dallas (ODC-BY), Cleveland and Somerville (Open Database License), and the other cities and counties named beside each record.
+
+**Chicago.** The city asks every app that uses its data to say this:
+
+This site provides applications using data that has been modified for use from its original source, www.cityofchicago.org, the official website of the City of Chicago. The City of Chicago makes no claims as to the content, accuracy, timeliness, or completeness of any of the data provided at this site. The data provided at this site is subject to change at any time. It is understood that the data provided at this site is being used at one's own risk.
+
+**Yearly meter reports.** The California Energy Commission, New York City, Seattle, Denver, Philadelphia and Massachusetts. Two robot warehouses come from the City of Tallahassee's bond report and The Daily Herald.
+
+**Listings and published studies.** Brokers' pages, Hines, EPRI, the utilities' own filings and the national labs are quoted in a few words, with a link to each page.
+
+## Everything else
+
+**Rail and freeways.** Bureau of Transportation Statistics, Federal Railroad Administration and Federal Highway Administration.
+
+**Flood zones.** FEMA. **Jobs and pay.** Bureau of Labor Statistics. **County outlines.** US Census Bureau. **Cities.** Natural Earth.
+
+**Zoning.** Each city's planning department, named beside its answer.
+
+## Software
+
+Made with Electron and Chromium, three.js, React, the Geist typeface (SIL Open Font License 1.1), Python, NumPy, FastAPI, Uvicorn, SQLAlchemy, and Shapely, which uses GEOS (LGPL 2.1). Their full licenses are inside the app, in the folder Contents/Resources/licenses.

@@ -18,3 +18,5 @@ execFileSync(python, ["-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
   ...["pandas", "scipy", "matplotlib", "PIL", "pyarrow", "tkinter", "IPython"].flatMap((m) => ["--exclude-module", m]),
   ...data, path.join(root, "poprocks", "__main__.py")], { cwd: root, stdio: "inherit" });
 console.log("built build/pop-rocks-engine");
+// The licenses of what's inside have to travel with it
+execFileSync(python, [path.join(root, "scripts", "licenses.py")], { cwd: root, stdio: "inherit" });

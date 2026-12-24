@@ -45,6 +45,8 @@ jobs:
       - run: npm run package:mac
       - name: Open the app and ask its engine for sites
         run: |
+          mv build "$RUNNER_TEMP/build" # someone else's Mac doesn't have it either
+          codesign --verify --deep --strict "dist/Pop Rocks-darwin-arm64/Pop Rocks.app"
           "dist/Pop Rocks-darwin-arm64/Pop Rocks.app/Contents/MacOS/Pop Rocks" > app.log 2>&1 &
           for i in $(seq 60); do
             port=$(lsof -nP -iTCP -sTCP:LISTEN | awk '/pop-rocks/ {sub(/.*:/, "", $9); print $9; exit}')

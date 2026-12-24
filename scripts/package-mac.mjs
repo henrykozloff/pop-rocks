@@ -17,6 +17,8 @@ const outDir = path.join(root, "dist");
 const arch = process.arch;
 const engine = path.join(root, "build", "pop-rocks-engine");
 
+const licenses = path.join(root, "build", "licenses");
+
 if (!fs.existsSync(engine)) throw new Error("Run node scripts/build-engine.mjs first (build/pop-rocks-engine is missing)");
 
 // The app itself is only the Electron shell. The engine goes in beside it, with the data and the web app inside.
@@ -56,7 +58,16 @@ const [appDir] = await packager({
   appVersion: pkg.version,
   appCopyright: "MIT License",
   asar: true,
-  extraResource: [engine],
+  // The engine is copied by hand. The packager's own copy turns the links inside it into full paths on the Mac that
+  // built it, and then it runs nowhere else. The list stays, empty, because the step below is skipped without one.
+  extraResource: [],
+  afterCopyExtraResources: [
+    ({ buildPath }) => {
+      const resources = path.join(buildPath, "Pop Rocks.app", "Contents", "Resources");
+      fs.cpSync(engine, path.join(resources, "pop-rocks-engine"), { recursive: true, verbatimSymlinks: true });
+      fs.cpSync(licenses, path.join(resources, "licenses"), { recursive: true });
+    },
+  ],
   overwrite: true,
   prune: false,
   darwinDarkModeSupport: true,
@@ -66,6 +77,13 @@ const [appDir] = await packager({
   osxNotarize: apple?.notarize,
 });
 const app = path.join(appDir, "Pop Rocks.app");
+// A link that leaves the app only works on the Mac that built it, so stop here if there is one
+for (const file of fs.readdirSync(app, { recursive: true, withFileTypes: true })) {
+  if (!file.isSymbolicLink()) continue;
+  const link = path.join(file.parentPath, file.name);
+  if (path.isAbsolute(fs.readlinkSync(link)) || !fs.existsSync(link)) throw new Error(`${link} points outside the app`);
+}
+if (!fs.existsSync(path.join(app, "Contents", "Resources", "pop-rocks-engine", "pop-rocks-engine"))) throw new Error("The engine is missing from the app");
 if (apple) {
   // Fail the build here if macOS wouldn't open the app with a double click
   execFileSync("spctl", ["--assess", "--type", "execute", "--verbose=2", app], { stdio: "inherit" });

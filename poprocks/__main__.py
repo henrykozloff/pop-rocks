@@ -10,7 +10,6 @@ from logging.handlers import RotatingFileHandler
 
 import uvicorn
 
-from poprocks.api import create
 from poprocks.db import LOG
 
 
@@ -42,6 +41,8 @@ def main():
         threading.Thread(target=follow, daemon=True).start()
     take_notes()
     try:
+        from poprocks.api import create  # here, so a library that won't load is written down too
+
         app = create()
     except BaseException:
         logging.exception("Pop Rocks couldn't start")
