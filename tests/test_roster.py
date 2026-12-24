@@ -1,5 +1,6 @@
 import csv
 import io
+import time
 import zipfile
 from pathlib import Path
 
@@ -881,7 +882,7 @@ def test_a_tenants_row_names_the_record_its_share_comes_from():
     ],
 )
 def test_streets_without_a_usual_ending(line):
-    assert roster.street(line) == line.split(",")[0]
+    assert roster.lead(line) == line.split(",")[0]
 
 
 def test_a_street_no_rule_knows_is_read_with_the_town_under_it():
@@ -912,3 +913,183 @@ def test_an_avenue_in_the_northeast_is_not_in_nebraska():
         ("5350 C Ave NE", 121500, 3000),
         ("4810 Fite Ct", 117400, 2000),
     ]
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        "ID\tAddress\tCity\tState\tSF\tAmps",
+        "1\tAddress\tCity\tState\tSF\tAmps",
+        "2026\tAddress\tCity\tState\tSF\tAmps",
+        "OK\tAddress\tCity\tState\tSF\tAmps",
+    ],
+)
+def test_a_name_that_looks_like_a_state_or_a_number(head):
+    lines = ["7\t6207 Cajon Blvd\tSan Bernardino\tCA\t830,750\t4,000", "9\t42 Main St\tDallas\tTX\t248,738\t2,000"]
+    assert rows_of(head, *lines) == [("6207 Cajon Blvd", 830750, 4000), ("42 Main St", 248738, 2000)]
+
+
+def test_a_city_column_can_hold_the_whole_town():
+    head, row = "Address\tCity\tSF\tAmps", "9201 Oakdale Ave\tChatsworth, CA 91311\t200,000\t2,000"
+    found = roster.read(f"{head}\n{row}\n2500 N Plaza Dr\tVisalia, CA 93291\t632,234\t4,600")["rows"]
+    assert [r["towns"][0] for r in found] == ["Chatsworth, CA 91311", "Visalia, CA 93291"]
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "For Lease - Memphis, TN - 200,000 SF, 2,000 amps",
+        "Freestanding warehouse, Memphis, TN. 200,000 SF, 2,000 amps",
+        "Miller Distribution Center | Memphis, TN | 200,000 SF | 2,000 amps",
+        "Owner: Prologis, San Francisco, CA; 200,000 SF; 2,000 amps",
+        "Sublease from Walmart, Bentonville, AR - 200,000 SF, 2,000 amps",
+    ],
+)
+def test_the_line_under_a_bare_address_is_about_it(said):
+    lines = ["4000 Airport Rd, Memphis, TN", said, "42 Main St, Dallas, TX", "100,000 SF, 1,000 amps"]
+    assert rows_of(*lines) == [("4000 Airport Rd", 200000, 2000), ("42 Main St", 100000, 1000)]
+
+
+def test_words_over_a_table_are_not_a_row():
+    table = [
+        "Address\tCity\tState\tSF",
+        "6207 Cajon Blvd\tSan Bernardino\tCA\t830,750",
+        "42 Main St\tDallas\tTX\t248,738",
+    ]
+    for said in (
+        "2026 Industrial Availabilities, Inland Empire, CA, 100,000+ SF",
+        "100 Largest Industrial Buildings, Dallas, TX - 100,000 SF and up",
+        "2027 deliveries over 100,000 SF, Ontario, CA",
+        "CBRE Industrial | 2100 McKinney Ave, Dallas, TX",
+    ):
+        assert len(rows_of(said, "", *table)) == 2, said
+    # but an address with its size over one is
+    assert rows_of("400 Maple Street, Commerce, TX, 306,300 SF", *table)[0] == ("400 Maple Street", 306300, None)
+
+
+@pytest.mark.parametrize(
+    "over", ["2024 Construction", "36 clear height", "2027 Availability", "12 Industrial Properties"]
+)
+def test_a_number_and_a_word_over_a_town_are_not_an_address(over):
+    found = roster.read(
+        f"{over}\nDallas, TX\nUpdated December 20\n4441 Logistics Dr, 194,700 SF\n42 Main St, 100,000 SF"
+    )
+    assert [r["street"] for r in found["rows"]] == ["4441 Logistics Dr", "42 Main St"]
+
+
+def test_a_long_list_of_names_is_quick():
+    lines = [f"Airport Center {i}, Memphis, TN, {200 + i},000 SF, 2,000 amps" for i in range(400)]
+    began = time.perf_counter()
+    assert len(roster.read("\n".join(lines))["rows"]) == 200 and time.perf_counter() - began < 5  # the most it takes
+
+
+# ---------- what fresh eyes found ----------
+
+TWO = [("6207 Cajon Blvd", 830750, 4000), ("42 Main St", 100000, 1000)]
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        "ID\tProperty\tSq Ft\tPower",
+        "ID\tBuilding\tRBA\tElectrical",
+        "ID\tStreet\tBldg SF\tAmps",
+        "ID\tProperty Address & City\tBuilding SF (approx)\tMain Power (Amps)",
+    ],
+)
+def test_a_column_called_id_is_not_idaho(head):
+    assert rows_of(head, "1\t6207 Cajon Blvd\t830,750\t4,000", "2\t42 Main St\t100,000\t1,000") == TWO
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "2026 Site Survey, Dallas, TX\n100,000+ SF",
+        "12 Warehouses, Dallas, TX, 100,000 SF and up",
+        "2323 Victory Ave, Dallas, TX\nNeeds 200,000 SF",
+        "4550 Industrial Pkwy is the best one, 250,000 SF.",
+        "9000 Harry Hines Blvd (180,000 SF) is sold, the rest are open",
+        "42 Main St, Dallas, TX, 100,000 SF",
+    ],
+)
+def test_a_title_over_a_table_is_not_a_building(said):
+    table = ["Address\tCity\tState\tSF\tAmps", "6207 Cajon Blvd\tDallas\tTX\t830,750\t4,000"]
+    assert rows_of(said, "", *table, "42 Main St\tDallas\tTX\t100,000\t1,000") == TWO
+
+
+@pytest.mark.parametrize("zip", ["", " 33132"])
+def test_a_column_of_whole_addresses_is_not_the_town(zip):
+    name = "Address, City, State, Zip" if zip else "Address, City, State"
+    found = roster.read(f"{name}\tSF\tAmps\n1230 NE 5th Ave, Miami, FL{zip}\t120,000\t2,000")["rows"]
+    assert [(r["street"], r["towns"][0]) for r in found] == [("1230 NE 5th Ave", f"Miami, FL{zip}")]
+
+
+def test_a_town_beside_its_street_joins_its_state():
+    found = roster.read("Address & City\tState\tSF\tAmps\n42 Main St, Dallas\tTX\t100,000\t1,000")["rows"]
+    assert found[0]["towns"] == ["Dallas TX"]
+
+
+def test_a_row_over_the_names_of_the_columns_keeps_its_cells():
+    first = "1200 Commerce Dr\tDallas\tTX\t2,000\t120,000 SF"
+    head, row = "Address\tCity\tState\tAmps\tSF", "880 Logistics Way\tMemphis\tTN\t1,600\t96,500"
+    assert rows_of(first, head, row) == [("1200 Commerce Dr", 120000, None), ("880 Logistics Way", 96500, 1600)]
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Requirement: 100,000 SF, 2,000 amps",
+        "Note: 100,000 SF minimum, 2,000 amps preferred",
+        "Buildings total 930,750 SF, 5,000 amps",
+        "Note: sizes are approximate, power not verified",
+    ],
+)
+def test_a_note_under_a_table_is_kept_aside(note):
+    table = 'Address,City,SF,Amps\n6207 Cajon Blvd,Dallas,"830,750","4,000"\n42 Main St,Dallas,"100,000","1,000"'
+    found = roster.read(f"{table}\n{note}")
+    assert [(r["street"], r["sqft"], r["amps"]) for r in found["rows"]] == TWO and len(found["aside"]) == 1
+
+
+def test_a_name_and_a_number_between_tabs():
+    lines = ["Lot Size\t357,192 SF", "Building Size\t120,000 SF", "Amps\t2,000"]
+    assert rows_of("1200 Commerce Dr, Dallas, TX", *lines) == [("1200 Commerce Dr", 120000, 2000)]
+
+
+def test_a_table_in_markdown():
+    lines = ["| Address | SF | Amps |", "|---|:---:|---|", "| 6207 Cajon Blvd | 830,750 | 4,000 |"]
+    found = roster.read("\n".join([*lines, "| 42 Main St | 100,000 | 1,000 |"]))
+    assert [(r["street"], r["sqft"], r["amps"]) for r in found["rows"]] == TWO and not found["aside"]
+
+
+@pytest.mark.parametrize("between", [[], ["Fenced yard"], ["Lot size: 12 acres"]])
+def test_a_name_with_the_size_over_each_address(between):
+    lines = [["Gateway Center - 830,750 SF", *between, "6207 Cajon Blvd, Dallas, TX", "4,000 amps"]]
+    lines += [["Miller Center - 100,000 SF", *between, "42 Main St, Dallas, TX", "1,000 amps"]]
+    assert rows_of(*lines[0], *lines[1]) == TWO
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "10 minutes to Juarez, Mexico",
+        "3 miles from Highway 60",
+        "Backup generator on site",
+        "2005 construction",
+        "Near Fort Worth, TX",
+        "ZONED M-1 OR M-2",
+        "AVAILABLE IN 60 DAYS OK",
+    ],
+)
+def test_a_plain_remark_changes_nothing(said):
+    lines = ["6207 Cajon Blvd, Dallas, TX", "830,750 SF, 4,000 amps", said, "42 Main St, Dallas, TX"]
+    assert rows_of(*lines, "100,000 Square Feet, 1,000 amps") == TWO
+
+
+def test_a_house_number_can_look_like_a_year():
+    assert roster.street("2031 Warehouse Road, Normal, IL") == "2031 Warehouse Road"
+    assert not roster.street("2005 construction, Normal, IL")
+
+
+def test_the_brokers_own_office_on_broadway():
+    lines = ["42 Main St, Dallas, TX", "100,000 SF, 1,000 amps", "", "John Smith", "ABC Realty"]
+    assert rows_of(*lines, "1290 Broadway", "Denver, CO 80203") == [("42 Main St", 100000, 1000)]

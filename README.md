@@ -128,7 +128,7 @@ A ranked list is only as good as the buildings behind it, and a wrong match is w
 
 Some rows of the table have fewer than 400, because not every address has a street type, a direction or a ZIP code to leave out. A row that can't be placed says so and is answered from its size and its town. A match by street and size is marked as something to check, because that is where the wrong ones are. The last line is the hardest case: the building isn't on the map at all, and one next door is about the same size.
 
-An email has to be cut into its buildings first. `python scripts/benchmark_paste.py` writes 1,000 emails out of real addresses, four to an email in ten different layouts, and 994 come back whole, each building with its own size and its own amps.
+An email has to be cut into its buildings first. `python scripts/benchmark_paste.py` writes 1,000 emails out of real addresses, four to an email in ten different layouts, and 995 come back whole, each building with its own size and its own amps.
 
 ## Does the land ranking hold up?
 
