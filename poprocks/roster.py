@@ -247,7 +247,9 @@ def roles(head: list[str], rows: list[list[str]]) -> dict[str, list[int]]:
         elif ranks["city"] is not None and fits(i, lambda c: re.search(r"[a-z]{3}", c, re.I) and not size(c)) >= 0.5:
             add("city", i, ranks["city"])
         elif ranks["state"] is not None or (cells(i) and fits(i, lambda c: c.upper() in STATES) >= 0.8):
-            said = lambda c: c.upper().strip(". ") in STATES or c.title() in STATES.values() or abroad(c)
+            said = lambda c: (
+                c.upper().strip(". ") in STATES or c.title() in STATES.values() or abroad(f"Town, {_state(c)}")
+            )
             if fits(i, said) >= 0.5:
                 add("state", i, 0 if ranks["state"] is not None else 1)
         # The address is the column that really has addresses in it, whatever the others are called
@@ -291,9 +293,8 @@ def tables(text: str) -> list[dict]:
         if len(max((t["at"] for t in found), key=len, default={})) > len(
             max((t["at"] for t in best), key=len, default={})
         ):
-            best = [
-                {**t, "above": "\n".join(" ".join(filter(None, r)) for r in rows[: found[0]["from"]])} for t in found
-            ]
+            line = lambda r: re.sub(r"(\d), (\d{3})\b", r"\1,\2", ", ".join(filter(None, r)))  # "249,700" was two cells
+            best = [{**t, "above": "\n".join(map(line, rows[: found[0]["from"]]))} for t in found]
     return best
 
 
@@ -317,8 +318,11 @@ def spaced(text: str) -> str:
 
 
 def _names_columns(cells: list[str]) -> bool:
+    """Whether a line names the columns. "Gateway Building 3, Fontana, CA, 60,000 SF" has their words in it, but a state or
+    a bare number is something that goes under a name."""
     known = [c for c in cells if 0 < len(c) <= 60 and any(p.search(c) for p in KNOWN)]
-    return len(known) >= 2 and not any(street(c, True) or is_size(c) for c in cells)
+    filled = lambda c: street(c, True) or is_size(c) or c in STATES or re.fullmatch(r"\d+|\d{3} (?:sf|sq.*)", c, re.I)
+    return len(known) >= 2 and not any(map(filled, cells))
 
 
 SERVICES = {
@@ -497,7 +501,9 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
         like = False
         extra = " ".join(get(cells, i) for i in at.get("suite", ()))
         summed = sums.adds_up(cells, bool(line or extra))
-        city = " ".join(v for v in (first("city"), _state(first("state")), first("zip")) if v)
+        state = _state(first("state"))
+        comma = "," if abroad(f"Town, {state}") else ""  # "Hamilton, ON" can't be read as a town of ours
+        city = " ".join(v for v in (first("city") + comma, state, first("zip")) if v)
         if not line and last and (sqft or space or extra) and not summed and (not city or city == last["city"]):
             line, city, sqft = last["line"], last["city"], sqft or (space and last["sqft"])  # merged over its suites
         if (
@@ -553,8 +559,13 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
     return out, under
 
 
+NOT_OURS = {"ontario": "ON", "new brunswick": "NB", "newfoundland": "NL", "mexico": "MX"}
+
+
 def _state(cell: str) -> str:
-    return next((k for k, name in STATES.items() if cell.strip(". ").lower() in (k.lower(), name.lower())), cell)
+    """The code for a state. Ontario is a town in California too, but not in a column of states."""
+    word = cell.strip(". ").lower()
+    return next((k for k, name in STATES.items() if word in (k.lower(), name.lower())), NOT_OURS.get(word, cell))
 
 
 class Sums:
@@ -656,6 +667,8 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
     for part in filter(None, parts):
         said = [line for line, _, _ in part]
         on = [i for i, line in enumerate(said) if lead(line) or unknown(said, i)]
+        if len(on) > 1 and not headed(said, on):  # not a heading over each address, so none of the lines is one
+            on = [i for i, line in enumerate(said) if lead(line) or unknown(said, i, heading=False)]
         if not on:
             # Details set apart by an empty line go to the building over them, unless it already has its own
             if found and not sized(found[-1]["lines"]):
@@ -701,12 +714,38 @@ def headed(lines: list[str], on: list[int]) -> int:
     return int(alike and sum(has[on[-1] :]) < min(sum(has[a:b]) for a, b in pairs))
 
 
-def unknown(lines: list[str], i: int) -> bool:
+# "Gateway Center, Fontana, CA" is a name, then its town. Without a comma, IN, OR, ME and OK are words, and a town that
+# something is only near doesn't count
+WORDS = {"IN", "OR", "ME", "OK"}
+TOWN_IN = (
+    r"(?!(?i:near|from|to|by|off|outside|minutes|miles|just)\b)([A-Za-z][A-Za-z.'’]*(?:[ -][A-Za-z][A-Za-z.'’]*)*?)"
+    rf"(?:, ?({'|'.join(STATES)})|\s({'|'.join(set(STATES) - WORDS)}))\b(?=\s*(?:$|[,;:|()–-]|\d))"
+)
+IN_TOWN = re.compile(rf"(?:^|[,;:|(–-]|\d)\s*{TOWN_IN}")
+CALLED = re.compile(rf"^\W*(?=[A-Za-z])([^,|]{{3,60}}?)(?:,|\s[-–|])\s*{TOWN_IN}")
+
+
+def town_in(line: str) -> str:
+    """The town a line says it is in, "fontana ca", or nothing."""
+    m = IN_TOWN.search(line)
+    return f"{m[1]} {m[2] or m[3]}".lower() if m else ""
+
+
+def unknown(lines: list[str], i: int, heading: bool = True) -> bool:
     """A line that is about a building of its own, with an address nobody could read: "Airport Center, Memphis, TN,
-    200,000 SF, 2,000 amps". It is never added to the building above it."""
+    200,000 SF, 2,000 amps". It is never added to the building above it. It can still be the `heading` of the address
+    under it, when that one says nothing more, or the rest of the address above it, when that one has no town yet."""
     line, after = lines[i], lines[i + 1] if i + 1 < len(lines) else ""
-    state = any(m[0].strip(", ")[:2] in STATES for m in STATED.finditer(line))
-    return bool(state and listing.sizes(line) and listing.amps_in(line) and not (lead(after) and not tells([after])))
+    town, told = town_in(line), bool(listing.sizes(line)) + bool(listing.amps_in(line))
+    named = (m := CALLED.match(line)) and not tells([m[1]])
+    if not told or not town or not (told == 2 or named):
+        return False
+    if over := next((x for x in reversed(lines[:i]) if lead(x)), ""):
+        if not town_in(over) or town_in(over).endswith(town) and not named:
+            return False
+    if heading and lead(after):
+        return bool(town_in(after) and not town_in(after).endswith(town) or told == 2 and tells([after]))
+    return True
 
 
 def suites(lines: list[str]) -> list[list[str]]:
@@ -786,7 +825,10 @@ def read(text: str) -> dict:
             rows += some
             if t.get("guessed"):
                 guessed = ", ".join(dict.fromkeys(filter(None, t["head"])))
+        # A list that starts without its columns named, and names them further down
         above = found[0]["above"]
+        early, _ = from_lines(above)
+        rows = [r for r in early if r["street"] and (r.get("sqft") or r.get("amps"))] + rows
         wide = max(map(len, [head, *(r["cells"] for r in rows)]))
         head = [*head, *[""] * wide][:wide]
     else:

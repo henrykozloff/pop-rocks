@@ -23,16 +23,26 @@ NICKNAMES = {"new york": "new york city", "salt lake": "salt lake city"}
 ENDS = re.compile(r"(?:-\d{4})?(?:[,\s]+(?:USA?|U\.S\.A?\.?|United States))?\s*$", re.I)
 
 # Places outside the lower 48 share names with towns inside: Hamilton, ON and Hamilton, OH. A code comes after a comma
-# and ends something, and a name also counts at the very end, which leaves out "100 Alaska Ave"
-CODES = "AK|HI|PR|GU|VI|AB|BC|MB|NB|NL|NS|ON|QC|SK"
+# and ends something. In small letters it is mostly a word, so it has to be the last one: "Hi," and ", on-site parking"
+CODES = "AK|HI|PR|GU|VI|AB|BC|MB|NB|NL|NS|ON|QC|SK|MX"
+# A name counts at the very end too, which leaves out "100 Alaska Ave". There is an Alberta in Virginia as well
 NAMES = (
     "Alaska|Hawaii|Puerto Rico|Guam|Alberta|British Columbia|Manitoba|Nova Scotia|Quebec|Saskatchewan|(?<!la )Canada"
 )
+INSIDE = rf",? ?(?:(?:{'|'.join(set(names.STATES) - {'CA'})})\b|(?:{'|'.join(names.STATES.values())})\b)"
+# These are also towns of ours, so the place before them has to be one of theirs
+SHARED = (
+    "(?:Toronto|Ottawa|Mississauga|Brampton|Hamilton|London|Markham|Vaughan|Kitchener|Waterloo|Windsor|Burlington|Oakville"
+    "|Milton|Barrie|Oshawa|Guelph|Cambridge|Kingston|Whitby|Ajax|Brantford|Niagara Falls|Sudbury|Thunder Bay|Sarnia),? Ontario"
+    "|(?:Moncton|Saint John|St\\.? John|Fredericton|Dieppe),? New Brunswick"
+    "|(?:Tijuana|Mexicali|Juarez|Monterrey|Reynosa|Matamoros|Nuevo Laredo|Saltillo|Queretaro|Guadalajara|Chihuahua),? Mexico"
+)
 POST = r"[A-Z]\d[A-Z] ?\d[A-Z]\d"  # a Canadian postal code
+ENDED = rf"\b\.? ?(?=$|[,;:|)–]|-(?![a-z])|{POST})"
 ABROAD = re.compile(
-    rf"(?:^|, ?)(?:{CODES}|{NAMES})\b\.? ?(?=$|[,;:|)–-]|{POST})"
+    rf"(?:^|, ?)(?:(?-i:{CODES}){ENDED}|(?:{NAMES}){ENDED}(?!{INSIDE}))|, ?(?:{CODES})\.?$"
     rf"|\b(?:AK 99[5-9]|HI 96[78]|PR 00[679]|(?:{CODES}) {POST})"
-    rf"|\b(?:{NAMES})(?: \d{{5}})?$| (?:AK|HI)$",
+    rf"|\b(?:{NAMES})(?: \d{{5}})?$| (?:AK|HI)$|\b(?:{SHARED})\b ?(?:{POST})?$",
     re.I,
 )
 

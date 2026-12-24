@@ -246,6 +246,12 @@ class Buildings:
         why = lambda r: NEXT_TOWN if there(r) == 1 else f"{r['name']}, " if by_name and r["address"] else ""
         return [as_place(r, why(r)) for _, r in found[:limit]]
 
+    def called(self, name: str) -> list[dict]:
+        """The buildings with exactly this name on them."""
+        start = key(name)
+        rows = self._inside("", buildings.c.name_key >= start, buildings.c.name_key < start + "~", limit=200)
+        return [as_place(r) for r in rows if key(r["name"]) == start][:6]
+
     def _inside(self, state: str, *where, limit: int | None = None) -> list[dict]:
         """The buildings that fit, in one state when it is known."""
         where = (*where, buildings.c.state == state) if state else where

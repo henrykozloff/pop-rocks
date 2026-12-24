@@ -311,7 +311,9 @@ class Engine:
 
     def search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
-        if abroad(query):
+        if abroad(query):  # but Jomac Canada is a building in Vermont
+            if own := self.buildings.called(query):
+                return own
             raise NotCovered("Pop Rocks covers the lower 48 states, so it has nothing there.")
         buildings, places = self.placing.search(query), self.places.search(query)
         numbered = query.strip()[:1].isdigit()
@@ -759,7 +761,8 @@ class Engine:
         is the slow part, and it stays the same when only the automation changes."""
         told, place = roster.read(text), self.placing
         rows = told["rows"]
-        above = next(filter(None, map(place.where, told["above"].splitlines())), None)
+        above = [w for line in told["above"].splitlines() if (w := place.where(line))]
+        above = min(above, key=lambda w: w["state"] == "--", default=None)  # one of ours, if any line names one
         places = [next(filter(None, map(place.where, r["towns"])), None) for r in rows]
         # A town whose state nobody typed is most likely the one near the others, when the others are near each other
         sure = [p["spots"][0] for p in places if p and len(p["spots"]) == 1]

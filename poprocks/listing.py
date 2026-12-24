@@ -106,6 +106,12 @@ SIZE_FIRST = re.compile(
 LAND = r"(?:land|lots?|site|yard|parcel)\b"
 LAND_BEFORE = re.compile(rf"\b{LAND}(?:\s+(?:size|area|of))*\W{{0,3}}(?<!,)(?<!,\s)$", re.I)
 LAND_AFTER = re.compile(rf"\s*(?:\(|of\s+)?(?:(?:\w+ed|gravel|excess|truck|trailer)\s+)?{LAND}", re.I)
+# The office inside a warehouse, and not "200,000 SF office/warehouse"
+OFFICE = r"(?:offices?|mezz(?:anine)?)\b"
+OFFICE_BEFORE = re.compile(rf"(?<![/&+-])(?<!and )\b{OFFICE}(?:\s+(?:size|area|space))?\W{{0,3}}(?<!,)(?<!,\s)$", re.I)
+OFFICE_AFTER = re.compile(
+    rf"\s*(?:\(|of\s+)?{OFFICE}(?!\s*(?:[/&+-]|and\s+(?!an?\b|\d)|building|bldg|warehouse|industrial|park|flex))", re.I
+)
 A_BUILDING = re.compile(r"\s*(?:building|bldg|warehouse|facility)\b", re.I)
 
 
@@ -115,12 +121,13 @@ def number(s: str) -> float:
 
 def sizes(text: str) -> list[tuple[int, re.Match]]:
     """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "Size: 200,000". Land isn't a
-    building's size, and square meters count when no feet are given."""
+    building's size and neither is its office, and square meters count when no feet are given."""
     many = {"k": 1e3, "m": 1e6, "million": 1e6}
     feet, meters, told = [], [], 0
     for m in sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start):
         before = LAND_BEFORE.search(text, max(told, m.start() - 30), m.start()) and not A_BUILDING.match(text, m.end())
-        after = LAND_AFTER.match(text, m.end())
+        before = before or OFFICE_BEFORE.search(text, max(told, m.start() - 30), m.start())
+        after = LAND_AFTER.match(text, m.end()) or OFFICE_AFTER.match(text, m.end())
         told = after.end() if after else m.end()  # "of land" is about one size, not the next one too
         if before or after:
             continue

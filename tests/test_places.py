@@ -2,7 +2,7 @@
 
 import pytest
 
-from poprocks.places import Places
+from poprocks.places import Places, abroad
 
 
 @pytest.mark.parametrize(
@@ -140,3 +140,45 @@ def test_a_number_nobody_mapped_leads_to_the_buildings_on_its_street(engine, typ
 
 def test_a_street_that_is_not_there_finds_no_building(engine):
     assert engine.placing.on_street("12 Zzyzx Qwerty Road, Reno, NV") == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "200 Bay Street, Toronto, ON",
+        "Hamilton, ON L8P 1A1",
+        "50 King St, Hamilton, Ontario",
+        "Moncton, New Brunswick",
+        "Av. Industrial 5, Tijuana, Mexico",
+        "Calgary, Alberta",
+        "Honolulu, HI 96819",
+        "Anchorage, ak",
+        "Toronto, Ontario, Canada",
+    ],
+)
+def test_places_we_do_not_cover(text):
+    assert abroad(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hi,",
+        "100,000 SF, on-site parking",
+        "3800 E Philadelphia St, Ontario, CA, hi-bay lighting",
+        "36' clear, Hi-cube",
+        "Hi-Lex Controls",
+        "Ontario, CA",
+        "New Brunswick, NJ",
+        "Mexico, MO",
+        "100 Main St, Alberta, VA",
+        "Canada, Kentucky",
+        "1 Alaska Ave, Torrance, CA",
+    ],
+)
+def test_words_that_only_look_like_places_far_away(text):
+    assert not abroad(text)
+
+
+def test_a_building_called_canada_is_found(engine):
+    assert abroad("Jomac Canada") and engine.search("Jomac Canada")[0]["kind"] == "building"

@@ -71,6 +71,11 @@ def test_wording(text, amps, volts):
         ("23,108 sqm", 248_732),
         ("23,108 m² on two floors", 248_732),
         ("248,738 SF (23,108 square meters)", 248_738),
+        ("5,000 SF office, 100,000 SF warehouse", 100_000),
+        ("Includes 5,000 SF of office and a 2,000 SF mezzanine", None),
+        ("200,000 SF office/warehouse", 200_000),
+        ("Office: 4,500 SF", None),
+        ("5,000 SF office and 100,000 SF of warehouse", 100_000),
     ],
 )
 def test_how_big_it_is(text, sqft):
