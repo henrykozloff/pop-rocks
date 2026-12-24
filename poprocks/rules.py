@@ -46,8 +46,11 @@ class Areas:
         ]
 
     def closest(self, lon: float, lat: float) -> list:
-        """The area whose border comes nearest, for a spot that falls just outside all of them."""
-        off = [np.square((r[0] - (lon, lat)) * (np.cos(np.radians(lat)), 1)).sum(1).min() for r in self.rings]
+        """The area whose border comes nearest, for a spot that falls just outside all of them. A border can run straight
+        for many miles, so this measures to the line itself and not to its corners."""
+        flat = lambda ring: shapely.LinearRing(ring * (np.cos(np.radians(lat)), 1))
+        borders = [shapely.MultiLineString([flat(r) for r in rings]) for rings in self.rings]
+        off = shapely.distance(borders, shapely.Point(lon * np.cos(np.radians(lat)), lat))
         return self.file["codes"][self.code[int(np.argmin(off))]]
 
     def under(self, walls: shapely.Polygon) -> list:

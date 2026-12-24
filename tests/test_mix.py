@@ -23,6 +23,9 @@ def test_every_part_of_the_grid_adds_up():
         ((-90.0, 35.1), "the Tennessee Valley", "Nuclear"),
         ((-90.2, 38.63), "Illinois and eastern Missouri", "Coal"),
         ((-74.02, 40.60), "New York City and Westchester", "Natural gas"),  # in the water, just off the edge
+        # Just off a long straight edge, with a corner of another part closer by
+        ((-90.245, 30.03735), "the lower Mississippi Valley", "Natural gas"),
+        ((-95.57879, 34.85202), "the southern Plains", "Natural gas"),
     ],
 )
 def test_a_spot_gets_the_mix_of_its_own_part(spot, place, first):
