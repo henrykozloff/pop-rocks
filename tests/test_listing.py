@@ -1,4 +1,6 @@
 import csv
+import time
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -121,3 +123,111 @@ def test_only_the_buildings_own_size_counts(text, sqft):
 
 def test_backup_power_is_not_the_service():
     assert listing.read("2,000 amps, backup service 4,000 amps")["amps"] == 2000
+
+
+# {next} is next year, so these stay in the future
+@pytest.mark.parametrize(
+    "said",
+    [
+        "2,000 amps, SCE can deliver 4,000 amps by {next}",
+        "2,000 amps in place. 4,000 amps available from the utility in 18 months.",
+        "2,000 amps now, 4,000 amps coming Q3 {next}",
+        "2,000 amps. New 4,000 amp service to be installed by landlord",
+        "2,000 amps; 4,000 amp upgrade in progress",
+        "2,000 amps, landlord will bring in 4,000 amps",
+        "2,000 amps (PG&E has confirmed 3,000 amps can be delivered in Q4 {next})",
+        "2,000 amps today, 4,000 amps in {next}",
+        "2,000 amps, room for 4,000 amps",
+        "existing 2,000 amps, 4,000 amps available",
+        "2,000 amps, additional 2,000 amps in 6 months",
+        "4,000 amps in 12-18 months, 2,000 amps today",
+        "2,000 amps, 4,000 amps expected by end of {next}",
+        "2,000 amps with 4,000 amps on the way",
+        "2,000 amps, utility to deliver 4,000 amps",
+    ],
+)
+def test_power_that_comes_later_is_not_there_today(said):
+    assert listing.read(said.format(next=date.today().year + 1))["amps"] == 2000
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "4,000 amps available",
+        "4,000 amps now available",
+        "4,000 amps in place by 2024",
+        "4,000 amps, available Q3 {next}",
+        "4,000 amps for lease in {next}",
+        "4,000 amps to be verified",
+        "Power upgraded to 4,000 amps in 2022",
+        "Upgraded 4,000 amp service",
+        "backup generator, 4,000 amps",
+        "New construction delivering Q3 {next} with 4,000 amps",
+        "Building to be delivered with 4,000 amps",
+        "Power Supply - Amps: 4,000 Volts: 277-480 Phase: 3 Wire: 4",
+        "Power: 4,000\namps",
+    ],
+)
+def test_power_that_is_there_counts_whatever_is_said_next_to_it(said):
+    assert listing.read(said.format(next=date.today().year + 1))["amps"] == 4000
+
+
+@pytest.mark.parametrize(
+    "said", ["Power: 480 volts", "Amps: 480 volts", "up to 4,000 amps", "4,000 amps being installed"]
+)
+def test_no_amps_are_read_where_none_are_in_place(said):
+    assert listing.read(said)["amps"] is None
+
+
+@pytest.mark.parametrize(
+    "text, sqft",
+    [
+        ("Building Size: 85,000 SF\nLot Size: 4.36 Acres (190,000 SF)", 85_000),
+        ("Building SF: 85,000\nLand SF: 190,000\nAmps: 2,000", 85_000),
+        ("210,000 SF on 17.5 acres (762,300 SF)", 210_000),
+        ("190,000 SF / 4.36 AC, 85,000 SF", 85_000),
+        ("543,000 SF of land\n100,000 SF", 100_000),
+        ("5.3 acres / 100,000 SF", 100_000),
+        ("Size: 270,500\nLot size: 543,000 SF", 270_500),
+        ("Building SF: 85,000\nParking: 120\nAmps: 2,000", 85_000),
+        ("Building SF: 85,000\nParking Ratio: 1.4/1,000 SF", 85_000),
+        ("Size: 50,000 - 200,000", 200_000),
+        ("Size: 200 k", 200_000),
+        ("200,000 +/- SF", 200_000),
+        ("1.2 million square feet", 1_200_000),
+    ],
+)
+def test_the_lot_and_the_parking_are_not_the_building(text, sqft):
+    assert listing.read(text)["sqft"] == sqft
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "150,000 SF of 632,234 SF",
+        "150,000 / 632,234 SF",
+        "150,000 sq ft out of 632,234 sq ft",
+        "150,000 SF sublease in 632,234 SF warehouse",
+        "Available space: 150,000 SF\nBuilding size: 632,234 SF",
+    ],
+)
+def test_a_space_and_the_building_around_it_are_told_apart(text):
+    got = listing.read(text)
+    assert (got["sqft"], got["space"]) == (632_234, 150_000)
+
+
+@pytest.mark.parametrize(
+    "before",
+    ["100,000 SF AVAILABLE\n", "Building 3\n", "Option 1 - ", "Tour at 9:00 AM\n", "$99,000,000\n", "Suite 100\n"],
+)
+def test_a_number_before_the_address_is_not_part_of_it(before):
+    assert listing.read(f"{before}6207 Cajon Blvd, San Bernardino, CA")["streets"][0].startswith("6207 Cajon Blvd")
+
+
+def test_a_long_gap_in_the_text_takes_no_time():
+    """Copying from a web page can leave hundreds of blanks behind, and those once froze the reading for half a minute."""
+    start = time.monotonic()
+    got = listing.read(
+        "6207 Cajon Blvd, San Bernardino, CA\n830,750 SF, 4,000 amps\nRent: $0.95" + " " * 2000 + "Call Dana"
+    )
+    assert (got["sqft"], got["amps"]) == (830_750, 4000) and time.monotonic() - start < 2

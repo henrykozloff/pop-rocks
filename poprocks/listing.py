@@ -2,6 +2,7 @@
 Only plain rules. What the listing doesn't say stays empty, and the words the power came from are handed back."""
 
 import re
+from datetime import date
 
 from poprocks import service
 
@@ -16,7 +17,7 @@ FIRST = re.compile(r"(?:(?:^|[\n,;|(])[^\w\n]*|\b(?:power|electric\w*|services?)
 MANY = re.compile(r"[^.,;\n]{0,25}?\b(?:services|feeds|mains|panels|transformers)\b", re.I)
 # "4k amps" counts. "65kA" is a fuse's rating, not a service
 AMPS = re.compile(
-    rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*\+?\s*-?\s*(?:amperes?|amps?|a)\b", re.I
+    rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*(?:\+\s*)?(?:-\s*)?(?:amperes?|amps?|a)\b", re.I
 )
 # "Amps: 4,000" and "Power: 4,000", with no unit after it. "Power: 480" is volts
 AMPS_FIRST = re.compile(
@@ -24,23 +25,48 @@ AMPS_FIRST = re.compile(
     r"|(?:power|electric(?:al|ity)?(?:\s+service)?)"
     r"(?=\s*[:=]\s*[\d,]+\s*(?:[,;|\n]|[-–]\s|$))(?!\W*(?:208|240|277|480)\b))"
     rf"\s*[:=]\s*{SERVICES}(?<![\d.,]){N}(?:\s*(k)\b)?"
-    r"(?![\d,.]*\d|[ \t]*\+?[ \t]*-?[ \t]*(?:k|a|amps?|amperes?|k?v|volts?|kva|mva|mw|kw|phase|ph)\b)",
+    r"(?![\d,.]*\d|[ \t]*(?:\+[ \t]*)?(?:-[ \t]*)?(?:k|a|amps?|amperes?|k?v|volts?|kva|mva|mw|kw|phase|ph)\b(?![ \t]*:))",
     re.I,
 )
-KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*-?\s*(kva|mva)\b", re.I)
-MW = re.compile(rf"(?<![\d.,]){N}\s*-?\s*(mw|mega\s?watts?|kw|kilo\s?watts?)\b(?!\s*-?h)", re.I)
-VOLTS = re.compile(rf"(?<![\d.,]){N}(?:\s*v?(?:olts?)?\s*(?:/|&|and|y/?|-)\s*{N})?\s*-?\s*(kv|volts?|v)\b", re.I)
+KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*(?:-\s*)?(kva|mva)\b", re.I)
+MW = re.compile(rf"(?<![\d.,]){N}\s*(?:-\s*)?(mw|mega\s?watts?|kw|kilo\s?watts?)\b(?!\s*-?h)", re.I)
+VOLTS = re.compile(
+    rf"(?<![\d.,]){N}(?:\s*(?:v(?:olts?)?\s*)?(?:/|&|and|y/?|-)\s*{N})?\s*(?:-\s*)?(kv|volts?|v)\b"
+    r"(?!\s+(?:120|208|240|277|347|480|600)\b(?!\s*-?a))",  # in "Amps 2,000 Volts 480" the word is about what follows it
+    re.I,
+)
 VOLTS_FIRST = re.compile(rf"\bvolt(?:s|age)\s*[:=]\s*{N}(?:\s*[/&-]\s*{N})?(?![\d,.]*\d|[ \t]*k)", re.I)
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
-    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|expand\w*|upgrad\w*|increas\w*|(?:back-?)?up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$",
+    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|(?:to|will|being|is)\W+(?:be\W+)?upgraded|expand\w*|upgrad(?!ed)\w*|increas\w*"
+    r"|(?<!-)up|back-?up(?![^:\d]*,\s)|potential|planned|future|proposed|additional"
+    r"|(?:can|could|will|would|to|may|might|able\W+to)\W+(?:deliver|bring|provide|supply|add|install|get)"
+    r"|(?:room|space|capacity)\W+for)\W+(?:\w+\W+){0,4}$",
     re.I,
 )
 NOT_YET_EITHER = re.compile(r"^\W*(?:service\W+)?(?:proposed|planned|future|potential)\b", re.I)
+LATER = re.compile(
+    r"[ \t]*(?:(?:electric\w*|service|power|upgrade|feed|of|more)[ \t]+){0,3}(?:(?:is|are|now)[ \t]+)?(?:possible\b|coming\b|pending\b"
+    r"|on (?:the|its) way\b|underway\b|in progress\b|to come\b|under construction\b|being installed\b|available (?:from|through|via)\b"
+    r"|(?:to|can|could|will|would)(?: be)? (?:deliver|bring|brought|provide|add|install|supplied)"
+    r"|(?:[a-z]+[ \t]+){0,4}?(?:in|within)[ \t]+\d+(?:[ \t]*(?:-|–|to)[ \t]*\d+)?[ \t]+(?:month|year|week|day)s?\b)",
+    re.I,
+)
+# "4,000 amps by 2028" and "4,000 amps in Q3 2027", when that year is still to come
+BY_YEAR = re.compile(
+    r"[ \t]*(?:(?!leas|avail)[a-z]+[ \t]+){0,5}?(?:by|in|for|from|starting|coming|est\w*)[ \t]+(?:(?!leas)[a-z]+\.?[ \t]+|q[1-4][ \t]+){0,2}(20\d\d)\b",
+    re.I,
+)
+# "2,000 amps existing; 4,000 amps available": beside power that is there today, the other can still be ordered
+TODAY = re.compile(
+    r"[ \t]*(?:service[ \t]+)?(?:(?:is|are)[ \t]+)?(?:existing|in place|today|now|currently|at present)\b", re.I
+)
+TODAY_TOO = re.compile(r"\b(?:existing|current(?:ly)?|today)\W+(?:\w+\W+){0,2}$", re.I)
+ON_OFFER = re.compile(r"[ \t]*(?:service[ \t]+)?(?:(?:is|are)[ \t]+)?available\b", re.I)
 TWICE = re.compile(r"\s*(?:x|×)\s*(\d)\b(?![\d,.]*\s*(?:amp|a\b|v|phase))", re.I)  # "2,000A x 2"
 COULD_BE = re.compile(
-    r"^(?:(?!with|and)[^.;]){0,30}?(?<!,)\s(?:upgrade|expansion)\s(?:potential|possible|available)", re.I
+    r"^(?:(?!with|and|, \d[\d,]* ?a)[^.;]){0,30}?(?<!,)\s(?:upgrade|expansion)\s(?:potential|possible|available)", re.I
 )
 NOT_IT = re.compile(r"solar|batter|generator|(?<!\bled )(?<!\bt[58] )lighting|charg|surplus|spare", re.I)
 # but not one the listing only names next: "2,000 amps with backup generator", "LED lighting | 2,000 amps"
@@ -52,12 +78,16 @@ APART, ONLY_AFTER = re.compile(NEXT, re.I), re.compile(NEXT.replace("with|w/|", 
 # A part of the building's gear, not its whole service
 GEAR = re.compile(r"^(?:\s*units?\b|[^.;,\n]{0,25}?(?:panel|switch ?gear|breaker|buss?\b))", re.I)
 
+# A line out of a PDF that ends in "1,200", with "amps" on the next one
+WRAPPED = re.compile(r"\d[ \t]*\n[ \t]*(?-i:amps?)$", re.I)
 JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
 
 WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
 SIDE = r"(?:north|south|east|west|[nsew])"
 HOUSE = (
     r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?(?:\s+[13]/[24]\b)?"  # Wisconsin's "N92W14612", Austin's "16300 1/2"
+    # and not the end of "100,000 SF" or "9:00 AM", or the 3 of "Building 3" and "Option 3 - " with the real one after it
+    r"(?!\s*(?:amps?|volts?|kva|[ap]\.?m|s\.?f|sq\.?\s*f(?:ee)?t|square\s+f(?:ee|oo)t)\b|[ \t]*\n\s*\d|\s+[-–—]\s+\d)"
 )
 # "4100-A Industrial Pkwy" is an address, and "2000A SERVICE ON MAIN ST" isn't
 LETTERED = (
@@ -95,7 +125,7 @@ METERS = r"(?:sq\.?\s*m(?:t?rs?|et(?:er|re)s?)?|s\.?m|m\s?[2²]|square\s+met(?:e
 IN_FEET, IN_METERS = (re.compile(rf"(?<![A-Za-z]){unit}\b", re.I) for unit in (FEET, METERS))
 SQFT_IN_SQM = 10.7639
 SIZE = re.compile(
-    rf"(?<![\d.,])(?P<n>{N})\s*(?P<k>k|m|million)?\s*\+?\s*(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
+    rf"(?<![\d.,])(?P<n>{N})\s*(?:(?P<k>k|m|million)\s*)?(?:\+(?!/)\s*)?(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
     rf"(?:{FEET}|(?P<m>{METERS}))\b",
     re.I,
 )
@@ -103,7 +133,7 @@ SIZE = re.compile(
 SIZE_FIRST = re.compile(
     rf"\b(?:{FEET}|(?P<m>{METERS})|size|rba|gla)\b\.?\)?\s*[:=]\s*(?:\d{{1,3}},\d{{3}}\s*(?:[-–]|to\b)\s*(?=\d{{1,3}},\d))?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{4,7}|\d+(?:\.\d+)?(?=\s*k\b))"
-    rf"\s*(?P<k>k\b)?(?![\d,.]*\d|[ \t]*(?:[-–]|to\b)[ \t]*\d{{1,3}},\d|[ \t]*(?:{FEET}|{METERS}|acres?|ac|k|m|million)\b)",
+    rf"(?:[ \t]*(?P<k>k\b))?(?![\d,.]*\d|[ \t]*(?:[-–]|to\b)[ \t]*\d{{1,3}},\d|[ \t]*(?:{FEET}|{METERS}|acres?|ac|k|m|million)\b)",
     re.I,
 )
 # ---------- which sizes are the building's ----------
@@ -120,6 +150,11 @@ LAND_AFTER = re.compile(
     rf"|[ \t]*\n[ \t]*(?-i:land|lots?|site|yard|parcel)\b(?![ \t]*(?:size|area)?[ \t]*[:=\d])",
     re.I,
 )
+# "4.36 acres (190,000 SF)" and "190,000 SF / 4.36 AC" say the land twice
+ACRE = 43_560
+ACRES = r"(\d+(?:\.\d+)?)[ \t]*(?:acres?|ac)\b\.?"
+ACRES_BEFORE = re.compile(rf"{ACRES}[ \t]*[^\w\s]?[ \t]*(?:(?:or|approx\w*|about)\.?[ \t]+)?[±+/~-]*\Z", re.I)
+ACRES_AFTER = re.compile(rf"[ \t]*[^\w\s]?[ \t]*(?:(?:or|approx\w*|about)\.?[ \t]+)?[±+/~-]*{ACRES}", re.I)
 # In a flyer the words for a size are often on a line of their own, over it or under it: "Lot Size", then "543,000 SF"
 JUST_BEFORE = re.compile(r"(?:^|\n)[^\w\n]*(?:(?:approx\w*|about|total)\W+)?\Z", re.I)
 JUST_AFTER = re.compile(r"[^\w\n]*(?=\n|\Z)")
@@ -131,6 +166,16 @@ LABEL_OVER = re.compile(rf"(?:^|\n)[^\w\n]*({LABEL})[^\w\n]*\n\W*(?:(?:approx\w*
 LABEL_UNDER = re.compile(rf"[^\w\n]*\n\W*({LABEL})[^\w\n]*(?=\n|\Z)", re.I)
 LAST_WORD = re.compile(rf"[ \t]*\n\W*{LAND}[^\w\n]*(?=\n|\Z)", re.I)
 SIZED = re.compile(r"(?:size|area|building|warehouse|s\.?f|feet|footage)\Z", re.I)
+# "Parking area: 210,000 SF" and "130,000 SF of paved outside storage"
+OUTSIDE = r"(?:(?:paved|fenced|secured?|gravel|concrete|lit)[ \t]+){0,2}(?:outdoor|outside|exterior)[ \t]+(?:storage|space|area|yard)"
+OUTSIDE_BEFORE = re.compile(rf"\b(?:parking[ \t]+(?:area|lot|field)|{OUTSIDE})[ \t]*[:=–-][ \t]*\Z", re.I)
+OUTSIDE_AFTER = re.compile(rf"[ \t]*(?:of[ \t]+)?{OUTSIDE}\b", re.I)
+# "Proposed building: 150,000 SF" beside one that stands
+PLANNED = re.compile(
+    r"\b(?:(?:proposed|planned|future)[ \t]+(?:building|warehouse|addition|expansion|phase|size)|expansion[ \t]+area)"
+    r"(?:[ \t]+(?:of|size))?[ \t]*[:=–-]?[ \t]*(?:up[ \t]+to[ \t]+)?\Z",
+    re.I,
+)
 A_LOT = re.compile(rf"(?:(?:total|approx\w*|gross|net|overall)\.?[ \t]+){{0,2}}{LOTS}", re.I)
 # "Can expand to 400,000 SF" is a building that isn't there yet. "Expanded to 400,000 SF in 2019" is
 NOT_BUILT = re.compile(
@@ -180,18 +225,24 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
     """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "Size: 200,000". Land isn't a
     building's size, a small office only is when no other size is told, and square meters count when no feet are given."""
     many = {"k": 1e3, "m": 1e6, "million": 1e6}
-    feet, meters, offices, told, under = [], [], [], 0, False
+    feet, meters, offices, planned, told, under = [], [], [], [], 0, False
     found = sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start)
     for m in found:
         start = max(0, m.start() - 30)
         land = LAND_BEFORE.search(text, max(told, start), m.start()) and not A_BUILDING.match(text, m.end())
-        after = LAND_AFTER.match(text, m.end())
+        land = land or OUTSIDE_BEFORE.search(text, start, m.start())
+        after = LAND_AFTER.match(text, m.end()) or OUTSIDE_AFTER.match(text, m.end())
         lot, end = labeled(text, m, told, under)
         under = under or end > m.end()
         told = after.end() if after else end  # "of land" is about one size, not the next one too
         n = number(m["n"]) * many.get((m["k"] or "").lower(), 1) * (SQFT_IN_SQM if m["m"] else 1)
+        acres = ACRES_BEFORE.search(text, start, m.start()) or ACRES_AFTER.match(text, m.end())
+        acres = acres and abs(float(acres[1]) * ACRE / n - 1) < 0.04
         park = PART_OF.search(text, max(0, m.start() - 60), m.start()) and A_PARK.match(text, m.end())
-        if land or after or lot or park or NOT_BUILT.search(text, max(0, m.start() - 60), m.start()):
+        if land or after or lot or acres or park or NOT_BUILT.search(text, max(0, m.start() - 60), m.start()):
+            continue
+        if PLANNED.search(text, max(0, m.start() - 50), m.start()):
+            planned.append((round(n), m))
             continue
         # In "1200 Commerce Dr - Office - 18,000 SF" it is what kind of building this is
         kind = re.search(rf"\S +[–—-] +{OFFICE} +[–—-] +\Z", text[start : m.start()], re.I)
@@ -199,7 +250,7 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
             continue
         office = n < SMALL and OFFICE_AFTER.match(text, m.end())
         (offices if office else meters if m["m"] else feet).append((round(n), m))
-    return feet or meters or (offices if len(found) == 1 else [])
+    return feet or meters or planned or (offices if len(found) == 1 else [])
 
 
 def times(m: re.Match) -> int:
@@ -238,9 +289,12 @@ def power(text: str) -> dict:
         after = re.split(r"[;\n]", text[m.end() : m.end() + 60])[0]
         said = ONLY_AFTER.split(re.split(r",(?!\d)", before)[-1])[-1], APART.split(re.split(r",(?!\d)", after)[0])[0]
         close = said[0][-25:] + m[0] + said[1][:25]
-        unbuilt = NOT_YET.search(before) or NOT_YET_EITHER.search(after) or COULD_BE.search(after)
-        return not (unbuilt or NOT_IT.search(close))
+        unbuilt = NOT_YET.search(before) or NOT_YET_EITHER.search(after) or COULD_BE.search(after) or LATER.match(after)
+        year = BY_YEAR.match(after)
+        offered = now and ON_OFFER.match(after)
+        return not (unbuilt or year and int(year[1]) > date.today().year or offered or NOT_IT.search(close))
 
+    now = any(TODAY.match(text, m.end()) or TODAY_TOO.search(text, 0, m.start()) for m in amps_in(text))
     told = volts(text)
     low = [v for v in told if v <= 600]
     v = max(low) if low else service.VOLTS
@@ -251,7 +305,10 @@ def power(text: str) -> dict:
             after = text[m.end() :]
             # "Suite 200 a great spot" is not a service
             word = m.re is AMPS and (
-                m[0][-2:] == " a" and not after.startswith("/") or "\n" in text[m.start(2) : m.end()]
+                m[0][-2:] == " a"
+                and not after.startswith("/")
+                or "\n" in text[m.start(2) : m.end()]
+                and not WRAPPED.search(m[0])
             )
             part = GEAR.search(after) or text[: m.start()].endswith("each with ")
             each = number(m[2]) * (1000 if m[3] else 1)
@@ -295,14 +352,42 @@ def power(text: str) -> dict:
     }
 
 
+OPEN = re.compile(r"(?:avail\w*|vacan\w*|suite|unit)\W+(?:\w+\W+){0,2}$", re.I)
+OPEN_AFTER = re.compile(r"\W*(?:is |are )?(?:avail|vacan|suite|unit|for lease|space)", re.I)
+# "100,000 SF of 581,500 SF", "150,000 / 632,234 SF" and "150,000 SF sublease in 632,234 SF warehouse"
+OUT_OF = re.compile(
+    rf"(?<![\d.,])(\d{{1,3}},\d{{3}}(?:,\d{{3}})*)[ \t]*(?:{FEET}[ \t]*)?(?:/|(?:out[ \t]+)?of\b|(?:for[ \t]+)?(?:sub)?lease[ \t]+(?:with)?in\b)"
+    rf"[ \t]*(?:(?:an?|the)[ \t]+)?(\d{{1,3}},\d{{3}}(?:,\d{{3}})*)[ \t]*{FEET}\b",
+    re.I,
+)
+
+
+def space(text: str, found: list[tuple[int, re.Match]]) -> int | None:
+    """The part of a building that is for lease, when a text says how big both are."""
+    most = max((s for s, _ in found), default=0)
+    part = [s for s, m in found if s < most and (OPEN.search(text[: m.start()]) or OPEN_AFTER.match(text, m.end()))]
+    part += [round(number(m[1])) for m in OUT_OF.finditer(text) if 5000 <= number(m[1]) < number(m[2]) == most]
+    return max(part, default=None)
+
+
+# "Address: 1441 Wolf Creek Pass", for a street no rule knows
+ADDRESS = re.compile(
+    r"(?:^|\n)\W*(?:(?:property|street|site|building)\s+)?address\s*[:=]\s*(\d{1,6}\s+[A-Za-z][^,\n]{2,45})", re.I
+)
+FIELD = re.compile(r"\b(?:city|town|state|zip(?: ?code)?)\s*[:=]\s*", re.I)
+
+
 def read(text: str) -> dict:
     """`streets` are the addresses in it, and `after` is what follows each one, where the town usually is."""
-    streets = {}
-    for m in STREET.finditer(text):
-        streets.setdefault(" ".join(m[1].split()).rstrip("."), text[m.end() : m.end() + 70].split()[:7])
+    text, streets = re.sub(r"[^\S\n]{9,}", " " * 8, text), {}
+    found = sizes(text)
+    for m in [*STREET.finditer(text)] or ADDRESS.finditer(text):
+        after = FIELD.sub("", text[m.end() : m.end() + 100])[:70]
+        streets.setdefault(" ".join(m[1].split()).rstrip("."), after.split()[:7])
     return {
         **power(text),
-        "sqft": max((s for s, _ in sizes(text)), default=None),
+        "sqft": max((s for s, _ in found), default=None),
+        "space": space(text, found),
         "streets": list(streets)[:8],
         "after": list(streets.values())[:8],
     }
