@@ -1093,3 +1093,71 @@ def test_a_house_number_can_look_like_a_year():
 def test_the_brokers_own_office_on_broadway():
     lines = ["42 Main St, Dallas, TX", "100,000 SF, 1,000 amps", "", "John Smith", "ABC Realty"]
     assert rows_of(*lines, "1290 Broadway", "Denver, CO 80203") == [("42 Main St", 100000, 1000)]
+
+
+ONTARIO, SAN_BERNARDINO = ("3800 E Philadelphia St", 248738, 2000), ("6207 Cajon Blvd", 830750, 4000)
+SAID = [
+    "3800 E Philadelphia St, Ontario, CA - 248,738 SF - 2,000 amps",
+    "6207 Cajon Blvd, San Bernardino, CA - 830,750 SF - 4,000 amps",
+]
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        ["Total: 1,079,488 SF"],
+        ["", "Total: 1,079,488 SF / 6,000 amps"],
+        ["1,079,488 SF total"],
+        ["Combined: 6,000 amps"],
+        ["", "Requirement is 100,000 SF and 1,500 amps."],
+        ["Our client needs 100,000 SF and 1,500 amps by June."],
+        ["", "Let me know which ones to tour.", "Thanks, Jane", "(909) 555-0142", "100 Main St, Ontario, CA 5,000 SF"],
+        ["", "This email is confidential and may be privileged. 100 Main St, Ontario, CA 91761, 5,000 SF"],
+    ],
+)
+def test_a_total_a_wish_or_a_sign_off_is_no_building(after):
+    assert rows_of(*SAID, *after) == [ONTARIO, SAN_BERNARDINO]
+
+
+def test_a_buildings_own_total_is_still_its_size():
+    lines = ["3800 E Philadelphia St, Ontario, CA", "Warehouse: 230,738 SF", "Office: 18,000 SF", "Total: 248,738 SF"]
+    assert rows_of(*lines, "2,000 amps", "", SAID[1]) == [ONTARIO, SAN_BERNARDINO]
+
+
+def test_best_option_does_not_end_the_list():
+    assert rows_of(SAID[0], "Best option", SAID[1]) == [ONTARIO, SAN_BERNARDINO]
+
+
+@pytest.mark.parametrize("mark", ["\t", "|", ";"])
+def test_a_sheet_with_a_building_in_every_column(mark):
+    """Brokers set two or three buildings side by side, so the labels run down the side instead of along the top."""
+    rows = [
+        ["", "Option 1", "Option 2"],
+        ["Address", "3800 E Philadelphia St, Ontario, CA", "6207 Cajon Blvd, San Bernardino, CA"],
+        ["Building SF", "248,738", "830,750"],
+        ["Power", "2,000 amps", "4,000 amps"],
+    ]
+    assert rows_of(*(mark.join(r) for r in rows)) == [ONTARIO, SAN_BERNARDINO]
+    assert rows_of(*(mark.join(r) for r in rows[1:])) == [ONTARIO, SAN_BERNARDINO]
+
+
+@pytest.mark.parametrize("mark", ["\t", ","])
+def test_a_table_keeps_a_row_that_opens_with_a_label(mark):
+    """ "Building 2" and "800 amps" once made a whole row look like a note about the one above it."""
+    rows = [
+        ["Property", "Address", "City", "State", "Building SF", "Amps"],
+        ["Building 1", "6207 Cajon Blvd", "San Bernardino", "CA", "830750", "4000 amps"],
+        ["Building 2", "10202 Miller Road", "Dallas", "TX", "119800", "800 amps"],
+        ["Building 3", "4000 Airport Rd", "Memphis", "TN", "211000", "600A"],
+    ]
+    want = [SAN_BERNARDINO, ("10202 Miller Road", 119800, 800), ("4000 Airport Rd", 211000, 600)]
+    assert rows_of(*(mark.join(r) for r in rows)) == want
+
+
+def test_the_amps_a_client_requires_are_not_the_buildings():
+    rows = [
+        ["Address", "City", "State", "SF", "Required Amps", "Existing Amps"],
+        ["3800 E Philadelphia St", "Ontario", "CA", "248,738", "5,000", "2,000"],
+        ["6207 Cajon Blvd", "San Bernardino", "CA", "830,750", "5,000", "4,000"],
+    ]
+    assert rows_of(*("\t".join(r) for r in rows)) == [ONTARIO, SAN_BERNARDINO]
