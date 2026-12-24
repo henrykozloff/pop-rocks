@@ -360,8 +360,25 @@ a,
   background: rgb(5 19 13 / 0.8);
   color: #c5ebda;
 }
+/* Point at one to light that part of the floor, click it to move in */
 .tag.stage {
   margin-left: -41px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.tag.stage small {
+  display: none;
+}
+.tag.stage.picked {
+  z-index: 1;
+  color: #fff;
+  background: rgb(5 19 13 / 0.92);
+  opacity: 1 !important;
+}
+.tag.stage.picked small {
+  display: block;
 }
 .tag:is(.stage, .overhead) b {
   display: block;
@@ -1639,7 +1656,7 @@ blockquote {
   .deck .look,
   .deck .push,
   .story,
-  .tag:not(.dark) {
+  .tag:not(.dark, .picked) {
     display: none;
   }
   .deck-axis {

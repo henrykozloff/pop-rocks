@@ -7,6 +7,7 @@ export const shared = {
   uTime: { value: 0 },
   uScan: { value: 0 }, // meters: nothing above this height is drawn yet
   uFocus: { value: -1 }, // which system is picked out in the panel, or -1 for none
+  uSpan: { value: new THREE.Vector3() }, // the stage in hand, from x to x, and how far the rest has stepped back
   uReach: { value: 1e6 }, // meters from the power room: the floor is lit this far and dark past it
   uLow: { value: -1 }, // where it would stop with half the amps, while the amps are only a guess
   uHigh: { value: -1 }, // and with twice as many
@@ -16,7 +17,9 @@ export const shared = {
 
 const DIM = /* glsl */ `
   uniform float uFocus;
+  uniform vec3 uSpan;
   float focus(float system) { return uFocus < -0.5 ? 1.0 : abs(system - uFocus) < 0.5 ? 1.6 : 0.16; }
+  float hand(float x) { return mix(1.0, x > uSpan.x && x < uSpan.y ? 1.2 : 0.3, uSpan.z); }
 `;
 // Light is power. Past the reach the drawing is still all there, only in pencil: a flat gray green that never glows
 const LIT = /* glsl */ `
@@ -54,9 +57,9 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
       },
       vertexShader: /* glsl */ `
       attribute float system, far; attribute vec3 size;
-      varying vec3 vIn, vSize; varying float vY, vSystem, vFar, vRim;
+      varying vec3 vIn, vSize; varying float vY, vSystem, vFar, vRim, vX;
       void main() {
-        vIn = position; vSize = size; vSystem = system; vFar = far;
+        vIn = position; vSize = size; vSystem = system; vFar = far; vX = (instanceMatrix * vec4(position, 1.0)).x;
         vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
         vY = w.y;
         // Glass is clearest looked at straight on and brightest from the side
@@ -65,7 +68,7 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
       }`,
       fragmentShader: /* glsl */ `
       uniform vec3 uColor; uniform float uFill, uEdge, uPx, uScan, uLevel;
-      varying vec3 vIn, vSize; varying float vY, vSystem, vFar, vRim;
+      varying vec3 vIn, vSize; varying float vY, vSystem, vFar, vRim, vX;
       ${DIM} ${LIT}
       void main() {
         if (vY > uScan || vIn.y + 0.5 > uLevel) discard;
@@ -84,7 +87,7 @@ export function boxes(list: Box[], color: string, { fill = 0.05, edge = 0.9, px 
         float rim = clamp(vRim, 0.0, 1.0), up = clamp(vIn.y + 0.5, 0.0, 1.0);
         float glass = uFill * (0.35 + 1.5 * rim * rim + 1.3 * exp(-up * 3.5));
         vec3 light = worn(uColor, vFar) * (line * uEdge * 1.25 + glass + scan * 0.35) * (1.0 + 0.9 * nearly(vFar));
-        gl_FragColor = vec4(mix(PENCIL * (line + scan * 0.35), light, on) * near * focus(vSystem), 1.0);
+        gl_FragColor = vec4(mix(PENCIL * (line + scan * 0.35), light, on) * near * focus(vSystem) * (vSystem < -0.5 ? 1.0 : hand(vX)), 1.0);
       }`,
     }),
     list.length,
@@ -133,7 +136,7 @@ export function arms(at: { x: number; z: number; far: number }[], system: number
       blending: THREE.AdditiveBlending,
       uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uSystem: { value: system } },
       vertexShader: /* glsl */ `
-      attribute float bone; attribute vec4 spot; uniform float uTime; varying float vY, vNear, vFar; ${LIT}
+      attribute float bone; attribute vec4 spot; uniform float uTime; varying float vY, vNear, vFar, vX; ${LIT}
       mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
       void main() {
         vFar = spot.w;
@@ -144,13 +147,14 @@ export function arms(at: { x: number; z: number; far: number }[], system: number
         if (bone > 1.5) { p.xy = turn(-b) * p.xy; p.y += 3.0; }
         if (bone > 0.5) { p.xy = turn(-a) * p.xy; p.y += 1.6; p.xz = turn(yaw) * p.xz; }
         p += vec3(spot.x, 0.0, spot.y);
+        vX = p.x;
         vec4 w = modelMatrix * vec4(p, 1.0);
         vY = w.y;
         gl_Position = projectionMatrix * viewMatrix * w;
         vNear = clamp(130.0 / gl_Position.w, 0.10, 0.9);
       }`,
-      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan, uSystem; varying float vY, vNear, vFar; ${DIM} ${LIT}
-      void main() { if (vY > uScan) discard; gl_FragColor = vec4(mix(PENCIL * 0.6, worn(uColor, vFar) * vNear, powered(vFar)) * focus(uSystem), 1.0); }`,
+      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uScan, uSystem; varying float vY, vNear, vFar, vX; ${DIM} ${LIT}
+      void main() { if (vY > uScan) discard; gl_FragColor = vec4(mix(PENCIL * 0.6, worn(uColor, vFar) * vNear, powered(vFar)) * focus(uSystem) * hand(vX), 1.0); }`,
     }),
   );
   lines.frustumCulled = false;
@@ -167,6 +171,7 @@ export class Flow {
     uSystem: { value: -2 },
     uWide: { value: 1 },
     uGap: { value: 40 },
+    uDim: { value: 1 },
   };
 
   // `full` is the megawatts that would light it all the way up. A line's cross section grows with what is in it
@@ -206,21 +211,21 @@ export class Flow {
           vAlong = along; vFar = far;
           // Never thinner than a line on screen, however far away
           vec4 mid = modelViewMatrix * vec4(position - normal, 1.0);
-          float r = max(uWide * (0.16 + 0.55 * sqrt(abs(uPower))), -mid.z * 0.0011 * (0.6 + 0.9 * sqrt(abs(uPower))));
+          float r = max(uWide * (0.16 + 0.55 * sqrt(abs(uPower))), -mid.z * 0.00086 * (0.6 + 0.9 * sqrt(abs(uPower))));
           r *= mix(1.0, 0.4, smoothstep(uReach - 4.0, uReach + 1.0, far)); // a dead stretch is only a thin line
           vec4 w = modelMatrix * vec4(position - normal + normal * r, 1.0);
           vY = w.y;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
         fragmentShader: /* glsl */ `
-        uniform vec3 uColor; uniform float uPower, uPhase, uSystem, uGap, uScan; varying float vAlong, vY, vFar; ${DIM} ${LIT}
+        uniform vec3 uColor; uniform float uPower, uPhase, uSystem, uGap, uDim, uScan; varying float vAlong, vY, vFar; ${DIM} ${LIT}
         void main() {
           if (vY > uScan) discard;
           float p = fract(vAlong / uGap - uPhase);
           p = uPower < 0.0 ? 1.0 - p : p;
           float head = pow(p, 5.0);
           float on = smoothstep(0.0, 0.04, abs(uPower)) * powered(vFar);
-          gl_FragColor = vec4(mix(PENCIL, worn(uColor, vFar) * (0.35 + 1.5 * head), on) * focus(uSystem), 1.0);
+          gl_FragColor = vec4(mix(PENCIL, worn(uColor, vFar) * (0.35 + 1.5 * head), on) * focus(uSystem) * uDim, 1.0);
         }`,
       }),
     );
@@ -229,6 +234,10 @@ export class Flow {
 
   color(hex: string) {
     this.u.uColor.value.set(hex);
+  }
+
+  dim(k: number) {
+    this.u.uDim.value = k;
   }
 
   system(k: number) {
@@ -436,7 +445,7 @@ export function slab(outline: Corners, from: { x: number; z: number }, bay: numb
       }`,
       fragmentShader: /* glsl */ `
       uniform vec3 uColor; uniform vec2 uFrom; uniform vec4 uRuns[${RUNS}]; uniform float uLoad[${RUNS}];
-      uniform float uLow, uHigh, uBay, uScan; varying vec2 vAt, vBack; ${LIT}
+      uniform float uLow, uHigh, uBay, uScan; varying vec2 vAt, vBack; ${DIM} ${LIT}
       float away(vec2 p, vec4 run) {
         vec2 a = p - run.xy, b = run.zw - run.xy;
         return length(a - b * clamp(dot(a, b) / max(dot(b, b), 1e-3), 0.0, 1.0));
@@ -467,6 +476,8 @@ export function slab(outline: Corners, from: { x: number; z: number }, bay: numb
         vec3 own = worn(uColor, far), light = own * (0.028 + 0.075 * grid + 0.30 * pool), pencil = PENCIL * (0.12 + 0.40 * grid + 0.30 * hatch);
         gl_FragColor = vec4(mix(pencil, light, in_) + own * front * 0.9 + uColor * was * 0.45
           + vec3(0.72, 0.95, 0.84) * 0.5 * max(arc(far, uLow, w, turn), arc(far, uHigh, w, turn)), 1.0);
+        float side = min(abs(vAt.x - uSpan.x), abs(vAt.x - uSpan.y)), sidew = fwidth(vAt.x);
+        gl_FragColor.rgb = gl_FragColor.rgb * mix(1.0, hand(vAt.x), 0.8) + vec3(0.26, 0.40, 0.34) * uSpan.z * (1.0 - smoothstep(sidew * 0.6, sidew * 1.6, side));
       }`,
     }),
   );

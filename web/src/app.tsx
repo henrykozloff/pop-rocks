@@ -363,7 +363,7 @@ export function App() {
       if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).matches("input, select, textarea"))
         return;
       if (here.current.view === "start") stage.current?.map.home();
-      else act.current.back();
+      else if (!stage.current?.plan.visit(-1)) act.current.back();
     };
     try {
       s = stage.current = new Stage(host.current!, {

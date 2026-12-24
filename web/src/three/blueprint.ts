@@ -23,7 +23,7 @@ import {
   type Lane,
 } from "./holo";
 import { painted, stretches, strips, type Road } from "./streets";
-import { calm, clamp, dispose, Flight, mix, Pins, pose, poseOf } from "./view";
+import { calm, clamp, dispose, Flight, mix, Pins, pose, type Pose } from "./view";
 
 // One factory on its real piece of land, drawn as light: the wires and substations that are really
 // there, the plan poprocks/layout.py made, and the hour by hour power poprocks/energy.py worked out.
@@ -53,6 +53,8 @@ const KEEP = Math.sqrt(0.88); // what a battery keeps each way, from ROUND_TRIP 
 const LIFT = 30; // how far the roof floats above the walls at most, so you can see in
 const WIDE = 1.6; // how thick a line of power gets on it
 const ALL = 1e6; // a reach that covers any floor
+const LENS = 28; // degrees up and down. A long lens keeps parallel walls parallel, the way a drawing does
+const SWAY = 6; // degrees to each side the view drifts, so it never leaves the angle it was framed for
 const RISE = 1.4; // hills drawn a little taller than they are
 
 // What ESA WorldCover's codes look like at night
@@ -77,9 +79,12 @@ export const at = (day: number[], hour: number) => {
   return mix(day[h], day[(h + 1) % 24], hour - Math.floor(hour));
 };
 
+// What the camera can be sent to look at: the whole plant, what is around it, or one stage by its place on the floor
+type Shot = "plant" | "around" | number;
+
 export class BlueprintView {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(36, 1, 2, 40000);
+  camera = new THREE.PerspectiveCamera(LENS, 1, 2, 40000);
   controls: OrbitControls;
   flight: Flight;
   active = false;
@@ -92,7 +97,12 @@ export class BlueprintView {
   private turn = 0;
   private dead = false;
   private line = LINE;
-  private aim: "plant" | "around" | null = null; // what the view was last fitted to, until someone moves it
+  private aim: Shot | null = null; // what the view was last fitted to, until someone moves it
+  private shot: Pose | null = null; // and from where. It sways around that spot
+  private sway = 0;
+  private plant = new THREE.Group();
+  private over = -1; // the stage being pointed at
+  private held = -1; // and the one the camera has moved in on
   private resized = false;
   private rest = 0; // the pause before the camera moves in on the plant
   private scan = 0;
@@ -126,8 +136,8 @@ export class BlueprintView {
     Object.assign(this.controls, {
       enableDamping: true,
       dampingFactor: 0.08,
-      minDistance: 60,
-      maxDistance: 24000,
+      minDistance: 80,
+      maxDistance: 31000,
       maxPolarAngle: 1.5,
       enabled: false,
     });
@@ -136,6 +146,16 @@ export class BlueprintView {
       this.aim = null;
       this.rest = 0;
       this.flight.stop();
+    });
+    // Pointing at a stage lights it and the cable that feeds it. A click moves in on it, and another moves back out
+    let down = [0, 0];
+    canvas.addEventListener("pointermove", (e) => {
+      if (this.active && !e.buttons && e.pointerType === "mouse") this.point(this.stageAt(e, canvas));
+    });
+    canvas.addEventListener("pointerleave", () => this.active && this.point(-1));
+    canvas.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
+    canvas.addEventListener("pointerup", (e) => {
+      if (this.active && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) this.visit(this.stageAt(e, canvas));
     });
     this.flight = new Flight(this);
     this.pins = new Pins(
@@ -152,8 +172,10 @@ export class BlueprintView {
 
   open(site: Site, arriving: boolean) {
     const place = ({ spot, layout }: Site) => [spot.lon, spot.lat, layout.length, layout.width].join(),
-      moved = !this.site || place(this.site) !== place(site);
+      moved = !this.site || place(this.site) !== place(site),
+      held = !moved && this.site!.kind === site.kind ? this.held : -1;
     this.close();
+    this.held = held;
     this.site = site;
     this.dead = isDark(site);
     this.line = this.dead ? DARK : LINE;
@@ -163,7 +185,7 @@ export class BlueprintView {
     const supply = this.supplyAt(site);
     this.full = Math.max(site.energy.peak_mw, site.energy.big_mw ?? 0, ...site.energy.solar.flat());
 
-    const plant = new THREE.Group();
+    const plant = (this.plant = new THREE.Group());
     plant.rotation.y = (this.turn * Math.PI) / 180;
     this.root.add(plant);
     const grid = floor(3200, site.layout.bay, LINE);
@@ -202,11 +224,11 @@ export class BlueprintView {
       this.drift = !calm();
       // A building is already in view from the map, so the camera only keeps going down
       if (site.building) {
-        pose(this, { x: 0, z: 0, far: 1500, tilt: 50, turn: this.turn + 10 });
+        pose(this, { x: 0, z: 0, far: 1950, tilt: 50, turn: this.turn + 10 });
         return this.look("plant", 3);
       }
       // First the land and the wire it would need, then the plant
-      pose(this, { x: 0, z: 0, far: 5200, tilt: 12, turn: this.turn - 30 });
+      pose(this, { x: 0, z: 0, far: 6700, tilt: 12, turn: this.turn - 30 });
       this.look("around", 2.4, () => (this.rest = 1.1));
     }
   }
@@ -225,27 +247,30 @@ export class BlueprintView {
     this.spots = [];
     this.words = [];
     this.wires = [];
+    this.point(-1);
+    this.held = -1;
+    shared.uSpan.value.z = 0;
     this.site = null;
   }
 
-  look(what: "plant" | "around", seconds = 1.6, then?: () => void, turn = this.turn + 34) {
-    const site = this.site;
-    if (!site) return;
+  look(what: Shot, seconds = 1.6, then?: () => void) {
+    if (!this.site) return;
     this.rest = 0;
     this.aim = what;
-    const { length: L, width: W, height: H, substation: yard, battery } = site.layout,
-      s = this.supplyAt(site);
-    if (what === "plant") {
-      const top = H + (this.dead ? 0 : this.lift),
-        back = Math.min(-W / 2, yard.z - yard.d / 2),
-        ends = [yard.x - yard.w / 2, yard.x + yard.w / 2, battery.x + battery.w / 2];
-      const seen: number[][] = [];
-      // The names of the stages stand 14 meters in front
-      for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2 + 14]) seen.push([x, 0, z], [x, top, z]);
-      for (const x of ends) seen.push([x, 0, back], [x, 10, back]);
-      seen.push([-L / 2, 0, Math.min(back, -W / 2 - 34)], [L / 2, 0, Math.min(back, -W / 2 - 34)]);
-      this.flight.go({ x: 0, z: 0, tilt: 56, turn, far: this.fit(this.swing(seen), 56, turn) }, seconds, then);
-    } else {
+    this.held = typeof what === "number" ? what : -1;
+    this.drift = !calm();
+    this.sway = 0;
+    this.shot = this.stand(what);
+    this.flight.go(this.shot, seconds, then);
+  }
+
+  // Where the camera stands to see it
+  private stand(what: Shot): Pose {
+    const site = this.site!,
+      { length: L, width: W, height: H, substation: yard, battery, stages } = site.layout,
+      s = this.supplyAt(site),
+      turn = this.turn + 34;
+    if (what === "around") {
       // Three miles across, and the substation that matters when it is close enough to fit
       const out = site.building ? 900 : 2400,
         x = s && Math.hypot(s.x, s.z) < (site.building ? 8000 : out * 2.2) ? s.x / 2 : 0,
@@ -256,8 +281,28 @@ export class BlueprintView {
         0,
         Math.sin((i * Math.PI) / 8) * r,
       ]);
-      this.flight.go({ x, z, tilt: 50, turn, far: this.fit(ring, 50, turn) }, seconds, then);
+      return { x, z, tilt: 50, turn, far: this.fit(ring, 50, turn) };
     }
+    const seen: number[][] = [];
+    if (typeof what === "number") {
+      // One stage, with the run of cable that feeds it at its back and its name in front
+      const { x0, x1, at, clear } = stages[what],
+        depth = at.map((p) => p[1]),
+        [z0, z1] = [Math.min(...depth) - 8, Math.max(...depth) + 8],
+        mid = [(x0 + x1) / 2, (z0 + z1) / 2];
+      for (const x of [x0, x1]) for (const z of [z0, z1, (clear ?? W / 2) + 16]) seen.push([x, 0, z], [x, H, z]);
+      const [x, , z] = this.swing([[mid[0], 0, mid[1]]])[0],
+        around = this.swing(seen).map(([a, b, c]) => [a - x, b, c - z]);
+      return { x, z, tilt: 52, turn, far: this.fit(around, 52, turn) };
+    }
+    const top = H + (this.dead ? 0 : this.lift),
+      back = Math.min(-W / 2, yard.z - yard.d / 2),
+      ends = [yard.x - yard.w / 2, yard.x + yard.w / 2, battery.x + battery.w / 2];
+    // The names of the stages stand 14 meters in front
+    for (const x of [-L / 2, L / 2]) for (const z of [-W / 2, W / 2 + 14]) seen.push([x, 0, z], [x, top, z]);
+    for (const x of ends) seen.push([x, 0, back], [x, 10, back]);
+    seen.push([-L / 2, 0, Math.min(back, -W / 2 - 34)], [L / 2, 0, Math.min(back, -W / 2 - 34)]);
+    return { x: 0, z: 0, tilt: 56, turn, far: this.fit(this.swing(seen), 56, turn) };
   }
 
   // Points around the plant, turned the way it is turned
@@ -286,6 +331,66 @@ export class BlueprintView {
     return Math.min(Math.max(...far), this.controls.maxDistance);
   }
 
+  // ---------- pointing at a stage ----------
+
+  // Which stage is on the floor under the pointer, or -1
+  private stageAt(e: PointerEvent, canvas: HTMLElement) {
+    if (!this.site || this.dead || this.out > 0.3) return -1;
+    const { left, top, width, height } = canvas.getBoundingClientRect(),
+      ray = new THREE.Raycaster();
+    ray.setFromCamera(
+      new THREE.Vector2(((e.clientX - left) / width) * 2 - 1, 1 - ((e.clientY - top) / height) * 2),
+      this.camera,
+    );
+    const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()),
+      { stages, outline, length: L, width: W } = this.site.layout;
+    if (!p) return -1;
+    this.plant.worldToLocal(p);
+    const wall = outline?.flat() ?? [-L / 2, -W / 2, L / 2, -W / 2, L / 2, W / 2, -L / 2, W / 2];
+    return within(p, wall) ? stages.findIndex((s) => p.x >= s.x0 && p.x < s.x1) : -1;
+  }
+
+  private point(stage: number) {
+    this.over = stage;
+    this.controls.domElement!.style.cursor = stage >= 0 ? "pointer" : "";
+  }
+
+  // Moves in on a stage, or back out to the whole plant. Says whether it moved
+  visit(stage: number) {
+    const to = stage === this.held ? -1 : stage;
+    if (!this.active || (to < 0 && this.held < 0)) return false;
+    this.look(to < 0 ? "plant" : to, 1.2);
+    return true;
+  }
+
+  private get inHand() {
+    return this.over >= 0 ? this.over : this.held;
+  }
+
+  // Everything but the stage in hand steps back, and the lit stretch of floor slides from one to the next
+  private hand(dt: number) {
+    const span = shared.uSpan.value,
+      pick = this.inHand,
+      to = this.site!.layout.stages[pick],
+      k = calm() ? 1 : 1 - Math.exp(-dt * 9);
+    if (to) {
+      const jump = span.z < 0.02 ? 1 : k; // the first one doesn't slide in from somewhere else
+      span.x = mix(span.x, to.x0, jump);
+      span.y = mix(span.y, to.x1, jump);
+    }
+    span.z = mix(span.z, to ? 1 : 0, k);
+    this.pins.host.classList.toggle("held", !!to);
+    this.lit.forEach(({ el, share }, i) => {
+      if (el.classList.toggle("picked", i === pick))
+        el.querySelector("small")!.textContent =
+          share > 0.995
+            ? "All of it has power"
+            : share < 0.005
+              ? "None of it has power"
+              : `${percent(share)} of it has power`;
+    });
+  }
+
   focus(system: string | null) {
     shared.uFocus.value = system && this.site ? this.site.energy.systems.indexOf(system) : -1;
   }
@@ -303,7 +408,7 @@ export class BlueprintView {
   }
 
   private tag(kind: string, title: string, at: THREE.Vector3, detail = "") {
-    const el = document.createElement("div");
+    const el = document.createElement(kind === "stage" ? "button" : "div");
     el.className = `tag ${kind}`;
     const value = document.createElement("b");
     value.textContent = detail;
@@ -738,7 +843,14 @@ export class BlueprintView {
         end = (s.clear ?? wall) + 14;
       const name = this.tag("stage", s.name, this.local(plant, mid, 0, end));
       this.strokes([mid, 0, wall, mid, 0, end - 3], "#c5ebda", 1, 0.35, false, plant);
-      this.lit.push({ el: name.parentElement!, share: 1 });
+      const el = name.parentElement!,
+        i = this.lit.push({ el, share: 1 }) - 1;
+      if (!this.dead) {
+        el.append(document.createElement("small"));
+        el.addEventListener("pointerenter", () => this.point(i));
+        el.addEventListener("pointerleave", () => this.point(-1));
+        el.addEventListener("click", () => this.visit(i));
+      }
       lanes.push(...this.aisles(s, away));
     }
     if (!this.dead) plant.add(carts(lanes, "#d8ffe9"));
@@ -1033,6 +1145,8 @@ export class BlueprintView {
           const mw = its.reduce((n, f) => n + (!picked() || f.system === shared.uFocus.value ? this.drawn[f.k] : 0), 0),
             sun = !i && m.solar && !picked() ? at(energy.solar[m.month], m.hour) : 0; // the roof joins after the first run
           line.system(picked() ? shared.uFocus.value : -2);
+          const mine = its.some((f) => feeds[f.k].to === stages[this.inHand]?.name);
+          line.dim(mine ? 1 : 1 - 0.7 * shared.uSpan.value.z);
           if (!i) line.color(mw < sun ? SUN : GRID);
           return mw - sun;
         },
@@ -1256,6 +1370,7 @@ export class BlueprintView {
   private left = 0;
   private below = 0;
   private dpr = 1;
+  private out = 0; // how far back the camera is, from 0 over the building to 1 looking at what is around it
 
   resize(w: number, h: number, left: number, below: number, dpr: number) {
     this.resized ||= w !== this.size.w || h !== this.size.h || left !== this.left || below !== this.below;
@@ -1325,11 +1440,13 @@ export class BlueprintView {
     if (this.rest > 0 && (this.rest -= dt) <= 0) this.look("plant", 2.6);
     if (this.resized && !this.flight.going && this.rest <= 0) {
       this.resized = false;
-      if (this.aim) this.look(this.aim, 0.5, undefined, poseOf(this).turn);
+      if (this.aim !== null) this.look(this.aim, 0.5);
     }
     if (!this.flight.step(dt)) {
-      this.controls.autoRotate = this.drift;
-      this.controls.autoRotateSpeed = 0.35;
+      if (this.drift && this.shot && this.rest <= 0) {
+        this.sway += dt * Math.min(1, this.sway + 0.05); // sets off slowly
+        pose(this, { ...this.shot, turn: this.shot.turn + SWAY * Math.sin(this.sway * 0.12) });
+      }
       this.controls.update(dt);
     }
     this.scan = Math.min(1, this.scan + dt / 3.2);
@@ -1337,6 +1454,7 @@ export class BlueprintView {
     shared.uScan.value = this.scan < 1 ? this.scan ** 1.6 * tall : 1e6;
     if (!calm()) shared.uTime.value += dt;
     this.spread(dt);
+    this.hand(dt);
     if (!this.dead) this.drawn = this.draws(this.site, this.moment);
     for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : dt);
     for (const t of this.ticks) t(this.moment, dt);
@@ -1346,7 +1464,7 @@ export class BlueprintView {
     }
     const far = this.camera.position.distanceTo(this.controls.target),
       { length, width } = this.site.layout,
-      out = clamp((far / Math.max(length, width, 200) - 4) / 3); // 0 over the building, 1 looking at what is around it
+      out = (this.out = clamp((far / Math.max(length, width, 200) - 5.2) / 3.9)); // 0 over the building, 1 looking at what is around it
     for (const { mesh } of this.words) mesh.visible = out < 1;
     // From out there the line that feeds this building matters most, and the others only show where it is
     if (this.site.building)
@@ -1359,7 +1477,7 @@ export class BlueprintView {
     if (out < 1) this.makeRoom(dt);
     // Names crowd each other from far away
     this.pins.host.classList.toggle("early", this.scan < 0.7); // nothing on the floor is running yet
-    this.pins.host.classList.toggle("far", far > Math.max(this.site.layout.length * 4.5, 700));
+    this.pins.host.classList.toggle("far", far > Math.max(this.site.layout.length * 5.9, 910));
     return true;
   }
 }
