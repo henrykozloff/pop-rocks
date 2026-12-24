@@ -18,11 +18,14 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import sys
 import zipfile
 from concurrent.futures import ProcessPoolExecutor
 from functools import cache
 from pathlib import Path
+
+import shapely
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -34,7 +37,8 @@ RAW, CLEAN = ROOT / "data" / "raw" / "meters", ROOT / "data" / "clean"
 
 KBTU = 3.412142  # in a kWh
 SMALLEST = 50_000  # square feet, the same as the app's list of buildings
-SINCE = 2010  # plant visits before this are too old to say much about a plant today
+SINCE = 2010  # plant visits before this are too old to say much about a plant today,
+RECENT = 2022  # and owners' reports before this about a building
 TYPES = {
     "Distribution Center": "Distribution center",
     "Non-Refrigerated Warehouse": "Warehouse",
@@ -46,10 +50,11 @@ TYPES = {
 EMPTY, WRONG = 0.25, {"Factory": 1000}
 WRONG_STORED = 100
 HOURS = 8760
-SAME = 0.10  # how far the size on the map can be from the size on the report, when nothing else backs up a match
-NEAR = 0.25  # miles from the report's coordinates that a roof told by its street and size may stand
+SAME = 0.10  # how far the roof on the map can be from the size on the report, when nothing else backs up a match
+TWICE = 2  # how far when the address is right, or when the report's coordinates are inside the roof
+NEAR = 0.25  # miles from the report's coordinates that a roof told by its address may stand
 
-COLUMNS = "building,source,source_id,address,city,state,zip,lon,lat,type,sqft,year,kwh,solar_kwh,kwh_sqft,peak_kw"
+COLUMNS = "building,source,source_id,address,city,state,zip,lon,lat,type,sqft,year,kwh,solar_kwh,kwh_sqft"
 SURVEY_COLUMNS = "year,building,type,sqft,kwh,kwh_sqft,peak_kw"
 PLANT_COLUMNS = "visit,year,state,naics,makes,sqft,hours,kwh,kwh_sqft,peak_kw"
 
@@ -86,9 +91,10 @@ def sheet(file, name: str | None = None, skip: int = 0):
 def california():
     kwh = lambda r, column: number(r[column]) / KBTU
     for r in sheet(RAW / "california_2025.xlsx", skip=2):
-        # Keep what covers the whole building for the whole year and was read off a meter
-        whole = r["W_Energy"] is True and r["Used Estimated Energy Values"] == "False"
-        if not whole or r["Alert - Energy Meter has less than 12 full calendar months of data"] != "Ok":
+        # Keep a whole year read off a meter. The state doesn't check that a report has every meter in the building, so
+        # some of the lowest figures here are only part of one
+        full = r["Alert - Energy Meter has less than 12 full calendar months of data"] == "Ok"
+        if not full or r["Used Estimated Energy Values"] != "False":
             continue
         bought = kwh(r, "Electricity Use - Grid Purchase (kBtu)")
         yield {
@@ -108,7 +114,14 @@ def california():
         }
 
 
+def others(city: str):
+    """The last year each building in the city's file was something other than a warehouse or a factory."""
+    for r in csv.DictReader((RAW / f"{city}_others.csv").open()):
+        yield {"source_id": r["id"], "year": int(r["year"]), "type": None}
+
+
 def seattle():
+    yield from others("seattle")
     for r in csv.DictReader((RAW / "seattle.csv").open()):
         if r["compliancestatus"] == "Compliant" and r["demolished"] != "true":
             yield {
@@ -128,6 +141,8 @@ def seattle():
 
 
 def new_york_city():
+    # It has a "maximum demand" too, but the city says that's the highest of any one meter and not the building's peak
+    yield from others("new_york_city")
     rows = list(csv.DictReader((RAW / "new_york_city.csv").open()))
     campuses = {(r["report_year"], r["parent_property_id"]) for r in rows}  # their buildings are listed one by one
     for r in rows:
@@ -147,7 +162,6 @@ def new_york_city():
                 "year": int(r["report_year"]),
                 "bought": number(r["electricity_use_grid_purchase_1"]),
                 "solar_kwh": number(r["electricity_use_generated"]),
-                "peak_kw": number(r["annual_maximum_demand_kw"]),
                 "one": r["number_of_buildings"] == "1",
             }
 
@@ -199,32 +213,53 @@ SOURCES = {
 
 
 def clean(source: str, rows) -> list[dict]:
-    """The believable ones, one a building: the newest year, or the newest that has a peak."""
-    best = {}
+    """The newest believable report for each building, if the building is still what that report calls it."""
+    best, now = {}, {}
     for r in rows:
-        r["kwh"] = r["bought"] + r.get("solar_kwh", 0)
-        if not r["type"] or r["bought"] <= 0 or not believable(r["type"], r["sqft"], r["kwh"]):
+        if r["year"] < RECENT:
             continue
-        # What the roof made never crossed the utility's meter, so the peak is held against what was bought
-        r["peak_kw"] = true_peak(r.get("peak_kw") or 0, r["bought"])
+        building = r["source_id"]
+        now[building] = max(now.get(building, (0, "")), (r["year"], r["type"] or ""))
+        if not r["type"]:
+            continue
+        r["kwh"] = r["bought"] + r.get("solar_kwh", 0)
+        if r["bought"] <= 0 or not believable(r["type"], r["sqft"], r["kwh"]):
+            continue
         r["source"], r["kwh_sqft"] = source, r["kwh"] / r["sqft"]
-        old = best.get(r["source_id"])
-        rank = lambda x: (x["peak_kw"] is not None, x["year"])
-        if old is None or rank(r) > rank(old):
-            best[r["source_id"]] = r
-    return list(best.values())
+        if building not in best or r["year"] > best[building]["year"]:
+            best[building] = r
+    return [r for building, r in best.items() if r["type"] == now[building][1]]
 
 
 # ---------- which roof ----------
 
 
-def pick(size: float, there: dict | None, named: dict | None) -> dict | None:
-    """The building a report is about. `there` stands where the report's coordinates point, `named` has its address.
-    Both have to be the same one, or else the size has to agree too."""
+def door(address: str, state: str) -> tuple[str, str]:
+    """The number on the door and the street. In New York "57-48 49th Place" is one door, and 57-10 is another's."""
+    number, street = halves(address)
+    both = re.match(r"\s*(\d+-\d+)\s", address)
+    return both[1] if both and state == "NY" else number, core(street)
+
+
+def across(one: str, other: str) -> bool:
+    """Whether two numbers are on opposite sides of the street, one odd and one even."""
+    odd = lambda number: int(re.findall(r"\d+", number)[-1]) % 2
+    return bool(one and other) and odd(one) != odd(other)
+
+
+def pick(size: float, there: dict | None, inside: bool, named: dict | None, how: str) -> dict | None:
+    """The building a report is about. `there` stands where the report's coordinates point, maybe with the point
+    `inside` its walls. `named` has its address, or only its "street" and about its size."""
     if there and named and there["id"] == named["id"]:
         return there
-    close = lambda b: b and abs(b["sqft"] / size - 1) <= SAME
-    return named if close(named) else there if close(there) else None
+    # They don't agree, so the size decides. A street says less than the coordinates, and an address says more
+    for b in (there, named) if how == "street" else (named, there):
+        if b and abs(b["sqft"] / size - 1) <= SAME:
+            return b
+    # A report counts every floor and the map only the roof, so one good reason will do if nothing speaks against it
+    inside = inside and size / TWICE <= there["sqft"] <= size * TWICE
+    address = how == "address" and named["sqft"] <= size * TWICE
+    return None if inside and address else there if inside else named if address else None
 
 
 the_engine = cache(Engine)  # one in each worker, since it takes a moment to open
@@ -232,37 +267,47 @@ the_engine = cache(Engine)  # one in each worker, since it takes a moment to ope
 
 def roof(r: dict) -> int | None:
     engine = the_engine()
-    there = engine.buildings.at(float(r["lon"]), float(r["lat"])) if number(r.get("lat")) else None
-    told, own = halves(r["address"]), halves(there["address"] if there else "")
-    if there and told[0] and told[0] == own[0] and core(told[1]) == core(own[1]):
+    point = (float(r["lon"]), float(r["lat"])) if number(r.get("lat")) else None
+    there = engine.buildings.at(*point) if point else None
+    told = door(r["address"], r["state"])
+    if there and told[0] and told == door(there["address"], r["state"]):
         return there["id"]
     town = engine.placing.where(f"{r['city']}, {r['state']} {str(r['zip'])[:5]}")
     spot = town["spots"][0] if town and town["spots"] else None
     named, how = engine.placing.find(r["address"], town, spot, int(r["sqft"])) or (None, "")
-    # An address says it all, even where the report's coordinates are off. A street and a size need the spot to agree
-    if how == "street" and number(r.get("lat")):
-        away = miles_between(float(r["lon"]), float(r["lat"]), named["lon"], named["lat"])
-        named = named if away <= NEAR else None
-    found = pick(r["sqft"], there, named)
+    if named:
+        its = door(named["address"], r["state"])[0]
+        away = miles_between(*point, named["lon"], named["lat"]) if point else None
+        if how == "address" and its != told[0]:
+            how = "street"
+        if how == "street" and (across(told[0], its) or point and away > NEAR):
+            named, how = None, ""
+        elif not point or away > NEAR:
+            how = "maybe"  # nothing but the size can back it up
+    inside = bool(there) and engine.buildings.outline(there, *point).contains(shapely.Point(0, 0))
+    found = pick(r["sqft"], there, inside, named, how)
     return found and found["id"]
 
 
 def place(rows: list[dict]):
-    """Finds each report's building, and gives a roof up when two reports want it."""
+    """Finds each report's building. When two reports want one roof it goes to neither, unless they are the same report
+    under two ids, and then to the newest."""
     single, wants = [r for r in rows if r["one"]], {}
     with ProcessPoolExecutor(4) as pool:
         for r, building in zip(single, pool.map(roof, single, chunksize=100)):
             if building is not None:
                 wants.setdefault(building, []).append(r)
     for building, claims in wants.items():
-        if len(claims) == 1:
-            claims[0]["building"] = building
+        sizes, doors = [r["sqft"] for r in claims], {door(r["address"], r["state"]) for r in claims}
+        if len(doors) == 1 and max(sizes) <= min(sizes) * (1 + SAME):
+            max(claims, key=lambda r: r["year"])["building"] = building
 
 
 # ---------- plant visits ----------
 
 
-def plants():
+def plants() -> list[dict]:
+    visits = {}
     with zipfile.ZipFile(RAW / "itac.zip") as z:
         book = io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".xlsx"))))
     for r in sheet(book, "ASSESS"):
@@ -273,7 +318,7 @@ def plants():
             continue
         if not believable("Warehouse" if stored else "Factory", sqft, kwh):
             continue
-        yield {
+        visit = {
             "visit": r["ID"],
             "year": year,
             "state": r["STATE"],
@@ -286,6 +331,11 @@ def plants():
             # The bills' twelve monthly peaks added up, so this is a typical month's and not the year's highest
             "peak_kw": true_peak(number(r["ED_plant_usage"]) / 12, kwh),
         }
+        # A few visits were filed twice, sometimes with the peak in only one of them
+        twin = visits.get((sqft, kwh))
+        if not twin or visit["peak_kw"] and not twin["peak_kw"]:
+            visits[sqft, kwh] = visit
+    return list(visits.values())
 
 
 # ---------- the survey of buildings ----------
@@ -370,7 +420,7 @@ def main():
     place(rows)
     write(CLEAN / "metered_buildings.csv", COLUMNS, rows)
     print(f"  {sum('building' in r for r in rows):,} matched to a building in the app")
-    write(CLEAN / "metered_plants.csv", PLANT_COLUMNS, list(plants()))
+    write(CLEAN / "metered_plants.csv", PLANT_COLUMNS, plants())
     write(CLEAN / "metered_survey.csv", SURVEY_COLUMNS, list(survey()))
 
 

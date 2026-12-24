@@ -1,5 +1,6 @@
 """How close is the power Pop Rocks plans with to what real buildings draw? Holds poprocks/plants.py and
-poprocks/service.py against the meters in data/clean/metered_buildings.csv, metered_plants.csv and metered_survey.csv.
+poprocks/service.py against the meters in data/clean/metered_buildings.csv, metered_plants.csv and metered_survey.csv,
+and the robot warehouses in data/truth/robot_warehouses.csv.
 
 How to read it:
   The app's numbers are averages, all the electricity over all the floor. A few busy buildings pull those up, so hold
@@ -7,6 +8,7 @@ How to read it:
   The plants are small and middle sized ones, because the Department of Energy's program takes no others. Nearly all
   have a yearly energy bill between $100,000 and $3.5 million. They say nothing about a giant chip or battery plant.
   Factories don't have to report in California or Seattle, so "buildings owners call a factory" are the ones that did.
+  California doesn't check that a report has every meter in the building, so its lowest figures may be part of one.
   A meter says what a building draws, not how big its service is. So the last table can only prove a guess at a service
   too small (a building can't draw more than its service brings). It never proves one too big.
 
@@ -41,11 +43,11 @@ NAICS = {
 }
 
 
-def load(name: str) -> list[dict]:
-    rows = list(csv.DictReader((ROOT / "data" / "clean" / f"{name}.csv").open()))
+def load(name: str, folder: str = "clean") -> list[dict]:
+    rows = list(csv.DictReader((ROOT / "data" / folder / f"{name}.csv").open()))
     for r in rows:
-        for k in ("sqft", "kwh", "peak_kw"):
-            r[k] = float(r[k]) if r[k] else np.nan
+        for k in ("sqft", "floors_sqft", "kwh", "peak_kw"):
+            r[k] = float(r[k]) if r.get(k) else np.nan
     return rows
 
 
@@ -58,7 +60,13 @@ def made_by(plants: list[dict], kind: str) -> list[dict]:
     return [r for r in plants if r["naics"].startswith(NAICS[kind]) and not chips(r)]
 
 
+def called(kind: str) -> str:
+    # The program takes no big chip plants. The ones it does visit mostly make solar panels and parts for the big ones
+    return "Computer chips, only small plants" if kind == "chips" else KINDS[kind]["name"]
+
+
 USE = "kwh", "sqft", 1  # kWh a square foot
+USE_ON_EVERY_FLOOR = "kwh", "floors_sqft", 1
 PEAK = "peak_kw", "sqft", 1000  # watts a square foot
 SWING = "peak_kw", "kwh", HOURS  # the peak over the yearly average
 
@@ -70,7 +78,7 @@ def table(title: str, unit: str, measure: tuple, rows: list[tuple[str, list[dict
     print(f"\n{title}\n{'':<46}" + "".join(f"{h:>10}" for h in heads) + f"   {unit}")
     for name, real, says in rows:
         over, under = column(real, top), column(real, bottom)
-        known = np.isfinite(over)
+        known = np.isfinite(over / under)
         over, under = over[known] * scale, under[known]
         marks = *np.percentile(over / under, (25, 50, 75)), over.sum() / under.sum(), says
         print(
@@ -92,7 +100,6 @@ def main():
     cold, kinds = KINDS["coldstore"]["kwh_sqft"], [k for k in NAICS if k != "coldstore"]
     warehouse_peaks = {
         "Ordinary warehouses, from plant visits": stored,
-        "Ordinary warehouses, New York City, year's top": of(ORDINARY),
         "Ordinary warehouses, 1986 to 1995, year's top": asked(ORDINARY, new=False),
     }
     cold_peaks = {
@@ -115,7 +122,7 @@ def main():
             ("Cold storage, owners' reports", of(["Cold storage"]), cold),
             ("Cold storage, national survey", asked(["Cold storage"], new=True), cold),
             ("Cold storage, from plant visits", made_by(plants, "coldstore"), cold),
-            *((KINDS[k]["name"], made_by(plants, k), KINDS[k]["kwh_sqft"]) for k in kinds),
+            *((called(k), made_by(plants, k), KINDS[k]["kwh_sqft"]) for k in kinds),
             ("All plants visited", made, factory),
             ("Buildings owners call a factory", of(["Factory"]), factory),
         ],
@@ -127,7 +134,7 @@ def main():
         [
             *((name, rows, STORAGE_WATTS) for name, rows in warehouse_peaks.items()),
             *((name, rows, ask_watts("coldstore") / MARGIN) for name, rows in cold_peaks.items()),
-            *((KINDS[k]["name"], made_by(plants, k), ask_watts(k) / MARGIN) for k in kinds),
+            *((called(k), made_by(plants, k), ask_watts(k) / MARGIN) for k in kinds),
             ("All plants visited", made, FACTORY_WATTS / MARGIN),
         ],
     )
@@ -136,7 +143,7 @@ def main():
         "watts a square foot, against the running load the app plans",
         PEAK,
         [
-            *((KINDS[k]["name"], made_by(nonstop, k), ask_watts(k) / MARGIN) for k in kinds),
+            *((called(k), made_by(nonstop, k), ask_watts(k) / MARGIN) for k in kinds),
             ("All of them", nonstop, FACTORY_WATTS / MARGIN),
         ],
     )
@@ -146,7 +153,7 @@ def main():
         SWING,
         [
             *((name, rows, RUN_FACTOR) for name, rows in (warehouse_peaks | cold_peaks).items()),
-            *((KINDS[k]["name"], made_by(plants, k), RUN_FACTOR) for k in kinds),
+            *((called(k), made_by(plants, k), RUN_FACTOR) for k in kinds),
             ("All plants visited", made, RUN_FACTOR),
             (f"Plants open {NONSTOP:,} hours a year or more", nonstop, RUN_FACTOR),
         ],
@@ -155,7 +162,7 @@ def main():
     middle = lambda rows: np.median(column(rows, "kwh") / column(rows, "sqft"))
     print("\nWhat a plant that never stops uses in a year, against the middle plant of its kind. The app's rule is 2.0")
     for name, rows, all_day in (
-        *((KINDS[k]["name"], made_by(plants, k), made_by(nonstop, k)) for k in kinds),
+        *((called(k), made_by(plants, k), made_by(nonstop, k)) for k in kinds),
         ("All plants visited", made, nonstop),
     ):
         print(f"{name:<46}{len(all_day):>10,}{middle(all_day) / middle(rows):>10.1f}")
@@ -164,7 +171,7 @@ def main():
     for name, rows, is_factory in (
         ("Plants visited", made, True),
         ("The same, if guessed as warehouses", made, False),
-        ("Ordinary warehouses", stored + of(ORDINARY), False),
+        *((name, rows, False) for name, rows in warehouse_peaks.items()),
     ):
         guess = mw_of(1) * usual_all(column(rows, "sqft"), is_factory)
         part = column(rows, "peak_kw") / 1000 / guess
@@ -174,6 +181,28 @@ def main():
             f"{name:<46}{len(part):>10,}  the middle one uses {half:.0%} of the guess, half use {low:.0%} to {top:.0%}, "
             f"{(part > 1).mean():.0%} draw more than it"
         )
+
+    robots = [r for r in load("robot_warehouses", "truth") if r["kind"] == "warehouse"]
+    whole, part = ([r for r in robots if r["robots"] == s] for s in ("All of it", "Part of it"))
+    planned = KINDS["warehouse"]["kwh_sqft"]
+    table(
+        "Real robot warehouses, in a year",
+        "kWh a square foot of roof, which is the size the app knows",
+        USE,
+        [("Robots all through it", whole, planned), ("Robots in part of it", part, planned)],
+    )
+    table(
+        "The same, where somebody says how big all its floors are together",
+        "kWh a square foot of floor",
+        USE_ON_EVERY_FLOOR,
+        [("Robots all through it", whole, planned)],
+    )
+    roofs, draws = column(whole, "sqft"), column(whole, "kwh") / HOURS / 1000
+    print(
+        f"An average hour in the {len(whole)} with robots all through takes {np.median(draws):.1f} MW in the middle one. "
+        f"{(draws > ask_watts('warehouse') * roofs / 1e6).sum()} take more than the app would ask the utility for,\n"
+        f"and {(draws > mw_of(1) * usual_all(roofs, False)).sum()} take more than the service it guesses they have."
+    )
 
     app = Buildings()
     known = [r for r in buildings if r["building"]]

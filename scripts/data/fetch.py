@@ -704,13 +704,34 @@ def meters():
             "Manufacturing/Industrial Plant",
         )
     )
-    for name, url, column in (
-        ("seattle", "https://cos-data.seattle.gov/resource/teqw-tu6e.csv", "largestpropertyusetype"),
-        ("new_york_city", "https://data.cityofnewyork.us/resource/5zyy-y8am.csv", "primary_property_type"),
+    for name, url, column, building, year in (
+        (
+            "seattle",
+            "https://cos-data.seattle.gov/resource/teqw-tu6e.csv",
+            "largestpropertyusetype",
+            "osebuildingid",
+            "datayear",
+        ),
+        (
+            "new_york_city",
+            "https://data.cityofnewyork.us/resource/5zyy-y8am.csv",
+            "primary_property_type",
+            "property_id",
+            "report_year",
+        ),
     ):
-        # A fixed order, or two pages could share a row. Fifty thousand is the most either site gives at once
-        q = {"$where": f"{column} in('{kinds}')", "$order": ":id", "$limit": 50_000}
+        # A fixed order, or two pages could share a row
+        q = {"$where": f"{column} in('{kinds}')", "$order": ":id", "$limit": 500_000}
         get(f"{url}?{urllib.parse.urlencode(q)}", d / f"{name}.csv")
+        # The last year each building was called something else, to leave out the warehouses that became offices
+        q = {
+            "$select": f"{building} as id,max({year}) as year",
+            "$where": f"{column} not in('{kinds}')",
+            "$group": building,
+            "$order": building,
+            "$limit": 500_000,
+        }
+        get(f"{url}?{urllib.parse.urlencode(q)}", d / f"{name}_others.csv")
     # Denver's file for a year lists what was used in it. Most factories stopped reporting after 2023
     denver = {
         2023: "2da57c7e046b4daa97daf0052d7e7825",
