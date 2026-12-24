@@ -54,7 +54,7 @@ def _survey(name, one, gwh, msqft, stages, height, note="", names=None, **uses):
 # which system it draws from). poprocks/layout.py turns it into a floor plan.
 KINDS = {
     # Panasonic Energy in De Soto, Kansas: 250 MW for 4.7 million square feet. BlueOval SK in Glendale, Kentucky:
-    # 260 MW for 7.1 million. The split is a cell line measured at Johnson Controls (Yuan and others, 2017).
+    # 260 MW for 8.5 million. The split is a cell line measured at Johnson Controls (Yuan and others, 2017).
     "cells": _kind(
         "Battery cells",
         "a battery cell plant",
@@ -67,10 +67,10 @@ KINDS = {
         ],
         12,
         {"motion": 23.26, "heat": 46.84, "process": 0.53, "air": 29.37},
-        ask_watts=(250 + 260) / (4.7 + 7.1),
+        ask_watts=(250 + 260) / (4.7 + 8.5),
         names={"heat": "Drying ovens", "air": "Dry rooms", "process": "First charge"},
         note="Two US battery plants have said what they need: Panasonic in De Soto, Kansas (250 MW for 4.7 million square feet) and "
-        "BlueOval SK in Glendale, Kentucky (260 MW for 7.1 million). Together that is {ask:.0f} watts a square foot. "
+        "BlueOval SK in Glendale, Kentucky (260 MW for 8.5 million). Together that is {ask:.0f} watts a square foot. "
         "The split between systems comes from a cell line measured in 2017.",
     ),
     "chips": _survey(

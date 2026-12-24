@@ -634,7 +634,7 @@ export class MapView {
   private release = (e: PointerEvent) => {
     if (
       !this.active ||
-      this.flight.going ||
+      (this.flight.going && !this.aim) || // on its way into a site
       !this.down ||
       e.button !== 0 ||
       Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5

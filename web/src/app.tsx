@@ -166,6 +166,8 @@ export function App() {
 
   // ---------- what the map shows ----------
 
+  const { view } = page;
+
   // The dots answer while the plant is still being sized
   useEffect(() => {
     let live = true;
@@ -197,8 +199,13 @@ export function App() {
     if (page.view === "saved") s.map.frame(rings, 500);
     else if (where) s.map.frame(rings.length ? rings : [where]);
     else s.map.home();
-    s.map.showStates(where?.states ?? []);
   }, [page, page.view === "saved" && saved]);
+
+  // The states being searched get a darker outline
+  useEffect(
+    () => void stage.current?.map.showStates((view === "saved" ? null : ask.where?.states) ?? []),
+    [ask.where, view, dotted],
+  );
 
   // The day chart covers the bottom of the blueprint, by more on some screens than others
   useEffect(() => {
@@ -257,8 +264,7 @@ export function App() {
     );
   };
 
-  const { view } = page,
-    back = () => history.back();
+  const back = () => history.back();
   return (
     <div className="app" data-view={view}>
       <div className="stage" ref={host} />

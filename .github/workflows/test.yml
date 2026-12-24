@@ -5,6 +5,9 @@ on:
   push:
 permissions:
   contents: read
+concurrency: # a newer push makes the older run pointless
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
