@@ -453,13 +453,13 @@ def test_a_date_goes_along_with_every_question(web):
 
 # ---------- the odd ones ----------
 
-NOBODY = "2085 Talleyrand Ave, Jacksonville, FL"  # the map doesn't know who serves it, like 565 others
+NOBODY = "4392 Blanke Court, Plymouth, WI"  # the map doesn't know who serves it, like about 130 others
 
 
 @pytest.mark.parametrize("by", [None, "2028-04"])
 def test_a_building_no_utility_is_mapped_for_still_gets_an_answer(web, by):
     date = {"by": by} if by else {}
-    page = web.get("/api/building", params={"lon": -81.6226, "lat": 30.34808, "kind": "robotics", **date})
+    page = web.get("/api/building", params={"lon": -87.9251, "lat": 43.73407, "kind": "robotics", **date})
     assert page.status_code == 200 and page.json()["call"]["utility"] is None
     text = f"3800 E Philadelphia St, Ontario, CA\n{NOBODY}"
     rows = web.post("/api/list", json={"text": text, "kind": "robotics", **date}).json()["rows"]
@@ -487,7 +487,7 @@ def test_one_broken_building_never_takes_the_list_down(web, monkeypatch):
     fine = Engine._powered
 
     def breaks(self, row, *a, **k):
-        if row["address"].startswith("2085"):
+        if row["address"].startswith(NOBODY.split()[0]):
             raise RuntimeError("something nobody thought of")
         return fine(self, row, *a, **k)
 
