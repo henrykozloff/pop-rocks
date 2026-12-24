@@ -4,48 +4,28 @@
 
 ### A new app
 - Pop Rocks now answers one question: how much automation can this building power? Type an address or click one of 219,145 big American buildings, pick what to run in it, and see the share of the floor its power can carry
-- The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in, and whatever it can't reach is drawn in gray pencil. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
-- When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby have more room on the grid
-- The map is drawn from scratch in three.js: a skyline of the country's biggest buildings from far away, a dot for every building closer in, and real walls at street level
-- Real streets with their names run between the buildings on the map and across the ground under the blueprint, so you can tell where you are
-- No building yet? Type a town or a state and how many square feet your client wants to automate, and get the buildings whose power likely covers it, on the map and as a spreadsheet
-- A building that falls short links to others nearby that fit the same need, and every open land site says what it is best and weakest on
-- A building with no address is called by the street it stands on, and arenas, outlets and sports centers are off the list
-- Paste a whole list of buildings, or open the Excel file, and get every one found on the map and ranked by how much automation its power can run. The spreadsheet comes back with the answers added on the right
-- Paste a broker's listing into the address box and it finds the building and uses the amps the listing gives
-- Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
-- Every answer that rests on a guess says what half or twice as many amps would mean
-- See how long a bigger service, or a roof with a battery, has taken others, and light the whole floor on the new service in the blueprint
-- Pick the month a client has to be running, see what to count on by then and by which month to ask the utility. Searches, lists and saved buildings rank by it
-- 307 buildings start from the service on their own city permit and 20 from the one on their own listing instead of a guess, and 4,348 show what their meter counted in a year. Each names the record and links to where it is published
+- The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in, and whatever it can't reach stays in gray pencil. Play the day, change the month, or switch on roof solar, a battery or a bigger service and watch it reach further
+- When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, how long it has taken others, and which buildings nearby fit the same need
+- Pick the month a client has to be running, and every answer, search and list follows it
 - See what the local grid makes its power from, gas, solar, water, wind, coal or nuclear, on the page and on the line coming into the blueprint
-- Four real listings closest in size sit beside every guess, with their stated amps and a link
-- Take a roof of solar and a battery for what they do on a dull day, and see the number, the bar and the lit floor move together
-- The blueprint gives the building's size, what each stage draws, where the power stops, and how far half or twice the amps would reach
-- A meter on the line from the street says how much of the service is in use, and the floor that solar and a battery add wears their color
-- Point at a part of the floor to see what it draws and how much of it has power, or click to move in
-- Save the blueprint as a picture with the answer written on it, right away if you like: it always shows where the light ends up
-- Offices, hotels, apartments and jails are off the map, New Jersey buildings carry their town instead of their county, and 32,900 buildings without an address carry the town of their closest neighbor
-- Factories start from what American factories really use, so an old plant no longer looks as weak as a warehouse
-- The report prints as a page for a client, with the blueprint on top
-- A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, to the buildings there without a number, or to the ones in its town
-- Saved buildings line up side by side under the same automation, easiest to power first, with the same colors on the map, and copy out as text for a client
-- Ten kinds of automation, with robot warehouses on one level or several and cold storage joining the seven kinds of factory
-- With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant
-- Every list and site has its own address, so a reload or a copied link opens the same one. A site the grid can't feed points to the closest one it can
-- A new logo and a new look in electric green and deep pine
+- 307 buildings start from the service on their own city permit and 20 from the one on their own listing, and 4,348 show what their meter counted in a year, with links to each record. The rest start from a guess, which says so and says what half or twice as many amps would mean
+- No building yet? Type a town or a state and how much floor your client wants to automate, and get the buildings whose power likely covers it, on the map and as a spreadsheet
+- Paste a broker's listing, or a whole list of buildings from Excel, and get every one found on the map and ranked
+- Save buildings side by side, copy an answer out as text, print the report for a client, or save the blueprint as a picture
+- The map is drawn from scratch in three.js: a skyline of the country's biggest buildings from far away, and real walls and streets up close
+- With no building in mind, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant
+- A new logo, and a new look in electric green and deep pine
 
 ### A new engine
 - The logic moved from the browser to Python: a FastAPI engine that runs on your computer, with the site list and your saved sites in SQLite
-- Factories are sized from the power bills of 521 real plants that hardly ever stop, and a bigger one takes less for each square foot. Robot warehouses are sized from the meters of nine real ones, battery cell plants from what two real ones asked their utilities for, and the rest from EIA's surveys
-- New data: building outlines, addresses and land use from Overture Maps, land cover from ESA WorldCover, terrain from the USGS, and hourly sun and temperature from NASA POWER
-- Land that has been built on since the 2021 satellite pictures is left out, using Overture Maps buildings
-- Python tests cover the energy balance, the rules, the floor plans and the API, and every push also packages the Mac app and opens it
+- Factories are sized from the power bills of 521 real plants, robot warehouses from the meters of nine real ones, battery cell plants from what two real ones asked their utilities for, and the rest from EIA's surveys
+- New data: buildings, addresses and land use from Overture Maps, land cover from ESA WorldCover, terrain from the USGS, sun and temperature from NASA POWER, and each region's power plants from EPA's eGRID
+- Tests cover the energy balance, the rules, the floor plans and the API, and every push also packages the Mac app and opens it
 
 ### Gone
 - The six everyday uses, the CSV upload, water systems, brownfields, ports and the county parcel lists. They belonged to the older, broader map
 - Sites saved in 1.3 don't carry over
-- Spare capacity from National Grid and Rhode Island Energy, whose terms don't let anyone pass it on. Southern California Edison's and Con Edison's stay
+- Spare capacity from National Grid and Rhode Island Energy, and the National Zoning Atlas around Dallas, whose terms don't let anyone pass them on. Dallas Fort Worth now reads five cities' own zoning maps
 - The Mac app needs macOS 14 or later
 
 ## 1.3.0 (December 2026)
