@@ -2,30 +2,22 @@
 
 ## Unreleased
 
-### For more people
-- Pop Rocks now answers one question for anyone: can the grid power it? Pick homes, EV charging, a warehouse, a truck depot, a factory or a data center, and size it in homes, chargers, trucks or square feet. "Why?" shows where each number comes from
-- Every use shows its own answer for the spot, so you can see what the land is good for at a glance
-- Search finds any town of 1,000 people or more (16,298, up from 679), every ZIP code, and counties and states, all without going online
+### A new app
+- Pop Rocks is now a site scout for automated factories. Say what the plant makes, how big it is and where, and it ranks 9,000 open, flat sites across the country by whether the grid around them can feed it
+- Opening a site falls out of the map into a holographic blueprint: the plant on its real ground beside its real substations and lines, with power moving through it hour by hour. Play the day, change the month, or switch the roof solar and the battery off to see what the grid has to carry
+- The map is drawn from scratch in three.js. Dots rise where the grid is strong, and zooming in brings up the real lines and substations
+- A new logo and a new look in electric green and deep pine
 
-### A new look
-- One map and one panel replace the quick check card and the separate full map. The answer comes first in a solid band of color, then who to call and better spots, with the rest of the report in folds below
-- A new logo in navy and Carolina blue, a P folded from a solid block, replaces the cartoon mascot in the app, the Dock and the README
-- Bolder colors: a deep blue-black night, hot pink backbone lines, electric yellow regional lines and a candy red edge
-- The map names towns, freeways, substations and line voltages, and the pin wears the color of the answer
-- The app fits a phone screen, and a report prints cleanly or saves as a PDF
+### A new engine
+- The logic moved from the browser to Python: a FastAPI engine that runs on your computer, with the site list and your saved sites in SQLite
+- Plants are sized from EIA's 2022 manufacturing survey, by industry
+- New data: land cover from ESA WorldCover, terrain from the USGS, land use from Overture Maps, and hourly sun and temperature from NASA POWER
+- Python tests cover the energy balance, the rules, the floor plans and the API, and every push also packages the Mac app and opens it
 
-### Better answers
-- The right utility. Territories overlap, and Pop Rocks used to name the wrong one in most of those places (Garland for Irving, a village for downtown Chicago). It now goes by who owns the substations nearby: right 87% of the time in a hidden test, up from 25%. Names match the one on the bill, and prices are the utility's own in that state
-- The answer looks for the closest substation that is strong enough, so a bigger one farther out no longer hides it
-- The voltages California and the Carolinas use (66, 100 and 220 kV) count like the ones they match
-- All three site models retrained on the corrected prices
-
-### Under the hood
-- Checking a site takes less than half the time (under 6 ms, from 13), and the app is ready in about 1.5 seconds instead of 4
-- Saved sites stay saved when the Mac app closes. Before, they were lost each time
-- The local AI, Ollama and its 2 GB download are gone. The report is written straight from the numbers, so nothing can be made up
-- Electron 45, which closes known security holes in version 39. The Mac app now needs macOS 13 or later
-- 103 tests, including 18 real cities checked against the real data
+### Gone
+- The six everyday uses, the CSV upload, water systems, brownfields, ports and the county parcel lists. They belonged to the older, broader map
+- Sites saved in 1.3 don't carry over
+- The Mac app needs macOS 13 or later
 
 ## 1.3.0 (December 2026)
 

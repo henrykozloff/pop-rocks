@@ -2,7 +2,7 @@
 
 Every public source Pop Rocks uses or should use for national coverage. Each one comes from its
 publisher's own site. `scripts/data/fetch.py` downloads the ones marked **script**; run
-`python3 scripts/data/fetch.py --list` to see them. Raw files land in `data/raw/` (not in git),
+`python3 scripts/data/fetch.py --list` to see them. `scripts/data/fetch_land.py` downloads the land and terrain. Raw files land in `data/raw/` (not in git),
 cleaned CSVs in `data/clean/`.
 
 Gathered December 15, 2026, and downloaded with `python3 scripts/data/fetch.py all` on a Mac the
@@ -49,21 +49,21 @@ same day. The section below lists what came down, what failed and what needs a f
 | Zoning | Each city's own zoning map | `scripts/build_zoning.py` | `zoning/<market>.json` | Ten preset markets plus unincorporated LA County, below |
 | Freight rail | BTS/FRA North American Rail Network, October 2026; BTS intermodal terminals | `scripts/build_rail.py` | `rail.json` (3.8 MB), `data/clean/intermodal_terminals.csv` | Lower 48. 134,876 track pieces: main lines, industrial leads, spurs, sidings and yards in service (abandoned, removed, out of service, trail and ferry lines dropped), with owner and trackage rights. 241 terminals |
 | Flood zones | FEMA National Flood Hazard Layer, 100 year zones (A and V, floodways marked) | `scripts/build_flood.py` | `flood/<market>.json` (8.3 MB in all) | The ten preset market boxes only. Outside them the app says there is no flood map loaded |
-| Water systems | EPA community water system service areas, version 3 (March 2026) | `scripts/build_water.py` | `water/<state>.json` (16.6 MB in all, loaded one state at a time) | Lower 48, 44,150 systems. About 44% of the boundaries are EPA estimates, marked as such. Where systems overlap, the smallest one is the site's retail system |
-| Brownfields | EPA ACRES records in the Facility Registry Service | `scripts/build_brownfields.py` | `brownfields.json` (2.1 MB), `data/clean/epa_brownfields.csv` | Lower 48, 41,505 properties |
 | Interstates and freeways | FHWA National Highway System via BTS, functional classes 1 and 2 (August 2025) | `scripts/build_highways.py` | `highways.json` (0.6 MB) | Lower 48, 2,478 routes. Replaces the Natural Earth roads; the site models measure freeway distance from it |
 | Gas pipelines | EIA interstate and intrastate pipelines, as hosted by USDOT (2020) | `scripts/build_gas.py` | `gas.json` (0.8 MB) | Lower 48, 252 operators. Local gas mains are not public |
-| Ports | U.S. Army Corps of Engineers Principal Ports, 2023 tonnage | `scripts/build_ports.py` | `ports.json` (0.1 MB) | The 150 busiest US ports with the area each covers |
 | Jobs and pay | BLS QCEW, 2026 Q2, private employers | `scripts/build_labor.py` | `labor.json` (0.2 MB), `data/clean/qcew_county_2026q2.csv` | 3,093 counties. Values BLS hides stay blank. Connecticut reports by planning region, which doesn't match the county map, so its counties have no row |
-| Industrial parcels | NJ Office of GIS parcel composite (class 4B); Allegheny County assessments (CLASSDESC INDUSTRIAL) placed with WPRDC parcel centroids | `scripts/build_parcels.py` | `parcels.json` (0.8 MB) | New Jersey (16,433) and Allegheny County (3,536). Acreage, address, town and use; assessed values left out |
 | Towns and ZIP codes | GeoNames (CC BY 4.0) | `scripts/build_towns.mjs` | `towns.json` (0.6 MB), `zips.json` (1.4 MB) | 16,298 towns of 1,000 people or more and 40,532 ZIP codes in the lower 48. Mail-only ZIP codes without a real location are left out |
-| Site models | Data centers (ATLAS), factories and warehouses (EPA FRS) | `python/build_training.py`, `python/train.py` | `model.json`, `factory_model.json`, `warehouse_model.json` | National, tested by holding out one Census division at a time |
+| Site model | Factories (EPA FRS) | `training/build_training.py`, `training/train.py` | `factory_model.json` | National, tested by holding out one Census division at a time. The data center and warehouse models are kept in `training/models/` |
+| Land grid | ESA WorldCover 2021, Terrain Tiles, Overture Maps | `scripts/build_land.py` | `land.npz` (9 MB) | Lower 48, cells of about 0.6 miles: share that is open, slope class, and whether it is protected |
+| National sites | The land grid, plus every grid layer above | `scripts/build_sites.py` | `../sites.db` (33 MB) | 9,000 sites in 47 states, each with the land cover and height of the 3.2 mile square around it |
+| Sun and air | NASA POWER hourly climatology | `scripts/build_climate.py` | `climate.json` (2.5 MB) | Lower 48, one point every degree or so, 12 months by 24 hours |
+| Map drawing | The layers above, in an equal area projection | `scripts/build_map.py` | `map/` (3.5 MB) | Lower 48 |
 
 ## National sources
 
 | Key | What it is | Publisher and URL | Format, size | Date | Access |
 | --- | --- | --- | --- | --- | --- |
-| `eia860m` | Every US generator 1 MW and up: operating, planned (with planned online date), retired. Plant lat/lon, MW, fuel, status, balancing authority | EIA, https://www.eia.gov/electricity/data/eia860m/xls/october_generator2026.xlsx (older months move to `archive/xls/`; the script finds the newest) | xlsx, 14 MB | October 2026 data, released November 24, 2026. Downloaded December 15, 2026 and used for `public/data/plants.json` | script |
+| `eia860m` | Every US generator 1 MW and up: operating, planned (with planned online date), retired. Plant lat/lon, MW, fuel, status, balancing authority | EIA, https://www.eia.gov/electricity/data/eia860m/xls/october_generator2026.xlsx (older months move to `archive/xls/`; the script finds the newest) | xlsx, 14 MB | October 2026 data, released November 24, 2026. Downloaded December 15, 2026 and used for `data/app/plants.json` | script |
 | `eia860` | Annual plant file: lat/lon, utility, balancing authority, grid voltage at the plant | EIA, https://www.eia.gov/electricity/data/eia860/xls/eia8602025.zip | zip of xlsx | 2025 final | script |
 | `eia861` | Sales, revenue and customers by utility and class. Industrial revenue ÷ MWh gives each utility's industrial power price | EIA, https://www.eia.gov/electricity/data/eia861/zip/f8612025.zip ; older years now at `.../eia861/archive/zip/f861YYYY.zip` | zip of xlsx | 2025 final | script (tries 2025, then 2024, in both folders) |
 | `lbnl` | Every project in every US interconnection queue through 2025: location (county), MW, type, status, dates | Berkeley Lab "Queued Up", https://eta-publications.lbl.gov/sites/default/files/2026-05/lbnl_ix_queue_data_file_thru2025.xlsx | xlsx, CC BY 4.0 | end of 2025 | script |
@@ -87,18 +87,21 @@ same day. The section below lists what came down, what failed and what needs a f
 | `frs` | Every EPA regulated facility with NAICS and lat/lon. Filtered to factories, warehouses and trucking: the best free national list of real industrial sites | EPA Facility Registry Service, https://ordsext.epa.gov/FLA/www3/state_files/national_single.zip (page: https://www.epa.gov/frs/frs-facilities-state-single-file-csv-download) | zip of CSV, cleaned to `data/clean/frs_industrial_facilities.csv` (54 MB, not in git) | current | script; trains the factory and warehouse models |
 | (by hand) | Towns with population, and ZIP codes with their location, for the place search | GeoNames, https://www.geonames.org. Its own download server is blocked from the cloud, so this copy comes through two npm packages that repackage it: `all-the-cities` 3.1.0 (published March 2020) and `zipcodes` 8.0.0 (October 2018). Steps are at the top of `scripts/build_towns.mjs` | npm tarballs, CC BY 4.0 | 2020 and 2018. A fresh copy of `cities1000.zip` and `US.zip` from GeoNames would bring populations up to date | by hand |
 
-## How much power each use needs
+## Land, sun and factory energy (added December 24, 2026)
 
-These turn homes, chargers, trucks and floor space into MW (`lib/uses.ts`). The per unit number comes from the source. Where the
-source gives a yearly total, the step from average to peak is Pop Rocks' own assumption, and the app says so under "Why?".
+All of these can be reached from the cloud without an account.
 
-| Use | Per unit | Source |
-| --- | --- | --- |
-| Homes | 4 kW at the busiest hour | ERCOT fact sheet, February 2022: 1 MW powers about 250 homes at peak, https://www.ercot.com/files/docs/2022/02/08/ERCOT_Fact_Sheet.pdf |
-| EV charging | 150 kW a charger | Federal minimum for highway fast charging, 23 CFR 680.106, https://www.law.cornell.edu/cfr/text/23/680.106 |
-| Warehouse | 2 W a square foot | EIA CBECS 2018, table C14: 5.8 kWh a square foot a year. Peak taken as three times average, https://www.eia.gov/consumption/commercial/data/2018/ce/pdf/c14.pdf |
-| Truck depot | 100 kW a truck | NREL depot charging study in Nature Energy, 2021, https://www.osti.gov/biblio/1807669 |
-| Factory | 13 W a square foot | EIA MECS 2022: 75 kWh a square foot a year. Peak taken as one and a half times average, https://www.eia.gov/consumption/manufacturing/data/2022/ |
+| Source | URL | Format | Date | License |
+| --- | --- | --- | --- | --- |
+| ESA WorldCover 10 m land cover, version 200. Read at 40 m from the overviews inside each file | `https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/` | Cloud optimized GeoTIFF, 3 degree tiles | 2021 | CC BY 4.0 |
+| Terrain Tiles, zoom 10, about 110 m a pixel | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/` (page: https://registry.opendata.aws/terrain-tiles/) | PNG tiles | USGS 3DEP and others | Public domain in the US |
+| Overture Maps land use and airports, areas of about 15 hectares and up | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=base/` | GeoParquet | December 16, 2026 release | ODbL |
+| NASA POWER hourly climatology: sunlight on flat ground and air temperature | `s3://nasa-power` (page: https://power.larc.nasa.gov/) | Zarr | 2001 to 2020 averages | Public domain |
+| EIA Manufacturing Energy Consumption Survey: electricity by industry and end use (table 5.3) and floor space (table 9.1) | https://www.eia.gov/consumption/manufacturing/data/2022/ | Tables, typed into `poprocks/plants.py` | 2022 | Public domain |
+| Berkeley Lab, Speed to Power: how long utility studies and line extensions take (page 5, note 9) | https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf | PDF | June 2026 | Quoted |
+
+NLCD, the USGS land cover map, was the first choice but its server can't be reached from the cloud.
+WorldCover misses small wetlands and says nothing about soil, and the app says so.
 
 ## Utility load capacity (the part that matters most)
 
@@ -237,4 +240,4 @@ national product.
 1. Download only from the publisher's own site, and write the URL here.
 2. Put a fetch function in `scripts/data/fetch.py` so anyone can rebuild the data.
 3. Keep raw files out of git. Commit a cleaned CSV only when it is under about 20 MB.
-4. Say in the app's Sources list (lib/constants.ts) what each layer comes from and how old it is.
+4. Add it to `poprocks/sources.py`, so the app can name it and say how old it is.

@@ -1,48 +1,39 @@
 # Contributing to Pop Rocks
 
-Thanks for helping. Pop Rocks is a small project, so the best changes are focused ones: a fix, a better data source, a clearer screen.
+Pop Rocks is a small personal project, so the best changes are focused ones: a fix, or a better source of public data.
 
 ## Run it locally
 
-You need Node 22.12 or newer. Python 3 is only needed if you want to retrain the site models.
+You need Python 3.11 or newer and Node 22.12 or newer.
 
 ```bash
-npm install
-npm run dev        # http://localhost:3000
-npm run desktop    # the Mac app's window, with street address search
+pip install -r requirements-dev.txt
+npm install && npm run build
+python -m poprocks --open      # http://127.0.0.1:47615
+npm run dev                    # in a second terminal, to change the web app live
 ```
 
-Before you open a pull request, check that these pass:
+Before you push, check that these pass. The same checks run on GitHub, where the Mac app is packaged and opened too.
 
 ```bash
-npx tsc --noEmit
-npm test
+python -m pytest
 npm run build
 ```
 
-The same checks run on every pull request through `.github/workflows/test.yml`.
+## Good to know before you change something
 
-## Where things live
-
-- `lib/uses.ts` holds what people can power and how each one turns into MW. Start here to add a use.
-- `lib/answer.ts` decides Likely yes, Possibly or Unlikely, everywhere in the app. Start here to tune a rule.
-- `lib/score.ts` builds the site report and the grid score. `lib/summary.ts` writes it out in words.
-- `components/panel/` is the panel, one file per part. `components/map/layers.ts` lists every map layer.
-- `python/` trains the site models and writes them to `public/data/`.
-- `tests/` checks the scoring rules and best spots against a small made up grid built in `tests/fixtures.ts`. If you change a rule or a weight, update the test that covers it.
-
-## Good changes
-
-- **Better public data.** A newer or more complete source for substations, plants or real industrial sites helps everyone. Include the source, its license and the date of the data in `lib/constants.ts` and the README.
-- **Clearer screens.** Pop Rocks uses plain words and no icons. Keep labels to one or two words where you can, and explain a number the first time it shows up.
-- **Honest numbers.** Every score says what it is built from. If you change a rule or a weight, say why in the pull request.
+- `poprocks/power.py` is the only place that decides Likely yes, Possibly or Unlikely. The list, the ranking and the report all ask it, so they can't disagree.
+- `poprocks/report.py` writes every line of the side panel. Each one names its source, or is marked as an estimate.
+- The blueprint draws what `poprocks/layout.py` plans, in meters. Change the plan there, not in the drawing.
+- If you change a rule or a weight, update the test that covers it and say why in the commit.
 
 ## Ground rules
 
-- Keep the app working offline. Only a street address search goes online.
-- Don't add analytics, tracking or accounts.
-- Say plainly when the data doesn't cover something, and never fill the gap with a guess.
+- Keep the app working offline, with no accounts or tracking.
+- Say plainly when the data doesn't cover something. Never fill the gap with a guess.
+- A new source goes in `data/MANIFEST.md` with its address, date and license, and in `poprocks/sources.py` so the app can name it.
+- Plain words in the app, and no icons.
 
 ## Reporting a problem
 
-Open an issue with what you clicked, what you expected and what happened. A screenshot and the site's coordinates (shown under the site name) make it much easier to reproduce.
+Open an issue with what you clicked, what you expected and what happened. The coordinates of the site make it much easier to reproduce.
