@@ -30,7 +30,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Works back from a date.** Say which month the client has to be running, and every answer says what to count on by then, and the last month it still makes sense to ask the utility for more. Searches, pasted lists and the saved comparison all rank by it.
 - **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 4,348 show what their meter counted in a year. Each one names the record and links to where the city or state publishes them.
 - **Says what the power is made from.** Gas, solar, water or the atom: each report shows what the power plants in that part of the grid ran on over the newest full year EPA has added up, and the blueprint says it on the line coming in from the street.
-- **Checks its guess in front of you.** Beside its own guess, each building shows four real listings closest in size, with the amps they state and a link to each page.
+- **Checks its guess in front of you.** Beside its own guess, each building shows up to four real listings closest in size, with the amps they state and a link to each page.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
 - **Finds buildings for a need.** Type a town or a state instead of an address, then how many square feet your client wants to automate. It lists the 24 best fits, each with its roof height, its use and whether it likely runs all of the need, only just would, or would if the lease promises more than an even share of the power. The map rings say the same. When no single building could do it, it says how many smaller ones would. The list downloads as a spreadsheet.
 - **Ranks a broker's own list.** Paste the buildings that are available, straight out of a spreadsheet or an email, or open the Excel file. Pop Rocks finds each one on the map, uses the sizes and amps the list gives, and puts the easiest to automate first. Suites get their share of the building's amps, or their own when the list gives them. Every row says how it was found, and one that isn't on the map still gets an answer from its size and its town. It downloads as a spreadsheet with your own columns, the answers beside them and the easiest building on top.
@@ -123,8 +123,8 @@ A ranked list is only as good as the buildings behind it, and a wrong match is w
 | A typo in Street, Road or Drive | 331 | 0 | 25 |
 | No Street, Road or Drive | 367 | 0 | 13 |
 | No North, South, East or West | 121 | 0 | 8 |
-| House number off by 2 to 10 | 388 | 3 | 9 |
-| Not on the map at all | 0 | 28 | 372 |
+| House number off by 2 to 10 | 389 | 3 | 8 |
+| Not on the map at all | 0 | 29 | 371 |
 
 Some rows of the table have fewer than 400, because not every address has a street type, a direction or a ZIP code to leave out. A row that can't be placed says so and is answered from its size and its town. A match by street and size is marked as something to check, because that is where the wrong ones are. The last line is the hardest case: the building isn't on the map at all, and one next door is about the same size.
 
@@ -188,7 +188,7 @@ If it opens and something goes wrong later, it writes down what happened in `~/L
 
 ### Signed releases
 
-The Release workflow signs the Mac app with an Apple Developer ID and has Apple notarize it, so it opens with a double click and no Open Anyway step. It needs five repository secrets, added under **Settings > Secrets and variables > Actions**. Without them it stops and says which are missing.
+The Release workflow signs the Mac app with an Apple Developer ID and has Apple notarize it, so it opens with a double click and no Open Anyway step. It needs five repository secrets, added under **Settings > Secrets and variables > Actions**. Without them it stops.
 
 | Secret | What goes in it |
 | --- | --- |

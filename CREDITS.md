@@ -40,7 +40,7 @@ This site provides applications using data that has been modified for use from i
 
 **Yearly meter reports.** The California Energy Commission, New York City, Seattle, Denver, Philadelphia and Massachusetts. California's file is free for public use with credit to the Energy Commission, and not for sale. Two robot warehouses come from the City of Tallahassee's bond report and The Daily Herald.
 
-**Listings and published studies.** Brokers' pages, Hines, EPRI, the utilities' own filings and the national labs are quoted in a few words, with a link to each page.
+**Listings and published studies.** Brokers' pages, Hines, EPRI, the utilities' own filings and the national labs are quoted in a few words, with a link to each page. What two big plants would draw is from news about [Panasonic in Kansas](https://www.yahoo.com/news/panasonic-plant-require-much-power-103000534.html) and [Intel in Ohio](https://www.aol.com/intel-aep-ohio-deal-reveals-100203213.html).
 
 ## Everything else
 
