@@ -1,9 +1,9 @@
 """Trains the Pop Rocks site models and exports the winner for the app.
 
 Three models, one per kind of site (see build_training.py):
-  python train.py --target datacenter   data center sites   -> data/app/model.json
-  python train.py --target warehouse    warehouses, depots  -> data/app/warehouse_model.json
-  python train.py --target factory      factories           -> data/app/factory_model.json
+  python train.py --target datacenter   data center sites   -> models/datacenter.json
+  python train.py --target warehouse    warehouses, depots  -> models/warehouse.json
+  python train.py --target factory      factories           -> data/app/factory_model.json, the one the app uses
   python train.py --all                 all three, plus models/benchmark.json for the README
 
 For each target it benchmarks XGBoost, LightGBM and a random forest on the same features and
@@ -37,12 +37,12 @@ from poprocks.atlas import FEATURES, LABELS, MONOTONE, rule_score
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent / "data" / "app"
 TARGETS = {
-    "datacenter": {"kind": "data center", "name": "Pop Rocks data center model", "app": "model.json", "monotone": {}},
+    "datacenter": {"kind": "data center", "name": "Pop Rocks data center model", "file": HERE / "models" / "datacenter.json", "monotone": {}},
     # Warehouses and factories don't need big generation or the high voltage backbone,
     # so those features are free to go either way.
-    "warehouse": {"kind": "warehouse", "name": "Pop Rocks warehouse and depot model", "app": "warehouse_model.json",
+    "warehouse": {"kind": "warehouse", "name": "Pop Rocks warehouse and depot model", "file": HERE / "models" / "warehouse.json",
                   "monotone": {"gen_mw25": 0, "hv220_mi": 0, "hv345_mi": 0}},
-    "factory": {"kind": "factory", "name": "Pop Rocks factory model", "app": "factory_model.json",
+    "factory": {"kind": "factory", "name": "Pop Rocks factory model", "file": APP / "factory_model.json",
                 "monotone": {"gen_mw25": 0, "hv345_mi": 0}},
 }
 
@@ -248,7 +248,7 @@ def train(target: str) -> dict:
                      "nearbyLand": int(counts.get("nearby land", 0)), "randomLand": int(counts.get("random land", 0)),
                      "states": int(df.state.nunique()), "split": "leave one Census division out"},
     }
-    path = APP / cfg["app"]
+    path = cfg["file"]
     path.write_text(json.dumps(out, separators=(",", ":")))
     print(f"  best: {best}. wrote {path.relative_to(HERE.parent)} ({path.stat().st_size / 1e3:.0f} KB), {len(exp['trees'])} trees")
     print(pd.DataFrame(importance)[["label", "share"]].to_string(index=False))

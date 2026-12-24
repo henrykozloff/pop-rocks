@@ -1,5 +1,6 @@
-// Packages Pop Rocks as a Mac app (Apple Silicon and Intel) and zips it for a GitHub release.
-// Usage: npm run package:mac      (runs next build first)
+// Packages Pop Rocks as a Mac app and zips it for a GitHub release.
+// Usage: npm run package:mac      (builds the web app and the engine first)
+// The Python engine inside only runs on the kind of chip it was built on, so each Mac packages its own kind.
 // With the Apple settings in scripts/apple.mjs set, the app is signed with a Developer ID and notarized,
 // so it opens with a double click. Without them it gets an ad-hoc signature; see README for how to open it.
 import fs from "node:fs";
@@ -13,14 +14,14 @@ const root = path.resolve(import.meta.dirname, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const stage = path.join(root, "dist", "stage");
 const outDir = path.join(root, "dist");
-const archs = (process.env.ARCHS || "arm64,x64").split(",");
+const arch = process.arch;
+const engine = path.join(root, "build", "pop-rocks-engine");
 
-if (!fs.existsSync(path.join(root, "out", "index.html"))) throw new Error("Run next build first (out/ is missing)");
+if (!fs.existsSync(engine)) throw new Error("Run node scripts/build-engine.mjs first (build/pop-rocks-engine is missing)");
 
-// Stage only what the app needs: the static site and the Electron shell.
+// The app itself is only the Electron shell. The engine goes in beside it, with the data and the web app inside.
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
-fs.cpSync(path.join(root, "out"), path.join(stage, "out"), { recursive: true });
 fs.cpSync(path.join(root, "electron"), path.join(stage, "electron"), { recursive: true });
 fs.writeFileSync(
   path.join(stage, "package.json"),
@@ -29,56 +30,59 @@ fs.writeFileSync(
 
 const electronVersion = JSON.parse(fs.readFileSync(path.join(root, "node_modules", "electron", "package.json"), "utf8")).version;
 
-// Developer ID signing. The main app only needs JIT for Electron's JavaScript engine; the helper apps keep Electron's defaults.
+// Developer ID signing. The main app only needs JIT for Electron's JavaScript engine, and the Python engine needs to
+// load its own math libraries. The helper apps keep Electron's defaults.
 const osxSign = apple
   ? {
       identity: apple.identity,
       continueOnError: false,
-      optionsForFile: (file) => (file.endsWith("Pop Rocks.app") ? { entitlements: ["com.apple.security.cs.allow-jit"] } : null),
+      optionsForFile: (file) =>
+        file.endsWith("Pop Rocks.app") ? { entitlements: ["com.apple.security.cs.allow-jit"] }
+        : file.endsWith("/pop-rocks-engine") ? { entitlements: ["com.apple.security.cs.allow-unsigned-executable-memory", "com.apple.security.cs.disable-library-validation"] }
+        : null,
     }
   : undefined;
 
-for (const arch of archs) {
-  const [appDir] = await packager({
-    dir: stage,
-    out: outDir,
-    name: "Pop Rocks",
-    platform: "darwin",
-    arch,
-    electronVersion,
-    icon: path.join(root, "brand", "icon.icns"),
-    appBundleId: "dev.poprocks.app",
-    appCategoryType: "public.app-category.business",
-    appVersion: pkg.version,
-    appCopyright: "MIT License",
-    asar: true,
-    overwrite: true,
-    prune: false,
-    darwinDarkModeSupport: true,
-    // Signs with the Developer ID, then has Apple notarize the app. Both are skipped without the Apple settings.
-    osxSign,
-    osxNotarize: apple?.notarize,
-  });
-  const app = path.join(appDir, "Pop Rocks.app");
-  if (apple) {
-    // Fail the build here if macOS wouldn't open the app with a double click
-    execFileSync("spctl", ["--assess", "--type", "execute", "--verbose=2", app], { stdio: "inherit" });
-  } else if (process.platform === "darwin") {
-    // No Apple account: add an ad-hoc signature so macOS doesn't call the renamed app "damaged"
-    execFileSync("codesign", ["--force", "--deep", "--sign", "-", app]);
-  } else {
-    // Same ad-hoc signature off a Mac, with rcodesign (cargo install apple-codesign)
-    const rcodesign = [process.env.RCODESIGN, path.join(os.homedir(), ".cargo/bin/rcodesign"), "rcodesign"].find((c) => c && (c === "rcodesign" || fs.existsSync(c)));
-    try {
-      execFileSync(rcodesign, ["sign", app], { stdio: ["ignore", "ignore", "inherit"] });
-    } catch {
-      console.warn("rcodesign not found, so this build is unsigned. Install it with: cargo install --locked apple-codesign --bin rcodesign");
-    }
+const [appDir] = await packager({
+  dir: stage,
+  out: outDir,
+  name: "Pop Rocks",
+  platform: "darwin",
+  arch,
+  electronVersion,
+  icon: path.join(root, "brand", "icon.icns"),
+  appBundleId: "dev.poprocks.app",
+  appCategoryType: "public.app-category.business",
+  appVersion: pkg.version,
+  appCopyright: "MIT License",
+  asar: true,
+  extraResource: [engine],
+  overwrite: true,
+  prune: false,
+  darwinDarkModeSupport: true,
+  // Signs with the Developer ID, then has Apple notarize the app. Both are skipped without the Apple settings.
+  osxSign,
+  osxNotarize: apple?.notarize,
+});
+const app = path.join(appDir, "Pop Rocks.app");
+if (apple) {
+  // Fail the build here if macOS wouldn't open the app with a double click
+  execFileSync("spctl", ["--assess", "--type", "execute", "--verbose=2", app], { stdio: "inherit" });
+} else if (process.platform === "darwin") {
+  // No Apple account: add an ad-hoc signature so macOS doesn't call the renamed app "damaged"
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", app]);
+} else {
+  // Same ad-hoc signature off a Mac, with rcodesign (cargo install apple-codesign)
+  const rcodesign = [process.env.RCODESIGN, path.join(os.homedir(), ".cargo/bin/rcodesign"), "rcodesign"].find((c) => c && (c === "rcodesign" || fs.existsSync(c)));
+  try {
+    execFileSync(rcodesign, ["sign", app], { stdio: ["ignore", "ignore", "inherit"] });
+  } catch {
+    console.warn("rcodesign not found, so this build is unsigned. Install it with: cargo install --locked apple-codesign --bin rcodesign");
   }
-  const zip = path.join(outDir, `PopRocks-mac-${arch}.zip`);
-  fs.rmSync(zip, { force: true });
-  // -y keeps the framework symlinks intact, which macOS needs to launch the app
-  execFileSync("zip", ["-qry", zip, "Pop Rocks.app"], { cwd: appDir });
-  console.log(`${zip} (${(fs.statSync(zip).size / 1e6).toFixed(0)} MB)`);
 }
+const zip = path.join(outDir, `PopRocks-mac-${arch}.zip`);
+fs.rmSync(zip, { force: true });
+// -y keeps the framework symlinks intact, which macOS needs to launch the app
+execFileSync("zip", ["-qry", zip, "Pop Rocks.app"], { cwd: appDir });
+console.log(`${zip} (${(fs.statSync(zip).size / 1e6).toFixed(0)} MB)`);
 fs.rmSync(stage, { recursive: true, force: true });

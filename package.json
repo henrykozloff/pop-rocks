@@ -5,11 +5,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:demo": "vite build --mode demo",
     "check": "tsc --noEmit",
+    "start": "python3 -m poprocks --open",
     "desktop": "npm run build && electron .",
     "icons": "node scripts/make-icons.mjs",
-    "package:mac": "npm run build && node scripts/package-mac.mjs",
+    "package:mac": "npm run build && node scripts/build-engine.mjs && node scripts/package-mac.mjs",
     "package:dmg": "npm run package:mac && node scripts/make-dmg.mjs"
   },
   "dependencies": {

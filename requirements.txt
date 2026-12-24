@@ -1,0 +1,6 @@
+# What the app needs to run
+fastapi
+uvicorn
+numpy
+shapely
+SQLAlchemy

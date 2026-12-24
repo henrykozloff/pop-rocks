@@ -13,7 +13,6 @@ of service but expected back). Planned plants come from the Planned sheet and
 carry their planned online month and how far along they are.
 """
 import csv, json, re
-from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,19 +119,6 @@ def build(rows, planned):
     return feats
 
 
-def as_of():
-    """The data month, from the workbook name fetch.py saved (for example october_generator2026.xlsx)."""
-    found = []
-    for f in (ROOT / "data" / "raw" / "eia860m").glob("*_generator20*.xlsx"):
-        m = re.match(r"([a-z]+)_generator(\d{4})", f.name)
-        if m and m.group(1).capitalize() in MONTHS:
-            found.append((int(m.group(2)), MONTHS.index(m.group(1).capitalize())))
-    if not found:
-        return None
-    year, month = max(found)
-    return f"{MONTHS[month]} {year}"
-
-
 def main():
     operating = build(read("eia860m_operating.csv"), planned=False)
     planned = build(read("eia860m_planned.csv"), planned=True)
@@ -145,14 +131,6 @@ def main():
           f"{len(planned)} planned ({gw(planned):.0f} GW), {(OUT / 'plants.json').stat().st_size / 1e6:.2f} MB")
     for fuel in ("Solar", "Storage", "Wind", "Gas"):
         print(f"  {fuel}: {gw(operating, fuel):.1f} GW operating, {gw(planned, fuel):.1f} GW planned")
-
-    meta_path = OUT / "meta.json"
-    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {"counts": {}}
-    meta["counts"]["plants"] = plants
-    meta["counts"]["plannedPlants"] = len({f["properties"]["id"] for f in planned})
-    meta["plantsAsOf"] = as_of()
-    meta["plantsBuilt"] = date.today().isoformat()
-    meta_path.write_text(json.dumps(meta, indent=1))
 
 
 if __name__ == "__main__":

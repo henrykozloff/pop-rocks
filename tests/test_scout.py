@@ -1,0 +1,39 @@
+"""Ranking the national list."""
+from poprocks import scout
+
+
+def test_the_weights_add_to_100():
+    assert sum(scout.WEIGHTS.values()) == 100
+
+
+def test_the_list_is_there_and_national(engine):
+    assert len(engine.sites) == 9000
+    assert len({s["state"] for s in engine.sites}) >= 45
+
+
+def test_picks_come_best_first(engine):
+    found = engine.scout("robotics", 1_000_000, None)
+    scores = [p["score"] for p in found["picks"]]
+    assert scores == sorted(scores, reverse=True) and scores[0] > 80
+    assert found["checked"] >= found["room"] >= found["powered"] >= len(found["picks"])
+    assert all(p["level"] == "yes" for p in found["picks"])
+
+
+def test_a_state_search_stays_in_the_state(engine):
+    assert {p["state"] for p in engine.scout("batteries", 2_000_000, 120, state="OH")["picks"]} == {"OH"}
+
+
+def test_a_search_near_a_town_stays_near_it(engine):
+    dallas = (-96.8, 32.78)
+    for p in engine.scout("robotics", 500_000, None, near=dallas)["picks"]:
+        assert abs(p["lon"] - dallas[0]) < 3 and abs(p["lat"] - dallas[1]) < 3
+
+
+def test_a_harder_ask_leaves_fewer_sites(engine):
+    counts = [engine.scout("robotics", 1_000_000, mw)["powered"] for mw in (5, 50, 250, 900)]
+    assert counts == sorted(counts, reverse=True) and counts[-1] == 0
+
+
+def test_picks_spread_out(engine):
+    spots = [(p["lon"], p["lat"]) for p in engine.scout("robotics", 1_000_000, None)["picks"]]
+    assert len(set(spots)) == len(spots)

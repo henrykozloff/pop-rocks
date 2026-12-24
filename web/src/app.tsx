@@ -26,6 +26,7 @@ export function App() {
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [close, setClose] = useState(false); // zoomed in far enough to see the wires
+  const [noMap, setNoMap] = useState(false);
   const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, solar: true, battery: true });
   const host = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -60,15 +61,20 @@ export function App() {
   openRef.current = open;
 
   useEffect(() => {
-    const s = (stage.current = new Stage(host.current!, {
-      onSite: (id) => openRef.current({ id }),
-      onSpot: (lon, lat, near) => setClicked({ lon, lat, near }),
-      onClose: setClose,
-    }));
-    const fit = () => s.inset(wide() ? PANEL : 0);
+    let s: Stage | null = null;
+    const fit = () => s?.inset(wide() ? PANEL : 0);
+    try {
+      s = stage.current = new Stage(host.current!, {
+        onSite: (id) => openRef.current({ id }),
+        onSpot: (lon, lat, near) => setClicked({ lon, lat, near }),
+        onClose: setClose,
+      });
+      s.map.load().catch(() => setProblem("The map files didn't load. Restart Pop Rocks."));
+    } catch {
+      setNoMap(true); // the list and the reports still work without it
+    }
     fit();
     window.addEventListener("resize", fit);
-    s.map.load().catch(() => setProblem("The map files didn't load. Restart Pop Rocks."));
     run("", api.start, (f) => {
       setFacts(f);
       setAsk((a) => ({ ...a, ...f.default }));
@@ -76,7 +82,7 @@ export function App() {
     api.saved().then(setSaved, () => {});
     return () => {
       window.removeEventListener("resize", fit);
-      s.dispose();
+      s?.dispose();
     };
   }, [run]);
 
@@ -149,6 +155,7 @@ export function App() {
             </button>
           )}
         </header>
+        {noMap && <p className="problem">This browser has 3D drawing turned off, so the map and blueprint can't show. The site list and reports still work.</p>}
         {problem && (
           <p className="problem" role="alert">
             {problem}

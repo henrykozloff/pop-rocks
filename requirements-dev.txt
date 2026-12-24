@@ -1,0 +1,5 @@
+# The app, its tests, and the tool that packs the engine into the Mac app
+-r requirements.txt
+pytest
+httpx
+pyinstaller

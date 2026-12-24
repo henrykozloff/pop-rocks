@@ -17,7 +17,7 @@ Why by region and not by year: none of the public site lists carry opening dates
 grid was partly built to serve the sites already there, so a split by year would flatter the model.
 Hiding a whole region is the harder and fairer test.
 
-Usage:  python backtest.py      writes data/app/backtest.json and models/backtest.json
+Usage:  python backtest.py      writes models/backtest.json
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ from sklearn.metrics import roc_auc_score
 import store as db
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from poprocks.atlas import FEATURES
-from train import APP, DIVISION, TARGETS, make, select
+from train import DIVISION, TARGETS, make, select
 
 HERE = Path(__file__).resolve().parent
 TOP = 10  # picks per hidden region
@@ -41,7 +41,7 @@ TOP = 10  # picks per hidden region
 
 def shipped_algo(target: str) -> str:
     """The algorithm the app runs for this target (the benchmark winner)."""
-    model = json.loads((APP / TARGETS[target]["app"]).read_text())
+    model = json.loads(TARGETS[target]["file"].read_text())
     return model.get("algo", "xgboost")
 
 
@@ -109,10 +109,9 @@ def main():
         print(f"== {t}")
         results.append(blind_test(t))
     payload = {"tested": date.today().isoformat(), "split": "leave one Census division out", "top": TOP, "targets": results}
-    (APP / "backtest.json").write_text(json.dumps(payload, separators=(",", ":")))
     (HERE / "models").mkdir(exist_ok=True)
     (HERE / "models" / "backtest.json").write_text(json.dumps(payload, indent=1))
-    print("wrote data/app/backtest.json and models/backtest.json")
+    print("wrote models/backtest.json")
 
 
 if __name__ == "__main__":

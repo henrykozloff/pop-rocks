@@ -216,10 +216,3 @@ places.sort(key=lambda x: -x["pop"])
 places += sorted(county_centroids, key=lambda x: (x["state"], x["name"]))
 (OUT / "places.json").write_text(json.dumps(places, separators=(",", ":")))
 print("places.json:", len(places))
-
-# Plant counts and dates come from build_plants.py, so keep them.
-old = json.loads((OUT / "meta.json").read_text()) if (OUT / "meta.json").exists() else {"counts": {}}
-meta = {**old, "built": __import__("datetime").date.today().isoformat(), "states": sorted(COVERED.values())}
-meta["counts"] = {**old.get("counts", {}), "lines": len(lines), "substations": len(subs)}
-(OUT / "meta.json").write_text(json.dumps(meta, indent=1))
-print(meta)

@@ -15,17 +15,28 @@ permissions:
   contents: write
 jobs:
   mac:
-    runs-on: macos-latest
+    # The Python engine inside only runs on the kind of chip it was built on, so each kind gets its own Mac
+    strategy:
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest }
+          - { arch: x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ inputs.version || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: pip install -r requirements-dev.txt
       - run: npm ci
       - run: npm run build
+      - run: node scripts/build-engine.mjs
       - name: Add the Developer ID certificate
         env:
           MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
@@ -66,5 +77,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Pop Rocks $TAG" --generate-notes
-          gh release upload "$TAG" dist/PopRocks-mac-arm64.dmg dist/PopRocks-mac-x64.dmg dist/PopRocks-mac-arm64.zip dist/PopRocks-mac-x64.zip --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Pop Rocks $TAG" --generate-notes || true
+          gh release upload "$TAG" dist/PopRocks-mac-${{ matrix.arch }}.dmg dist/PopRocks-mac-${{ matrix.arch }}.zip --clobber

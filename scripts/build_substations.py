@@ -17,7 +17,6 @@ Also writes data/clean/substations_osm.csv (kept in git).
 Usage (from the repo root):  python3 scripts/build_substations.py
 """
 import csv, json, math, re
-from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,12 +135,6 @@ def main():
         compact["op"].append(s["operator"])
         compact["est"].append(s["est"])
     (OUT / "substations.json").write_text(json.dumps(compact, separators=(",", ":"), ensure_ascii=False))
-
-    meta_path = OUT / "meta.json"
-    meta = json.loads(meta_path.read_text())
-    meta["counts"]["substations"] = len(subs)
-    meta["substationsAsOf"] = date.today().strftime("%B %Y")
-    meta_path.write_text(json.dumps(meta, indent=1))
     known = sum(1 for s in subs if s["kv"] > 0)
     named = sum(1 for s in subs if s["name"])
     missing = sorted({e["state"] for e in est} - states)
