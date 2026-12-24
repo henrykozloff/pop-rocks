@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import type { Fit, Row, Service, Site, Start } from "../api";
-import { count, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
+import { count, isAll, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
 // The pieces both reports are made of: the one about open land and the one about a building.
@@ -300,6 +300,8 @@ export const robots = (kind: string) =>
       "This is planned for robots on several levels, from the meters of nine real ones. They run from about half of it to a third more, so ask the robot supplier for theirs.",
   })[kind];
 
+const ofIt = (share: number) => percent(share) + (isAll(share) || share < 0.005 ? " of it" : "");
+
 // What the building runs on its own, and striped, what a roof of solar and a battery could add. `now` is how far it
 // gets with the switches under the blueprint as they stand, so the bar fills along with the floor, and `on` names them
 export function Reach({
@@ -316,8 +318,8 @@ export function Reach({
     bigger = on.startsWith("a new service");
   const says =
     added > 0.005
-      ? `${percent(share)} on the service it has, and ${percent(added)} more with ${on}`
-      : `${more ? "" : `${percent(share)} on the service it has, and `}${percent(helped)} with roof solar and a battery`;
+      ? `${ofIt(share)} on the service it has, and ${isAll(now) ? "all of it" : `${percent(added)} more`} with ${on}`
+      : `${more ? "" : `${ofIt(share)} on the service it has, and `}${ofIt(helped)} with roof solar and a battery`;
   return (
     <div className="reach" role="img" aria-label={says}>
       <i>

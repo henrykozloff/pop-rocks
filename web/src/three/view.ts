@@ -159,7 +159,7 @@ export class Pins {
 
   taken: Spot[] = []; // where the text is on screen now
 
-  // What stands on the floor is left out below `bottom`, where something else covers the view
+  // Nothing is drawn below `bottom`, where something else covers the view
   place(camera: THREE.Camera, width: number, height: number, bottom = height) {
     const taken = (this.taken = [] as Spot[]);
     // The ones that can't move go first, so the others make room for them
@@ -172,7 +172,8 @@ export class Pins {
         y = ((1 - this.v.y) / 2) * height;
       const off = this.v.z > 1 || x < -200 || y < -100 || x > width + 200 || y > height + 100;
       el.style.visibility = off ? "hidden" : "";
-      if (off) continue;
+      // One the page itself hides from this distance takes no room from the others
+      if (off || (this.lift.size && getComputedStyle(el).visibility === "hidden")) continue;
       el.classList.toggle("flip", x > width - 280);
       const was = this.lift.get(el);
       if (was === undefined || el.hidden) {
@@ -206,10 +207,11 @@ export class Pins {
       const box = { el, x: x > 0 && x < width ? Math.min(x, width - w - 6) : x, y: Math.max(over, top), w, h };
       // Right over its point, or else the closest free place above or below another tag
       const free = [box.y, ...taken.flatMap((b) => [b.y - h, b.y + b.h])]
-        .filter((y) => y >= top && !taken.some((b) => meets({ ...box, y }, b)))
+        .filter((y) => y >= top && y + h <= bottom && !taken.some((b) => meets({ ...box, y }, b)))
         .sort((a, b) => Math.abs(a - over) - Math.abs(b - over));
       box.y = free[0] ?? box.y;
-      taken.push(box);
+      if (box.y + h > bottom) el.style.visibility = "hidden";
+      else taken.push(box);
       const now = mix(was, box.y - over, 0.25);
       this.lift.set(el, now);
       el.style.setProperty("--drop", `${Math.max(-30, -now).toFixed(1)}px`); // the dashed line back down to the point
