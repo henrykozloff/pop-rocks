@@ -111,7 +111,7 @@ only on NASA's IPv6 server. Industrial parcels cover New Jersey and Allegheny Co
 - No "1 2 3" steps, no bubbles, nothing that looks "super AI obvious".
 - Keep it simple: pick what you want to power, map the nearby grid.
 - The underwriting feature was removed on purpose. Don't bring it back or suggest it.
-- Logo colors: deep green (#052e22) and electric green (#00d26a). Henry moved the look to green and energy on
+- Logo colors: deep pine (#0b1f17) and electric green (#16c479). Henry moved the look to green and energy on
   December 23, 2026.
 - The logo is clear and executive (Henry, same day). It replaced the cartoon candy mascot: a P folded from a solid
   block, like a building seen from the corner, with one side lit in electric green. `brand/logo.svg` is the source for the icons:

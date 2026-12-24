@@ -9,7 +9,7 @@
 
 ### A new look
 - One map and one panel replace the quick check card and the separate full map. The answer comes first in a solid band of color, then who to call and better spots, with the rest of the report in folds below
-- A new logo in deep and electric green, a P folded from a solid block, replaces the cartoon mascot in the app, the Dock and the README
+- A new logo in deep pine and electric green, a P folded from a solid block, replaces the cartoon mascot in the app, the Dock and the README
 - Bolder colors: a deep blue-black night, hot pink backbone lines, electric yellow regional lines and a candy red edge
 - The map names towns, freeways, substations and line voltages, and the pin wears the color of the answer
 - The app fits a phone screen, and a report prints cleanly or saves as a PDF
