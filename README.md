@@ -27,6 +27,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out, with every stage saying what it draws. While the amps are a guess, two dashed arcs show how far half or twice as many would reach.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Says how long that takes.** A line of years shows how long a roof with a battery, or a bigger service, has taken others, from what utilities and national labs publish. Flip on the new service and the whole blueprint lights up, new transformers included.
+- **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, and 4,344 show what their meter counted in a year, with a link to the record.
 - **Checks its guess in front of you.** Beside its own guess, each building shows four real listings closest in size, with the amps they state and a link to each page.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
 - **Finds buildings for a need.** Type a town or a state instead of an address, then how many square feet your client wants to automate. It lists the 24 best fits, each with its roof height, its use and whether it likely runs all of the need, only just would, or would if the lease promises more than an even share of the power. The map rings say the same. When no single building could do it, it says how many smaller ones would. The list downloads as a spreadsheet.
@@ -66,7 +67,8 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 
 | Published by someone else | Worked out by Pop Rocks |
 | --- | --- |
-| Building outlines, heights and addresses | The service a building likely has, until you type the real one |
+| Building outlines, heights and addresses | The service a building likely has, until a permit, its meter or you say what it really is |
+| The service on 307 buildings' city permits, and a year on the meter of 4,344 | How much a service has to carry to let that much through |
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
 | Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power the automation needs, from real meters, power bills and the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
@@ -84,6 +86,10 @@ It is a screen, not a utility study. A likely yes means the wires nearby are the
 | Factories | 22 | 14 fall between half and twice. The guess is 118% of what the middle one has |
 
 So it is a fair starting point for a warehouse and a loose one for a factory, which is why the app shows what half and twice as many amps would mean. Only the step at a million square feet was set with these listings in view. They also lean toward buildings that have something to brag about, because a listing with weak power tends not to mention it. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
+
+**Some buildings don't need the guess.** When someone puts in a new electrical service, the city's permit often says how big it is. Pop Rocks read the permits of 26 cities and two counties, and found 511 of its buildings in them. For 307 the permit covers the whole building, so the app starts from that number, names the permit and links to it. Each one was read twice, separately, and only kept where both readings agree. Another 4,344 buildings have a year on the meter that their owner had to report. The app shows it, and when a meter proves the guess too small, the guess goes up.
+
+The permits are also a second test of the guess. The middle one has 1.67 times what Pop Rocks would have guessed, and 62% fall between half and twice. Part of that is who files a permit: people who want more power, and only services of 600 amps and up were looked for. So a building with no record may well have more than the guess says, and seldom less. For the 23 buildings with both, a year on the meter always fits through the service on the permit.
 
 ## Does the power the automation needs hold up?
 
@@ -202,6 +208,7 @@ python scripts/build_sites.py             # measures it and writes data/sites.db
 python scripts/build_buildings.py         # outlines and addresses of big buildings, writes data/buildings.db
 python scripts/data/fetch_land.py streets # the streets around those buildings
 python scripts/build_streets.py           # writes data/app/streets.npz
+python scripts/build_records.py           # city permits and meters, writes data/app/records.json
 python scripts/build_map.py               # packs the map for three.js
 ```
 

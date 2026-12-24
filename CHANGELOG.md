@@ -16,6 +16,7 @@
 - Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
 - Every answer that rests on a guess says what half or twice as many amps would mean
 - See how long a bigger service, or a roof with a battery, has taken others, and light the whole floor on the new service in the blueprint
+- 307 buildings start from the service on their own city permit instead of a guess, and 4,344 show what their meter counted in a year. Each links to the record
 - Four real listings closest in size sit beside every guess, with their stated amps and a link
 - Take a roof of solar and a battery for what they do on a dull day, and see the number, the bar and the lit floor move together
 - The blueprint gives the building's size, what each stage draws, where the power stops, and how far half or twice the amps would reach
