@@ -93,7 +93,8 @@ def test_a_roof_helps_a_building_too_small_for_its_own_lights():
 @pytest.mark.parametrize("space", [5_000, 7_000, 7_500, 11_000, 40_000])
 def test_a_tenants_share_does_not_jump_with_a_few_more_square_feet(space):
     air, cap = np.full((12, 24), 25.0), service.mw_of(service.usual_amps(space, 400_000))
-    whole = energy.running("robotics", 400_000, air * 0, air, ask_mw("robotics", 400_000), service.mw_of(3000))
-    assert energy.running("robotics", space, air * 0, air, ask_mw("robotics", space), cap) == pytest.approx(
-        whole, abs=0.011
-    )
+    runs = lambda sqft, cap: energy.running("robotics", sqft, air * 0, air, ask_mw("robotics", sqft), cap)
+    here = runs(space, cap)
+    assert here == pytest.approx(runs(space * 1.02, service.mw_of(service.usual_amps(space * 1.02, 400_000))), abs=0.02)
+    # A small plant takes more for each square foot, so an even share of the amps never does better than the whole roof
+    assert here <= runs(400_000, service.mw_of(3000)) + 0.011

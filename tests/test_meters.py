@@ -3,6 +3,7 @@
 import csv
 import sys
 from pathlib import Path
+from statistics import median
 
 import pytest
 
@@ -12,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_meters as meters
 
 from poprocks.atlas import miles_between
+from poprocks.plants import KINDS, run_watts
 
 
 def rows(name):
@@ -68,12 +70,13 @@ def test_house_numbers():
 
 
 def test_the_files_hold_what_they_say(engine):
-    buildings = rows("metered_buildings")
-    ids = [int(r["building"]) for r in buildings if r["building"]]
-    assert len(ids) == len(set(ids)) > 3000
+    buildings, known = rows("metered_buildings"), engine.buildings.middles
+    at = lambda r: tuple(map(float, r["building"].split(",")))
+    spots = [at(r) for r in buildings if r["building"]]
+    assert len(spots) == len(set(spots)) > 3000
+    assert sum(s in known for s in spots) > 0.99 * len(spots)  # a rebuild of the buildings may drop a few
     placed = [r for r in buildings if r["building"] and r["lon"]]
-    at = [(engine.buildings.lon[i], engine.buildings.lat[i]) for i in (int(r["building"]) for r in placed)]
-    miles = sorted(miles_between(float(r["lon"]), float(r["lat"]), *spot) for r, spot in zip(placed, at))
+    miles = sorted(miles_between(float(r["lon"]), float(r["lat"]), *at(r)) for r in placed)
     assert miles[int(len(miles) * 0.95)] < 0.2  # the rest have the right address, and coordinates that are off
     for r in buildings + rows("metered_plants") + rows("metered_survey"):
         assert float(r["kwh_sqft"]) == pytest.approx(int(r["kwh"]) / int(r["sqft"]), abs=0.02)
@@ -84,6 +87,30 @@ def test_robot_warehouses_match_the_meters_and_the_roofs(engine):
     metered = {(r["source"], r["source_id"]): r for r in rows("metered_buildings")}
     for r in csv.DictReader((ROOT / "data" / "truth" / "robot_warehouses.csv").open()):
         assert r["quote"] and r["url"].startswith("https://") and r["meter_url"].startswith("https://")
-        assert not r["building"] or int(engine.buildings.sqft[int(r["building"])]) == int(r["sqft"])
+        here = r["building"] and engine.buildings.at(*map(float, r["building"].split(",")))
+        assert not here or here["sqft"] == int(r["sqft"])
         same = metered.get((r["source"], r["source_id"]))
         assert not same or same["kwh"] == r["kwh"]
+
+
+def test_the_plan_is_what_real_plants_take():
+    """The middle of the plants that never stop, for every kind the app says it measured, small and big ones alike."""
+    import benchmark_meters as bench
+
+    plants = bench.load("metered_plants")
+    for kind in (k for k, v in KINDS.items() if v["plants"]):
+        real = bench.nonstop(plants, kind)
+        assert len(real) == KINDS[kind]["plants"]
+        ratio = [r["peak_kw"] * 1000 / r["sqft"] / run_watts(kind, r["sqft"]) for r in real]
+        assert median(ratio) == pytest.approx(1, abs=0.1), kind
+    small, big = (
+        median(
+            r["peak_kw"] * 1000 / r["sqft"] / run_watts(kind, r["sqft"])
+            for kind in KINDS
+            if KINDS[kind]["plants"]
+            for r in bench.nonstop(plants, kind)
+            if low <= r["sqft"] < high
+        )
+        for low, high in ((50_000, 100_000), (400_000, 1_000_000))
+    )
+    assert 0.85 < small < 1.2 and 0.85 < big < 1.2

@@ -34,8 +34,8 @@ def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, 
 
 
 def pick(b, ids: np.ndarray, share: np.ndarray, strain: np.ndarray, need: float, mw: float, grid_at, wide: bool):
-    """The best of `ids` for `need` square feet. `share` is how much of its own floor each one likely runs, and
-    `strain` how much of its service the whole floor would take, both in the same order."""
+    """The best of `ids` for `need` square feet. `share` is how much of the client's floor each one likely runs, and
+    `strain` how much of its part of the service that floor would take, both in the same order."""
     size = b.sqft[ids]
     fits = (size >= TIGHT * need) & (size <= LOOSE * need)
     ids, size, share, strain = ids[fits], size[fits], share[fits], strain[fits]

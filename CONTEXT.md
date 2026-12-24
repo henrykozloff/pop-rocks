@@ -41,7 +41,10 @@ What each part of the engine decides:
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
   and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
-- `plants.py`: MW for each kind of plant. Battery cells use the loads two real plants asked for, warehouses EIA's commercial survey. The rest use EIA's manufacturing survey kWh a square foot, times 2 for running nonstop, times 1.2 to ask the utility for.
+- `plants.py`: MW for each kind of plant. Five kinds of factory use the middle peak of real plants that never stop (Department of
+  Energy visits), at 200,000 square feet, less for each one in a bigger plant. Robot warehouses use the meters of nine real ones,
+  battery cells the loads two real plants asked for, chips EIA's manufacturing survey, cold stores its commercial one. All times
+  1.2 to ask the utility for. `scripts/benchmark_meters.py` prints the plan against the meters.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
 - `scout.py`: the score. Power 35, land 15, workers 15, price 15, freight 10, looks like factory land 10. Cut in half when the
@@ -93,7 +96,7 @@ What each part of the engine decides:
 - A building's amps are a guess until someone types them. Against 51 listings, 24 of 29 warehouses and 14 of 22
   factories fall between half and twice the guess. More listings in `data/truth/services.csv` would sharpen it.
 - 31% of the buildings have no address on the map, so a search for one opens the list of buildings in its town. Most are called by the street they stand on.
-- No public source gives the load of a robot warehouse apart from an ordinary one, or says which buildings are for lease.
+- The two robot warehouse loads rest on nine buildings, eight of them Amazon's. Nothing public says which buildings are for lease.
 - Spare capacity is published for five utility areas only. PG&E and SDG&E need free accounts the owner has to make.
 - Zoning and flood maps cover ten metro areas (`data/markets.json`). The zoning readings in `data/zoning_districts.csv`
   are all `verified=no`, and the app says so.

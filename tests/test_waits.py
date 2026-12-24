@@ -75,7 +75,7 @@ def test_a_high_voltage_service_is_never_compared_with_one_at_480():
 
 
 def test_no_smaller_service_when_the_roof_and_battery_do_it_on_this_one():
-    plan, ways = bought(amps=3000, sqft=500_000)
+    plan, ways = bought(amps=4000, sqft=500_000)
     assert ways["roof"]["share"] > 0.994 and plan["lean_amps"] is None
     assert "to all of it" in ways["roof"]["text"] and "barely" not in ways["roof"]["text"]
 

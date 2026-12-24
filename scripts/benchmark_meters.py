@@ -25,11 +25,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from poprocks.buildings import Buildings  # noqa: E402
-from poprocks.plants import KINDS, MARGIN, RUN_FACTOR, STORAGE_WATTS, ask_watts  # noqa: E402
+from poprocks.plants import KINDS, MARGIN, RUN_FACTOR, SIZE, SLOPE, STORAGE_WATTS, SWING, ask_watts, run_watts  # noqa: E402
 from poprocks.service import FACTORY_WATTS, mw_of, usual_all  # noqa: E402
 
 HOURS = 8760
 NONSTOP = 8000  # hours a year. Three shifts, seven days, and a couple of weeks off
+THREE_SHIFTS = 6000  # hours a year, five days a week, for a kind with fewer than FEW plants that never stop
+FEW = 50
 ORDINARY = "Warehouse", "Distribution center"
 # The industry codes behind each kind of factory, the same ones the survey in poprocks/plants.py was read for
 NAICS = {
@@ -60,6 +62,50 @@ def made_by(plants: list[dict], kind: str) -> list[dict]:
     return [r for r in plants if r["naics"].startswith(NAICS[kind]) and not chips(r)]
 
 
+def nonstop(plants: list[dict], kind: str) -> list[dict]:
+    """The plants of a kind that say what an automated one takes: the ones that never stop, with a peak on their bills."""
+    open_ = lambda least: [
+        r for r in made_by(plants, kind) if float(r["hours"] or 0) >= least and np.isfinite(r["peak_kw"])
+    ]
+    return r if len(r := open_(NONSTOP)) >= FEW else open_(THREE_SHIFTS)
+
+
+def fit(plants: list[dict]):
+    """The numbers in poprocks/plants.py: what the middle plant of each kind takes at SIZE, and how fast that falls as
+    plants get bigger. Finds the line through the middle of the plants, which a few odd ones can't pull away."""
+    kinds = [k for k in KINDS if KINDS[k]["plants"]]
+    rows = [(k, r["sqft"], r["peak_kw"] * 1000 / r["sqft"]) for k in kinds for r in nonstop(plants, k)]
+    kind, sqft, watts = (np.array(c) for c in zip(*rows))
+    x = np.column_stack([*((kind == k).astype(float) for k in kinds), np.log(sqft / SIZE)])
+    y, weight = np.log(watts), np.ones(len(rows))
+    for _ in range(80):
+        line = np.linalg.lstsq(x * weight[:, None] ** 0.5, y * weight**0.5, rcond=None)[0]
+        weight = 1 / np.maximum(np.abs(y - x @ line), 1e-4)
+    print(
+        f"\nThe plan for a plant that never stops, fitted to {len(rows)} real ones of {SIZE:,} square feet or brought to it"
+    )
+    print(
+        f"{'':<46}{'Count':>10}{'Low 1/4':>10}{'Middle':>10}{'Top 1/4':>10}{'App':>10}   watts a square foot at the peak"
+    )
+    for k, at in zip(kinds, line):
+        low, high = np.percentile(watts[kind == k] * (sqft[kind == k] / SIZE) ** SLOPE, (25, 75))
+        print(
+            f"{KINDS[k]['name']:<46}{(kind == k).sum():>10}{low:>10.1f}{np.exp(at):>10.1f}{high:>10.1f}{run_watts(k):>10.1f}"
+        )
+    print(
+        f"Each doubling in size takes {1 - 2 ** line[-1]:.0%} less for a square foot. The app has {1 - 2**-SLOPE:.0%}."
+    )
+    plan = np.array([run_watts(k, s) for k, s in zip(kind, sqft)])
+    print("\nReal plants against the plan, by size")
+    for low, high in ((0, 1e5), (1e5, 2e5), (2e5, 4e5), (4e5, 1e6), (1e6, 1e9)):
+        here = (sqft >= low) & (sqft < high)
+        ratio = watts[here] / plan[here]
+        print(
+            f"{f'{low:,.0f} square feet and up':<46}{here.sum():>10}  the middle one takes {np.median(ratio):.2f} of the plan, "
+            f"{((ratio > 0.5) & (ratio < 2)).mean():.0%} fall between half and twice"
+        )
+
+
 def called(kind: str) -> str:
     # The program takes no big chip plants. The ones it does visit mostly make solar panels and parts for the big ones
     return "Computer chips, only small plants" if kind == "chips" else KINDS[kind]["name"]
@@ -68,7 +114,7 @@ def called(kind: str) -> str:
 USE = "kwh", "sqft", 1  # kWh a square foot
 USE_ON_EVERY_FLOOR = "kwh", "floors_sqft", 1
 PEAK = "peak_kw", "sqft", 1000  # watts a square foot
-SWING = "peak_kw", "kwh", HOURS  # the peak over the yearly average
+OVER = "peak_kw", "kwh", HOURS  # the peak over the yearly average
 
 
 def table(title: str, unit: str, measure: tuple, rows: list[tuple[str, list[dict], float]]):
@@ -94,7 +140,8 @@ def main():
     asked = lambda types, new: [r for r in survey if r["type"] in types and (r["year"] == "2018") == new]
     stored = [r for r in plants if r["naics"].startswith("493") and not r["naics"].startswith("49312")]
     made = [r for r in plants if not r["naics"].startswith("493")]
-    nonstop = [r for r in made if float(r["hours"] or 0) >= NONSTOP]
+    never = [r for r in made if float(r["hours"] or 0) >= NONSTOP]
+    fit(plants)
     storage = STORAGE_WATTS / RUN_FACTOR * HOURS / 1000  # what the app takes a plain warehouse to use
     factory = FACTORY_WATTS / RUN_FACTOR / MARGIN * HOURS / 1000
     cold, kinds = KINDS["coldstore"]["kwh_sqft"], [k for k in NAICS if k != "coldstore"]
@@ -133,8 +180,8 @@ def main():
         PEAK,
         [
             *((name, rows, STORAGE_WATTS) for name, rows in warehouse_peaks.items()),
-            *((name, rows, ask_watts("coldstore") / MARGIN) for name, rows in cold_peaks.items()),
-            *((called(k), made_by(plants, k), ask_watts(k) / MARGIN) for k in kinds),
+            *((name, rows, run_watts("coldstore")) for name, rows in cold_peaks.items()),
+            *((called(k), made_by(plants, k), run_watts(k)) for k in kinds),
             ("All plants visited", made, FACTORY_WATTS / MARGIN),
         ],
     )
@@ -143,27 +190,28 @@ def main():
         "watts a square foot, against the running load the app plans",
         PEAK,
         [
-            *((called(k), made_by(nonstop, k), ask_watts(k) / MARGIN) for k in kinds),
-            ("All of them", nonstop, FACTORY_WATTS / MARGIN),
+            *((called(k), made_by(never, k), run_watts(k)) for k in kinds),
+            ("All of them", never, FACTORY_WATTS / MARGIN),
         ],
     )
     table(
         "How far the peak is above the yearly average",
         "times, against the app's rule",
-        SWING,
+        OVER,
         [
-            *((name, rows, RUN_FACTOR) for name, rows in (warehouse_peaks | cold_peaks).items()),
-            *((called(k), made_by(plants, k), RUN_FACTOR) for k in kinds),
+            *((name, rows, RUN_FACTOR) for name, rows in warehouse_peaks.items()),
+            *((name, rows, KINDS["coldstore"]["swing"]) for name, rows in cold_peaks.items()),
+            *((called(k), made_by(plants, k), KINDS[k]["swing"]) for k in kinds),
             ("All plants visited", made, RUN_FACTOR),
-            (f"Plants open {NONSTOP:,} hours a year or more", nonstop, RUN_FACTOR),
+            (f"Plants open {NONSTOP:,} hours a year or more", never, SWING),
         ],
     )
 
     middle = lambda rows: np.median(column(rows, "kwh") / column(rows, "sqft"))
-    print("\nWhat a plant that never stops uses in a year, against the middle plant of its kind. The app's rule is 2.0")
+    print("\nWhat a plant that never stops uses in a year, against the middle plant of its kind")
     for name, rows, all_day in (
-        *((called(k), made_by(plants, k), made_by(nonstop, k)) for k in kinds),
-        ("All plants visited", made, nonstop),
+        *((called(k), made_by(plants, k), made_by(never, k)) for k in kinds),
+        ("All plants visited", made, never),
     ):
         print(f"{name:<46}{len(all_day):>10,}{middle(all_day) / middle(rows):>10.1f}")
 
@@ -184,12 +232,12 @@ def main():
 
     robots = [r for r in load("robot_warehouses", "truth") if r["kind"] == "warehouse"]
     whole, part = ([r for r in robots if r["robots"] == s] for s in ("All of it", "Part of it"))
-    planned = KINDS["warehouse"]["kwh_sqft"]
+    planned, stacked = KINDS["warehouse"]["kwh_sqft"], KINDS["fulfillment"]["kwh_sqft"]
     table(
         "Real robot warehouses, in a year",
         "kWh a square foot of roof, which is the size the app knows",
         USE,
-        [("Robots all through it", whole, planned), ("Robots in part of it", part, planned)],
+        [("Robots all through it", whole, stacked), ("Robots in part of it", part, planned)],
     )
     table(
         "The same, where somebody says how big all its floors are together",
@@ -200,13 +248,14 @@ def main():
     roofs, draws = column(whole, "sqft"), column(whole, "kwh") / HOURS / 1000
     print(
         f"An average hour in the {len(whole)} with robots all through takes {np.median(draws):.1f} MW in the middle one. "
-        f"{(draws > ask_watts('warehouse') * roofs / 1e6).sum()} take more than the app would ask the utility for,\n"
+        f"{(draws > ask_watts('fulfillment') * roofs / 1e6).sum()} take more than the app would ask the utility for,\n"
         f"and {(draws > mw_of(1) * usual_all(roofs, False)).sum()} take more than the service it guesses they have."
     )
 
     app = Buildings()
-    known = [r for r in buildings if r["building"]]
-    ids = np.array([int(r["building"]) for r in known])
+    ids = [app.middles.get(tuple(map(float, r["building"].split(",")))) if r["building"] else None for r in buildings]
+    known = [r for r, i in zip(buildings, ids) if i is not None]
+    ids = np.array([i for i in ids if i is not None])
     sqft, average = app.sqft[ids], column(known, "kwh") / HOURS / 1000
     short = average > mw_of(1) * usual_all(sqft, app.factory[ids])
     owners = np.array([r["type"] == "Factory" for r in known])

@@ -4,7 +4,7 @@ import type { Easier, Fit, Fix, Service, Site, Start } from "../api";
 import { count, isAll, mw, percent, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import {
-  ROBOTS,
+  robots,
   Acts,
   asText,
   Call,
@@ -109,7 +109,7 @@ export function BuildingReport({
         <Reach service={service} now={now} on={on} />
         {service.ifs.length > 0 && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
-        {site.kind === "warehouse" && <p>{ROBOTS}</p>}
+        {robots(site.kind) && <p>{robots(site.kind)}</p>}
         <Amps service={service} onFit={onFit} />
       </section>
 
@@ -194,7 +194,7 @@ export function BuildingReport({
                 ? []
                 : [`An estimate, because the building's real amps aren't public. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
-              ...(site.kind === "warehouse" ? [ROBOTS] : []),
+              ...(robots(site.kind) ? [robots(site.kind)!] : []),
               ...site.fixes!.map(
                 (f) =>
                   `${f.what}: ${percent(f.share)}. ${f.text}${f.wait ? ` How long: ${f.wait.says}. ${f.wait.text}` : ""}`,

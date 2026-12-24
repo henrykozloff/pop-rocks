@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import * as api from "../api";
 import type { Ask, Check, Place, Start } from "../api";
-import { count, mw } from "../format";
+import { count, mw, planMw } from "../format";
 import { Find } from "./find";
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
 // slider moves.
 export function LandPanel({ facts, ask, check, busy, onAsk, onLook, onGo, onSpot, onBack }: Props) {
   const plant = facts.plants.find((p) => p.id === ask.kind)!;
-  const planned = (plant.watts * ask.sqft) / 1e6;
+  const planned = planMw(plant, ask.sqft);
   const [own, setOwn] = useState(ask.mw !== null);
   const [text, setText] = useState(ask.where?.label ?? "");
   const [lost, setLost] = useState(false);

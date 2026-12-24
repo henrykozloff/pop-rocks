@@ -12,6 +12,18 @@ SOURCES = {
         "EIA Manufacturing Energy Consumption Survey, tables 5.3 and 9.1",
         "https://www.eia.gov/consumption/manufacturing/data/2022/",
     ),
+    "visits": _s(
+        "DOE plant visits",
+        "2010 to 2026",
+        "Department of Energy, Industrial Training and Assessment Centers database",
+        "https://itac.university/#database",
+    ),
+    "robots": _s(
+        "Metered robot warehouses",
+        "2022 to 2025",
+        "Public meter reports of real robot warehouses, each one listed in data/truth/robot_warehouses.csv",
+        "https://github.com/hkozloff4/pop-rocks/blob/main/data/truth/robot_warehouses.csv",
+    ),
     "cbecs": _s(
         "EIA CBECS",
         "2018",

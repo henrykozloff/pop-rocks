@@ -143,7 +143,7 @@ What real buildings draw, to hold the app's estimates against. Script: `meters`,
 
 What comes out, all in git:
 
-- `data/clean/metered_buildings.csv`: 5,840 warehouses and factories. 4,346 are matched to a building in the app, by
+- `data/clean/metered_buildings.csv`: 5,840 warehouses and factories. 4,344 are matched to a building in the app, by
   address and coordinates together, or by one of them when the size agrees or nothing speaks against it. Checked
   against county address points and city building records, about 1 match in 100 is the wrong roof. In New York City it
   is 1 in 10.
@@ -167,7 +167,7 @@ Read them with these in mind:
   buildings a newer report calls something else, and New York City's "maximum demand", which the city says is the
   highest of any one meter and not the building's peak.
 
-What it says about the app's estimates (December 24, 2026):
+What it said about the app's estimates on December 24, 2026, before the plan was changed to follow it:
 
 | Kind | Real, all electricity over all floor | The middle one | The app |
 | --- | --- | --- | --- |
@@ -182,6 +182,10 @@ What it says about the app's estimates (December 24, 2026):
 | Robot warehouse, for each square foot on every floor | 9.8 | 8.6 | 7.8 |
 
 The robot warehouses are nine, and eight of them are Amazon's with robots on several floors. The app only knows the roof.
+
+What changed in `poprocks/plants.py`: factories now take the middle peak of the plants that never stop, less for each
+square foot as they get bigger. Robot warehouses use 8.6 kWh on one level and 28.3 on several. Cold stores peak at 1.6
+times their average instead of twice. `benchmark_meters.py` prints the plan of today beside the same meters.
 
 Looked at and not used:
 

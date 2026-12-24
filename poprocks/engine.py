@@ -350,10 +350,15 @@ class Engine:
         near: tuple[float, float] | None = None,
     ) -> dict:
         """Buildings for a client who wants to automate `need` square feet somewhere."""
-        b, share, c = self.buildings, self._shares(kind), self._cells
+        if kind not in KINDS:
+            raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
+        b, c = self.buildings, self._cells
         mw, ids = ask_mw(kind, need), shortlist.inside(b, states, near, FIND_MI)
-        strain = energy.strain(kind, b.sqft[ids], c["cell"][ids], c["air"], c["cap"][ids])
-        found = shortlist.pick(b, ids, share[ids], strain, need, mw, self.atlas.grid_facts, wide=not near)
+        # A client in part of a bigger building gets an even share of its service
+        size = np.minimum(b.sqft[ids], need)
+        lent = c["cell"][ids], c["air"], c["cap"][ids] * size / b.sqft[ids]
+        share, strain = energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
+        found = shortlist.pick(b, ids, share, strain, need, mw, self.atlas.grid_facts, wide=not near)
         rows = b.get(p["id"] for p in found["picks"])
         return {
             "kind": kind,

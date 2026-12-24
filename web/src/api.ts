@@ -3,7 +3,17 @@ import type { Road } from "./three/streets";
 // Everything the app asks the Python engine for. The shapes match poprocks/report.py and friends.
 
 export type Level = "yes" | "maybe" | "no";
-export type Plant = { id: string; name: string; one: string; watts: number; height_m: number; why: string };
+// `watts` is what to ask the utility for, for each square foot of a 200,000 square foot plant. A `lighter` kind takes less
+// for each one as it gets bigger.
+export type Plant = {
+  id: string;
+  name: string;
+  one: string;
+  watts: number;
+  lighter: boolean;
+  height_m: number;
+  why: string;
+};
 export type Start = {
   wait: { study: string; line: string; short: string; as_of: string; url: string };
   plants: Plant[];

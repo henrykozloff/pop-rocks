@@ -1,3 +1,5 @@
+import type { Plant } from "./api";
+
 export const count = (n: number) => Math.round(n).toLocaleString("en-US");
 
 // \u00a0 is a space that keeps a number and its unit on one line
@@ -51,3 +53,10 @@ export const percent = (share: number) =>
 // Open land the grid can't feed stays dark. A building that stands always has some power
 export const isDark = (site: { building?: unknown; answer: { level: string } }) =>
   !site.building && site.answer.level === "no";
+
+// The power to ask the utility for, in MW, while a slider moves. poprocks/plants.py has the same rule: the watts were
+// measured at 200,000 square feet, and a bigger plant takes less for each one, up to a million
+export const planMw = (plant: Plant, sqft: number) => {
+  const size = Math.min(Math.max(sqft, 50_000), 1_000_000) / 200_000;
+  return (plant.watts * (plant.lighter ? size ** -0.37 : 1) * sqft) / 1e6;
+};

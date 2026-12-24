@@ -23,7 +23,7 @@ It is a personal project, built to show how far public data, Python and three.js
 <p align="center"><img src="docs/map.jpg" alt="A map of the United States with a column for every square of big-building floor, green for the share that could run robots as it stands"></p>
 
 - **Starts from a real building.** The map holds 219,145 American buildings of 50,000 square feet and up, 30 billion square feet in all, with their true outlines. Zoom from a skyline of the whole country down to the walls of one warehouse.
-- **Answers in share of the floor.** Nine kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
+- **Answers in share of the floor.** Ten kinds of automation, from a robot warehouse to a chip plant. Each one gets a plain number: all of the floor, 48% of it, none of it.
 - **Draws the blueprint.** The building rises as a hologram on its own outline, beside its real neighbors. Light spreads from where the power comes in and stops where the power runs out, with every stage saying what it draws. While the amps are a guess, two dashed arcs show how far half or twice as many would reach.
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and watch the light move, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Says how long that takes.** A line of years shows how long a roof with a battery, or a bigger service, has taken others, from what utilities and national labs publish. Flip on the new service and the whole blueprint lights up, new transformers included.
@@ -50,7 +50,7 @@ public data ──> Python build scripts ──> data/app, data/buildings.db, da
 
 **What the building has.** No public record lists a building's electrical service, so the app starts from what is usual for its size (about 2,000 amps at 200,000 square feet, 3,000 at 400,000 and 4,000 at 600,000, from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with). Hines gives nothing finer below 200,000 square feet and nothing for the giants, so sliding down to 1,000 amps at 50,000 and up to 5,000 at a million is Pop Rocks' own guess, and so is 4,000 more for each further million. Real listings of those sizes are what it was checked on. A building marked or named as a factory starts from factories instead: they average 8.6 watts a square foot in EIA's survey, and Pop Rocks plans at 2.4 times that, about 21, to cover busy hours. At another voltage it keeps the same power and changes the amps. It says so on the screen, with what half or twice as many amps would mean, and anyone who knows the real number types it in. A tenant who takes only part of a building starts from an even share of its amps, and the report also says what the whole service would do. A service carries 80% of its rating around the clock, in or out, so roof power it can't send back counts as wasted.
 
-**What the automation takes.** For factories, EIA's manufacturing survey has the electricity and the floor space of each industry, and dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average. Battery cells come from what two real plants asked for. Warehouses come from EIA's survey of commercial buildings. Nobody publishes robot warehouses apart from ordinary ones, so those are planned from the busiest quarter of distribution centers.
+**What the automation takes.** An automated plant never stops, so five kinds of factory are planned from 521 real ones that hardly do. Engineers visited them for the Department of Energy and wrote down the peak on their power bills. A bigger plant takes less for each square foot, and the plan follows that. Robot warehouses come from the public meters of nine real ones, counted by the floor and by the roof, since most have robots on several levels. Battery cells come from what two real plants asked for, chips from EIA's manufacturing survey, and cold stores and plain warehouses from EIA's survey of commercial buildings.
 
 **The share of the floor.** The part that isn't automated goes on as a plain warehouse and still takes some power. What is left runs the automation. The answer is the biggest share that stays under the service in every hour of a typical day in each month, with the building's cooling following the local weather. Solar and a battery only count for what they would do on a dull day, one of the three darkest in a usual month, taken from NASA's daily sunlight since 2001.
 
@@ -68,7 +68,7 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 | --- | --- |
 | Building outlines, heights and addresses | The service a building likely has, until you type the real one |
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
-| Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power the automation needs, from the EIA surveys |
+| Spare capacity in five utility areas (parts of California, New York, Massachusetts and Rhode Island) | The power the automation needs, from real meters, power bills and the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
 | Land cover, height, freeways, rail, pipelines, jobs and pay | The score, and which land counts as open and flat |
 
@@ -84,6 +84,20 @@ It is a screen, not a utility study. A likely yes means the wires nearby are the
 | Factories | 22 | 14 fall between half and twice. The guess is 118% of what the middle one has |
 
 So it is a fair starting point for a warehouse and a loose one for a factory, which is why the app shows what half and twice as many amps would mean. Only the step at a million square feet was set with these listings in view. They also lean toward buildings that have something to brag about, because a listing with weak power tends not to mention it. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
+
+## Does the power the automation needs hold up?
+
+`python scripts/benchmark_meters.py` holds the plan against real electricity: 6,441 visits to plants and warehouses, and the yearly reports of 5,840 buildings.
+
+| Plants that never stop | Measured | The middle one's peak, brought to 200,000 square feet | Half of them fall between |
+| --- | --- | --- | --- |
+| Robots and machinery | 55 | 7.4 watts a square foot | 4.6 and 14.4 |
+| Metal parts | 101 | 9.0 | 4.9 and 13.2 |
+| Vehicles and parts | 92 | 9.7 | 6.5 and 14.1 |
+| Food | 207 | 11.6 | 7.2 and 17.3 |
+| Electronics assembly (three shifts) | 66 | 6.1 | 4.2 and 8.7 |
+
+Those middles are the plan. It used to be a rule of thumb, twice the industry's yearly average, which came out a third or more too low for machinery and metal plants and half too high for food. Two real plants of one kind can still be far apart, so the number to trust is the one on the machine maker's data sheet. For robot warehouses the first plan was a quarter of what real ones with several levels use, which is why there are now two kinds.
 
 ## Does it find the right building?
 

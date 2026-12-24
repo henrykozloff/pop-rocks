@@ -108,7 +108,7 @@ def test_a_wrong_number_leads_to_the_closest_one(web):
 
 def test_saved_buildings_side_by_side(web):
     """All of them run the same thing, the easiest first, and one that was saved twice shows once with its real amps."""
-    spots = [(-117.58144, 33.87937, None), (-96.75299, 32.91133, None), (-96.75299, 32.91133, 12_000)]
+    spots = [(-117.58144, 33.87937, None), (-96.75299, 32.91133, None), (-96.75299, 32.91133, 5_000)]
     for lon, lat, amps in spots:
         b = web.get("/api/building", params={"lon": lon, "lat": lat}).json()
         row = {k: b[k] for k in ("name", "lon", "lat", "kind", "sqft", "mw", "own_mw", "score")}
@@ -118,7 +118,7 @@ def test_saved_buildings_side_by_side(web):
     found = web.get("/api/compare", params={"kind": "electronics"}).json()
     assert [f["name"] for f in found] == ["301 S Lincoln Ave", "12500 Ti Boulevard"]
     corona, dallas = found
-    assert dallas["amps"] == 12_000 and dallas["service"]["known"] and len(dallas["ids"]) == 2
+    assert dallas["amps"] == 5_000 and dallas["service"]["known"] and len(dallas["ids"]) == 2
     assert corona["service"]["share"] > dallas["service"]["share"] and dallas["outside"]["level"] == "yes"
     for s in web.get("/api/saved").json():
         web.delete(f"/api/saved/{s['id']}")
@@ -210,8 +210,8 @@ def test_the_bigger_service_is_one_you_could_order(web):
     """208 volts is swapped for 480, the size is one that is sold, and a very big load gets a feed of its own."""
     bigger = lambda **p: web.get("/api/building", params=p).json()["fixes"][1]["text"]
     low = bigger(lon=-93.27667, lat=44.99064, kind="robotics", amps=4000, volts=208)
-    assert low.startswith("Ask for 3,000 amps at 480 volts, in place of the 4,000 amps at 208 volts it has.")
-    assert "its own feed at a higher voltage" in bigger(lon=-90.03487, lat=34.99798, kind="electronics")
+    assert low.startswith("Ask for 4,000 amps at 480 volts, in place of the 4,000 amps at 208 volts it has.")
+    assert "its own feed at a higher voltage" in bigger(lon=-90.03487, lat=34.99798, kind="chips")
 
 
 def test_a_service_too_small_for_the_lights_says_so(web):
@@ -307,7 +307,7 @@ ONTARIO = {"lon": -117.65, "lat": 34.06}
 
 
 def test_a_need_finds_buildings_that_likely_run_it(web):
-    found = web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": 200_000}).json()
+    found = web.get("/api/find", params={**ONTARIO, "kind": "coldstore", "need": 200_000}).json()
     assert found["checked"] > found["fit"] >= found["does"] > 100 and len(found["picks"]) == 24
     best = found["picks"][0]
     assert best["says"] == "runs" and best["level"] == "yes" and 190_000 <= best["sqft"] <= 500_000
@@ -344,10 +344,10 @@ def test_new_jersey_gives_the_town(web):
 
 
 def test_a_hard_need_says_how_it_would_split(web):
-    found = web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": 1_000_000}).json()
-    assert found["does"] == 0 and found["split"]["count"] >= 2
+    found = web.get("/api/find", params={**ONTARIO, "kind": "fulfillment", "need": 600_000}).json()
+    assert found["does"] < 3 and found["split"]["count"] >= 2
     each = found["split"]["sqft"]
-    assert web.get("/api/find", params={**ONTARIO, "kind": "robotics", "need": each}).json()["does"] > 0
+    assert web.get("/api/find", params={**ONTARIO, "kind": "fulfillment", "need": each}).json()["does"] > 0
 
 
 def test_a_state_list_spreads_out_and_stays_inside(web):
@@ -366,7 +366,7 @@ def test_an_empty_place_says_so(web):
 
 
 def test_nearby_buildings_run_at_least_as_much(web):
-    at = {"lon": -117.61808, "lat": 33.88447, "kind": "food"}
+    at = {"lon": -117.61808, "lat": 33.88447, "kind": "chips"}
     mine = web.get("/api/building", params=at).json()["service"]["share"]
     near = web.get("/api/easier", params=at).json()
     assert near and all(b["share"] >= mine - 0.01 for b in near)

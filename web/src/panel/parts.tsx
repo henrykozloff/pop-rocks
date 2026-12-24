@@ -243,9 +243,14 @@ export const switchedOn = ({ solar, battery, bigger }: Moment) =>
 
 export const part = (share: number) => ({ All: "all of it", None: "none of it" })[percent(share)] ?? percent(share);
 
-// Said wherever a robot warehouse gets an answer, because that load is the softest of them
-export const ROBOTS =
-  "This load is planned from busy ordinary distribution centers, because nobody publishes robot warehouses apart. Ask the robot supplier for theirs.";
+// Said wherever a robot warehouse gets an answer, because no two of them are alike
+export const robots = (kind: string) =>
+  ({
+    warehouse:
+      "This is planned for robots on one level. Six real robot warehouses set the number, so ask the robot supplier for theirs.",
+    fulfillment:
+      "This is planned for robots on several levels, from the meters of nine real ones. They run from about half of it to a third more, so ask the robot supplier for theirs.",
+  })[kind];
 
 // What the building runs on its own, and striped, what a roof of solar and a battery could add. `now` is how far it
 // gets with the switches under the blueprint as they stand, so the bar fills along with the floor, and `on` names them

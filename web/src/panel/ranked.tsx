@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, tight } from "../format";
-import { Reach, ROBOTS } from "./parts";
+import { Reach, robots } from "./parts";
 
 // The last list stays on this computer, so a reload or tomorrow morning finds it again
 const KEEP = "pop-rocks-list";
@@ -257,7 +257,7 @@ function Ranking({
         {aside > 0 &&
           `${said(aside)} ${aside === 1 ? "row has" : "rows have"} no address, so Pop Rocks left ${aside === 1 ? "it" : "them"} out. `}
         The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
-        {kind === "warehouse" && ` ${ROBOTS}`}
+        {robots(kind) && ` ${robots(kind)}`}
       </p>
       <div className="acts">
         <button className="solid" onClick={save} disabled={making}>

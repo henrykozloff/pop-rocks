@@ -2,7 +2,7 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, miles, mw, tight } from "../format";
-import { ROBOTS, Sqft, Waiting, type Heard } from "./parts";
+import { robots, Sqft, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -95,7 +95,7 @@ export function Finder(p: Props) {
           <p className="fine">
             What each one runs is a guess from its size, or from being a factory, so ask for the amps on the main
             switchgear before a tour. A plant that still works may already use its power.{" "}
-            {need.kind === "warehouse" && `${ROBOTS} `}
+            {robots(need.kind) && `${robots(need.kind)} `}
             Sizes are measured from the roof, and some roofs cover more than one building. Pop Rocks can't tell which
             ones are for lease or sale.
           </p>

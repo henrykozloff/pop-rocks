@@ -24,14 +24,14 @@
 - The report prints as a page for a client, with the blueprint on top
 - A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, or to the buildings in its town
 - Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client
-- Nine kinds of automation, with robot warehouses and cold storage joining the seven kinds of factory
+- Ten kinds of automation, with robot warehouses on one level or several and cold storage joining the seven kinds of factory
 - With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant
 - Every list and site has its own address, so a reload or a copied link opens the same one. A site the grid can't feed points to the closest one it can
 - A new logo and a new look in electric green and deep pine
 
 ### A new engine
 - The logic moved from the browser to Python: a FastAPI engine that runs on your computer, with the site list and your saved sites in SQLite
-- Plants are sized from EIA's 2022 manufacturing survey, by industry, and warehouses from its 2018 survey of commercial buildings. Battery cell plants are sized from what two real ones asked their utilities for
+- Factories are sized from the power bills of 521 real plants that hardly ever stop, and a bigger one takes less for each square foot. Robot warehouses are sized from the meters of nine real ones, battery cell plants from what two real ones asked their utilities for, and the rest from EIA's surveys
 - New data: building outlines, addresses and land use from Overture Maps, land cover from ESA WorldCover, terrain from the USGS, and hourly sun and temperature from NASA POWER
 - Land that has been built on since the 2021 satellite pictures is left out, using Overture Maps buildings
 - Python tests cover the energy balance, the rules, the floor plans and the API, and every push also packages the Mac app and opens it
