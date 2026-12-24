@@ -32,8 +32,11 @@ so the purpose is ours to keep sharpening. Don't ask him to settle it.
 What each part of the engine decides:
 
 - `streets.py`: the named streets around those buildings, for the map and the ground under the blueprint.
-- `buildings.py`: the 227,975 buildings of 50,000 square feet and up, by click, address or name.
-- `shortlist.py`: picks the buildings in a town or a state for a client's need, so many square feet of automation.
+- `buildings.py`: the 222,674 buildings of 50,000 square feet and up, by click, address or name.
+- `shortlist.py`: picks the buildings in a town or a state for a client's need, so many square feet of automation. A tenant always gets an even share of
+  the building's amps, here and on the building's page (`main` is the whole building's service, `amps` the tenant's).
+  Named plants, low roofs and shops come after the rest, and nothing beside a steelworks or a refinery is suggested.
+- `comps.py`: the real listings closest in size, shown beside the guess.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
   and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
@@ -42,9 +45,10 @@ What each part of the engine decides:
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
 - `scout.py`: the score. Power 35, land 15, workers 15, price 15, freight 10, looks like factory land 10. Cut in half when the
   land or the power fails.
-- `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 11 real quotes in
+- `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 51 real quotes in
   `data/truth/services.csv`.
-- `energy.py`: `shares` answers for every building at once, for the map. `plan` is one site: 12 months by 24 hours, with and without roof solar and a 4 hour battery. The ask to the utility never shrinks
+- `energy.py`: `shares` answers for every building at once, for the map. `plan` is one site: 12 months by 24 hours, with and without roof solar and a battery. In a building that already stands, both are sized
+  for a dull day (`dull` in climate.json), and the battery is the smallest that gets as far as the biggest. The ask to the utility never shrinks
   because of solar or the battery, since a cloudy week still happens.
 - `layout.py`: the floor plan the blueprint draws, in meters. `fit` lays it out inside a real outline, `plan` and `place` put a
   new plant on open land clear of real wires, rail and roads.
