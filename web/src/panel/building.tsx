@@ -32,6 +32,7 @@ type Props = {
   site: Site;
   suite: string | null;
   by: string | null; // the month it has to be running
+  read: string; // what a pasted listing says of its amps
   facts: Start;
   moment: Moment;
   kept: boolean;
@@ -53,6 +54,7 @@ export function BuildingReport({
   site,
   suite,
   by,
+  read,
   facts,
   moment,
   kept,
@@ -130,7 +132,7 @@ export function BuildingReport({
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {robots(site.kind) && <p>{robots(site.kind)}</p>}
-        <Amps service={service} onFit={onFit} />
+        <Amps service={service} read={read} onFit={onFit} />
       </section>
       {site.record && <Facts {...site.record} />}
 
@@ -417,7 +419,8 @@ const CAME = {
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
-function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fit>) => void }) {
+type AmpsProps = { service: Service; read: string; onFit: (change: Partial<Fit>) => void };
+function Amps({ service, read, onFit }: AmpsProps) {
   const { main, known, usual, usual_by, amps, volts } = service;
   return (
     <div className="amps">
@@ -458,6 +461,7 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
           Go back to {main ? CAME.share : CAME[usual_by]}, {count(usual)} amps
         </button>
       )}
+      {read && <small>Read from your listing: {read}</small>}
       {service.note && <small>{service.note}</small>}
     </div>
   );

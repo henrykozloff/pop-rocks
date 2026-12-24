@@ -43,7 +43,7 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "find"; need: Need; matches: Matches }
   | { view: "ranked"; kind: string; by: string | null; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
-  | { view: "building"; fit: Fit; site: Site; dated?: boolean } // whether someone changed the month on it
+  | { view: "building"; fit: Fit; site: Site; dated?: boolean; read?: string } // `read` is what a listing says of its amps
 );
 type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
@@ -228,14 +228,14 @@ export function App() {
   };
   // A service that was typed in belongs to one building, so the next one starts from what is usual. Only the amps of
   // a listing whose building wasn't found go to the building that gets opened next, and the page says so until then
-  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { kind, by, ...USUAL, ...heard }) => {
+  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { kind, by, ...USUAL, ...heard }, read = "") => {
     stage.current?.map.light(null);
     run(
       READING.building,
       () => api.building(at, with_),
       (site) => {
         setHeard(null);
-        show({ view: "building", fit: with_, site });
+        show({ view: "building", fit: with_, site, read });
       },
     );
   };
@@ -270,7 +270,14 @@ export function App() {
           if (want.current === next) want.current = page.fit;
           throw e;
         }),
-      (site) => swap({ ...page, fit: next, site, dated: page.dated || "by" in change }),
+      (site) =>
+        swap({
+          ...page,
+          fit: next,
+          site,
+          dated: page.dated || "by" in change,
+          read: "amps" in change || "main" in change ? "" : page.read, // someone knows better than the listing
+        }),
     );
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
@@ -671,7 +678,7 @@ export function App() {
             onHeard={setHeard}
             onKind={setKind}
             onLook={look}
-            onBuilding={(at, told) => openBuilding(at, told && { ...told, by })}
+            onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by }, read)}
             onPlace={(where) => find({ kind, by, sqft: floor, where })}
             onLand={() => goTo("land")}
             onList={(text) =>
@@ -754,6 +761,7 @@ export function App() {
             site={page.site}
             suite={suite}
             by={page.fit.by}
+            read={page.read ?? ""}
             facts={facts}
             moment={shown}
             kept={!!kept}

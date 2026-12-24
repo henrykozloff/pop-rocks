@@ -15,7 +15,7 @@ type Props = {
   onHeard: (h: Heard | null) => void;
   onKind: (kind: string) => void;
   onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
-  onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by">) => void;
+  onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by">, read?: string) => void;
   onPlace: (p: Place) => void;
   onLand: () => void;
   onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
@@ -69,7 +69,7 @@ export function StartPanel(p: Props) {
         setText("");
         setLost("");
         if (got.by === "address" && got.buildings.length === 1)
-          return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space });
+          return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space }, got.quote);
         onHeard(told);
         setCould(got.buildings);
         if (got.buildings.length) return setSaid(WHICH[got.by]);
