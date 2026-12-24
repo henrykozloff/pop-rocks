@@ -120,3 +120,23 @@ def test_the_county_with_that_very_name_and_the_most_jobs_comes_first(engine, ty
 def test_the_state_is_the_one_after_the_town(engine, words, state, label):
     place = engine.placing.where(words)
     assert (place["state"], place["spots"][0]["label"]) == (state, label)
+
+
+@pytest.mark.parametrize(
+    "typed, street",
+    [
+        ("9400 Sandhill Road, Reno, NV", "Sandhill Road"),
+        ("4900 Longley Lane, Reno, NV 89502", "Longley Lane"),
+        ("Longley Lane, Reno, NV", "Longley Lane"),
+    ],
+)
+def test_a_number_nobody_mapped_leads_to_the_buildings_on_its_street(engine, typed, street):
+    """A third of the buildings have a street but no number, so the search shows them instead of nothing."""
+    found = [f for f in engine.search(typed) if f["kind"] == "building"]
+    assert found and all(f["maybe"] and f["label"] == f"Building on {street}, Reno, NV" for f in found)
+    sizes = [f["sqft"] for f in found]
+    assert sizes == sorted(sizes, reverse=True)
+
+
+def test_a_street_that_is_not_there_finds_no_building(engine):
+    assert engine.placing.on_street("12 Zzyzx Qwerty Road, Reno, NV") == []

@@ -142,6 +142,12 @@ class Buildings:
         ids = np.nonzero((x < meters) & (y < meters))[0]
         return ids[np.hypot(x[ids], y[ids]).argsort()]
 
+    def around(self, lon: float, lat: float, meters: float, state: str) -> list[dict]:
+        """Every building of a state in the square around a spot."""
+        c, tall = buildings.c, meters / M_PER_DEG
+        wide = tall / math.cos(math.radians(lat))
+        return self._inside(state, c.lon.between(lon - wide, lon + wide), c.lat.between(lat - tall, lat + tall))
+
     def get(self, ids) -> list[dict]:
         ids = [int(i) for i in ids]
         by_id = {r["id"]: r for r in self._rows(select(buildings).where(buildings.c.id.in_(ids)))}

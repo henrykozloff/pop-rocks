@@ -9,7 +9,7 @@ import numpy as np
 
 from poprocks.atlas import Atlas
 
-M_PER_DEG = 111_320.0
+M_PER_DEG, M_PER_MI = 111_320.0, 1609.34
 HALF = 5000  # how far out the wires are drawn
 
 

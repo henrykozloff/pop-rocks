@@ -50,7 +50,9 @@ JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
 
 WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
 SIDE = r"(?:north|south|east|west|[nsew])"
-HOUSE = r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?"  # and Wisconsin's "N92W14612"
+HOUSE = (
+    r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?(?:\s+[13]/[24]\b)?"  # Wisconsin's "N92W14612", Austin's "16300 1/2"
+)
 # "4100-A Industrial Pkwy" is an address, and "2000A SERVICE ON MAIN ST" isn't
 LETTERED = (
     rf"(?<![,.])[1-9]\d{{0,5}}-?[A-H]\s+(?:{SIDE}\s+)?"

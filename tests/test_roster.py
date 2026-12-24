@@ -577,6 +577,14 @@ def test_short_names_of_rural_roads():
     assert halves("W5759 Prospect Road") == ("w5759", "Prospect Road")
 
 
+@pytest.mark.parametrize("typed", ["16300 1/2 Bratton Lane", "16300 Bratton Lane"])
+def test_half_numbers_like_the_ones_in_austin(engine, typed):
+    row = engine.roster(f"Address\tCity\tState\n{typed}\tAustin\tTX\n100 Congress Ave\tAustin\tTX", "robotics")["rows"][
+        0
+    ]
+    assert row["how"] == "address" and row["sqft"] == 101_100
+
+
 def test_a_whole_buildings_amps_stay_as_typed(engine):
     row = {"sqft": 198_900}
     fit, _ = roster.terms({"sqft": 236_228, "space": None, "amps": 2500.0, "volts": 480, "own": False}, row, "address")

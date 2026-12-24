@@ -8,15 +8,15 @@ from __future__ import annotations
 
 import difflib
 import re
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import numpy as np
 import shapely
 from sqlalchemy import and_, or_, select
 
-from poprocks.around import Local
+from poprocks.around import M_PER_MI, Local
 from poprocks.atlas import miles_between
-from poprocks.buildings import NEXT_TOWN, SHORT, SIDES, STREETS, Buildings, buildings, clash, key
+from poprocks.buildings import NEXT_TOWN, SHORT, SIDES, STREETS, Buildings, as_place, buildings, clash, key
 from poprocks.names import STATES
 from poprocks.places import Places, plain
 from poprocks.streets import Streets
@@ -96,8 +96,8 @@ def another(a: str, b: str) -> bool:
 
 
 def halves(street: str) -> tuple[str, str]:
-    """The house number and the street."""
-    m = re.match(r"\s*((?:[nsew]\d{0,3}[nsew]?)?\d+)(?:-\d+)?\s+(.*)", street, re.I)
+    """The house number and the street. Austin numbers some of its warehouses "16300 1/2"."""
+    m = re.match(r"\s*((?:[nsew]\d{0,3}[nsew]?)?\d+)(?:-\d+)?(?:\s+\d/\d)?\s+(.*)", street, re.I)
     return (m[1].lower(), m[2]) if m else ("", street)
 
 
@@ -205,9 +205,8 @@ class Placing:
         city = place["city"]
         if not number or not city:
             return None
-        here = self.b._rows(select(buildings).where(buildings.c.state == state, buildings.c.city.ilike(f"{city[:2]}%")))
         fits = []
-        for r in here:
+        for r in self._towns(state, city[:2]):
             its, on = halves(r["address"] or "")
             if (
                 its.isdigit()
@@ -220,7 +219,13 @@ class Placing:
                 if doors <= NEXT_DOOR and apart <= SAME or doors <= DOWN_THE_ROAD and apart <= 0.01:
                     fits.append((apart, r["id"], r))
         fits.sort()
-        return fits[0][2] if len(fits) == 1 or fits and fits[1][0] - fits[0][0] > 0.02 else None
+        return dict(fits[0][2]) if len(fits) == 1 or fits and fits[1][0] - fits[0][0] > 0.02 else None
+
+    @lru_cache(maxsize=32)  # a list often stays in a few towns
+    def _towns(self, state: str, begins: str) -> list[dict]:
+        """Every building in the towns that begin with these two letters."""
+        c = buildings.c
+        return self.b._rows(select(buildings).where(c.state == state, c.city.ilike(f"{begins}%")))
 
     def home(self, r: dict, place: dict) -> int:
         """2 when the building says it is in the very ZIP code that was typed, 1 for the same town, or else 0."""
@@ -257,6 +262,23 @@ class Placing:
             return self.b.search(query)
         elsewhere = found and found[0]["sub"].startswith(NEXT_TOWN)
         return [*(self.places.town_in(query) if elsewhere else []), *found]
+
+    def on_street(self, query: str, limit: int = 5) -> list[dict]:
+        """A third of the buildings have no address of their own, only a street. So when a number isn't on the map, it
+        could be one of those, on that street in or near that town. The biggest come first."""
+        street, place = self.places.ending(query)
+        number, name = halves(street)
+        if not place or not core(name):
+            return []
+        town, found = place["spots"][0], []
+        for r in self.b.around(town["lon"], town["lat"], TOWN_MI * M_PER_MI, place["state"] or town["label"][-2:]):
+            on = halves(r["address"])[1] or r["street"] or ""
+            if core(on) == core(name) and not another(on, name) and not clash(key(name).split(), key(on).split()):
+                if not number or not r["address"]:  # one with another number of its own isn't it
+                    found.append(r)
+        found = [r for r in found if self.home(r, place)] or found
+        found.sort(key=lambda r: -r["sqft"])
+        return [as_place(r, "On that street, ") | {"maybe": True} for r in found[:limit]]
 
     def at(self, street: str, place: dict | None, town: dict | None = None) -> list[dict]:
         """Every building at an address: one roof, or the many of a campus. One in the next town only counts when the
