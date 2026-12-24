@@ -106,6 +106,12 @@ SOURCES = {
         "Energy by step in a battery cell line measured at Johnson Controls, as tabled by Liu and others, 2021",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC8050716",
     ),
+    "cities": _s(
+        "Natural Earth",
+        "populated places",
+        "Natural Earth populated places, the ones of 100,000 people and up",
+        "https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/",
+    ),
     "towns": _s("GeoNames", "2020 copy", "GeoNames towns of 1,000 people or more", "https://www.geonames.org/"),
     "flood": _s(
         "FEMA", "Dec 2026", "FEMA National Flood Hazard Layer, 100 year zones", "https://msc.fema.gov/portal/search"

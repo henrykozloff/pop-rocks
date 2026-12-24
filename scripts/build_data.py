@@ -277,6 +277,8 @@ for f in subs:
 print(f"substations.json: {len(subs)} points, {(OUT / 'substations.json').stat().st_size / 1e6:.2f} MB")
 
 # ---------- search list ----------
+# "Ft.  Worth" and "Washington,  D.C." the way people write them
+tidy = lambda name: " ".join(name.replace("Ft.", "Fort").removesuffix("D.C.").strip(" ,").split())
 places = []
 for f in json.load(open(RAW / "ne_places.geojson"))["features"]:
     p = f["properties"]
@@ -284,7 +286,7 @@ for f in json.load(open(RAW / "ne_places.geojson"))["features"]:
         continue
     places.append(
         {
-            "name": {"Barlett": "Bartlett"}.get(p["name"], p["name"]),
+            "name": tidy({"Barlett": "Bartlett"}.get(p["name"], p["name"])),
             "kind": "city",
             "state": NAME_TO_ABBR[p["adm1name"]],
             "lon": round(p["longitude"], 4),

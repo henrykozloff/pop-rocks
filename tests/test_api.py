@@ -215,6 +215,13 @@ def test_the_bigger_service_is_one_you_could_order(web):
     assert "its own feed at a higher voltage" in bigger(lon=-90.03487, lat=34.99798, kind="chips")
 
 
+def test_a_tenants_share_is_one_number_all_over_the_page(web):
+    """An even share is a round number, and the advice names the same one as the answer."""
+    got = web.get("/api/building", params={"lon": -93.27667, "lat": 44.99064, "kind": "food", "space": 17_777}).json()
+    amps = got["service"]["amps"]
+    assert amps % 10 == 0 and f"in place of the {amps:,} amps" in got["fixes"][-1]["text"]
+
+
 def test_a_service_too_small_for_the_lights_says_so(web):
     got = web.get("/api/building", params={"lon": -95.53247, "lat": 29.91748, "kind": "robotics", "amps": 800}).json()
     assert got["energy"]["starved"] and "too small even for the lights" in got["answer"]["why"]

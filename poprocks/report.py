@@ -270,7 +270,7 @@ def other_rows(facts: dict) -> list[dict]:
             tag("labor"),
             flag=labor["near"] < 5000,
         ),
-        row("Closest big city", power.fmt_mi(city["mi"]), city["name"], tag("towns")),
+        row("Closest big city", power.fmt_mi(city["mi"]), city["name"], tag("cities")),
         row("Freeway", power.fmt_mi(hw["mi"]), hw["name"] or "Interstate or freeway", tag("highways")),
         row("Freight rail", power.fmt_mi(rl["mi"]), rl["owner"] or "", tag("rail")),
     ]
@@ -401,7 +401,7 @@ def powered(
             "ifs": [{"amps": round(i["amps"]), "share": i["share"], "says": percent(i["share"])} for i in ifs],
             "main": has.get("main"),
             "need_amps": round(need),
-            "amps": service.said(has["amps"], has["volts"]) if has.get("main") and not has["known"] else has["amps"],
+            "amps": stated(has),
             "usual": service.said(has["usual"], has["volts"]),
             "usual_by": has["usual_by"],
             "short_amps": round(max(0.0, need - has["amps"])) if share < service.ALL else 0,
@@ -749,17 +749,22 @@ def holds(has: dict) -> str:
     )
 
 
+def stated(has: dict) -> float:
+    """The amps to print: round for an even share of a building's, and as they are for anything else."""
+    return service.said(has["amps"], has["volts"]) if has.get("main") and not has["known"] else has["amps"]
+
+
 def bigger(has: dict, mw: float) -> str:
     """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
     n = service.order(service.amps_for(mw))[0]
-    now = f"{has['amps']:,.0f} amps at {has['volts']:,.0f} volts it {holds(has)}"
+    now = f"{stated(has):,.0f} amps at {has['volts']:,.0f} volts it {holds(has)}"
     if has["volts"] > 600:
         return f"Ask the utility to raise the {now} to about {service.raised(mw, has['volts']):,}. The transformers after it may need to grow too."
     if n > service.MANY:
         return f"A load this big usually gets its own feed at a higher voltage, with its own transformers. That is instead of the {now}."
     gap = service.amps_for(mw, has["volts"]) - has["amps"]
     close = (
-        f"The whole floor is only about {max(gap, 1):,.0f} amps short, so ask what trimming the plan would save first. "
+        f"The whole floor is only {'a few' if gap < 10 else f'about {service.said(gap):,}'} amps short, so ask what trimming the plan would save first. "
         if gap < 0.1 * has["amps"]
         else ""
     )
