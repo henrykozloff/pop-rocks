@@ -29,9 +29,14 @@ def step_for(mw: float) -> str:
 
 def plug(grid: dict, mw: float) -> str:
     """The step of voltage that fits here. For 50 to 300 MW, two miles of 138 kV beats a long run to 230 kV."""
-    step = step_for(mw)
-    best, mid = grid["subs"].get(step), grid["subs"].get("100")
-    return "100" if step == "220" and not (best and best["mi"] <= 5) and mid and mid["mi"] <= 2 else step
+    step, best = step_for(mw), grid["subs"].get(step_for(mw))
+    return "100" if step == "220" and not (best and best["mi"] <= 5) and mid_fits(grid, mw) else step
+
+
+def mid_fits(grid: dict, mw: float) -> bool:
+    """Some utilities feed up to 300 MW at 100 to 161 kV. Past 100 MW that takes a second substation."""
+    mid, second = grid["subs"].get("100"), (grid.get("second") or {}).get("100")
+    return bool(mid and mid["mi"] <= 2 and (mw <= 100 or second))
 
 
 def supply(grid: dict, mw: float) -> dict | None:
@@ -43,6 +48,9 @@ def hookup(grid: dict, mw: float) -> str | None:
     """Which substation the plant would use: the one that suits it, or else the one the answer leans on."""
     step, subs = plug(grid, mw), grid["subs"]
     suits, near, big = subs.get(step), subs.get("any"), subs.get("220")
+    ehv = grid["line345"]
+    if suits and mw > BIG_MW and ehv and ehv["mi"] < suits["mi"]:
+        return None  # the line passing by is closer
     if suits and suits["mi"] <= 8:
         return step
     if unmapped(near, mw):
@@ -63,11 +71,15 @@ def backup(grid: dict, mw: float) -> dict | None:
 
 
 def source(grid: dict, mw: float) -> dict | None:
-    """Where the power would come from: a substation, or a new one built on a big line passing by (`tap`)."""
+    """Where the power would come from: a substation, or a new one built on a big line passing by (`tap`). Where
+    nothing is good enough, it is the strongest substation within five miles."""
+    subs = grid["subs"]
     if step := hookup(grid, mw):
-        return grid["subs"][step]
+        return subs[step]
     lines = [line for line in (grid["line220"] if mw <= MID_MW else None, grid["line345"]) if line and line["mi"] <= 6]
-    return {**min(lines, key=lambda line: line["mi"]), "tap": True} if lines and mw > LOCAL_MW else None
+    if lines and mw > LOCAL_MW:
+        return {**min(lines, key=lambda line: line["mi"]), "tap": True}
+    return next((subs[step] for step in ("220", "100", "60") if subs.get(step)), None)
 
 
 def fmt_mi(mi: float) -> str:
@@ -124,10 +136,9 @@ def by_rule(grid: dict, mw: float) -> tuple[str, str]:
             return "maybe", f"{what}, but little power is made nearby."
         if mi <= 5:
             return "maybe", f"{kv_text(sub)}, but a load this big wants it closer."
-        mid = subs.get("100")
-        if mid and mid["mi"] <= 2 and (mw <= 100 or backup(grid, mw)):
+        if mid_fits(grid, mw):
             return "maybe", (
-                f"{kv_text(mid)} and nothing stronger is close. Some utilities feed a load this big "
+                f"{kv_text(subs['100'])} and nothing stronger is close. Some utilities feed a load this big "
                 "at that voltage, over more than one line."
             )
         if ehv and ehv["mi"] <= 6:

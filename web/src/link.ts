@@ -1,7 +1,7 @@
 import type { Ask, Place, Site, Spot } from "./api";
 
 // Every screen has its own address, so a reload or a copied link opens the same one.
-// ?list&kind=cells&sqft=2000000&in=Ohio&states=OH or ?site=451234&kind=cells&sqft=2000000
+// ?list&kind=cells&sqft=2000000&in=Ohio&states=OH&as=state or ?site=451234&kind=cells&sqft=2000000
 
 type Target = { view: "list" | "site"; ask: Ask; spot: Spot } | { view: "saved" };
 
@@ -18,12 +18,12 @@ export function toLink(view: string, ask?: Ask, site?: Site) {
       q.set("in", ask.where.label);
       if (ask.where.states) q.set("states", ask.where.states.join(","));
       else q.set("near", pair(ask.where.lon, ask.where.lat));
-      if (ask.where.kind === "region") q.set("region", "1");
+      q.set("as", ask.where.kind);
     }
   }
   if (site) q.set("at", pair(site.lon, site.lat));
   const what = site?.id ? `site=${site.id}` : view;
-  return view === "start" ? "./" : `./?${what}${ask ? `&${q}` : ""}`;
+  return view === "start" ? "./" : `./?${what}${ask ? `&${q}`.replaceAll("%2C", ",") : ""}`;
 }
 
 export function fromLink(search: string): Target | null {
@@ -37,7 +37,7 @@ export function fromLink(search: string): Target | null {
     [lon, lat] = near ? split(near) : [0, 0];
   const where: Place | null = label
     ? {
-        kind: near ? "town" : q.has("region") ? "region" : "state",
+        kind: q.get("as") ?? "town",
         label,
         sub: "",
         lon,

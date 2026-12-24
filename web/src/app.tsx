@@ -348,7 +348,7 @@ export function App() {
             busy={busy}
             onAsk={setAsk}
             onGo={scout}
-            onSpot={(p) => open({ lon: p.lon, lat: p.lat })}
+            onSpot={(p) => open({ lon: p.lon, lat: p.lat }, { ...ask, where: p })}
           />
         )}
         {facts && view === "list" && (
