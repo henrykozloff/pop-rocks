@@ -9,7 +9,7 @@ from functools import cached_property, lru_cache
 import numpy as np
 import shapely
 
-from poprocks import db, energy, ground, layout, listing, power, report, rules, scout, service, shortlist
+from poprocks import db, energy, ground, layout, listing, power, report, roster, rules, scout, service, shortlist
 from poprocks.albers import project
 from poprocks.around import Local, around
 from poprocks.atlas import Atlas, miles_between
@@ -18,6 +18,7 @@ from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
 from poprocks.places import Places, closest
+from poprocks.placing import Placing
 from poprocks.streets import Streets
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, STORAGE_WATTS, ask_mw
 
@@ -86,6 +87,7 @@ class Engine:
             self.land.file,
             self._words,
             self.streets.file,
+            self.placing.named,
         )
 
     # ---------- the whole list ----------
@@ -247,7 +249,9 @@ class Engine:
 
     def read(self, text: str) -> dict:
         """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
-        own address, so the one whose size matches comes first."""
+        own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
+        if not roster.is_one(text):
+            return {"amps": None, "volts": None, "quote": "", "by": "list", "buildings": []}
         told, said = listing.read(text), f" {key(text)} "
         found = {}
         for street in told["streets"]:
@@ -417,23 +421,11 @@ class Engine:
         """What share of each building's floor could run, 0 to 255, in the order `dots` answers in."""
         return np.round(255 * self._shares(kind)).astype("u1").tobytes()
 
-    @lru_cache(maxsize=64)
-    def _building(
-        self,
-        building_id: int,
-        kind: str,
-        mw: float | None,
-        amps: float | None,
-        volts: float,
-        space: int | None,
-        main: float | None,
-    ) -> dict:
-        """`space` is the part of the floor a tenant takes, when it isn't the whole building, and `main` the amps of
-        the whole building when they know them."""
-        row = self.buildings.get([building_id])[0]
+    def _read(self, row, kind, mw=None, amps=None, volts=service.VOLTS, space=None, main=None) -> dict:
+        """The power side of a building, without its drawing: what it has, what the floor takes and how far that goes."""
         lon, lat, sqft = row["lon"], row["lat"], space or row["sqft"]
         want = {"kind": kind, "sqft": sqft, "mw": mw or ask_mw(kind, sqft), "own_mw": bool(mw)}
-        facts = self.atlas.facts(lon, lat)
+        facts = self._facts(lon, lat)
         if facts["county_key"] is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
@@ -454,12 +446,36 @@ class Engine:
         plan = energy.plan(
             kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat)
         )
+        need = lambda k: round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts))
+        return {"facts": facts, "plant": want, "has": has, "ifs": ifs, "plan": plan, "running": running, "need": need}
+
+    @lru_cache(maxsize=512)
+    def _facts(self, lon: float, lat: float) -> dict:
+        return self.atlas.facts(lon, lat)
+
+    @lru_cache(maxsize=64)
+    def _building(
+        self,
+        building_id: int,
+        kind: str,
+        mw: float | None,
+        amps: float | None,
+        volts: float,
+        space: int | None,
+        main: float | None,
+    ) -> dict:
+        """`space` is the part of the floor a tenant takes, when it isn't the whole building, and `main` the amps of
+        the whole building when they know them."""
+        row = self.buildings.get([building_id])[0]
+        read = self._read(row, kind, mw, amps, volts, space, main)
+        facts, want, has, plan, running = (read[k] for k in ("facts", "plant", "has", "plan", "running"))
+        lon, lat, sqft = row["lon"], row["lat"], want["sqft"]
         others = [
             {
                 "id": k,
                 "name": KINDS[k]["name"],
                 "share": running(k, has["amps"]),
-                "amps": round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts)),
+                "amps": read["need"](k),
             }
             for k in KINDS
         ]
@@ -495,7 +511,7 @@ class Engine:
             facts,
             want,
             has,
-            ifs,
+            read["ifs"],
             plan,
             others,
             rules.zoning(lon, lat, facts["state"]),
@@ -597,23 +613,76 @@ class Engine:
         with the service someone typed in over the guess."""
         rows = {}
         for s in sorted((s for s in saved if s["building"]), key=lambda s: (bool(s["amps"]), s["id"])):
-            try:
-                b = self.building(s["lon"], s["lat"], kind, None, s["amps"], s["volts"], s["space"], s["main"])
-            except NotCovered:  # a newer map can lose a building
+            if (row := self.buildings.at(s["lon"], s["lat"])) is None:  # a newer map can lose a building
                 continue
-            at = (b["lon"], b["lat"])
-            rows[at] = {
-                **{k: b[k] for k in ("name", "place", "lon", "lat", "sqft", "mw", "service", "outside", "building")},
-                "utility": b["call"]["utility"],
-                "supply": b["supply"] and {k: b["supply"][k] for k in ("mi", "way", "text")},
-                "ids": [*(rows[at]["ids"] if at in rows else []), s["id"]],
-                "amps": s["amps"],
-                "volts": s["volts"],
-                "space": s["space"],
-                "main": s["main"],
-            }
-        return sorted(
-            rows.values(),
-            key=lambda r: (r["service"]["share"], r["service"]["helped"], power.RANK[r["outside"]["level"]]),
-            reverse=True,
-        )
+            fit = {k: s[k] for k in ("amps", "volts", "space", "main")}
+            ids = [*(rows[row["id"]]["ids"] if row["id"] in rows else []), s["id"]]
+            rows[row["id"]] = {**self._powered(row, kind, **fit), **fit, "ids": ids}
+        return sorted(rows.values(), key=easiest)
+
+    def _powered(self, row: dict, kind: str, amps=None, volts=None, space=None, main=None) -> dict:
+        """The numbers a list shows for one building, the same ones its own page has."""
+        kind = plant(kind, None, None)["kind"]
+        part = space if space and space < row["sqft"] else None
+        main = main and part and float(main)
+        read = self._read(row, kind, None, amps and float(amps), float(volts or service.VOLTS), part, main)
+        return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")))
+
+    # ---------- a broker's own list ----------
+
+    @cached_property
+    def placing(self) -> Placing:
+        return Placing(self.buildings, self.streets, self.places)
+
+    def roster(self, text: str, kind: str) -> dict:
+        """Every building in a list someone pasted, found on the map where it can be, and ranked for one kind of
+        automation. The list's own sizes and amps always win over a guess."""
+        told, spots = roster.read(text), self._spots(text)
+        rows = []
+        for i, (r, (row, how)) in enumerate(zip(told["rows"], spots)):
+            line = {"line": r["text"], "cells": r["cells"], "quote": r["quote"], "at": i}
+            if row is None:
+                rows.append({**line, "how": "lost", "notes": [how]})
+                continue
+            fit, notes = roster.terms(r, row, how)
+            got = self._powered(row, kind, **fit)
+            if how == "town":  # its spot isn't known, so neither is the grid outside
+                got.update(outside=None, supply=None, utility=None)
+            rows.append({**line, "how": how, "notes": notes, **got, **fit})
+        found = sorted((r for r in rows if r["how"] != "lost"), key=easiest)
+        return {
+            "kind": kind,
+            "head": told["head"],
+            "left": told["left"],
+            "rows": found + [r for r in rows if r["how"] == "lost"],
+        }
+
+    @lru_cache(maxsize=4)
+    def _spots(self, text: str) -> list[tuple[dict | None, str]]:
+        """The building behind each row and how it was found, or nothing and why. Finding them is the slow part, and it
+        stays the same when only the automation changes."""
+        told, place = roster.read(text), self.placing
+        above = place.town(told["above"])
+        towns = [place.town(r["town"]) or above for r in told["rows"]]
+        states = [place.state(r["town"]) for r in told["rows"]]
+        found = [
+            place.find(r["street"], t, r["sqft"] or r["space"], state)
+            for r, t, state in zip(told["rows"], towns, states)
+        ]
+        known = [f[0] for f in found if f]
+        if known:  # rows that don't name a town are most likely near the others
+            middle = {k: float(np.median([b[k] for b in known])) for k in ("lon", "lat")}
+            for i, r in enumerate(told["rows"]):
+                if not found[i] and not towns[i] and not states[i]:
+                    found[i] = place.find(r["street"], middle, r["sqft"] or r["space"])
+        middles = [t or (self.places.search(s)[:1] or [None])[0] if t or s else None for t, s in zip(towns, states)]
+        return [f or roster.unplaced(r, t) for f, r, t in zip(found, told["rows"], middles)]
+
+
+def easiest(r: dict) -> tuple:
+    """The order a list of buildings goes in: how much of the floor runs, then how much room is left over. A guess
+    gets less credit for room than a number someone has read off the switchgear."""
+    s, outside = r["service"], r["outside"]
+    if s["share"] > shortlist.ALL:
+        return (0, -s["amps"] / max(s["need_amps"], 1) * (1 if s["known"] else shortlist.SNUG))
+    return (1, -round(s["share"], 2), -round(s["helped"], 2), -power.RANK[outside["level"]] if outside else 0)

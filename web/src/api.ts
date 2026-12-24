@@ -237,7 +237,7 @@ export type Listing = {
   amps: number | null;
   volts: number | null;
   quote: string;
-  by: "address" | "size";
+  by: "address" | "size" | "list";
   buildings: Place[];
 };
 
@@ -260,6 +260,15 @@ export type Compared = {
   service: Service;
   outside: { level: Level; label: string; why: string };
 };
+
+// One line of a broker's own list. `line` is what they wrote, and `notes` what to know before trusting the answer
+export type Ranked = { line: string; at: number; notes: string[] } & (
+  | { how: "lost" }
+  | ({ how: "address" | "street" } & Answered)
+  | ({ how: "town" } & Omit<Answered, "outside"> & { outside: null })
+);
+type Answered = Omit<Compared, "ids">;
+export type Roster = { kind: string; rows: Ranked[]; left: number };
 
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
@@ -358,18 +367,21 @@ export const bytes = async (path: string) => {
   return res.arrayBuffer();
 };
 export const search = (q: string) => get<Place[]>(`api/search?${query({ q })}`);
-export const read = (text: string) =>
-  get<Listing>("api/read", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: text.slice(0, 40_000) }),
-  });
+const post = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+export const read = (text: string) => get<Listing>("api/read", post({ text: text.slice(0, 40_000) }));
+export const rank = (text: string, kind: string) => get<Roster>("api/list", post({ text, kind }));
+export const rankCsv = async (text: string, kind: string) => (await fetch("api/list.csv", post({ text, kind }))).blob();
+export const exampleList = () => get<{ text: string }>("api/list/example");
+// Rows out of a file. Only Excel's own format needs the engine to open it
+export const rowsOf = async (file: File) =>
+  /\.xls[xm]$/i.test(file.name)
+    ? (await get<{ text: string }>("api/sheet", { method: "POST", body: file })).text
+    : file.text();
 export const saved = () => get<Saved[]>("api/saved");
 export const compare = (kind: string) => get<Compared[]>(`api/compare?${query({ kind })}`);
-export const save = (s: Omit<Saved, "id" | "saved_at">) =>
-  get<Saved[]>("api/saved", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(s),
-  });
+export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });

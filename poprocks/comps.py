@@ -51,3 +51,28 @@ def tested(factory: bool) -> dict:
     rows = [r for r in listings() if r["factory"] == factory]
     good = sum(0.5 <= r["amps"] / usual_amps(r["sqft"], factory=factory) <= 2 for r in rows)
     return {"good": good, "of": len(rows)}
+
+
+EXAMPLE = (
+    "San Bernardino",
+    "Visalia",
+    "Commerce",
+    "Toledo",
+    "Ontario",
+    "Mebane",
+    "Bloomington",
+    "Delray Beach",
+    "Altoona",
+)
+
+
+def example() -> str:
+    """A few of those listings the way a broker's sheet has them, to try the list with."""
+    with LISTINGS.open() as f:
+        rows = {r["city"]: r for r in csv.DictReader(f) if r["city"] in EXAMPLE}
+    out = ["Address\tCity\tState\tBuilding SF\tPower"]
+    # One has its amps left out, because most real lists do
+    power = lambda r: "" if r["city"] == "Bloomington" else re.sub(r" \(volts not given.*?\)", "", r["quote"])
+    for r in (rows[c] for c in EXAMPLE):
+        out.append("\t".join([r["address"], r["city"], r["state"], f"{int(r['sqft']):,}", power(r)]))
+    return "\n".join(out)

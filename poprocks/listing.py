@@ -27,7 +27,7 @@ WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|c
 SIDE = r"(?:north|south|east|west|[nsew])"
 STREET = re.compile(
     rf"\b(\d{{1,6}}\s+{SIDE}\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N"
-    rf"|\d{{1,6}}(?:-\d+)?\s+(?:[A-Za-z0-9.'’-]+\s+){{0,5}}?{WAY}\b\.?(?:\s+(?:\d{{1,4}}|[NSEW]{{1,2}})\b)?)",
+    rf"|\d{{1,6}}(?:-\d+)?\s+(?:[A-Za-z0-9.'’-]+\s+){{0,5}}?{WAY}\b\.?(?:\s+(?:\d{{1,4}}[NSEW]?|[NSEW]{{1,2}})\b)?)",
     re.I,
 )
 SQFT = re.compile(

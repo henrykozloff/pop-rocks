@@ -13,13 +13,14 @@ type Props = {
   onBuilding: (at: { lon: number; lat: number }, fit?: Fit) => void;
   onPlace: (p: Place) => void;
   onLand: () => void;
+  onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
 };
 
 // A warehouse whose power falls short, for someone who only wants to see what this does
 const EXAMPLE = { lon: -117.28062, lat: 33.90403 };
 
 // The first screen: the question, a building or a place to look for one, and what you want to run in it. The map answers for the whole country.
-export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, onLand }: Props) {
+export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, onLand, onList }: Props) {
   const [text, setText] = useState("");
   const [lost, setLost] = useState("");
   const [said, setSaid] = useState("");
@@ -36,6 +37,7 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
   const read = async (listing: string) => {
     const got = await api.read(listing).catch(() => null);
     if (!got) return setLost("That listing couldn't be read. Type the address instead.");
+    if (got.by === "list") return onList(listing);
     const with_ = { ...fit, amps: got.amps, volts: got.volts === 480 ? null : got.volts };
     const says = got.amps ? `The listing says ${count(got.amps)} amps at ${count(got.volts!)} volts` : "";
     onFit(with_);
@@ -80,6 +82,14 @@ export function StartPanel({ facts, fit, sky, busy, onFit, onBuilding, onPlace, 
         onPick={pick}
         onPaste={read}
       />
+      {!could.length && (
+        <p className="or">
+          Got several?{" "}
+          <button type="button" className="link" onClick={() => onList()}>
+            Rank a whole list of buildings
+          </button>
+        </p>
+      )}
       {could.length > 0 && (
         <ul className="nearby">
           {could.map((b) => (

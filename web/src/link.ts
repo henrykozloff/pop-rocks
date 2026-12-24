@@ -3,12 +3,14 @@ import type { Ask, Fit, Need, Place, Site, Spot } from "./api";
 // Every screen has its own address, so a reload or a copied link opens the same one.
 // ?list&kind=cells&sqft=2000000&in=Ohio&states=OH&as=state or ?site=451234&kind=cells&sqft=2000000
 // or ?find&kind=robotics&sqft=200000&in=Ontario, CA&near=-117.65,34.06&as=town
+// or ?ranked&kind=robotics, for the list this computer remembers
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
 
 type Target =
   | { view: "list" | "site"; ask: Ask; spot: Spot }
   | { view: "find"; need: Need }
   | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
+  | { view: "ranked"; kind: string }
   | { view: "saved" }
   | { view: "land" };
 
@@ -42,6 +44,7 @@ export function fromLink(search: string): Target | null {
   const q = new URLSearchParams(search);
   if (q.has("saved")) return { view: "saved" };
   if (q.has("land")) return { view: "land" };
+  if (q.has("ranked")) return { view: "ranked", kind: q.get("kind") ?? "robotics" };
   const kind = q.get("kind"),
     building = q.get("building"),
     sqft = Number(q.get("sqft"));

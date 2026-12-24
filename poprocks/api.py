@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from poprocks import db, plants, rules
+from poprocks import comps, db, plants, roster, rules
 from poprocks.atlas import APP_DATA
 from poprocks.engine import Engine, NotCovered
 from poprocks.sources import WAIT
@@ -34,6 +34,13 @@ Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 class Listing(BaseModel):
     text: str = Field(max_length=40_000)
+
+
+class Pasted(BaseModel):
+    """A broker's own list of buildings, and the automation to rank them for."""
+
+    text: str = Field(max_length=400_000)
+    kind: str = Field(plants.DEFAULT_INDOORS, max_length=40)
 
 
 class Save(BaseModel):
@@ -124,6 +131,60 @@ SAYS = {
     "lease": "If the lease promises more than an even share",
     "some": "Not all of it",
 }
+
+
+HOW = {
+    "address": "By its address",
+    "street": "By its street and size",
+    "town": "Not on the map",
+    "lost": "No answer",
+}
+
+
+def roster_csv(found: dict) -> str:
+    """The list the way it came, row by row, with the answers added on the right."""
+    out = io.StringIO()
+    w = csv.writer(out)
+    name = plants.KINDS[found["kind"]]["name"].lower()
+    ours = {
+        "Rank": lambda r, s: r["rank"],
+        f"Share of the floor its power can run ({name})": lambda r, s: f"{100 * s['share']:.0f}%",
+        "With roof solar and a battery": lambda r, s: f"{100 * s['helped']:.0f}%",
+        "Amps it has": lambda r, s: round(s["amps"]),
+        "Volts": lambda r, s: round(s["volts"]),
+        "Where those amps come from": lambda r, s: (
+            "Your list" if s["known"] or s["main"] and s["main"]["known"] else "Guessed from its size"
+        ),
+        "Amps the whole floor takes": lambda r, s: s["need_amps"],
+        "Can the grid outside bring more (estimated)": lambda r, s: (
+            r["outside"]["label"] if r["outside"] else "Not checked"
+        ),
+        "Why": lambda r, s: r["outside"]["why"] if r["outside"] else "",
+        "Found": lambda r, s: HOW[r["how"]],
+        "Building on the map": lambda r, s: f"{r['name']}, {r['place']}" if r["how"] != "town" else "",
+        "Square feet of roof": lambda r, s: r["building"]["sqft"] if r["how"] != "town" else "",
+        "Map": lambda r, s: aerial(r) if r["how"] != "town" else "",
+        "Notes": lambda r, s: " ".join(r["notes"]),
+    }
+    w.writerow([*found["head"], *ours])
+    rows = [{**r, "rank": i} for i, r in enumerate(found["rows"], 1)]
+    wide = len(found["head"])
+    for r in sorted(rows, key=lambda r: r["at"]):
+        theirs = [*r["cells"], *[""] * wide][:wide]
+        if r["how"] == "lost":
+            w.writerow(
+                [
+                    *theirs,
+                    *(HOW["lost"] if k == "Found" else " ".join(r["notes"]) if k == "Notes" else "" for k in ours),
+                ]
+            )
+        else:
+            w.writerow([*theirs, *(say(r, r["service"]) for say in ours.values())])
+    return out.getvalue()
+
+
+def aerial(at: dict) -> str:
+    return f"https://www.google.com/maps/@{at['lat']},{at['lon']},900m/data=!3m1!1e3"
 
 
 def on_map(told: dict) -> str:
@@ -245,7 +306,7 @@ def create(web: Path = WEB) -> FastAPI:
                 **p,
                 "rank": i,
                 "runs": round(p["runs"], -3),
-                "map": f"https://www.google.com/maps/@{p['lat']},{p['lon']},900m/data=!3m1!1e3",
+                "map": aerial(p),
                 "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
                 "marked": p["use"] or "Not marked",
                 "told": SAYS[p["says"]],
@@ -305,6 +366,29 @@ def create(web: Path = WEB) -> FastAPI:
     def read(pasted: Listing):
         """What a pasted listing says about its building and its power. The text is read here and kept nowhere."""
         return engine.read(pasted.text)
+
+    @app.post("/api/list")
+    def ranked(pasted: Pasted):
+        """Every building in a pasted list, found on the map where it can be and ranked. Nothing is kept here either."""
+        return engine.roster(pasted.text, pasted.kind)
+
+    @app.post("/api/list.csv")
+    def ranked_csv(pasted: Pasted):
+        return Response(roster_csv(engine.roster(pasted.text, pasted.kind)), media_type="text/csv")
+
+    @app.get("/api/list/example")
+    def example():
+        return {"text": comps.example()}
+
+    @app.post("/api/sheet")
+    async def sheet(request: Request):
+        """An Excel workbook in, its rows out as text."""
+        file = bytearray()
+        async for piece in request.stream():
+            file += piece
+            if len(file) > 20_000_000:
+                raise HTTPException(413, "That file is too big. Copy the rows you need and paste them instead.")
+        return {"text": roster.from_sheet(bytes(file))[:400_000]}
 
     @app.get("/api/saved")
     def list_saved():

@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
-import type { Ask, Check, Fit, Found, Match, Matches, Need, Place, Saved, Site, Skyline, Spot, Start } from "./api";
+import type {
+  Ask,
+  Check,
+  Fit,
+  Found,
+  Match,
+  Matches,
+  Need,
+  Place,
+  Roster,
+  Saved,
+  Site,
+  Skyline,
+  Spot,
+  Start,
+} from "./api";
 import { count, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { BuildingReport } from "./panel/building";
 import { Deck } from "./panel/deck";
 import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
+import { keep as remember, kept as remembered, RankedList } from "./panel/ranked";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
@@ -20,6 +36,7 @@ type Page = { from?: Page["view"]; scroll?: number } & (
   | { view: "start" | "land" | "saved" }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
+  | { view: "ranked"; kind: string; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
   | { view: "building"; fit: Fit; site: Site }
 );
@@ -28,6 +45,7 @@ type Clicked = { lon: number; lat: number; near: string | null };
 const READING = {
   list: "Checking every site against the grid",
   find: "Looking through the buildings",
+  ranked: "Finding your buildings on the map",
   site: "Reading the grid around this site",
   building: "Reading this building",
 };
@@ -37,6 +55,7 @@ const BACK = {
   land: "Back to the plan",
   list: "All sites",
   find: "Back to the list",
+  ranked: "Back to your list",
   saved: "Saved",
   site: "Back",
   building: "Back",
@@ -93,7 +112,9 @@ export function App() {
   const linkTo = (p: Page) =>
     p.view === "building"
       ? toBuilding(p.site, p.fit)
-      : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
+      : p.view === "ranked"
+        ? `./?ranked&kind=${p.kind}`
+        : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
       const key = `${performance.timeOrigin} ${trail.current.size}`;
@@ -132,6 +153,16 @@ export function App() {
         () => api.building(to.at, to.fit),
         (site) => (setFit({ kind: to.fit.kind, ...USUAL }), put({ view: "building", fit: to.fit, site })),
       );
+    if (to.view === "ranked") {
+      const text = remembered();
+      setFit({ kind: to.kind, ...USUAL });
+      if (!text) return put({ view: "ranked", kind: to.kind, text, roster: null });
+      return run(
+        READING.ranked,
+        () => api.rank(text, to.kind),
+        (roster) => put({ view: "ranked", kind: to.kind, text, roster }),
+      );
+    }
     if (to.view === "find")
       return run(
         READING.find,
@@ -187,6 +218,15 @@ export function App() {
     const { kind, sqft } = page.need;
     openBuilding(b, { ...USUAL, kind, space: b.sqft > sqft * 1.02 ? sqft : null });
   };
+  // The same screen with other numbers on it
+  const swap = (changed: Page) => {
+    trail.current.set(history.state, changed);
+    history.replaceState(history.state, "", linkTo(changed));
+    turn.current++;
+    here.current = changed;
+    setBusy("");
+    setPage(changed);
+  };
   // The same building with other automation or another service: the page stays, and only its numbers change
   const refit = (change: Partial<Fit>) => {
     if (page.view !== "building") return;
@@ -199,15 +239,7 @@ export function App() {
           if (want.current === next) want.current = page.fit;
           throw e;
         }),
-      (site) => {
-        const changed: Page = { ...page, fit: next, site };
-        trail.current.set(history.state, changed);
-        history.replaceState(history.state, "", linkTo(changed));
-        turn.current++;
-        here.current = changed;
-        setBusy("");
-        setPage(changed);
-      },
+      (site) => swap({ ...page, fit: next, site }),
     );
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
@@ -219,17 +251,28 @@ export function App() {
       READING.find,
       () => api.find(need),
       (matches) => {
-        if (!here_) return show({ view: "find", need, matches });
-        const changed: Page = { ...page, need, matches };
-        trail.current.set(history.state, changed);
-        history.replaceState(history.state, "", linkTo(changed));
-        turn.current++;
-        here.current = changed;
-        setBusy("");
-        setPage(changed);
+        if (here_) swap({ ...page, need, matches });
+        else show({ view: "find", need, matches });
       },
     );
   };
+  // A broker's own list. It opens empty, or with the last one still typed in, and ranks on the same page
+  const rank = (text: string, kind: string) => {
+    const here_ = page.view === "ranked";
+    setFit((f) => ({ ...f, kind }));
+    remember(text);
+    run(
+      READING.ranked,
+      () => api.rank(text, kind),
+      (roster) => {
+        const next: Page = { ...(here_ ? page : {}), view: "ranked", kind, text, roster };
+        if (here_) swap(next);
+        else show(next);
+      },
+    );
+  };
+  const openLine = (r: { lon: number; lat: number } & Omit<Fit, "kind">) =>
+    openBuilding(r, { kind: fit.kind, amps: r.amps, volts: r.volts, space: r.space, main: r.main });
   const openSaved = (s: Saved) =>
     s.building
       ? openBuilding(s, { kind: s.kind, amps: s.amps, volts: s.volts, space: s.space, main: s.main })
@@ -259,6 +302,8 @@ export function App() {
     site: (id) => {
       const match = page.view === "find" && page.matches.picks.find((b) => b.id === id);
       if (match) return openMatch(match);
+      const line = page.view === "ranked" && page.roster?.rows.find((r) => r.at === id);
+      if (line && line.how !== "lost") return openLine(line);
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
       else open({ id });
@@ -373,12 +418,16 @@ export function App() {
         ? page.found.picks
         : page.view === "find"
           ? page.matches.picks.map((b) => ({ ...b, level: RING[b.says] }))
-          : page.view === "saved"
-            ? saved
-            : [];
+          : page.view === "ranked"
+            ? (page.roster?.rows ?? []).flatMap((r) =>
+                r.how === "address" || r.how === "street" ? { ...r, id: r.at, level: ringOf(r.service.share) } : [],
+              )
+            : page.view === "saved"
+              ? saved
+              : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
-    if (page.view === "saved") s.map.frame(rings, 500);
+    if (page.view === "saved" || (page.view === "ranked" && rings.length)) s.map.frame(rings, 500);
     else if (page.view === "find")
       s.map.frame(rings.length ? rings : [page.need.where!], page.need.where?.states ? 260 : 14);
     else if (where) s.map.frame(rings.length ? rings : [where]);
@@ -521,6 +570,22 @@ export function App() {
             onBuilding={openBuilding}
             onPlace={(where) => find({ kind: fit.kind, sqft: floor, where })}
             onLand={() => goTo("land")}
+            onList={(text) =>
+              text ? rank(text, fit.kind) : show({ view: "ranked", kind: fit.kind, text: remembered(), roster: null })
+            }
+          />
+        )}
+        {facts && page.view === "ranked" && (
+          <RankedList
+            facts={facts}
+            text={page.text}
+            kind={page.kind}
+            found={page.roster}
+            busy={!!busy}
+            onRank={rank}
+            onOpen={openBuilding}
+            onLight={(id) => stage.current?.map.light(id)}
+            onBack={() => goTo("start")}
           />
         )}
         {facts && view === "land" && (
@@ -615,7 +680,11 @@ export function App() {
         (onLand ? (
           <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
         ) : (
-          <FloorLegend sky={sky} near={close} rings={view === "find"} />
+          <FloorLegend
+            sky={sky}
+            near={close}
+            rings={view === "find" ? NEED : view === "ranked" && page.roster ? FLOOR : null}
+          />
         ))}
       <div hidden>
         <div className="spot" ref={card}>
@@ -638,17 +707,21 @@ export function App() {
 
 // What the ring on the map says about a building in a search: it runs all of the need, it might, or it falls short
 const RING = { runs: "yes", just: "half", lease: "half", some: "short" } as const;
+const NEED = ["Runs all of it", "Might, if the amps or the lease allow", "Falls short"];
+// And about one in a broker's own list, where the whole floor is the question
+const ringOf = (share: number): "yes" | "half" | "short" => (share > 0.994 ? "yes" : share >= 0.5 ? "half" : "short");
+const FLOOR = ["Runs the whole floor", "Runs half of it or more", "Runs less than half"];
 
 // What the columns, dots and outlines mean
-function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; rings: boolean }) {
+function FloorLegend({ sky, near, rings }: { sky: Skyline | null; near: Near; rings: string[] | null }) {
   if (!sky) return null;
   if (rings)
     return (
       <div className="legend small">
         <ul className="one">
-          <li className="ring yes">Runs all of it</li>
-          <li className="ring half">Might, if the amps or the lease allow</li>
-          <li className="ring short">Falls short</li>
+          <li className="ring yes">{rings[0]}</li>
+          <li className="ring half">{rings[1]}</li>
+          <li className="ring short">{rings[2]}</li>
         </ul>
       </div>
     );

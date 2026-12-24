@@ -47,6 +47,9 @@ What each part of the engine decides:
   land or the power fails.
 - `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 51 real quotes in
   `data/truth/services.csv`.
+- `roster.py`: reads a broker's own list, as pasted rows, an email or an Excel file, and says what each row asks of its
+  building. `placing.py` finds the building: by its address, or by its street and size when only one roof fits. Rows that
+  can't be placed are answered from their size and town, and wrong matches are worse than none.
 - `energy.py`: `shares` answers for every building at once, for the map. `plan` is one site: 12 months by 24 hours, with and without roof solar and a battery. In a building that already stands, both are sized
   for a dull day (`dull` in climate.json), and the battery is the smallest that gets as far as the biggest. The ask to the utility never shrinks
   because of solar or the battery, since a cloudy week still happens.
@@ -82,8 +85,8 @@ What each part of the engine decides:
 
 ## Known gaps
 
-- A building's amps are a guess until someone types them. Against 11 listings the middle one is close for warehouses and for
-  factories, but single factories are off by up to two and a half times. More listings in `data/truth/services.csv` would sharpen it.
+- A building's amps are a guess until someone types them. Against 51 listings, 24 of 29 warehouses and 14 of 22
+  factories fall between half and twice the guess. More listings in `data/truth/services.csv` would sharpen it.
 - 31% of the buildings have no address on the map, so a search for one opens the list of buildings in its town. Most are called by the street they stand on.
 - No public source gives the load of a robot warehouse apart from an ordinary one, or says which buildings are for lease.
 - Spare capacity is published for five utility areas only. PG&E and SDG&E need free accounts the owner has to make.

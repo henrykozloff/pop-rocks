@@ -339,6 +339,45 @@ def amps(a: float) -> str:
     return f"{round(a, -1) if a < 1000 else round(a, -2):,.0f} amps"
 
 
+def powered(row: dict, facts: dict, plant: dict, has: dict, ifs: list, plan: dict) -> dict:
+    """The numbers every list of buildings shows, and the building's own page starts from."""
+    share, sqft, factory = plan["cases"]["grid"]["share"], plant["sqft"], buildings.is_factory(row)
+    need = service.amps_for(plan["need_mw"], has["volts"])
+    supply = power.source(facts["grid"], plant["mw"])
+    way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
+    answer = power.answer(facts["grid"], plant["mw"])
+    return {
+        "name": buildings.title(row),
+        "place": ", ".join(p for p in (row["city"], row["state"]) if p),
+        "lon": row["lon"],
+        "lat": row["lat"],
+        **plant,
+        "building": {
+            "sqft": row["sqft"],
+            "space": sqft if sqft < row["sqft"] else None,
+            "use": row["use"],
+            "name": row["name"] if row["address"] else "",
+            "height": row["height"],
+        },
+        "service": {
+            **has,
+            "ifs": [{**i, "says": percent(i["share"])} for i in ifs],
+            "main": has.get("main"),
+            "need_amps": round(need),
+            "short_amps": round(max(0.0, need - has["amps"])),
+            "cap_mw": round(plan["cap_mw"], 3),
+            "share": share,
+            "helped": plan["cases"]["both"]["share"],
+            "says": percent(share),
+            "source": "" if has["known"] else guessed_from(row),
+            "plant": factory,
+        },
+        "outside": {"level": answer["level"], "label": power.LEVELS[answer["level"]], "why": answer["why"]},
+        "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
+        "utility": facts["utility"]["name"],
+    }
+
+
 def building(
     row: dict,
     facts: dict,
@@ -353,15 +392,13 @@ def building(
 ):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
     what someone typed in, or what a building its size usually gets."""
+    told = powered(row, facts, plant, has, ifs, plan)
     kind, sqft, mw = plant["kind"], plant["sqft"], plant["mw"]
-    grid, util, volts = facts["grid"], facts["utility"], has["volts"]
-    share, helped = plan["cases"]["grid"]["share"], plan["cases"]["both"]["share"]
+    util, volts, supply = facts["utility"], has["volts"], told["supply"]
+    share, factory = told["service"]["share"], told["service"]["plant"]
     need = service.amps_for(plan["need_mw"], volts)
     short = max(0.0, need - has["amps"])
-    supply = power.source(grid, mw)
-    way = scout.compass(facts["lon"], facts["lat"], supply["lon"], supply["lat"]) if supply else None
-    answer = power.answer(grid, mw)
-    where = ", ".join(p for p in (row["city"], row["state"]) if p)
+    answer = power.answer(facts["grid"], mw)
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
     one = KINDS[kind]["one"]
@@ -380,36 +417,16 @@ def building(
     elif 0.005 < share <= 0.994:
         why += " Whatever it can't reach would go on as plain storage."
     return {
+        **{k: v for k, v in told.items() if k != "utility"},
         "id": None,
-        "lon": row["lon"],
-        "lat": row["lat"],
-        "name": buildings.title(row),
-        "place": f"{where} {row['zip'] or ''}".strip(),
+        "place": f"{told['place']} {row['zip'] or ''}".strip(),
         "county": facts["county"],
         "state": facts["state"],
-        **plant,
         "kind_name": KINDS[kind]["name"],
-        "building": {
-            "sqft": row["sqft"],
-            "space": sqft if part else None,
-            "use": row["use"],
-            "name": row["name"] if row["address"] else "",
-            "height": row["height"],
-        },
         "service": {
-            **has,
-            "ifs": [{**i, "says": percent(i["share"])} for i in ifs],
-            "main": has.get("main"),
-            "need_amps": round(need),
-            "short_amps": round(short),
-            "cap_mw": round(plan["cap_mw"], 3),
-            "share": share,
-            "helped": helped,
-            "says": percent(share),
-            "source": "" if has["known"] else guessed_from(row),
-            "plant": buildings.is_factory(row),
-            "like": comps.like(row["sqft"], buildings.is_factory(row)),
-            "tested": comps.tested(buildings.is_factory(row)),
+            **told["service"],
+            "like": comps.like(row["sqft"], factory),
+            "tested": comps.tested(factory),
         },
         "answer": {
             "level": "yes" if share > 0.994 else "maybe" if share >= 0.3 else "no",
@@ -419,15 +436,13 @@ def building(
             "reach_mw": 0,
             "source": "",
         },
-        "outside": {"level": answer["level"], "label": power.LEVELS[answer["level"]], "why": answer["why"]},
         "score": round(100 * share),
         "parts": [],
         "closest": None,
-        "supply": supply and {**supply, "way": way, "text": sub_name(supply)},
         "fixes": fixes(plan, has, answer, mw),
         "others": sorted(others, key=lambda o: o["amps"]),
         "groups": [
-            {"title": "The grid outside", "rows": outside_rows(facts, mw, supply, way, answer)},
+            {"title": "The grid outside", "rows": outside_rows(facts, mw, supply, supply and supply["way"], answer)},
             {"title": "The building", "rows": inside_rows(row, zoning, flood)},
             {"title": "People and freight", "rows": other_rows(facts)},
         ],

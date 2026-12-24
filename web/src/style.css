@@ -225,6 +225,12 @@ a,
   transition: opacity 0.15s;
   pointer-events: none;
 }
+/* By the right edge the name goes on the other side */
+.marker.flip b {
+  left: auto;
+  right: 24px;
+  width: max-content;
+}
 .marker:hover,
 .marker.lit,
 .marker:focus-visible {
@@ -573,6 +579,32 @@ summary:hover {
   border-radius: 11px;
   background: #fff;
 }
+.field textarea,
+.under {
+  grid-column: 1 / -1;
+}
+.field textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  tab-size: 14;
+  resize: vertical;
+}
+.field textarea::placeholder {
+  color: #6c8077;
+}
+.under {
+  display: flex;
+  gap: 18px;
+  margin-top: 4px;
+}
 .field select {
   appearance: none;
   padding-right: 30px;
@@ -715,6 +747,22 @@ input[type="range"]::-webkit-slider-thumb {
   grid-column: 1 / -1;
   color: var(--warn);
   font-size: 13.5px;
+}
+/* A row with no page of its own to open */
+.pick.still:hover {
+  background: none;
+}
+.pick .note {
+  display: block;
+  margin-top: 3px;
+}
+.pick .note.check {
+  color: var(--warn);
+}
+.or {
+  margin: -4px 0 12px;
+  font-size: 14px;
+  color: var(--ink-2);
 }
 .card.need {
   margin-top: 18px;
@@ -1052,6 +1100,9 @@ blockquote {
   margin: 4px -22px -22px;
   padding: 18px 22px 20px;
   background: linear-gradient(transparent, var(--page) 16px);
+}
+.results .acts {
+  background: linear-gradient(transparent, #fff 16px);
 }
 .acts .line {
   background: #fff;

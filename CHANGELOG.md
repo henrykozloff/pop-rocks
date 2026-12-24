@@ -11,6 +11,7 @@
 - No building yet? Type a town or a state and how many square feet your client wants to automate, and get the buildings whose power likely covers it, on the map and as a spreadsheet
 - A building that falls short links to others nearby that fit the same need, and every open land site says what it is best and weakest on
 - A building with no address is called by the street it stands on, and arenas, outlets and sports centers are off the list
+- Paste a whole list of buildings, or open the Excel file, and get every one found on the map and ranked by how much automation its power can run. The spreadsheet comes back with the answers added on the right
 - Paste a broker's listing into the address box and it finds the building and uses the amps the listing gives
 - Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
 - Every answer that rests on a guess says what half or twice as many amps would mean

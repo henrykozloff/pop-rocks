@@ -309,3 +309,15 @@ def test_streets_come_with_the_map_and_the_building(web):
     box = {"west": -117.56, "south": 34.03, "east": -117.50, "north": 34.07}
     roads = web.get("/api/streets", params=box).json()
     assert roads and all(len(r["path"]) > 1 and r["name"] and r["kind"] for r in roads)
+
+
+def test_a_pasted_list_is_ranked_and_comes_back_as_a_spreadsheet(web):
+    text = web.get("/api/list/example").json()["text"]
+    assert web.post("/api/read", json={"text": text}).json()["by"] == "list"
+    asked = {"text": text, "kind": "cells"}
+    got = web.post("/api/list", json=asked).json()
+    assert len(got["rows"]) == len(text.splitlines()) - 1 and "NaN" not in json.dumps(got)
+    out = list(csv.reader(io.StringIO(web.post("/api/list.csv", json=asked).text)))
+    assert len(out) == len(text.splitlines()) and len({len(r) for r in out}) == 1
+    assert web.post("/api/sheet", content=b"hello").status_code == 422
+    assert web.post("/api/list", json={"text": text, "kind": "nonsense"}).status_code == 422

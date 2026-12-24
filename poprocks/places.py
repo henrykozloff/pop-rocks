@@ -6,6 +6,7 @@ from __future__ import annotations
 import difflib
 import json
 import re
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -63,6 +64,9 @@ class Places:
             (plain(n), n, t["states"][s], float(x), float(y), p)
             for n, s, (x, y), p in zip(t["names"], t["st"], xy, t["pop"])
         ]
+        self.by_name = {}
+        for t in self.towns:
+            self.by_name.setdefault(t[0], []).append(t)
         self.states = []
         for f in read("states")["features"]:
             pts = np.asarray(_points(f["geometry"]["coordinates"]))
@@ -165,8 +169,8 @@ class Places:
                 return self.search(tail)[:1]
             same = [
                 t
-                for t in self.towns
-                if t[0] in (name, f"{name} city") and (t[2] == state if state else t[5] >= KNOWN_TOWN)
+                for t in (*self.by_name.get(name, ()), *self.by_name.get(f"{name} city", ()))
+                if (t[2] == state if state else t[5] >= KNOWN_TOWN)
             ]
             if same:
                 return [self._town(max(same, key=lambda t: t[5]), "Address not mapped")]
@@ -206,11 +210,14 @@ class Places:
 
     def _split_state(self, q: str) -> tuple[str, str | None]:
         """ "ashburn va" and "ashburn virginia" are both Ashburn in Virginia."""
-        for s in self.states:
-            for tail in (plain(s["name"]), s["id"].lower()):
-                if q.endswith(f" {tail}"):
-                    return q[: -len(tail) - 1], s["id"]
+        for tail, state in self._tails:
+            if q.endswith(tail):
+                return q[: -len(tail)], state
         return q, None
+
+    @cached_property
+    def _tails(self) -> list[tuple[str, str]]:
+        return [(f" {w}", s["id"]) for s in self.states for w in (plain(s["name"]), s["id"].lower())]
 
 
 def _points(c) -> list:
