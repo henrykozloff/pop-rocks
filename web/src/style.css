@@ -877,6 +877,10 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 10px;
   background: #fff;
 }
+.ask select {
+  max-width: 234px;
+  text-overflow: ellipsis;
+}
 .ask select,
 .amps select {
   appearance: none;
@@ -1370,7 +1374,7 @@ blockquote {
   gap: 8px;
 }
 .deck-top button {
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid rgb(159 217 192 / 0.26);
   font-size: 13.5px;
@@ -1402,8 +1406,10 @@ blockquote {
 .clock option {
   color: var(--pine);
 }
-.push {
-  flex: 1;
+.ways {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 .deck .toggle {
   display: flex;
@@ -1601,6 +1607,9 @@ blockquote {
   }
 }
 @media (max-width: 600px) {
+  .ask select {
+    max-width: 208px;
+  }
   /* The answer is what people came for, so everything above it packs tight */
   .top {
     margin-bottom: 14px;
@@ -1671,7 +1680,6 @@ blockquote {
     display: none;
   }
   .deck .look,
-  .deck .push,
   .story,
   .tag:not(.dark, .picked) {
     display: none;
@@ -1701,6 +1709,9 @@ blockquote {
     padding: 6px 7px;
     font-size: 12px;
     white-space: nowrap;
+  }
+  .ways {
+    gap: 6px;
   }
   .deck .toggle {
     gap: 5px;

@@ -9,6 +9,7 @@ export type Plant = {
   id: string;
   name: string;
   one: string;
+  about: string; // what goes on inside, in a line
   watts: number;
   lighter: boolean;
   height_m: number;
@@ -80,7 +81,9 @@ export type Day = {
   share: number;
   maybe: number;
   ways: Partial<Record<Fix["id"], Level>>;
+  needs: Fix["id"] | ""; // the one that gets it as far as `maybe` says
   says: string;
+  ask: string; // by when the utility has to hear about it
 };
 type Helped = "grid" | "solar" | "battery" | "both";
 export type CaseName = Helped | `big ${Helped}`; // the big ones have the service that runs the whole floor
@@ -254,7 +257,15 @@ export type Easier = {
   way: string;
   why: string;
 };
-export type Place = { kind: string; label: string; sub: string; lon: number; lat: number; states?: string[] };
+export type Place = {
+  kind: string;
+  label: string;
+  sub: string;
+  lon: number;
+  lat: number;
+  states?: string[];
+  maybe?: true; // only on the street that was typed
+};
 export type Saved = {
   id: number;
   saved_at: string;
@@ -446,10 +457,15 @@ export const rankCsv = async (text: string, kind: string, by: string | null) => 
 };
 export const exampleList = () => get<{ text: string }>("api/list/example");
 // Rows out of a file. Only Excel's own format needs the engine to open it, and that says which sheet it read
-export const rowsOf = async (file: File) =>
-  /\.xls[xm]$/i.test(file.name)
-    ? get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file })
-    : { text: await file.text(), sheet: "" };
+export const rowsOf = async (file: File) => {
+  if (/\.xls[xm]$/i.test(file.name))
+    return get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file });
+  const text = await file.text();
+  // An old workbook or a picture has empty bytes in it, which no typed list has
+  if (text.includes("\0") || text.startsWith("%PDF"))
+    throw new Error("Pop Rocks can't read that kind of file. Save it as .xlsx or .csv, or paste the rows.");
+  return { text, sheet: "" };
+};
 export const saved = () => get<Saved[]>("api/saved");
 export const compare = (kind: string, by: string | null) =>
   get<(Compared | Gone)[]>(`api/compare?${query({ kind, by })}`);

@@ -35,12 +35,13 @@ import { Stage } from "./three/stage";
 // One screen of the panel. The browser's own back button walks through them, and so does Escape
 // and brings back where it was left: how far down, which row, and the switches under the blueprint
 type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches } & (
-  | { view: "start" | "land" | "saved" }
+  | { view: "start" | "land" }
+  | { view: "saved"; kind: string; by: string | null }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
   | { view: "ranked"; kind: string; by: string | null; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
-  | { view: "building"; fit: Fit; site: Site }
+  | { view: "building"; fit: Fit; site: Site; dated?: boolean } // whether someone changed the month on it
 );
 type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
@@ -134,8 +135,8 @@ export function App() {
   const linkTo = (p: Page) =>
     p.view === "building"
       ? toBuilding(p.site, p.fit)
-      : p.view === "ranked"
-        ? `./?ranked&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
+      : p.view === "ranked" || p.view === "saved"
+        ? `./?${p.view}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
         : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
@@ -174,7 +175,8 @@ export function App() {
       land(next);
       if ("ask" in next) setAsk(next.ask);
     };
-    if (!to || to.view === "saved" || to.view === "land") return put({ view: to?.view ?? "start" });
+    if (!to || to.view === "land") return put({ view: to?.view ?? "start" });
+    if (to.view === "saved") return put({ view: "saved", kind: to.kind, by: to.by });
     if (to.view === "building")
       return run(
         READING.building,
@@ -265,7 +267,7 @@ export function App() {
           if (want.current === next) want.current = page.fit;
           throw e;
         }),
-      (site) => swap({ ...page, fit: next, site }),
+      (site) => swap({ ...page, fit: next, site, dated: page.dated || "by" in change }),
     );
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
@@ -325,9 +327,31 @@ export function App() {
       (found) => show({ view: "list", ask: a, found }),
     );
   const goTo = (view: "start" | "land" | "saved") =>
-    page.view === view ? stage.current?.map.home() : page.from === view ? history.back() : show({ view });
+    page.view === view
+      ? stage.current?.map.home()
+      : page.from === view
+        ? history.back()
+        : show(view === "saved" ? { view, kind, by } : { view });
+  // The saved ones side by side, with other automation or another month
+  const line = (change: Partial<Pick<Fit, "kind" | "by">>) => {
+    if (page.view !== "saved") return;
+    const next = { ...page, ...change };
+    setKind(next.kind);
+    setBy(next.by);
+    swap(next);
+  };
   const back = () => (page.from ? history.back() : show({ view: "start" }));
   // The map keeps one set of handlers for good, so it always calls the newest of these
+  // A month someone sets on a building is their client's, so the list they go back to takes it on
+  const carry = useRef<{ by: string | null } | null>(null);
+  useEffect(() => {
+    const said = carry.current;
+    carry.current = null;
+    if (!said || !("by" in page || "need" in page)) return;
+    if (page.view === "find" && page.need.by !== said.by) find({ ...page.need, ...said });
+    if (page.view === "ranked" && page.by !== said.by) rank(page.text, page.kind, said.by);
+    if (page.view === "saved") line(said);
+  }, [page]);
   const act = useRef({
     site: (_: number) => {},
     spot: (_: number, __: number) => {},
@@ -361,7 +385,12 @@ export function App() {
     let s: Stage | null = null;
     const fit = () => s?.inset(wide() ? PANEL : 0);
     const moved = () => {
-      const seen = trail.current.get(history.state);
+      const seen = trail.current.get(history.state),
+        was = here.current;
+      if (was.view === "building" && was.dated && was.from === seen?.view) {
+        carry.current = { by: was.fit.by };
+        was.dated = false;
+      }
       if (seen) land(seen);
       else restore();
     };
@@ -469,10 +498,10 @@ export function App() {
               : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
+    const spots = page.view === "find" && !rings.length && page.need.where ? [page.need.where] : rings;
     if (page.view === "saved" || (page.view === "ranked" && rings.length))
       s.map.frame(rings, page.view === "saved" ? 500 : 14);
-    else if (page.view === "find")
-      s.map.frame(rings.length ? rings : [page.need.where!], page.need.where?.states ? 260 : 14);
+    else if (page.view === "find" && spots.length) s.map.frame(spots, page.need.where?.states ? 260 : 14);
     else if (where) s.map.frame(rings.length ? rings : [where]);
     else s.map.home();
   }, [page, page.view === "saved" && saved]);
@@ -693,14 +722,14 @@ export function App() {
             onLand={() => goTo("land")}
           />
         )}
-        {facts && view === "saved" && (
+        {facts && page.view === "saved" && (
           <SavedSites
             facts={facts}
             rows={saved}
-            kind={kind}
-            by={by}
-            onKind={setKind}
-            onBy={setBy}
+            kind={page.kind}
+            by={page.by}
+            onKind={(kind) => line({ kind })}
+            onBy={(by) => line({ by })}
             onOpen={openSaved}
             onBuilding={openBuilding}
             onForget={(ids) => change(forget(ids))}

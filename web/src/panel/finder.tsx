@@ -2,7 +2,7 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, isAll, miles, mw, spell, tight } from "../format";
-import { By, robots, Sqft, Waiting, type Heard } from "./parts";
+import { By, Kinds, robots, Sqft, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -32,22 +32,17 @@ export function Finder(p: Props) {
       <h1 className="title">
         Buildings {!where ? "in the lower 48" : inside ? `in ${place(need)}` : `near ${where.label}`}
       </h1>
-      {where?.sub === "Address not mapped" && (
+      {where?.sub.endsWith("Address not mapped") && (
         <p className="lead">
-          That address isn't on the map, but its {inside ? "state" : "town"} is. If you see the building on the map,
-          click it.
+          That address isn't on the map, but its {inside ? "state" : /^\d{5}$/.test(where.label) ? "ZIP code" : "town"}{" "}
+          is. If you see the building on the map, click it.
         </p>
       )}
       <form className="card need" onSubmit={(e) => e.preventDefault()}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>
-          <select id={kind} value={need.kind} onChange={(e) => onNeed({ kind: e.target.value })}>
-            {facts.plants.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Kinds id={kind} facts={facts} kind={need.kind} onKind={(kind) => onNeed({ kind })} />
+          <small>{facts.plants.find((p) => p.id === need.kind)?.about}</small>
         </div>
         <Sqft
           label="Square feet to automate"
@@ -127,9 +122,16 @@ const SAYS: Record<Match["says"], (b: Match) => string> = {
   some: (b) => `Likely runs ${about(b.runs)}`,
 };
 
-// By the date, for one that would need more power first
-const then = ({ day, says }: Match) =>
-  day && (says === "some" || (says === "lease" && day.share > day.own + 0.005)) ? `${day.says} ` : "";
+// By the date, for one that would need more power first. What it runs today is already said
+function then({ day, says }: Match) {
+  if (!day || says === "runs" || says === "just") return "";
+  if (day.share > day.own + 0.005) return `${day.says} `;
+  if (says === "lease") return "";
+  const [, or] = day.says.split(", or ");
+  return or
+    ? `Could be ${or.replace(" if ", ` by ${spell(day.by)} if `)} `
+    : `More power would likely come after ${spell(day.by)}. `;
+}
 
 // What a broker rules one out on before the drive: how tall it is, and what it is now
 function stands(b: Match) {
@@ -151,7 +153,7 @@ function told(f: Matches, need: Need) {
     sure = f.does - f.just;
   const runs = !f.does
     ? `None likely has the ${mw(f.mw)} it takes on ${usual}.`
-    : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
+    : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 || sure === f.fit ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
   const filed = f.filed
     ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a number on record, such as a city permit.`
     : "";
@@ -164,17 +166,31 @@ function told(f: Matches, need: Need) {
     : "";
   return tight(`${start}. ${runs}${filed}${taken}${lease}${byThen(f.picks, need.by)}`);
 }
-// How many of the ones in the list make a date, counting the ones that would get more power first
+// How many of the ones in the list make a date, and what the others are waiting on
 function byThen(picks: Match[], by: string | null) {
-  const days = picks.flatMap((p) => p.day ?? []);
-  if (!by || !days.length) return "";
-  const will = days.filter((d) => isAll(d.share)).length,
-    might = days.filter((d) => isAll(d.maybe)).length - will;
-  const start = ` By ${spell(by)}`;
-  if (!will && !might) return `${start}, none of those below would likely have the power for all of it.`;
-  return will
-    ? `${start}, ${will === days.length ? `all ${will}` : `${count(will)} of the ${days.length}`} below would likely run all of it${might ? `, and ${count(might)} more might` : ""}.`
-    : `${start}, ${count(might)} of the ${days.length} below might run all of it, if more power is done in time.`;
+  const dated = picks.filter((p) => p.day);
+  if (!by || !dated.length) return "";
+  const short = dated.filter((p) => !isAll(p.day!.share) && isAll(p.day!.maybe)),
+    just = dated.filter((p) => p.says === "just").length,
+    will = dated.filter((p) => isAll(p.day!.share)).length - just,
+    lease = short.filter((p) => p.day!.needs === "lease").length,
+    power = short.length - lease;
+  const start = `By ${spell(by)}`,
+    of = (n: number) => `${n === dated.length ? `all ${count(n)}` : `${count(n)} of the ${count(dated.length)}`} below`;
+  if (!will && !just && !short.length)
+    return ` ${start}, none of those below would likely have the power for all of it.`;
+  const out = [];
+  if (will)
+    out.push(`${start}, ${of(will)} would likely run all of it${just ? `, and ${count(just)} only just` : ""}.`);
+  else if (just) out.push(`${start}, ${of(just)} would only just run all of it.`);
+  const first = lease || power,
+    more = out.length
+      ? `${first === 1 ? "One more" : `Another ${count(first)}`} might`
+      : `${start}, ${of(first)} might`;
+  const PROMISE = "if the lease promises more",
+    POWER = "if more power is done in time";
+  if (first) out.push(`${more} ${lease ? PROMISE : POWER}${lease && power ? `, and ${count(power)} ${POWER}` : ""}.`);
+  return ` ${out.join(" ")}`;
 }
 const all = (n: number, of: number) => (n === of ? (n === 1 ? "it" : "every one") : count(n));
 

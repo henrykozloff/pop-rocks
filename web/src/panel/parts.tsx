@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import type { Fit, Row, Service, Site } from "../api";
+import type { Fit, Row, Service, Site, Start } from "../api";
 import { count, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
@@ -307,6 +307,20 @@ export const typed = (text: string) => {
   const bare = text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq(uare|\.)? ?(ft|feet)\.?)$/i, "");
   return Number(bare.replace(/k$/i, "") || NaN) * (/k$/i.test(bare) ? 1000 : 1);
 };
+
+// The kinds of automation to pick from, wherever that is asked
+type KindsProps = { id: string; facts: Start; kind: string; onKind: (kind: string) => void };
+export function Kinds({ id, facts, kind, onKind }: KindsProps) {
+  return (
+    <select id={id} value={kind} onChange={(e) => onKind(e.target.value)}>
+      {facts.plants.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 // The month a client has to open, wherever that is asked
 export function By({ by, onBy }: { by: string | null; onBy: (by: string | null) => void }) {

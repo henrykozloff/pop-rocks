@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, spell, tight } from "../format";
-import { By, holds, Reach, robots } from "./parts";
+import { By, holds, Kinds, Reach, robots } from "./parts";
 
 // The last list stays on this computer, so a reload or tomorrow morning finds it again
 const KEEP = "pop-rocks-list";
@@ -287,9 +287,8 @@ function Row({ row: r }: { row: Answered }) {
         {b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft)} sq ft in {r.place}
         {runsAll(r) ? <br /> : <Reach service={s} />}
         {tight(power(r))}
-        {s.short_amps > 0 &&
-          r.outside &&
-          ` ${BRINGS[r.outside.level]} ${r.day ? r.day.says : `That usually takes ${r.outside.wait}.`}`}
+        {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]}`}
+        {s.short_amps > 0 && (r.day ? ` ${r.day.says}` : r.outside && ` That usually takes ${r.outside.wait}.`)}
         {r.notes.map((n, i) => (
           <span className={i || r.how === "address" ? "note" : "note check"} key={n}>
             {n}
@@ -361,15 +360,3 @@ function none({ rows }: Roster) {
 
 const SMALL = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 const said = (n: number) => SMALL[n] ?? count(n);
-
-function Kinds({ id, facts, kind, onKind }: { id: string; facts: Start; kind: string; onKind: (k: string) => void }) {
-  return (
-    <select id={id} value={kind} onChange={(e) => onKind(e.target.value)}>
-      {facts.plants.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </select>
-  );
-}

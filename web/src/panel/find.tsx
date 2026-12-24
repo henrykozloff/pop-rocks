@@ -74,8 +74,10 @@ export function Find({ label, hint, help, text, lost, skip, onText, onPick, onPa
           if (!open) return;
           if (e.key === "ArrowDown") setAt((at + 1) % hits.length);
           else if (e.key === "ArrowUp") setAt((at + hits.length - 1) % hits.length);
-          else if (e.key === "Enter") pick(hits[at]);
-          else if (e.key === "Escape") setHits([]);
+          else if (e.key === "Enter") {
+            if (!at && hits[0].maybe) return setHits([]); // only on the same street, so the form asks which one
+            pick(hits[at]);
+          } else if (e.key === "Escape") setHits([]);
           else return;
           e.preventDefault();
           e.stopPropagation();

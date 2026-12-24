@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, spell, tight } from "../format";
-import { By, Copy, holds, Reach } from "./parts";
+import { By, Copy, holds, Kinds, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -87,7 +87,9 @@ export function SavedSites({ facts, rows, kind, by, onKind, onBy, onOpen, onBuil
               <li key={b.ids[0]}>
                 <div className="pick still">
                   <span className="name">{b.name}</span>
-                  <span className="more">This building isn't on the newest map, so there is no answer for it.</span>
+                  <span className="more">
+                    Pop Rocks has no answer for this one any more. The newest map may have lost it.
+                  </span>
                 </div>
                 {remove(b.ids, b.name)}
               </li>
@@ -131,13 +133,7 @@ function Versus({ facts, kind, by, onKind, onBy, text, children }: VersusProps) 
       <p className="lead">How much of each floor its power could run, the easiest first.</p>
       <div className="ask">
         <label htmlFor={id}>Automation to run</label>
-        <select id={id} value={kind} onChange={(e) => onKind(e.target.value)}>
-          {facts.plants.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        <Kinds id={id} facts={facts} kind={kind} onKind={onKind} />
       </div>
       <By by={by} onBy={onBy} />
       {children}
@@ -218,7 +214,7 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
         (b.service.helped > b.service.share + 0.005
           ? `, or ${percent(b.service.helped)} with roof solar and a battery`
           : ""),
-      `${has(b)}. ${rest(b)}${b.day ? ` ${b.day.says}` : ""}`,
+      `${has(b)}. ${rest(b)}${b.day ? ` ${b.day.says} ${b.day.ask}`.trimEnd() : ""}`,
       stands(b),
       `https://www.google.com/maps/@${b.lat},${b.lon},900m/data=!3m1!1e3`,
     ]),

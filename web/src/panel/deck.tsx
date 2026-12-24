@@ -206,9 +206,8 @@ export function Deck({
         <button className="look" onClick={() => (onLook(near ? "around" : "plant"), setNear(!near))}>
           {near ? "Look around" : "Come back"}
         </button>
-        <span className="push" />
         {!dead && (
-          <>
+          <div className="ways">
             <Toggle
               on={moment.solar}
               label="Roof solar"
@@ -231,7 +230,7 @@ export function Deck({
                 onChange={(bigger) => onMoment((m) => ({ ...m, bigger }))}
               />
             )}
-          </>
+          </div>
         )}
       </div>
       <div className="deck-now">

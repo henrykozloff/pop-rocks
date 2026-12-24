@@ -1363,6 +1363,7 @@ export class BlueprintView {
     const { size, left, below: under, dpr: was, resized } = this,
       seen = poseOf(this),
       span = shared.uSpan.value.z;
+    if (this.site) this.power(60); // a picture taken while the light is still on its way shows where it ends up
     this.resize(w, h, 0, below, dpr);
     pose(this, this.stand("plant"));
     shared.uSpan.value.z = 0;
@@ -1438,6 +1439,18 @@ export class BlueprintView {
     }
   }
 
+  // Raises the building, spreads the power over its floor and writes down what every line carries
+  private power(dt: number) {
+    const site = this.site!,
+      tall = site.layout.height + this.lift + 60;
+    this.scan = Math.min(1, this.scan + dt / 3.2);
+    shared.uScan.value = this.scan < 1 ? this.scan ** 1.6 * tall : 1e6;
+    this.spread(dt);
+    if (!this.dead) this.drawn = this.draws(site, this.moment);
+    for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : Math.min(dt, 1));
+    for (const t of this.ticks) t(this.moment, dt);
+  }
+
   step(dt: number) {
     if (!this.active || !this.site) return false;
     if (this.rest > 0 && (this.rest -= dt) <= 0) this.look("plant", 2.6);
@@ -1452,15 +1465,9 @@ export class BlueprintView {
       }
       this.controls.update(dt);
     }
-    this.scan = Math.min(1, this.scan + dt / 3.2);
-    const tall = this.site.layout.height + this.lift + 60;
-    shared.uScan.value = this.scan < 1 ? this.scan ** 1.6 * tall : 1e6;
     if (!calm()) shared.uTime.value += dt;
-    this.spread(dt);
     this.hand(dt);
-    if (!this.dead) this.drawn = this.draws(this.site, this.moment);
-    for (const f of this.flows) f.flow.carry(f.mw(this.moment), calm() ? 0 : dt);
-    for (const t of this.ticks) t(this.moment, dt);
+    this.power(dt);
     for (const { mesh, turn, ux, uz } of this.words) {
       const away = (mesh.position.x - this.camera.position.x) * uz - (mesh.position.z - this.camera.position.z) * ux;
       mesh.rotation.y = away >= 0 ? turn : turn + Math.PI;

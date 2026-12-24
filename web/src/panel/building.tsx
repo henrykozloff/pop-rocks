@@ -12,6 +12,7 @@ import {
   Facts,
   From,
   Gaps,
+  Kinds,
   part,
   Power,
   Reach,
@@ -76,6 +77,7 @@ export function BuildingReport({
     title,
     `${percent(now)} of its ${count(building.space ?? building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
     `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", size: ", our guess from its size", permit: ", from a city permit", listing: ", from its listing", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
+    ...(site.day ? [site.day.says] : []),
     MADE,
   ];
   return (
@@ -106,13 +108,7 @@ export function BuildingReport({
       <section className={`card answer ${site.answer.level}`}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>
-          <select id={kind} value={site.kind} onChange={(e) => onFit({ kind: e.target.value })}>
-            {facts.plants.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Kinds id={kind} facts={facts} kind={site.kind} onKind={(kind) => onFit({ kind })} />
         </div>
         <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
         <By by={by} onBy={(by) => onFit({ by })} />
@@ -122,7 +118,11 @@ export function BuildingReport({
           <strong>{percent(now)}</strong>
         </h2>
         <Reach service={service} now={now} on={on} />
-        {site.day && <p className="then">{site.day.says}</p>}
+        {site.day && (
+          <p className="then">
+            {site.day.says} {site.day.ask}
+          </p>
+        )}
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {robots(site.kind) && <p>{robots(site.kind)}</p>}
@@ -209,7 +209,7 @@ export function BuildingReport({
               "",
               ...(service.by === "typed" ? [] : [`An estimate. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
-              ...(site.day ? [site.day.says] : []),
+              ...(site.day ? [`${site.day.says} ${site.day.ask}`.trim()] : []),
               ...(robots(site.kind) ? [robots(site.kind)!] : []),
               ...site.fixes!.map(
                 (f) =>
@@ -234,7 +234,8 @@ function Waits({ fixes, day }: { fixes: Fix[]; day?: Day | null }) {
       <h2>How long that takes</h2>
       <p>
         What others have published. Nobody publishes it for one building, so ask the utility for a date.
-        {day && ` The dark line is ${spell(day.by)}.`}
+        {day &&
+          ` The dark line is ${spell(day.by)}, counted from asking today. These are averages, so it is only called likely with half as much time again. Installing the machines comes after.`}
       </p>
       <ul className="waits">
         <li className="years" aria-hidden="true">

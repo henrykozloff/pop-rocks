@@ -3,7 +3,7 @@ import * as api from "../api";
 import type { Fit, Listing, Place, Skyline, Start } from "../api";
 import { count, percent } from "../format";
 import { Find } from "./find";
-import { Waiting, type Heard } from "./parts";
+import { Kinds, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -32,7 +32,9 @@ const PLAIN = (kind: string): Omit<Fit, "by"> => ({
 });
 
 // What to ask when a listing could mean more than one building
-const WHICH: Record<Exclude<Listing["by"], "list">, string> = {
+const WHICH: Record<Exclude<Listing["by"], "list"> | "street" | "number", string> = {
+  street: "These are on that street. Which one is it?",
+  number: "That number isn't on the map, but these are on the same street. Is it one of them?",
   address: "It names several buildings. Which one is it?",
   maybe: "The map has something close to that address, but the town or the size is off. Is it one of them?",
   size: "Its address isn't on the map, but these are about its size and in or near that town. Is it one of them?",
@@ -75,8 +77,13 @@ export function StartPanel(p: Props) {
     if (!text.trim()) return setLost("Type an address or a town first.");
     onLook(
       () => api.search(text),
-      ([hit]) =>
-        hit ? pick(hit) : setLost("Nothing on the map matches that. Try the town and its state, like Ontario, CA."),
+      (hits) => {
+        if (!hits.length)
+          return setLost("Nothing on the map matches that. Try the town and its state, like Ontario, CA.");
+        if (!hits[0].maybe) return pick(hits[0]);
+        setCould(hits);
+        setSaid(WHICH[/^\d/.test(text.trim()) ? "number" : "street"]);
+      },
     );
   };
 
@@ -93,7 +100,7 @@ export function StartPanel(p: Props) {
         hint="Street address, town or state"
         help={
           said ||
-          "No building yet? Type a town or a state to find ones that fit. You can also paste a listing, or click the map"
+          "No building yet? Type a town or a state to find ones that fit. You can also paste a listing, or click the map."
         }
         text={text}
         lost={lost}
@@ -114,9 +121,9 @@ export function StartPanel(p: Props) {
         <ul className="nearby">
           {could.map((b) => (
             <li key={`${b.lon},${b.lat}`}>
-              <button type="button" onClick={() => onBuilding(b)}>
-                <span>{b.label}</span>
-                <span>{b.sub}</span>
+              <button type="button" onClick={() => pick(b)}>
+                <span>{b.kind === "building" ? b.label : `Somewhere else in ${b.label}`}</span>
+                <span>{b.kind === "building" && b.sub.replace("On that street, ", "")}</span>
               </button>
             </li>
           ))}
@@ -124,13 +131,8 @@ export function StartPanel(p: Props) {
       )}
       <div className="field">
         <label htmlFor={id}>What should it run?</label>
-        <select id={id} value={kind} onChange={(e) => onKind(e.target.value)}>
-          {facts.plants.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        <Kinds id={id} facts={facts} kind={kind} onKind={onKind} />
+        <small>{facts.plants.find((p) => p.id === kind)?.about}</small>
         {sky && (
           <p className="count" role="status">
             <strong>{percent(sky.share)}</strong> of the floor in {count(facts.buildings)} big US buildings could run it
