@@ -41,7 +41,8 @@ def get(url, dest=None, data=None, tries=4):
         return dest
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, data=data, headers=UA)
+            # EIA turns away names it doesn't know, and answers Python's own
+            req = urllib.request.Request(url, data=data, headers={} if "://www.eia.gov/" in url else UA)
             with urllib.request.urlopen(req, timeout=300) as r:
                 body = r.read()
                 # Some ArcGIS servers (NOAA) gzip their answers even when not asked to.
@@ -685,6 +686,80 @@ def parcels():
         raise SystemExit("; ".join(failed))
 
 
+def meters():
+    """Metered electricity of real warehouses and factories: California, four cities, DOE plant visits, EIA's survey."""
+    d = RAW / "meters"
+    # California, buildings of 50,000 square feet and up. The state posts a new file each year.
+    get(
+        "https://www.energy.ca.gov/sites/default/files/2026-09/2025_Download_ADA.xlsx",
+        d / "california_2025.xlsx",
+    )
+    # Industrial Training and Assessment Centers: what engineers found on visits to small and middle sized plants
+    get("https://itac.university/storage/ITAC_Database.zip", d / "itac.zip")
+    kinds = "','".join(
+        (
+            "Distribution Center",
+            "Non-Refrigerated Warehouse",
+            "Refrigerated Warehouse",
+            "Manufacturing/Industrial Plant",
+        )
+    )
+    for name, url, column, building, year in (
+        (
+            "seattle",
+            "https://cos-data.seattle.gov/resource/teqw-tu6e.csv",
+            "largestpropertyusetype",
+            "osebuildingid",
+            "datayear",
+        ),
+        (
+            "new_york_city",
+            "https://data.cityofnewyork.us/resource/5zyy-y8am.csv",
+            "primary_property_type",
+            "property_id",
+            "report_year",
+        ),
+    ):
+        # A fixed order, or two pages could share a row
+        q = {"$where": f"{column} in('{kinds}')", "$order": ":id", "$limit": 500_000}
+        get(f"{url}?{urllib.parse.urlencode(q)}", d / f"{name}.csv")
+        # The last year each building was called something else, to leave out the warehouses that became offices
+        q = {
+            "$select": f"{building} as id,max({year}) as year",
+            "$where": f"{column} not in('{kinds}')",
+            "$group": building,
+            "$order": building,
+            "$limit": 500_000,
+        }
+        get(f"{url}?{urllib.parse.urlencode(q)}", d / f"{name}_others.csv")
+    # Denver's file for a year lists what was used in it. Most factories stopped reporting after 2023
+    denver = {
+        2023: "2da57c7e046b4daa97daf0052d7e7825",
+        2024: "f323917ade9149b3a346b8acf110f8e6",
+        2025: "169272beebc54212ac08f3f607bef272",
+    }
+    for year, item in denver.items():
+        get(f"https://www.arcgis.com/sharing/rest/content/items/{item}/data", d / f"denver_{year}.xlsx")
+    get(
+        "https://hub.arcgis.com/api/v3/datasets/236455b7f9e94603a1e2466d4e5b82e3_0/downloads/data"
+        "?format=csv&spatialRefId=3857&where=1%3D1",
+        d / "philadelphia_2024.csv",
+    )
+    # EIA's survey of commercial buildings (CBECS). The newest says what warehouses use. Only the ones from 1986 to 1995
+    # say what the highest peak of the year was, and two of those keep a building's size in a file of its own.
+    eia = "https://www.eia.gov/consumption/commercial/data"
+    for name, url in {
+        "survey_2018.csv": f"{eia}/2018/xls/cbecs2018_final_public.csv",
+        "survey_1995.exe": f"{eia}/archive/pdf/c951621t.exe",  # a zip that opens itself on Windows
+        "survey_1992.zip": f"{eia}/1992/xls/c921115t.zip",
+        "survey_1989.csv": f"{eia}/previous/1989/data-files/FILE8.csv",
+        "survey_1989_sizes.csv": f"{eia}/previous/1989/data-files/FILE1.csv",
+        "survey_1986.csv": f"{eia}/previous/1986/data-files/cb86f08.csv",
+        "survey_1986_sizes.csv": f"{eia}/previous/1986/data-files/cb86f01.csv",
+    }.items():
+        get(url, d / name)
+
+
 # ---------- zoning ----------
 # There is no free national zoning map. These are the official files for the markets
 # Pop Rocks has zoning and flood maps for, plus the regional atlases that exist.
@@ -829,6 +904,7 @@ SOURCES = {
     "qcew": qcew,
     "parcels": parcels,
     "census": census,
+    "meters": meters,
 }
 # 'all' skips the slow OpenStreetMap industrial pull; ask for it by name. OSM substations are in
 # 'all' because they replaced the NOAA file that went offline.
