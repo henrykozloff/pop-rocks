@@ -77,6 +77,8 @@ What each part of the engine decides:
   the price is the state average, because the utility's own number only covers the small customers who never picked.
 - One building that fails never takes the list down (`_tried` in `engine.py`). It goes in `poprocks.log`, next to the saved
   sites.
+- `scripts/sweep.py` opens random buildings, fields, searches and lists and looks for a crash or a sentence that reads wrong.
+  Run it before a release.
 - Site ids are made from the coordinates, so a saved site means the same field after the list is rebuilt.
 
 ## The owner's design rules (keep to them)

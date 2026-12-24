@@ -28,7 +28,7 @@
 - Factories start from what American factories really use, so an old plant no longer looks as weak as a warehouse
 - The report prints as a page for a client, with the blueprint on top
 - A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, to the buildings there without a number, or to the ones in its town
-- Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client
+- Saved buildings line up side by side under the same automation, easiest to power first, with the same colors on the map, and copy out as text for a client
 - Ten kinds of automation, with robot warehouses on one level or several and cold storage joining the seven kinds of factory
 - With no building yet, the open land search ranks 9,000 flat sites across the country by whether the grid could feed a new plant
 - Every list and site has its own address, so a reload or a copied link opens the same one. A site the grid can't feed points to the closest one it can

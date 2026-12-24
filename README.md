@@ -157,7 +157,7 @@ python -m poprocks --open
 
 Everything stays on your computer. There is no account and no API key, and it works offline.
 
-To change the web app, keep `python -m poprocks` running and start `npm run dev` beside it. The tests run with `pip install -r requirements-dev.txt` and `python -m pytest`.
+To change the web app, keep `python -m poprocks` running and start `npm run dev` beside it. The tests run with `pip install -r requirements-dev.txt` and `python -m pytest`, and `python scripts/sweep.py` opens a thousand random buildings to look for anything that breaks.
 
 ### The Mac app
 
@@ -173,6 +173,8 @@ An app you build yourself isn't registered with Apple, so the first time you ope
 4. Open Pop Rocks again and press **Open**. You only do this once.
 
 If macOS still won't open it, run `xattr -cr "/Applications/Pop Rocks.app"` once in Terminal.
+
+If it opens and something goes wrong later, it writes down what happened in `~/Library/Application Support/Pop Rocks/poprocks.log`.
 
 ### Signed releases
 
