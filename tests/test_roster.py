@@ -155,10 +155,10 @@ def test_a_row_without_a_town_is_near_the_others(engine):
 
 
 def test_what_it_cannot_answer(engine):
-    text = "Address\tCity\tState\tSF\n1 Nowhere Lane\tOntario\tCA\t\n2 Nowhere Lane\tOntario\tCA\t12,000\n3 Nowhere Lane\t\t\t90,000"
+    text = "Address\tCity\tState\tSF\n3 Nowhere Lane\t\t\t90,000\n1 Nowhere Lane\tOntario\tCA\t\n2 Nowhere Lane\tOntario\tCA\t12,000"
     got = engine.roster(text, "robotics")["rows"]
     assert [r["how"] for r in got] == ["lost"] * 3
-    assert "how big" in got[0]["notes"][0] and "50,000" in got[1]["notes"][0] and "town" in got[2]["notes"][0]
+    assert "town" in got[0]["notes"][0] and "how big" in got[1]["notes"][0] and "50,000" in got[2]["notes"][0]
 
 
 def test_the_spreadsheet_keeps_what_came_in(engine):
@@ -424,3 +424,157 @@ def test_the_sheet_with_the_buildings_wins():
         z.writestr("xl/worksheets/sheet3.xml", sheet(head, ("1 Main St", "Ontario", "2,000")))
     got = roster.from_sheet(file.getvalue())
     assert got["sheet"] == "Data" and "1 Main St" in got["text"]
+
+
+# ---------- what the second three tripped over ----------
+
+
+def seen(text: str) -> list[tuple]:
+    return [(r["street"], r["towns"][-1:], r["sqft"], r["space"], r["amps"]) for r in roster.read(text)["rows"]]
+
+
+def test_a_town_on_its_own_line_is_for_everything_under_it():
+    text = """Dallas, TX
+    10202 Miller Road - 119,800 SF - 2,500 amps
+    4666 Duncanville Rd - 165,900 SF - 1,000 amps
+    Memphis, TN
+    4650 Quality Dr - 367,800 SF - 3,000 amps"""
+    assert [r[1] for r in seen(text)] == [["Dallas, TX"], ["Dallas, TX"], ["Memphis, TN"]]
+    text = "Hi\n\nDallas:\n1 Oak Rd - 90,000 SF\n\nMemphis:\n2 Elm Rd - 90,000 SF"
+    assert [g["under"][0] for g in roster.groups(text)[0]] == ["Dallas", "Memphis"]
+    rows = (
+        "Address\tBuilding SF\nONTARIO, CA\t\n1383 S Cucamonga Ave\t93,000\nTOLEDO, OH\t\n830 N Westwood Ave\t150,000"
+    )
+    assert [r[1] for r in seen(rows)] == [["ONTARIO, CA"], ["TOLEDO, OH"]]
+    assert seen("Market\tAddress\tSF\nToledo, OH\t830 N Westwood Ave\t150,000")[0][1] == ["Toledo, OH"]
+
+
+def test_a_town_under_an_address_is_for_that_address():
+    text = "4650 Quality Dr\nMemphis, TN 38118\n367,800 SF\n10202 Miller Road\nDallas, TX 75238\n119,800 SF"
+    rows = roster.read(text)["rows"]
+    assert [r["towns"][0] for r in rows] == ["Memphis, TN 38118", "Dallas, TX 75238"]
+
+
+@pytest.mark.parametrize(
+    "cell, amps, volts",
+    [
+        ("480/277V, 2000A", 2000, 480),
+        ("1,200a/277-480v 3p 4w", 1200, 480),
+        ("800a/120-208v 3p", 800, 208),
+        ("277/480V, heavy power", None, 480),
+        ("120/208V 3PH", None, 208),
+        ("480", None, 480),
+        ("600/480V", 600, 480),
+        ("2 services @ 2,000 amps", 4000, 480),
+        ("2,000A x 2", 4000, 480),
+        ("2,000A existing / 4,000A proposed", 2000, 480),
+        ("800 amps, can go to 3,000 amps", 800, 480),
+        ("4K amps", 4000, 480),
+        ("2,000 amps, 480V, LED lighting", 2000, 480),
+        ("up to 4,000 amps", None, None),
+    ],
+)
+def test_volts_are_never_amps(cell, amps, volts):
+    row = roster.read(f"Address\tCity\tSF\tPower\n1 Oak Rd\tOntario\t90,000\t{cell}")["rows"][0]
+    assert (row["amps"], row["volts"]) == (amps, volts)
+    assert bool(row["unread"]) == (cell == "up to 4,000 amps")
+
+
+@pytest.mark.parametrize(
+    "head, cells",
+    [
+        ("Building Size\tSpace Available\tService Size", "164,100 SF\t52,000 SF\t2,000 Amps"),
+        ("Total Building Size\tSize\tPanel Size", "164,100 SF\t52,000 SF\t2,000 Amps"),
+        ("RBA\tSpace Size\tElectrical Service Size", "164,100\t52000\t2,000"),
+    ],
+)
+def test_sizes_go_where_they_belong(head, cells):
+    row = seen(f"Address\tCity\t{head}\n4375 E Lowell St\tOntario\t{cells}")[0]
+    assert row[2:] == (164_100, 52_000, 2000)
+
+
+def test_suites_under_one_address_are_a_row_each():
+    text = "1600 Rock Creek Blvd, Joliet, IL 60431\n138,400 SF building\nSuite 100: 48,400 SF, 400 amps\nSuite 200: 45,000 SF, 2,000 amps"
+    rows = roster.read(text)["rows"]
+    assert [(r["suite"], r["sqft"], r["space"], r["amps"]) for r in rows] == [
+        ("Suite 100", 138_400, 48_400, 400),
+        ("Suite 200", 138_400, 45_000, 2000),
+    ]
+
+
+def test_rows_without_the_names_of_their_columns():
+    text = "1301 Morse Ave\tElk Grove Village\tIL\t60007\t80,000\t80,000\t1,200\t480\t22\t$8.25\n"
+    text += "950 W Thorndale Ave\tElk Grove Village\tIL\t60007\t95,900\t30,000\t2,000\t480\t24\t$8.50"
+    got = roster.read(text)
+    assert [r[2:] for r in seen(text)] == [(80_000, 80_000, 1200), (95_900, 30_000, 2000)]
+    assert got["guessed"].startswith("Address, City, State, Zip, Building SF, Available SF, Amps, Volts")
+    assert seen("950 W Thorndale Ave\tElk Grove Village\tIL\t95900\t2000")[0][2:] == (95_900, None, 2000)
+
+
+def test_sums_without_a_name_are_left_out():
+    text = "Property\tUnit\tSF\n1600 Rock Creek Blvd, Joliet, IL\tA\t48,400\n\tB\t90,000\n\t\t138,400\n"
+    text += "1951 Terminal Ct, Joliet, IL\t1\t70,000\n\t2\t63,400\n\t\t133,400\n\t\t271,800"
+    got = roster.read(text)
+    assert [r["sqft"] for r in got["rows"]] == [48_400, 90_000, 70_000, 63_400] and len(got["aside"]) == 3
+
+
+def test_an_office_under_a_phone_number_is_not_for_lease():
+    flyer = (
+        "{} \n80,000 SF, 1,200 amps\n\nA Broker\n(310) 555-0100\nLic. 01234567\n19700 Figueroa St, Carson, CA 90745\n\n"
+    )
+    got = roster.read(
+        flyer.format("1301 Morse Ave, Elk Grove Village, IL") + flyer.format("5310 Airways Blvd, Memphis, TN")
+    )
+    assert [r["street"] for r in got["rows"]] == ["1301 Morse Ave", "5310 Airways Blvd"] and len(got["aside"]) == 2
+
+
+def test_no_line_gives_its_amps_to_the_building_above():
+    text = """3800 E Philadelphia St, Ontario, CA - 248,738 SF - 1,000 amps
+    100 Minuteman Rd, Andover, MA - 248,300 SF - 3,000 amps
+    Airport Center, Memphis, TN - 200,000 SF - 2,000 amps
+    13010 Bay Industrial Dr, Gibsonton, FL - 100k SF"""
+    rows = roster.read(text)["rows"]
+    assert [r["amps"] for r in rows] == [1000, 3000, 2000, None]
+    assert [r["street"] for r in rows] == ["3800 E Philadelphia St", "100 Minuteman Rd", "", "13010 Bay Industrial Dr"]
+
+
+def test_two_tables_in_one_paste():
+    one = "Address\tCity\tBuilding SF\tAmps\n6207 Cajon Blvd\tSan Bernardino\t830,750\t4,000\n\n"
+    two = "Property\tAddress\tCity\tAmps\tBuilding SF\nWest\t3800 E Philadelphia St\tOntario\t2,000\t248,738"
+    got = roster.read(one + two)
+    assert [r[2:] for r in seen(one + two)] == [(830_750, None, 4000), (248_738, None, 2000)]
+    assert got["head"] == ["Address", "City", "Building SF", "Amps", "Property"]
+    assert got["rows"][1]["cells"] == ["3800 E Philadelphia St", "Ontario", "248,738", "2,000", "West"]
+
+
+def test_a_merged_address_keeps_its_town_and_its_size():
+    text = "Address\tCity\tState\tSuite\tAvailable SF\tBuilding SF\n6207 Cajon Blvd\tSan Bernardino\tCA\tA\t200,000\t830,750\n\t\t\tB\t300,000\t"
+    row = roster.read(text)["rows"][1]
+    assert (row["street"], row["towns"], row["sqft"]) == ("6207 Cajon Blvd", ["San Bernardino CA"], 830_750)
+
+
+@pytest.mark.parametrize(
+    "street",
+    ["5200 Dr Martin Luther King Jr Blvd", "13565 Freeway Dr", "1024 Avenue M", "3512 FM 2148 N", "W5759 Prospect Rd"]
+    + ["500 St. Louis Ave", "16725 West Park Circle Drive", "2408 Texas Avenue South", "237 Highway 79 Bypass South"],
+)
+def test_a_street_is_read_up_to_its_end(street):
+    assert roster.street(f"{street}, Somewhere, TX - 100,000 SF") == street
+
+
+def test_a_street_is_not_an_avenue(engine):
+    rows = "300 South 55th St\tPhoenix\tAZ\t2,000\n300 South 55th Ave\tPhoenix\tAZ\t2,000"
+    got = {r["at"]: r for r in engine.roster(f"Address\tCity\tState\tAmps\n{rows}", "robotics")["rows"]}
+    assert (got[0]["how"], got[1]["how"]) == ("lost", "address")
+
+
+def test_short_names_of_rural_roads():
+    assert core("CR 2321") == core("Co. Rd. 2321") == core("County Road 2321") != core("FM 2321")
+    assert core("SH 36") == core("State Highway 36")
+    assert halves("W5759 Prospect Road") == ("w5759", "Prospect Road")
+
+
+def test_a_whole_buildings_amps_stay_as_typed(engine):
+    row = {"sqft": 198_900}
+    fit, _ = roster.terms({"sqft": 236_228, "space": None, "amps": 2500.0, "volts": 480, "own": False}, row, "address")
+    assert fit["amps"] == 2500 and fit["share_of"] is None

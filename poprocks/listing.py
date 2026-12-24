@@ -6,16 +6,25 @@ import re
 from poprocks import service
 
 N = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
-SERVICES = r"(?:\(?(\d{1,2}|one|two|three|four|five|six|dual|twin)\)?\s*(?:x\s*)?(?:-\s*)?)?"
-AMPS = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*\+?\s*-?\s*(?:amperes?|amps?|a)\b", re.I)
+SERVICES = (
+    r"(?:\(?(\d{1,2}|one|two|three|four|five|six|dual|twin)\)?\s*"
+    r"(?:(?:services?|feeds?|mains?)\s*)?(?:(?:x|×|@|at|of)\s*)?(?:-\s*)?)?"
+)
+# "4k amps" counts. "65kA" is a fuse's rating, not a service
+AMPS = re.compile(
+    rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*\+?\s*-?\s*(?:amperes?|amps?|a)\b", re.I
+)
 KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*-?\s*(kva|mva)\b", re.I)
 MW = re.compile(rf"(?<![\d.,]){N}\s*-?\s*(mw|mega\s?watts?|kw|kilo\s?watts?)\b(?!\s*-?h)", re.I)
-VOLTS = re.compile(rf"(?<![\d.,]){N}(?:\s*v?(?:olts?)?\s*(?:/|&|and|y/?)\s*{N})?\s*-?\s*(kv|volts?|v)\b", re.I)
+VOLTS = re.compile(rf"(?<![\d.,]){N}(?:\s*v?(?:olts?)?\s*(?:/|&|and|y/?|-)\s*{N})?\s*-?\s*(kv|volts?|v)\b", re.I)
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
-    r"(expand\w*|upgrad\w*|increas\w*|up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$", re.I
+    r"(can\W+(?:go|be)|could\W+(?:go|be)|expand\w*|upgrad\w*|increas\w*|up|potential|planned|future|proposed|additional)\W+(?:\w+\W+){0,4}$",
+    re.I,
 )
+NOT_YET_EITHER = re.compile(r"^\W*(?:service\W+)?(?:proposed|planned|future|potential)\b", re.I)
+TWICE = re.compile(r"\s*(?:x|×)\s*(\d)\b(?![\d,.]*\s*(?:amp|a\b|v|phase))", re.I)  # "2,000A x 2"
 COULD_BE = re.compile(
     r"^(?:(?!with|and)[^.;]){0,30}?(?<!,)\s(?:upgrade|expansion)\s(?:potential|possible|available)", re.I
 )
@@ -27,19 +36,45 @@ JOINED = re.compile(r"[^.;,\n]{0,25}(?:\+|&|\bplus\b)\s*", re.I)
 
 WAY = r"(?:street|st|avenue|ave|av|road|rd|drive|dr|boulevard|blvd|lane|ln|way|court|ct|circle|cir|parkway|pkwy|highway|hwy|place|pl|trail|trl|terrace|ter|pike|loop|expressway|expy|freeway|fwy|route|rte|run|row|crossing|xing|square|sq)"
 SIDE = r"(?:north|south|east|west|[nsew])"
+HOUSE = r"(?:(?:[NSEW]\d{1,3})?[NSEW])?\d{1,6}(?:-\d+)?"  # and Wisconsin's "N92W14612"
+NAME = r"(?:[A-Za-z0-9.'’&-]+\s+)"
+# "FM 2148", "CR 124A", "State Hwy 48", "US 31" and "County Road H"
+ROUTE = (
+    r"(?:old\s+)?(?:(?:(?:u\.?s\.?|state|county|co\.?|cty\.?|texas)\s+)?(?:hwy|highway|road|rd|route|rte)\.?"
+    r"|fm|rm|cr|sh|sr|us|farm\s+to\s+market)\s+(?:(?:hwy|highway|road|rd)\s+)?\d{1,4}[A-Z]?\b"
+    r"|(?:county|co\.?|cty\.?)\s+(?:road|rd|hwy|highway)\.?\s+[A-Z]{1,2}\b"
+)
+# What can follow it: "Highway 60", "Main St N", "Highway 79 Bypass South". A side in full letters has to end the address,
+# since "100 Main Street North Las Vegas" is in North Las Vegas
+TAIL = (
+    r"(?:\s+(?:\d{1,4}[A-Z]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b)){0,2}"
+    r"(?:\s+(?:extension|ext|bypass|business)\b)?"
+    r"(?:\s+(?:(?:north|south)(?:east|west)?|east|west)\b(?=\s*(?:[,;|\t\n(–-]|\Z)))?"
+)
 STREET = re.compile(
-    rf"\b(\d{{1,6}}\s+{SIDE}\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N"
-    rf"|\d{{1,6}}(?:-\d+)?\s+(?:[A-Za-z0-9.'’-]+\s+){{0,5}}?{WAY}\b\.?"
-    r"(?:\s+(?:\d{1,4}[NSEW]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b))?)",
+    rf"(?<![\w-])(\d{{1,6}}\s+{SIDE}\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N"
+    rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?:{ROUTE}|(?:avenue|ave|road|rd|highway|hwy)\s+[A-Z]\b(?![’']))(?:\s+(?:road|rd)\b)?{TAIL}"
+    rf"|{HOUSE}\s+(?:{SIDE}\s+)?{WAY}\b\.?\s+(?:[A-Za-z.'’-]+\s+){{1,4}}?{WAY}\b\.?{TAIL}"  # Dr King, St Louis
+    rf"|{HOUSE}\s+(?:avenue|ave)\s+(?:of\s+)?(?:the\s+)?[A-Za-z]{{3,}}"  # "Avenue of Industries"
+    # and a name can end in a way of its own: "16725 West Park Circle Drive"
+    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL})",
     re.I,
 )
 SQFT = re.compile(
-    rf"(?<![\d.,]){N}\s*(?:rentable\s+)?(?:\+/-\s*|±\s*)?(?:sq\.?\s*ft\.?|sf|rsf|square\s+f(?:ee|oo)t)\b", re.I
+    rf"(?<![\d.,]){N}\s*(k|m|million)?\s*\+?\s*(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
+    r"(?:sq\.?\s*ft|r?\.?s\.?\s?f|square\s+f(?:ee|oo)t)\b",
+    re.I,
 )
 
 
 def number(s: str) -> float:
     return float(s.replace(",", ""))
+
+
+def sizes(text: str) -> list[tuple[int, re.Match]]:
+    """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "1.2 million square feet"."""
+    many = {"k": 1e3, "m": 1e6, "million": 1e6}
+    return [(round(number(m[1]) * many.get((m[2] or "").lower(), 1)), m) for m in SQFT.finditer(text)]
 
 
 def times(s: str | None) -> int:
@@ -60,8 +95,9 @@ def power(text: str) -> dict:
         # Only the words in the same part of the sentence speak about it
         before = re.split(r"[;\n]", text[max(0, m.start() - 60) : m.start()])[-1]
         after = re.split(r"[;\n]", text[m.end() : m.end() + 60])[0]
-        close = before[-25:] + m[0] + after[:25]
-        return not (NOT_YET.search(before) or COULD_BE.search(after) or NOT_IT.search(close))
+        close = re.split(r",(?!\d)", before)[-1][-25:] + m[0] + re.split(r",(?!\d)", after)[0][:25]
+        unbuilt = NOT_YET.search(before) or NOT_YET_EITHER.search(after) or COULD_BE.search(after)
+        return not (unbuilt or NOT_IT.search(close))
 
     told = volts(text)
     low = [v for v in told if v <= 600]
@@ -71,11 +107,15 @@ def power(text: str) -> dict:
         out = []
         for m in filter(real, AMPS.finditer(text)):
             after = text[m.end() :]
-            word = m[0][-2:] == " a" and not after.startswith("/")  # "Suite 200 a great spot" is not a service
+            word = (
+                m[0][-2:] == " a" and not after.startswith("/") or "\n" in m[0]
+            )  # "Suite 200 a great spot" is not a service
             part = GEAR.search(after) or text[: m.start()].endswith("each with ")
-            if number(m[2]) < 100 or word or (whole and part):  # the small ones are outlets and breakers
+            each = number(m[2]) * (1000 if m[3] else 1)
+            if each < 100 or word or (whole and part):  # the small ones are outlets and breakers
                 continue
-            out.append((times(m[1]) * number(m[2]), v if low else max(told, default=service.VOLTS), m))
+            many = int(x[1]) if (x := TWICE.match(after)) else times(m[1])
+            out.append((many * each, v if low else max(told, default=service.VOLTS), m))
         return out
 
     def megawatts() -> list:
@@ -114,13 +154,12 @@ def power(text: str) -> dict:
 
 def read(text: str) -> dict:
     """`streets` are the addresses in it, and `after` is what follows each one, where the town usually is."""
-    sizes = [number(s) for s in SQFT.findall(text)]
     streets = {}
     for m in STREET.finditer(text):
         streets.setdefault(" ".join(m[1].split()).rstrip("."), text[m.end() : m.end() + 70].split()[:7])
     return {
         **power(text),
-        "sqft": max(sizes, default=None),
+        "sqft": max((s for s, _ in sizes(text)), default=None),
         "streets": list(streets)[:8],
         "after": list(streets.values())[:8],
     }

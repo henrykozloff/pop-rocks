@@ -54,9 +54,24 @@ SPELLED = re.compile(rf"\b(?:{'|'.join(sorted(BY_NAME, key=len, reverse=True))})
 ZIP = re.compile(r"(?<![\d,.])(\d{5})(?:-\d{4})?(?![\d,.]*\d)")
 
 
+# Rural addresses are mostly written short: "1438 CR 2321", "1105 SH 36"
+SHORTER = [
+    (
+        re.compile(
+            r"\b(?:c\.?r\.?|co\.?\s+r(?:oa)?d\.?|cty\.?\s+r(?:oa)?d\.?|county\s+(?:rd\.?|hwy|highway))(?=\s+\w)", re.I
+        ),
+        "county road",
+    ),
+    (re.compile(r"\bs\.?h\.?(?=\s+\d)", re.I), "state highway"),
+    (re.compile(r"\bfarm\s+to\s+market\b", re.I), "fm"),
+]
+
+
 def core(street: str) -> str:
     """What is left of a street's name for two spellings to agree on: "West 12th St." and "W 12 Street" are both 12."""
     street = re.split(r"\b(?:suite|ste|unit)\b|#", street, maxsplit=1, flags=re.I)[0]
+    for short, long in SHORTER:
+        street = short.sub(long, street)
     words = [re.sub(r"^(\d+)(?:st|nd|rd|th|[nsew])$", r"\1", w) for w in key(street).split()]
     left = [w for w in words if w not in WAYS and w not in SIDES]
     if any(
@@ -66,10 +81,21 @@ def core(street: str) -> str:
     return " ".join(left or words)
 
 
+def way(street: str) -> str:
+    """What kind of street it says it is: "avenue" for "300 S 55th Ave"."""
+    words = [w for w in key(street).split() if w not in SIDES]
+    return SHORT.get(words[-1], words[-1]) if len(words) > 1 and words[-1] in ENDS else ""
+
+
+def another(a: str, b: str) -> bool:
+    """55th Street and 55th Avenue are miles apart in Phoenix. Oak Street and Oak Avenue are mostly a slip."""
+    return core(a).isdigit() and bool(way(a) and way(b)) and way(a) != way(b)
+
+
 def halves(street: str) -> tuple[str, str]:
     """The house number and the street."""
-    m = re.match(r"\s*(\d+)(?:-\d+)?\s+(.*)", street)
-    return (m[1], m[2]) if m else ("", street)
+    m = re.match(r"\s*((?:[nsew]\d{0,3}[nsew]?)?\d+)(?:-\d+)?\s+(.*)", street, re.I)
+    return (m[1].lower(), m[2]) if m else ("", street)
 
 
 def sides(words: list[str]) -> tuple[set, set]:
@@ -196,7 +222,13 @@ class Placing:
         fits = []
         for r in here:
             its, on = halves(r["address"] or "")
-            if its and plain(r["city"]) == city and core(on) == core(name):
+            if (
+                its.isdigit()
+                and number.isdigit()
+                and plain(r["city"]) == city
+                and core(on) == core(name)
+                and not another(on, name)
+            ):
                 doors, apart = abs(int(its) - int(number)), off(r["sqft"], sqft)
                 if doors <= NEXT_DOOR and apart <= SAME or doors <= DOWN_THE_ROAD and apart <= 0.01:
                     fits.append((apart, r["id"], r))
@@ -225,7 +257,7 @@ class Placing:
         clash = lambda r: any(
             a and b and not a & b for a, b in zip(sides(words), sides(key(halves(r["address"])[1]).split()))
         )
-        rows = [r for r in rows if not clash(r)]
+        rows = [r for r in rows if not clash(r) and not another(name, halves(r["address"])[1])]
         names = [core(halves(r["address"])[1]) for r in rows]
         run_on = lambda street: key(street).replace(" ", "")  # "State Line Road" and "Stateline Road"
         same = [r for r, n in zip(rows, names) if n == want or run_on(halves(r["address"])[1]) == run_on(name)]
@@ -244,7 +276,7 @@ class Placing:
         """The one roof of about that size along a street of that name. One with another address of its own is out, and
         one in the same town comes first."""
         f, reach = self.streets.file, TOWN_MI / 69
-        ids = self.named.get(core(name), [])
+        ids = [i for i in self.named.get(core(name), []) if not another(name, f["names"][i])]
         if not ids:
             return None
         box = f["box"]
@@ -286,6 +318,7 @@ class Placing:
             return False
         its, on = halves(r["address"])
         if not on:
-            there = r["street"] and core(r["street"]) == core(name)
+            there = r["street"] and core(r["street"]) == core(name) and not another(r["street"], name)
             return bool(there or not city or plain(r["city"]) == city and apart < (0.04 if r["street"] else 0.06))
-        return core(on) == core(name) and (not number or not its or abs(int(number) - int(its)) <= NEXT_DOOR)
+        close = not (number.isdigit() and its.isdigit()) or abs(int(number) - int(its)) <= NEXT_DOOR
+        return core(on) == core(name) and not another(on, name) and close

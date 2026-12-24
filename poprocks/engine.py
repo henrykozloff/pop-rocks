@@ -90,6 +90,7 @@ class Engine:
             self._words,
             self.streets.file,
             self.placing.named,
+            self.placing.towns,
         )
 
     # ---------- the whole list ----------
@@ -656,13 +657,14 @@ class Engine:
             if how == "town":  # its spot isn't known, so neither is the grid outside
                 got.update(outside=None, supply=None, utility=None)
             if r["unread"]:
-                more.insert(0, f'"{r["unread"]}" couldn\'t be read as amps, so these are a guess.')
+                more.insert(0, f'"{r["unread"]}" doesn\'t say how many amps there are now, so these are a guess.')
             rows.append({**line, "how": how, "notes": notes + more, "share_of": share_of, **got, **fit})
         found = sorted((r for r in rows if r["how"] != "lost"), key=easiest)
         return {
             "kind": kind,
             "head": told["head"],
             "left": told["left"],
+            "guessed": told["guessed"],
             "aside": [r["cells"] for r in told["aside"]],
             "rows": found + [r for r in rows if r["how"] == "lost"],
         }
@@ -685,6 +687,10 @@ class Engine:
 
     def _spot(self, r: dict, where: dict | None, middle: dict | None, away) -> tuple[dict | None, str, list[str]]:
         place, sqft, notes = self.placing, r["sqft"] or r["space"], []
+        if r.get("like") and where and where["spots"]:
+            notes.append(
+                f"Its town is blank in your list, so this is {where['spots'][0]['label']}, like the row above."
+            )
         spots = where["spots"] if where else [middle] if middle else []
         if middle and len(spots) > 1:
             spots = sorted(spots, key=away)
