@@ -10,6 +10,7 @@
 - Paste a broker's listing into the address box and it finds the building and uses the amps the listing gives
 - Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
 - Every answer that rests on a guess says what half or twice as many amps would mean
+- Factories start from what American factories really use, so an old plant no longer looks as weak as a warehouse
 - The report prints as a page for a client, with the blueprint on top
 - A misspelled address still finds its building, and one the map doesn't have leads to the closest numbers on the same street, or to its town with the biggest buildings listed
 - Saved buildings line up side by side under the same automation, easiest to power first, and copy out as text for a client

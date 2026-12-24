@@ -123,7 +123,7 @@ const size = ({ building: b }: Compared) =>
 
 const has = ({ service: s }: Compared) =>
   tight(
-    `${s.known ? "Has" : s.plant ? "Built as a factory, so likely has more than" : "Likely has"} ${count(s.amps)} amps at ${count(s.volts)} volts`,
+    `${s.known ? "Has" : s.plant ? "Built as a factory, so likely has" : "Likely has"} ${count(s.amps)} amps at ${count(s.volts)} volts`,
   );
 
 const rest = ({ service: s, outside, mw: need }: Compared) =>

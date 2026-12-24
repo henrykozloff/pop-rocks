@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 
+from poprocks.plants import MARGIN, RUN_FACTOR
+
 VOLTS = 480
 STEADY = 0.8  # the electrical code keeps a load that runs for hours to 80% of what a breaker is rated for
 FACTOR = 0.9  # power factor: motors and drives pull a little more current than the work they do
@@ -21,6 +23,11 @@ SIZES = (200, 400, 600, 800, 1000, 1200, 1600, 2000, 2500, 3000, 4000)  # what s
 # doesn't look a lot better than one just short of it. Past a million square feet nobody publishes a rule, so Pop Rocks
 # gives each further million one more service of 4,000 amps. (square feet, amps)
 USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000), (1_000_000, 4000), (9_000_000, 36_000))
+
+# Factories were wired for their machines. EIA's 2022 manufacturing survey has all of them together at 932,709 million kWh
+# (table 11.1) over 12,387 million square feet (table 9.1). By the rule Pop Rocks sizes every plant with, that is about
+# 21 watts a square foot, and a factory's guess never falls below it.
+FACTORY_WATTS = 932_709 / 12_387 * 1000 / 8760 * RUN_FACTOR * MARGIN
 
 
 def mw_of(amps: float, volts: float = VOLTS) -> float:
@@ -32,15 +39,18 @@ def amps_for(mw: float, volts: float = VOLTS) -> float:
     return mw / mw_of(1, volts)
 
 
-def usual_all(sqft: np.ndarray) -> np.ndarray:
+def usual_all(sqft: np.ndarray, factory: np.ndarray | bool = False) -> np.ndarray:
     """What buildings of these sizes usually have, in amps, to the nearest hundred."""
-    return np.round(np.interp(sqft, *zip(*USUAL)) / 100) * 100
+    amps = np.interp(sqft, *zip(*USUAL))
+    machines = np.asarray(sqft) * FACTORY_WATTS / 1e6 / mw_of(1)
+    return np.round(np.where(factory, np.maximum(amps, machines), amps) / 100) * 100
 
 
-def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS) -> int:
+def usual_amps(sqft: float, whole: float | None = None, volts: float = VOLTS, factory: bool = False) -> int:
     """The same for one building, or for a tenant who takes only part of the `whole`: their share of its amps.
     What is usual was said for 480 volts, so another voltage gets the amps that bring the same power."""
-    amps = float(usual_all(np.array([whole or sqft]))[0]) * min(1, sqft / (whole or sqft)) * VOLTS / volts
+    whole = whole or sqft
+    amps = float(usual_all(np.array([whole]), factory)[0]) * min(1, sqft / whole) * VOLTS / volts
     step = 100 if amps >= 500 else 10
     return max(10, round(amps / step) * step)
 

@@ -13,7 +13,7 @@ from poprocks import db, energy, ground, layout, listing, power, report, rules, 
 from poprocks.albers import project
 from poprocks.around import Local, around
 from poprocks.atlas import Atlas, miles_between
-from poprocks.buildings import Buildings, as_place, key, title
+from poprocks.buildings import Buildings, as_place, is_factory, key, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
@@ -325,7 +325,7 @@ class Engine:
             "count": count,
             "cell": cell.ravel(),
             "air": g["air"].reshape(-1, 288)[climate],
-            "cap": service.mw_of(1) * service.usual_all(b.sqft),
+            "cap": service.mw_of(1) * service.usual_all(b.sqft, b.factory),
         }
 
     @lru_cache(maxsize=16)
@@ -374,7 +374,7 @@ class Engine:
         if facts["county_key"] is None:
             raise NotCovered("Pop Rocks covers the lower 48 states. This building is outside them.")
         sun, air, *_ = self.climate.at(lon, lat, facts["county_key"])
-        usual = service.usual_amps(sqft, row["sqft"], volts)
+        usual = service.usual_amps(sqft, row["sqft"], volts, is_factory(row))
         has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "usual": usual}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(k, sqft, sun, air, ask_mw(k, sqft), service.mw_of(amps, volts))
@@ -475,7 +475,7 @@ class Engine:
         def runs(r: dict) -> float:
             """The share of its floor that would run on what is usual for its size."""
             sun, air, *_ = self.climate.at(r["lon"], r["lat"], self.atlas.county(r["lon"], r["lat"]))
-            cap = service.mw_of(service.usual_amps(r["sqft"]))
+            cap = service.mw_of(service.usual_amps(r["sqft"], factory=is_factory(r)))
             return energy.running(kind, r["sqft"], sun, air, ask_mw(kind, r["sqft"]), cap)
 
         # A line with more room is no help in a building that would run less of its floor to begin with

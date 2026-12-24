@@ -44,7 +44,7 @@ public data ──> Python build scripts ──> data/app, data/buildings.db, da
                             three.js and React (web/) in the browser or the Mac app
 ```
 
-**What the building has.** No public record lists a building's electrical service, so the app starts from what is usual for its size (about 2,000 amps at 200,000 square feet, 3,000 at 400,000 and 4,000 from 600,000 up, from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with; past a million square feet nobody publishes a rule, so it adds 4,000 amps for each further million). At another voltage it keeps the same power and changes the amps. It says so on the screen, with what half or twice as many amps would mean, and anyone who knows the real number types it in. A tenant who takes only part of a building starts from their share of its amps. A service carries 80% of its rating around the clock, in or out, so roof power it can't send back counts as wasted.
+**What the building has.** No public record lists a building's electrical service, so the app starts from what is usual for its size (about 2,000 amps at 200,000 square feet, 3,000 at 400,000 and 4,000 from 600,000 up, from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with; past a million square feet nobody publishes a rule, so it adds 4,000 amps for each further million). A building marked or named as a factory starts from the average American factory instead, about 21 watts a square foot by EIA's manufacturing survey. At another voltage it keeps the same power and changes the amps. It says so on the screen, with what half or twice as many amps would mean, and anyone who knows the real number types it in. A tenant who takes only part of a building starts from their share of its amps. A service carries 80% of its rating around the clock, in or out, so roof power it can't send back counts as wasted.
 
 **What the automation takes.** For factories, EIA's manufacturing survey has the electricity and the floor space of each industry, and dividing them gives kWh a square foot. The survey counts idle nights and weekends, so an automated plant is planned at twice that average. Battery cells come from what two real plants asked for. Warehouses come from EIA's survey of commercial buildings. Nobody publishes robot warehouses apart from ordinary ones, so those are planned from the busiest quarter of distribution centers.
 
@@ -75,9 +75,9 @@ It is a screen, not a utility study. A likely yes means the wires nearby are the
 | | Buildings | The guess against what it really has |
 | --- | --- | --- |
 | Warehouses | 6 | Four within 12%, and two old or small ones have far less than the guess. The middle one is 5% high |
-| Factories | 5 | Two have 20% to 60% more than the guess. The three biggest have four to seven times it |
+| Factories | 5 | One within 6%, one within 17%. The other three run from half to two and a half times the real number. The middle one is 6% high |
 
-So it is a fair starting point for a warehouse and a poor one for an old factory, which is why the app says a factory's guess is likely low. Eleven buildings is a small sample, and the factories were advertised for their heavy power. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
+So it is a fair starting point, and a single factory can still be far off, which is why the app shows what half and twice as many amps would mean. Neither guess was fitted to these buildings. Eleven buildings is a small sample, and the factories were advertised for their heavy power. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
 
 ## Does the land ranking hold up?
 

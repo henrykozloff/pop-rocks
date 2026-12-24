@@ -21,7 +21,7 @@ off: dict[str, list[float]] = {}
 for r in rows:
     # Bigger ones are sold in MW, so everything is put in amps at 480 volts
     has = float(r["amps"]) * float(r["volts"]) / VOLTS if r["amps"] else float(r["mw"]) * 1e6 / VOLTS / math.sqrt(3)
-    guess = usual_amps(float(r["sqft"]))
+    guess = usual_amps(float(r["sqft"]), factory=r["use"] == "Factory")
     off.setdefault(r["use"], []).append(guess / has)
     print(
         f"{r['city'] + ', ' + r['state'] + ', ' + r['use'].lower():<34}{int(r['sqft']):>12,}{has:>11,.0f}{guess:>8,}{guess / has:>12.0%}"

@@ -326,6 +326,7 @@ def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
 # ---------- a building that already stands ----------
 
 HOSTS = "Hines, on what warehouses were built with"
+MAKERS = "EIA's 2022 manufacturing survey, all industries together"
 
 
 def percent(share: float) -> str:
@@ -334,9 +335,6 @@ def percent(share: float) -> str:
 
 def amps(a: float) -> str:
     return f"{round(a, -1) if a < 1000 else round(a, -2):,.0f} amps"
-
-
-PLANT = re.compile(r"\b(plant|factory|mill|manufactur\w*|assembly|foundry|works)\b", re.I)
 
 
 def building(
@@ -368,6 +366,12 @@ def building(
         known = f"It has {at}"
     elif volts != service.VOLTS:
         known = f"A building this size would need about {at} at {volts:,.0f} volts to match the power it usually has"
+    elif buildings.is_factory(row):
+        known = (
+            f"Factories this size usually have about {at}"
+            if not part
+            else f"Your share of what a factory this size usually has is about {at}"
+        )
     elif row["sqft"] > 1_000_000:
         known = f"No public rule covers a building over a million square feet, so this guesses {'your share at ' if part else ''}about {at}"
     else:
@@ -410,8 +414,8 @@ def building(
             "share": share,
             "helped": helped,
             "says": percent(share),
-            "source": "" if has["known"] else HOSTS,
-            "plant": bool(row["use"] == "Factory" or PLANT.search(row["name"] or "")),
+            "source": "" if has["known"] else MAKERS if buildings.is_factory(row) else HOSTS,
+            "plant": buildings.is_factory(row),
         },
         "answer": {
             "level": "yes" if share > 0.994 else "maybe" if share >= 0.3 else "no",

@@ -1,11 +1,15 @@
 """Real buildings: finding one, and how much of its floor its own power can run."""
 
+import csv
+
 import numpy as np
 import pytest
 
 from poprocks import energy, service
-from poprocks.buildings import Buildings, key, matches
+from poprocks.buildings import Buildings, is_factory, key, matches
+from poprocks.db import ROOT
 from poprocks.plants import KINDS, STORAGE_WATTS, ask_mw
+from poprocks.service import FACTOR, STEADY
 
 AIR = np.full((12, 24), 25.0)
 SUN = np.tile(np.maximum(0, 900 * np.sin((np.arange(24) - 6) / 12 * np.pi)), (12, 1))
@@ -97,3 +101,27 @@ def test_nothing_passes_through_more_than_the_service_carries():
             assert np.abs(case["grid"]).max() <= cap + 0.011
         assert got["cases"]["solar"]["wasted_mwh"] > 0 and got["cases"]["grid"]["wasted_mwh"] == 0
         assert got["starved"] == (amps < 1000)
+
+
+def test_factories_start_from_what_factories_use(known):
+    """The middle one of the real listings is within a quarter of the guess, for warehouses and factories alike."""
+    off = {"Warehouse": [], "Factory": []}
+    for r in csv.DictReader((ROOT / "data" / "truth" / "services.csv").open()):
+        has = float(r["amps"]) if r["amps"] else service.amps_for(1) * STEADY * FACTOR * float(r["mw"])
+        off[r["use"]].append(service.usual_amps(float(r["sqft"]), factory=r["use"] == "Factory") / has)
+    assert all(0.75 < np.median(v) < 1.25 for v in off.values()), off
+    assert 1000 < known.factory.sum() < 1300
+
+
+@pytest.mark.parametrize(
+    "name, use, yes",
+    [
+        ("Benton Foundry, Inc", "Industrial", True),
+        ("", "Factory", True),
+        ("Niles Public Works", "Industrial", False),
+        ("Factory Direct Furniture", "", False),
+        ("The Factory at Franklin", "", False),
+    ],
+)
+def test_what_counts_as_a_factory(name, use, yes):
+    assert is_factory({"name": name, "use": use}) is yes

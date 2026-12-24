@@ -7,6 +7,7 @@ when done, in data/raw/land.
   buildings  the box around every Overture building over about 5,000 square meters  (ODbL)
   outlines   the walls, height, name and use of every Overture building over about 50,000 square feet  (ODbL)
   addresses  the street addresses within about 60 m of one of those, so run it after buildings
+  streets    the named streets around the buildings in data/buildings.db, so run it after build_buildings.py (ODbL)
 
 Usage (from the repo root):  python scripts/data/fetch_land.py            all of them
                              python scripts/data/fetch_land.py cover      just one
@@ -244,6 +245,44 @@ def fetch_addresses():
     print(f"addresses: {rows.num_rows} beside a big building")
 
 
+ROADS = ["motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"]
+
+
+def fetch_streets():
+    """The named streets within about 300 m of a building in data/buildings.db."""
+    import sqlite3
+
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+    import shapely
+
+    step, wide = 0.003, 1_000_003
+    square = lambda x, y: np.floor(x / step).astype(np.int64) * wide + np.floor(y / step).astype(np.int64)
+    spots = sqlite3.connect(ROOT / "data" / "buildings.db").execute("select lon, lat from buildings").fetchall()
+    lon, lat = np.array(spots).T
+    near = np.unique(np.concatenate([square(lon + i * step, lat + j * step) for i in (-1, 0, 1) for j in (-1, 0, 1)]))
+    columns = {"class": pc.field("class"), "name": pc.field("names", "primary"), "geometry": pc.field("geometry")}
+    keep = (pc.field("subtype") == "road") & pc.field("class").isin(ROADS)
+    groups, read = overture("transportation", "segment", keep)
+    print(f"streets: {len(groups)} pieces to read", flush=True)
+
+    def close(group):
+        t = read(group, columns)
+        t = t.filter(pc.is_valid(t["name"]))
+        xy, of = shapely.get_coordinates(
+            shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), return_index=True
+        )
+        spot = square(xy[:, 0], xy[:, 1])
+        hit = near[np.searchsorted(near, spot).clip(0, len(near) - 1)] == spot
+        return t.take(pa.array(np.unique(of[hit])))
+
+    with ThreadPoolExecutor(6) as pool:
+        rows = pa.concat_tables(pool.map(close, groups))
+    pq.write_table(rows, OUT / "ov" / "streets.parquet")
+    print(f"streets: {rows.num_rows} pieces near a building")
+
+
 STEPS = {
     "cover": fetch_cover,
     "height": fetch_height,
@@ -251,6 +290,7 @@ STEPS = {
     "buildings": fetch_buildings,
     "outlines": fetch_outlines,
     "addresses": fetch_addresses,
+    "streets": fetch_streets,
 }
 if __name__ == "__main__":
     for step in sys.argv[1:] or STEPS:

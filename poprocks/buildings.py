@@ -51,6 +51,8 @@ SHORT = {
 }
 
 STREETS = {"st", "ave", "rd", "blvd", "dr", "pkwy", "hwy", "ln", "ct", "pl", "cir", "way", "loop", "trl", "fwy", "expy"}
+FACTORY = re.compile(r"\b(plant|factory|mill|manufactur\w*|assembly|foundry|works)\b", re.I)
+NOT_ONE = re.compile(r"public works|water|waste|sewage|outlet|store|closed|former|abandoned|direct", re.I)
 
 tables = MetaData()
 buildings = Table(
@@ -90,8 +92,10 @@ def unpack(shape: bytes) -> np.ndarray:
 class Buildings:
     def __init__(self, path: Path = BUILDINGS_DB):
         self.engine = open_db(path, tables) if path.exists() else None
-        rows = self._rows(select(buildings.c.lon, buildings.c.lat, buildings.c.sqft).order_by(buildings.c.id))
+        c = buildings.c
+        rows = self._rows(select(c.lon, c.lat, c.sqft, c.use, c.name).order_by(c.id))
         self.lon, self.lat, self.sqft = (np.array([r[k] for r in rows], float) for k in ("lon", "lat", "sqft"))
+        self.factory = np.array([is_factory(r) for r in rows], bool)
 
     def __len__(self):
         return len(self.lon)
@@ -200,6 +204,13 @@ class Buildings:
         ]
         found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
         return [as_place(r, "Closest number, ") for _, r in found[:3]]
+
+
+def is_factory(row: dict) -> bool:
+    """Built to make things, by what the map says it is or by its name. An old mill with shops in it isn't one now."""
+    name = row["name"] or ""
+    works = row["use"] == "Industrial" and FACTORY.search(name) and not NOT_ONE.search(name)
+    return bool(row["use"] == "Factory" or works)
 
 
 def as_place(r: dict, sub: str = "") -> dict:

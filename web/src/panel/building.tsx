@@ -305,7 +305,7 @@ function Amps({ service, onFit }: { service: Service; onFit: (change: Partial<Fi
       ) : (
         <small>
           {service.plant
-            ? "Likely low, because factories are often wired for several times what a warehouse gets. No public record says how much, so type the number off the main switchgear when you have it."
+            ? "This is an average, and factories vary a lot. No public record lists the real number, but it's on the main switchgear, so type it when you have it."
             : "No public record lists this. The number is on the main switchgear, so type the real one when you have it."}
         </small>
       )}

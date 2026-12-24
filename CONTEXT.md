@@ -76,8 +76,8 @@ What each part of the engine decides:
 
 ## Known gaps
 
-- A building's amps are a guess until someone types them. Against 11 listings it is fair for warehouses and far too low for big
-  old factories. More listings in `data/truth/services.csv` would sharpen it.
+- A building's amps are a guess until someone types them. Against 11 listings the middle one is close for warehouses and for
+  factories, but single factories are off by up to two and a half times. More listings in `data/truth/services.csv` would sharpen it.
 - 31% of the buildings have no address on the map, so a search for one lands on its town instead.
 - No public source gives the load of a robot warehouse apart from an ordinary one, or says which buildings are for lease.
 - Spare capacity is published for five utility areas only. PG&E and SDG&E need free accounts the owner has to make.
