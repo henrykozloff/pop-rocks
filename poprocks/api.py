@@ -215,6 +215,14 @@ def create(web: Path = WEB) -> FastAPI:
         """The outlines in view, once the map is close enough to see one."""
         return engine.buildings.in_view(west, south, east, north)
 
+    @app.get("/api/streets")
+    def streets(west: Lon, south: Lat, east: Lon, north: Lat):
+        """The named streets in view, once the map is close enough to read one."""
+        return [
+            {**s, "path": s["path"].round(5).tolist()}
+            for s in engine.streets.within(west, south, east, north, "small" if east - west < 0.14 else "street")
+        ]
+
     @app.get("/api/skyline")
     def skyline(kind: str = plants.DEFAULT_INDOORS):
         """The country's industrial floor, and how much of it could run one kind of automation as it stands."""

@@ -157,10 +157,11 @@ The app ships with its data, so this is only for refreshing it. [data/MANIFEST.m
 ```bash
 pip install -r scripts/data/requirements.txt
 python scripts/data/fetch.py --list       # grid, plants, prices, rail and the rest
-python scripts/data/fetch_land.py         # land cover, terrain, buildings and addresses, about 15 GB
+python scripts/data/fetch_land.py         # land cover, terrain, buildings and streets, about 15 GB
 python scripts/build_land.py              # finds open, flat land near substations
 python scripts/build_sites.py             # measures it and writes data/sites.db
 python scripts/build_buildings.py         # outlines and addresses of big buildings, writes data/buildings.db
+python scripts/build_streets.py           # named streets around them, writes data/app/streets.npz
 python scripts/build_map.py               # packs the map for three.js
 ```
 
@@ -180,7 +181,7 @@ The site model is trained in `training/`: `build_training.py` measures the real 
 
 ## Data
 
-Substations are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and buildings, addresses and land use are from [Overture Maps](https://overturemaps.org/) (both ODbL). Transmission lines are HIFLD's. Power plants, prices and the energy surveys are EIA's. Land cover is [ESA WorldCover 2021](https://esa-worldcover.org/) (CC BY 4.0), terrain is from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on USGS data, and sun and temperature are [NASA POWER](https://power.larc.nasa.gov/)'s. Queues come from Berkeley Lab, rail, freeways and pipelines from the US Department of Transportation, jobs from BLS, flood zones from FEMA, and towns from GeoNames (CC BY 4.0). Spare capacity is from Southern California Edison, Con Edison, National Grid and Rhode Island Energy.
+Substations are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and buildings, streets, addresses and land use are from [Overture Maps](https://overturemaps.org/) (both ODbL). Transmission lines are HIFLD's. Power plants, prices and the energy surveys are EIA's. Land cover is [ESA WorldCover 2021](https://esa-worldcover.org/) (CC BY 4.0), terrain is from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on USGS data, and sun and temperature are [NASA POWER](https://power.larc.nasa.gov/)'s. Queues come from Berkeley Lab, rail, freeways and pipelines from the US Department of Transportation, jobs from BLS, flood zones from FEMA, and towns from GeoNames (CC BY 4.0). Spare capacity is from Southern California Edison, Con Edison, National Grid and Rhode Island Energy.
 
 ## Why "Pop Rocks"?
 

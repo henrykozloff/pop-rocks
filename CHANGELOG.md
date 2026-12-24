@@ -7,6 +7,7 @@
 - The answer is a holographic blueprint on the building's true outline. Light spreads from where the power comes in and stops where it runs out. Play the day, change the month, or switch on roof solar and a battery and watch it reach further
 - When a building falls short, the report says what service to ask for, whether the grid outside looks able to bring it, and which buildings nearby have more room on the grid
 - The map is drawn from scratch in three.js: a skyline of the country's industrial floor from far away, a dot for every building closer in, and real walls at street level
+- Real streets with their names run between the buildings on the map and across the ground under the blueprint, so you can tell where you are
 - Paste a broker's listing into the address box and it finds the building and uses the amps the listing gives
 - Take only part of a building: the answer, the amps and the blueprint all follow the space you would lease
 - Every answer that rests on a guess says what half or twice as many amps would mean

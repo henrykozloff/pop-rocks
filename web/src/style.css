@@ -145,6 +145,18 @@ a,
   background: #3d554a;
 }
 
+.street-names > * {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #5d766b;
+  paint-order: stroke;
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.9);
+}
+.street-names > .main,
+.street-names > .freeway {
+  color: #35503f;
+}
+
 /* Rings, like the screenshot: a solid middle and two soft bands */
 .marker {
   width: 0;

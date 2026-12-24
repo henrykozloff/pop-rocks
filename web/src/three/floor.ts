@@ -3,6 +3,7 @@ import * as api from "../api";
 import type { Outline, Skyline } from "../api";
 import { count, percent } from "../format";
 import { project } from "../geo";
+import { strips, type Road } from "./streets";
 import { calm, clamp, mix } from "./view";
 
 // The country's industrial floor, in three steps on the way down: a column for every square of the map, then a dot
@@ -30,8 +31,10 @@ export class FloorLayer {
   private columns: THREE.InstancedMesh | null = null;
   private dots: { at: Float32Array; geo: THREE.BufferGeometry; mesh: THREE.Points; n: number } | null = null;
   private share: Uint8Array | null = null;
-  private town: { box: number[]; list: (Outline & { ring: number[] })[]; mesh: THREE.Group } | null = null;
+  private town: { box: number[]; list: (Outline & { ring: number[] })[]; roads: Road[]; mesh: THREE.Group } | null =
+    null;
   private asking = 0;
+  onStreets: (roads: Road[]) => void = () => {};
   private kind = "";
   private u = {
     uMix: { value: 1 },
@@ -63,7 +66,7 @@ export class FloorLayer {
     if (this.kind !== kind) return;
     this.share = new Uint8Array(share);
     this.setShares();
-    if (this.town) this.drawTown(this.town.box, this.town.list);
+    if (this.town) this.drawTown(this.town.box, this.town.list, this.town.roads);
   }
 
   // ---------- the country: a column for every square ----------
@@ -195,8 +198,18 @@ export class FloorLayer {
       dx = (e - w) * 0.35,
       dy = (n - s) * 0.35,
       wide = [w - dx, s - dy, e + dx, n + dy];
-    const list = await api.outlines(wide[0], wide[1], wide[2], wide[3]).catch(() => null);
+    const [list, streets] = await Promise.all([
+      api.outlines(wide[0], wide[1], wide[2], wide[3]).catch(() => null),
+      api.streets(wide[0], wide[1], wide[2], wide[3]).catch(() => []),
+    ]);
     if (!list || mine !== this.asking) return;
+    const roads = streets.map((s) => ({
+      ...s,
+      path: s.path.map(([lon, lat]): [number, number] => {
+        const { x, y } = project(lon, lat);
+        return [x, -y];
+      }),
+    }));
     this.drawTown(
       wide,
       list.map((b) => {
@@ -207,10 +220,12 @@ export class FloorLayer {
         }
         return { ...b, ring };
       }),
+      roads,
     );
+    this.onStreets(roads);
   }
 
-  private drawTown(box: number[], list: (Outline & { ring: number[] })[]) {
+  private drawTown(box: number[], list: (Outline & { ring: number[] })[], roads: Road[]) {
     if (this.town) {
       this.root.remove(this.town.mesh);
       this.town.mesh.traverse((o) => {
@@ -262,12 +277,19 @@ export class FloorLayer {
         lines,
         new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8 }),
       );
+    const paving = new THREE.Mesh(
+      strips(roads, 0, 0.001),
+      new THREE.MeshBasicMaterial({ color: "#c4d6cc", side: THREE.DoubleSide, depthWrite: false }),
+    );
+    paving.renderOrder = 1;
+    paving.frustumCulled = false;
+    mesh.add(paving);
     solid.renderOrder = 11;
     rim.renderOrder = 12;
     solid.frustumCulled = rim.frustumCulled = false;
     mesh.add(solid, rim);
     this.root.add(mesh);
-    this.town = { box, list, mesh };
+    this.town = { box, list, roads, mesh };
     this.dirty = true;
   }
 
@@ -376,7 +398,7 @@ export class FloorLayer {
     const u = this.u;
     u.uKm.value = km;
     u.uDpr.value = dpr;
-    u.uNear.value = clamp((860 - across) / 260) * clamp((across - 5) / 6);
+    u.uNear.value = clamp((860 - across) / 260) * (this.town ? clamp((across - 12) / 8) : 1); // outlines take over
     // The columns grow in at the start, and sink away as the dots come out
     const want = clamp((across - 780) / 420),
       was = u.uRise.value;

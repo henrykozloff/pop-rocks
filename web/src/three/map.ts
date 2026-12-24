@@ -7,6 +7,7 @@ import type { Level } from "../api";
 import { PINE, SUN } from "../colors";
 import { project, unproject } from "../geo";
 import { FloorLayer, type Hit } from "./floor";
+import { StreetNames } from "./streets";
 import { calm, clamp, Flight, mix, Pins, pose, type Pose } from "./view";
 
 // The country as a field of dots, darker where the grid is stronger. On top of it stands one of two things: the
@@ -120,6 +121,7 @@ export class MapView {
   } | null = null;
   private markers: Pins;
   private names: Pins;
+  private streets: StreetNames;
   private labels: { el: HTMLElement; x: number; z: number; w: number; pop: number; at: THREE.Vector3 }[] = [];
   private info: Info | null = null;
   private stateLines = new Map<string, THREE.LineSegments>();
@@ -163,6 +165,8 @@ export class MapView {
     this.markers = new Pins(layer("map-markers"));
     this.tip = new Pins(layer("map-tip"));
     this.floor = new FloorLayer(this.scene);
+    this.streets = new StreetNames(layer("street-names"));
+    this.floor.onStreets = (roads) => ((this.dirty = true), this.streets.set(roads));
     pose(this, HOME);
     canvas.addEventListener("pointerleave", () => this.tip.clear());
     canvas.addEventListener("pointerdown", this.press);
@@ -801,6 +805,13 @@ export class MapView {
     this.layNames();
     this.camera.updateMatrixWorld();
     for (const p of [this.names, this.markers, this.stray, this.tip]) p?.place(this.camera, this.size.w, this.size.h);
+    this.streets.place(
+      this.camera,
+      this.size.w,
+      this.size.h,
+      this.size.left,
+      this.floor.shown && !flying && across < ROOFS * 0.8,
+    );
     const near: Near = across < ROOFS ? "roofs" : across < 420 ? "close" : across < 760 ? "dots" : "far";
     if (near !== this.close) this.events.onClose((this.close = near));
     return true;

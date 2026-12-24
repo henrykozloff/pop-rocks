@@ -246,3 +246,9 @@ def test_nearby_buildings_run_at_least_as_much(web):
     mine = web.get("/api/building", params=at).json()["service"]["share"]
     near = web.get("/api/easier", params=at).json()
     assert near and all(b["share"] >= mine - 0.01 for b in near)
+
+
+def test_streets_come_with_the_map_and_the_building(web):
+    box = {"west": -117.56, "south": 34.03, "east": -117.50, "north": 34.07}
+    roads = web.get("/api/streets", params=box).json()
+    assert roads and all(len(r["path"]) > 1 and r["name"] and r["kind"] for r in roads)

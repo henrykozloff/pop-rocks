@@ -31,6 +31,7 @@ so the purpose is ours to keep sharpening. Don't ask him to settle it.
 
 What each part of the engine decides:
 
+- `streets.py`: the named streets around those buildings, for the map and the ground under the blueprint.
 - `buildings.py`: the 228,455 buildings of 50,000 square feet and up, by click, address or name.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power

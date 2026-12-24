@@ -1,3 +1,5 @@
+import type { Road } from "./three/streets";
+
 // Everything the app asks the Python engine for. The shapes match poprocks/report.py and friends.
 
 export type Level = "yes" | "maybe" | "no";
@@ -119,6 +121,7 @@ export type Around = {
   highways: [number, number][][];
   rail: [number, number][][];
   buildings?: { height: number; at: number[] }[]; // the big ones next door
+  streets?: Road[];
   ground: { cells: number; size: number; cover: string; rows: number; height: number[] } | null;
 };
 export type Site = {
@@ -297,6 +300,8 @@ export const easier = (at: { lon: number; lat: number }, kind: string) =>
 export const skyline = (kind: string) => get<Skyline>(`api/skyline?${query({ kind })}`);
 export const outlines = (west: number, south: number, east: number, north: number) =>
   get<Outline[]>(`api/buildings?${query({ west, south, east, north })}`);
+export const streets = (west: number, south: number, east: number, north: number) =>
+  get<Road[]>(`api/streets?${query({ west, south, east, north })}`);
 export const bytes = async (path: string) => {
   const res = await fetch(path);
   if (!res.ok) throw new Error("The map files didn't load. Restart Pop Rocks.");

@@ -18,6 +18,7 @@ from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
 from poprocks.places import Places, closest
+from poprocks.streets import Streets
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, ask_mw
 
 MAX_MW = 2000
@@ -53,6 +54,7 @@ class Engine:
         self.sites = db.load_sites()
         self.by_id = {s["id"]: s for s in self.sites}
         self.places, self.climate, self.land, self.buildings = Places(), Climate(), Land(), Buildings()
+        self.streets = Streets()
         self._lock = threading.Lock()
 
     @cached_property
@@ -81,6 +83,7 @@ class Engine:
             self.climate.zones,
             self.land.file,
             self._words,
+            self.streets.file,
         )
 
     # ---------- the whole list ----------
@@ -433,6 +436,7 @@ class Engine:
                 "around": {
                     **surround,
                     "ground": None,
+                    "streets": self.streets.around(lon, lat),
                     "buildings": [
                         {
                             "height": r["height"] or USUAL_HEIGHT,

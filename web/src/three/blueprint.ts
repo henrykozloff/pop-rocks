@@ -7,6 +7,7 @@ import type { CaseName, Site, Stage } from "../api";
 import { GRID, NIGHT, STORE, SUN } from "../colors";
 import { isDark, mw as mwText } from "../format";
 import { arms, boxes, carts, Flow, floor, roof, shared, slab, walls, type Box, type Lane } from "./holo";
+import { painted, stretches, strips, type Road } from "./streets";
 import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
 
 // One factory on its real piece of land, drawn as light: the wires and substations that are really
@@ -125,6 +126,7 @@ export class BlueprintView {
     grid.rotation.z = (this.turn * Math.PI) / 180; // squared up with the walls
     this.root.add(grid);
     this.addGround(site);
+    this.addStreets(site);
     this.addWires(site);
     this.addBuilding(site, plant);
     this.addYard(site, plant);
@@ -371,6 +373,68 @@ export class BlueprintView {
         }
     }
     return out;
+  }
+
+  // The real streets around a building, with the closest names painted on the ground
+  private addStreets(site: Site) {
+    const roads = site.around.streets ?? [];
+    if (!roads.length) return;
+    // Cut into short pieces, so they can fade out with distance
+    const short: Road[] = roads.map((r) => ({
+      ...r,
+      path: r.path.flatMap(([x, z], i): [number, number][] => {
+        if (!i) return [[x, z]];
+        const [px, pz] = r.path[i - 1],
+          n = Math.ceil(Math.hypot(x - px, z - pz) / 90);
+        return Array.from({ length: n }, (_, k) => [mix(px, x, (k + 1) / n), mix(pz, z, (k + 1) / n)]);
+      }),
+    }));
+    const geo = strips(short, 0.02, 1),
+      at = geo.getAttribute("position"),
+      color = new Float32Array(at.count * 3),
+      night = new THREE.Color(NIGHT),
+      c = new THREE.Color();
+    for (let i = 0; i < at.count; i++)
+      c.set("#12382b")
+        .lerp(night, clamp((Math.hypot(at.getX(i), at.getZ(i)) - 250) / 950))
+        .toArray(color, 3 * i);
+    geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
+    const paving = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    paving.renderOrder = -2;
+    paving.frustumCulled = false;
+    this.root.add(paving);
+
+    const size = Math.max(site.layout.length, site.layout.width),
+      tall = clamp(size * 0.045, 9, 24),
+      named = new Map<string, { far: number; x: number; z: number; ux: number; uz: number }>();
+    for (const { name, a, b, long } of stretches(roads)) {
+      const room = (name.length * tall * 0.42) / long;
+      if (room > 0.95) continue;
+      // The spot on it closest to the building that still leaves room for the whole name
+      const [ux, uz] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long],
+        k = clamp(-(a[0] * ux + a[1] * uz) / long, room / 2, 1 - room / 2),
+        [x, z] = [a[0] + ux * long * k, a[1] + uz * long * k],
+        far = Math.hypot(x, z);
+      if (far < size / 2 + 520 && far < (named.get(name)?.far ?? Infinity)) named.set(name, { far, x, z, ux, uz });
+    }
+    const words: { mesh: THREE.Mesh; turn: number; ux: number; uz: number }[] = [];
+    for (const [name, { x, z, ux, uz }] of [...named].sort((a, b) => a[1].far - b[1].far).slice(0, 9)) {
+      const { mesh } = painted(name, tall, "#b9e6d2", 0.62);
+      mesh.position.set(x, 0.05, z);
+      mesh.renderOrder = -1;
+      this.root.add(mesh);
+      words.push({ mesh, turn: Math.atan2(-uz, ux), ux, uz });
+    }
+    // Whichever way someone walks around the building, the names read the right way up
+    this.ticks.push(() => {
+      for (const { mesh, turn, ux, uz } of words) {
+        const away = (mesh.position.x - this.camera.position.x) * uz - (mesh.position.z - this.camera.position.z) * ux;
+        mesh.rotation.y = away >= 0 ? turn : turn + Math.PI;
+      }
+    });
   }
 
   // What is really there: transmission lines on their towers, substations, freeways and rail
