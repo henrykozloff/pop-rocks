@@ -202,7 +202,7 @@ KINDS = {
 }
 DEFAULT = {"kind": "cells", "sqft": 2_000_000}
 DEFAULT_INDOORS = "robotics"  # what a building that already stands is tried with first
-MIN_SQFT, MAX_SQFT = 50_000, 4_000_000
+MIN_SQFT, MAX_SQFT = 50_000, 8_500_000  # up to the biggest battery plant there is
 
 
 def ask_watts(kind: str) -> float:

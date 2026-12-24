@@ -57,6 +57,7 @@ def test_the_csv_matches_the_list(web):
     picks = web.get("/api/scout").json()["picks"]
     rows = list(csv.DictReader(io.StringIO(web.get("/api/scout.csv").text)))
     assert [r["Place"] for r in rows] == [p["name"] for p in picks]
+    assert all(r["Flood"] and r["Zoning"] for r in rows)
 
 
 def test_saving_and_forgetting(web):

@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from poprocks import db, plants
+from poprocks import db, plants, rules
 from poprocks.atlas import APP_DATA
 from poprocks.engine import Engine, NotCovered
 from poprocks.sources import WAIT
@@ -92,6 +92,10 @@ CSV = {
 }
 
 
+def on_map(told: dict) -> str:
+    return told["verdict"] if told["known"] else "Not checked"  # a blank would read as all clear
+
+
 def as_csv(found: dict) -> str:
     out = io.StringIO()
     w = csv.writer(out)
@@ -103,8 +107,8 @@ def as_csv(found: dict) -> str:
             "rank": i,
             "acres": f"{p['acres']:.0f}{' or more' if p['acres'] >= 350 else ''}",
             "supply_kv": "None close" if p["supply_kv"] is None else p["supply_kv"] or "Not mapped",
-            "flood": p["flood"] or "",
-            "zoning": p["zoning"] or "",
+            "flood": on_map(rules.flood(p["lon"], p["lat"])),
+            "zoning": on_map(rules.zoning(p["lon"], p["lat"], p["state"])),
         }
         w.writerow(
             [
