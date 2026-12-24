@@ -242,7 +242,9 @@ def runs(shape, x: float) -> list[list[float]]:
     return sorted([round(g.bounds[1], 1), round(g.bounds[3], 1)] for g in parts)
 
 
-def fit(kind: str, outline: shapely.Polygon, height: float, neighbors: list, supply, need_mw: float, battery_mwh: float):
+def fit(
+    kind: str, outline: shapely.Polygon, height: float, neighbors: list, supply, need_mw: float, battery_mwh: float
+):
     """A floor plan inside a real building's walls. The walls are real. What stands between them is an example.
     Returns the plan and how far to turn it, with the power yard on the clearer long side."""
     shape, turn = square_up(outline)
@@ -322,7 +324,9 @@ def fit(kind: str, outline: shapely.Polygon, height: float, neighbors: list, sup
     start = [[substation["x"], 3, substation["z"]], [substation["x"], top, back(substation["x"])]]
 
     def run(x: float, y: float) -> list[list[float]]:
-        way = sorted((m for m in mids if min(x, substation["x"]) < m < max(x, substation["x"])), reverse=x < substation["x"])
+        way = sorted(
+            (m for m in mids if min(x, substation["x"]) < m < max(x, substation["x"])), reverse=x < substation["x"]
+        )
         path, last = [list(p) for p in start], start[-1][2]
         path[-1][1] = y
         for m in [*way, x]:
@@ -348,7 +352,9 @@ def fit(kind: str, outline: shapely.Polygon, height: float, neighbors: list, sup
     ends = (round(x0 + 8, 1), round(x1 - 8, 1))
     for x in ends:
         feeds.append({"system": "air", "share": 0.5, "to": "Air handlers", "path": run(x, round(height + 1.5, 1))})
-    feeds.append({"system": "building", "share": 1, "to": "Lights and controls", "path": run(ends[0], round(top - 1.5, 1))})
+    feeds.append(
+        {"system": "building", "share": 1, "to": "Lights and controls", "path": run(ends[0], round(top - 1.5, 1))}
+    )
     n = max(2, int((x1 - x0) // 36))
     roof = [
         [round(x, 1), round(a + (b - a) * f, 1)]

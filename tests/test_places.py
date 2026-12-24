@@ -2,6 +2,8 @@
 
 import pytest
 
+from poprocks.places import Places
+
 
 @pytest.mark.parametrize(
     "typed, label, lat, lon",
@@ -48,3 +50,10 @@ def test_finds_regions(engine):
 def test_states_that_are_not_covered_find_nothing(engine):
     assert engine.places.search("Hawaii") == [] and engine.places.search("alaska") == []
     assert engine.places.search("Hawaiian Gardens")[0]["label"] == "Hawaiian Gardens, CA"
+
+
+def test_an_address_nobody_mapped_leads_to_its_town():
+    places = Places()
+    assert places.town_in("7130 Krick Rd, Walton Hills, OH")[0]["label"] == "Walton Hills, OH"
+    assert places.town_in("1 Nowhere Lane, Dallas, Texas 75201")[0]["label"] == "75201"
+    assert places.town_in("12 Purple Street") == []

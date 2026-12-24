@@ -241,6 +241,8 @@ class Engine:
     def search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
         buildings, places = self.buildings.search(query), self.places.search(query)
+        if query.strip()[:1].isdigit() and not buildings and not places:
+            return self.places.town_in(query)
         return (buildings + places if query.strip()[:1].isdigit() and buildings else places + buildings)[:7]
 
     @cached_property
@@ -249,7 +251,10 @@ class Engine:
         b, g = self.buildings, self.climate.grid
         x, y = project(b.lon, b.lat)
         spot, where, count = np.unique(
-            np.column_stack([np.floor(x / CELL_KM), np.floor(y / CELL_KM)]).astype(int), axis=0, return_inverse=True, return_counts=True
+            np.column_stack([np.floor(x / CELL_KM), np.floor(y / CELL_KM)]).astype(int),
+            axis=0,
+            return_inverse=True,
+            return_counts=True,
         )
         row = np.clip(np.round(b.lat - g["lat0"]), 0, g["rows"] - 1).astype(int)
         col = np.clip(np.round(b.lon - g["lon0"]), 0, g["cols"] - 1).astype(int)
@@ -291,7 +296,11 @@ class Engine:
     def lit(self, kind: str) -> bytes:
         """What share of each building's floor could run, 0 to 255, in the order `dots` answers in."""
         c = self._cells
-        return np.round(255 * energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"])).astype("u1").tobytes()
+        return (
+            np.round(255 * energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"]))
+            .astype("u1")
+            .tobytes()
+        )
 
     @lru_cache(maxsize=64)
     def _building(self, building_id: int, kind: str, mw: float | None, amps: float | None, volts: float) -> dict:

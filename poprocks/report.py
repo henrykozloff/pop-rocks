@@ -326,13 +326,17 @@ def amps(a: float) -> str:
 def gear(a: float) -> str:
     """The service to ask for, in the sizes it is sold in."""
     n, size = service.order(a)
-    return f"{size:,} amps" if n == 1 else f"{n} services of {size:,} amps" if n <= 6 else "its own feed at higher voltage"
+    return (
+        f"{size:,} amps" if n == 1 else f"{n} services of {size:,} amps" if n <= 6 else "its own feed at higher voltage"
+    )
 
 
 PLANT = re.compile(r"\b(plant|factory|mill|manufactur\w*|assembly|foundry|works)\b", re.I)
 
 
-def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others: list, zoning: dict, flood: dict, drawing: dict):
+def building(
+    row: dict, facts: dict, plant: dict, has: dict, plan: dict, others: list, zoning: dict, flood: dict, drawing: dict
+):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
     what someone typed in, or what a building its size usually gets."""
     kind, sqft, mw = plant["kind"], plant["sqft"], plant["mw"]
@@ -348,7 +352,7 @@ def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others:
     one = KINDS[kind]["one"]
     why = f"{known}. {one[0].upper()}{one[1:]} on the whole floor takes about {amps(need)} at {volts:.0f} volts."
     if 0.005 < share <= 0.994:
-        why += " The rest would go on as plain storage."
+        why += " Whatever it can't reach would go on as plain storage."
     return {
         "id": None,
         "lon": row["lon"],
@@ -487,13 +491,25 @@ def outside_rows(facts: dict, mw: float, supply, way, answer) -> list[dict]:
     ]
     skip = {"Would plug in at", "Closest it could plug in", "Backup source"}
     if supply:
-        rows.append(row("Closest substation that suits it", f"{power.fmt_mi(supply['mi'])} {way}", sub_name(supply), tag("substations")))
+        rows.append(
+            row(
+                "Closest substation that suits it",
+                f"{power.fmt_mi(supply['mi'])} {way}",
+                sub_name(supply),
+                tag("substations"),
+            )
+        )
     return rows + [r for r in grid_rows(facts, mw, supply, way, answer["level"]) if r["label"] not in skip]
 
 
 def inside_rows(r: dict, zoning: dict, flood: dict) -> list[dict]:
     out = [
-        row("Footprint", f"{r['sqft']:,} square feet", "Measured from its outline. Upper floors and mezzanines aren't counted.", tag("buildings")),
+        row(
+            "Footprint",
+            f"{r['sqft']:,} square feet",
+            "Measured from its outline. Upper floors and mezzanines aren't counted.",
+            tag("buildings"),
+        ),
         row(
             "Height",
             f"{r['height'] * 3.281:.0f} feet" if r["height"] else "Not mapped",
@@ -503,14 +519,22 @@ def inside_rows(r: dict, zoning: dict, flood: dict) -> list[dict]:
         row("Marked on the map as", r["use"] or "Not marked", "", tag("buildings") if r["use"] else ""),
     ]
     if zoning["known"]:
-        out.append(row("Zoning for a factory", zoning["verdict"], zoning["text"], zoning["source"], flag=not zoning["good"]))
+        out.append(
+            row("Zoning for a factory", zoning["verdict"], zoning["text"], zoning["source"], flag=not zoning["good"])
+        )
     if flood["known"]:
         out.append(row("Flood risk", flood["verdict"], flood["text"], tag("flood"), flag=not flood["good"]))
     return out
 
 
 def questions(r: dict, has: dict, need: float, short: float, mw: float) -> list[str]:
-    ask = [] if has["known"] else ["For the landlord: what are the amps and volts on the main switchgear, and is any of it promised to another tenant?"]
+    ask = (
+        []
+        if has["known"]
+        else [
+            "For the landlord: what are the amps and volts on the main switchgear, and is any of it promised to another tenant?"
+        ]
+    )
     ask.append("For the landlord: what was the highest demand on the last twelve power bills, in kW?")
     if short:
         ask += [

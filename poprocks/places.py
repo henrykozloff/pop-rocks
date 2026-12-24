@@ -146,6 +146,19 @@ class Places:
             ][: limit if county != name else 2]
         return out[:limit]
 
+    def town_in(self, address: str) -> list[dict]:
+        """The town an address is in, for when the building itself isn't on the map: the longest ending that is
+        exactly a ZIP code, or a town with its state."""
+        words = plain(address).split()
+        for i in range(1, len(words)):
+            tail = " ".join(words[i:])
+            name, state = self._split_state(tail)
+            if words[i:] == words[-1:] and tail in self.zips:
+                return self.search(tail)[:1]
+            if state and any(key == name and st == state for key, _, st, *_ in self.towns):
+                return [{**self.search(tail)[0], "sub": "Address not mapped"}]
+        return []
+
     @staticmethod
     def _area(kind: str, label: str, sub: str, states: list[dict]) -> dict:
         boxes = np.array([s["box"] for s in states])

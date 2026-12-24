@@ -23,6 +23,8 @@ for r in rows:
     has = float(r["amps"]) * float(r["volts"]) / VOLTS if r["amps"] else float(r["mw"]) * 1e6 / VOLTS / math.sqrt(3)
     guess = usual_amps(float(r["sqft"]))
     off.setdefault(r["use"], []).append(guess / has)
-    print(f"{r['city'] + ', ' + r['state'] + ', ' + r['use'].lower():<34}{int(r['sqft']):>12,}{has:>11,.0f}{guess:>8,}{guess / has:>12.0%}")
+    print(
+        f"{r['city'] + ', ' + r['state'] + ', ' + r['use'].lower():<34}{int(r['sqft']):>12,}{has:>11,.0f}{guess:>8,}{guess / has:>12.0%}"
+    )
 for use, ratios in off.items():
     print(f"{use}: {len(ratios)} buildings, the guess is {median(ratios):.0%} of what the middle one has")

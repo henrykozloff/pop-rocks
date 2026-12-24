@@ -139,7 +139,10 @@ def rule_at(grid: dict, mw: float) -> tuple[str, str]:
         if mi <= 5 and not strong(grid, mw):
             return "maybe", f"{kv_text(sub)}, a little far for a load this size."
         if strong(grid, mw):
-            return "yes", f"{kv_text(big)}, strong enough for far more. The plant may need its own transformer to step it down."
+            return (
+                "yes",
+                f"{kv_text(big)}, strong enough for far more. The plant may need its own transformer to step it down.",
+            )
         near = subs.get("any")
         if unmapped(near, mw):
             return "maybe", f"A substation is {fmt_mi(near['mi'])} away, but its voltage isn't on the public map."
@@ -154,7 +157,10 @@ def rule_at(grid: dict, mw: float) -> tuple[str, str]:
         if mi <= 2 and grid["gen_mw"] < plants_for(mw):
             return "maybe", f"{kv_text(sub)}, but not enough power is made nearby to be sure of {fmt_mw(mw)}."
         if mi <= 2:
-            return "maybe", f"{kv_text(sub)}, but a load this big wants a second one to lean on, and none is mapped close by."
+            return (
+                "maybe",
+                f"{kv_text(sub)}, but a load this big wants a second one to lean on, and none is mapped close by.",
+            )
         if ehv and ehv["mi"] <= 2:
             return "maybe", f"{line_text(ehv)}, but it would need a new substation to tap it."
         if mi <= 5:

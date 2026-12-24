@@ -162,9 +162,7 @@ class Buildings:
             start = " ".join(words)
             found = [
                 (1, r)
-                for r in self._rows(
-                    select(buildings).where(c.name_key >= start, c.name_key < start + "~").limit(200)
-                )
+                for r in self._rows(select(buildings).where(c.name_key >= start, c.name_key < start + "~").limit(200))
             ]
         found.sort(key=lambda f: (-f[0], -f[1]["sqft"]))
         return [

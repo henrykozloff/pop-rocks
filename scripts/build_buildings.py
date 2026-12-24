@@ -34,7 +34,38 @@ MOST = 6_500_000  # the biggest real one is about 5.9 million, so past this the 
 REACH = 40  # meters from the walls an address may stand
 # Uses nobody would automate a floor in. Anything unmarked stays
 SKIP = {"education", "medical", "religious", "residential", "entertainment", "civic", "military", "transportation"}
-SKIP_CLASS = {"retail", "supermarket", "office", "greenhouse", "stadium", "grandstand", "parking", "hotel", "hospital", "school", "church", "terminal", "train_station", "sports_centre", "sports_hall", "roof", "carport", "apartments", "barn", "cowshed", "stable", "sty", "farm_auxiliary", "farm", "silo", "prison", "transportation", "pavilion", "storage_tank", "bridge_structure"}
+SKIP_CLASS = {
+    "retail",
+    "supermarket",
+    "office",
+    "greenhouse",
+    "stadium",
+    "grandstand",
+    "parking",
+    "hotel",
+    "hospital",
+    "school",
+    "church",
+    "terminal",
+    "train_station",
+    "sports_centre",
+    "sports_hall",
+    "roof",
+    "carport",
+    "apartments",
+    "barn",
+    "cowshed",
+    "stable",
+    "sty",
+    "farm_auxiliary",
+    "farm",
+    "silo",
+    "prison",
+    "transportation",
+    "pavilion",
+    "storage_tank",
+    "bridge_structure",
+}
 SKIP_NAME = re.compile(
     r"\b(school|college|university|church|hospital|medical|apartments?|condo\w*|hotel|casino|resort|arena|stadium|"
     r"coliseum|gym\w*|elementary|academy|jail|prison|correctional|airport|terminal|parking|garage|convention|museum|"
@@ -87,12 +118,15 @@ def main():
         & ~np.isin(cls, list(SKIP_CLASS))
         & ~np.array([bool(n and SKIP_NAME.search(n) and not FREIGHT.search(n)) for n in name])
     )
-    print(f"{(sqft >= LEAST).sum():,} are {LEAST:,} square feet or more, {ok.sum():,} once the schools and such are out")
+    print(
+        f"{(sqft >= LEAST).sum():,} are {LEAST:,} square feet or more, {ok.sum():,} once the schools and such are out"
+    )
 
     # Land the map marks as a school, a park, homes and so on says the same about a building with no label of its own
     use = pq.read_table(RAW / "use.parquet")
-    kinds, zone = np.array([v or "" for v in use["subtype"].to_pylist()], object), shapely.from_wkb(
-        use["geometry"].to_numpy(zero_copy_only=False)
+    kinds, zone = (
+        np.array([v or "" for v in use["subtype"].to_pylist()], object),
+        shapely.from_wkb(use["geometry"].to_numpy(zero_copy_only=False)),
     )
     wrong = shapely.STRtree(zone[np.isin(kinds, [*SKIP, "park", "golf", "recreation", "cemetery"])])
     ids = np.nonzero(ok & (cls == ""))[0]
@@ -100,7 +134,9 @@ def main():
     works = shapely.STRtree(zone[~np.isin(kinds, [*SKIP, "park", "golf", "recreation", "cemetery"])])
     in_works = np.zeros(len(ok), bool)
     in_works[np.unique(works.query(c, predicate="within")[0])] = True
-    states = shapely.union_all([shape(f["geometry"]).buffer(0) for f in json.loads((APP_DATA / "states.json").read_text())["features"]])
+    states = shapely.union_all(
+        [shape(f["geometry"]).buffer(0) for f in json.loads((APP_DATA / "states.json").read_text())["features"]]
+    )
     shapely.prepare(states)
     ok &= shapely.contains_xy(states, lon, lat)
     keep = np.nonzero(ok)[0]
@@ -132,7 +168,10 @@ def main():
 
     with ThreadPoolExecutor(4) as pool:
         found = list(pool.map(look, np.array_split(np.arange(len(flat_xy)), 128)))
-    pairs, far = np.stack([np.concatenate([f[i] for f in found]) for i in (0, 1)]), np.concatenate([f[2] for f in found])
+    pairs, far = (
+        np.stack([np.concatenate([f[i] for f in found]) for i in (0, 1)]),
+        np.concatenate([f[2] for f in found]),
+    )
     print(f"{pairs.shape[1]:,} address points stand at them")
     # A mall can hold hundreds. The closest thirty settle it
     order = np.lexsort((far, pairs[1]))
@@ -158,10 +197,15 @@ def main():
             city = " ".join(w.capitalize() for w in (lv[-1] if len(lv) > 1 else "").split(",")[0].split())
             zip_ = (post[k] or "")[:5]
         label = "" if name[i].lower() in ("warehouse", "building", "yes") else name[i]
-        use_ = USES.get(cls[i]) or ("Industrial" if subtype[i] == "industrial" or in_works[i] else USES.get(subtype[i], ""))
+        use_ = USES.get(cls[i]) or (
+            "Industrial" if subtype[i] == "industrial" or in_works[i] else USES.get(subtype[i], "")
+        )
         rows.append([i, line, city, zip_, label, use_])
     # A state from the county map, and a town where the address has none
-    fips = {f["properties"]["abbr"]: shape(f["geometry"]).buffer(0) for f in json.loads((APP_DATA / "states.json").read_text())["features"]}
+    fips = {
+        f["properties"]["abbr"]: shape(f["geometry"]).buffer(0)
+        for f in json.loads((APP_DATA / "states.json").read_text())["features"]
+    }
     abbr = list(fips)
     hit = shapely.STRtree(list(fips.values())).query(c[keep], "intersects")
     state = np.full(len(keep), "", object)
@@ -169,7 +213,9 @@ def main():
     from scipy.spatial import cKDTree
 
     towns = atlas.towns
-    town = cKDTree(np.column_stack(project(towns["xy"][:, 0], towns["xy"][:, 1]))).query(np.column_stack(project(lon[keep], lat[keep])))[1]
+    town = cKDTree(np.column_stack(project(towns["xy"][:, 0], towns["xy"][:, 1]))).query(
+        np.column_stack(project(lon[keep], lat[keep]))
+    )[1]
     out = []
     for j, (i, line, city, zip_, label, use_) in enumerate(rows):
         city = city or str(towns["name"][town[j]])
