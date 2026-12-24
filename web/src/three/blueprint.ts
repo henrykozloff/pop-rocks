@@ -5,7 +5,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { CaseName, Site, Stage } from "../api";
 import { GRID, NIGHT, STORE, SUN } from "../colors";
-import { mw as mwText } from "../format";
+import { isDark, mw as mwText } from "../format";
 import { arms, boxes, carts, Flow, floor, roof, shared, slab, walls, type Box, type Lane } from "./holo";
 import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
 
@@ -14,6 +14,15 @@ import { calm, clamp, dispose, Flight, mix, Pins, pose } from "./view";
 // Where the grid can't feed it, nothing on the floor lights up. A building that already stands is drawn on its true
 // outline, and its floor is lit only as far from the power room as its electrical service reaches.
 // One unit is a meter: x runs east, z runs south, y is up, and the building stands in the middle.
+
+// Is a point inside a wall given as x, z, x, z
+const within = (p: THREE.Vector3, wall: number[]) => {
+  let inside = false;
+  for (let i = 0, j = wall.length - 2; i < wall.length; j = i, i += 2)
+    if (wall[i + 1] > p.z !== wall[j + 1] > p.z)
+      if (p.x < ((wall[j] - wall[i]) * (p.z - wall[i + 1])) / (wall[j + 1] - wall[i + 1]) + wall[i]) inside = !inside;
+  return inside;
+};
 
 export type Moment = { month: number; hour: number; solar: boolean; battery: boolean };
 export const caseOf = (m: { solar: boolean; battery: boolean }): CaseName =>
@@ -102,7 +111,7 @@ export class BlueprintView {
   open(site: Site, arriving: boolean) {
     this.close();
     this.site = site;
-    this.dead = site.answer.level === "no";
+    this.dead = isDark(site);
     this.line = this.dead ? DARK : LINE;
     this.turn = site.spot.turn; // its power yard faces the substation that would feed it
     this.lift = clamp(Math.min(site.layout.length, site.layout.width) * 0.22, 12, LIFT);
@@ -346,12 +355,12 @@ export class BlueprintView {
     return line;
   }
 
-  private drape(path: [number, number][], y: number) {
+  private drape(path: [number, number][], y: number, step = 160) {
     const out: number[] = [];
     for (let i = 1; i < path.length; i++) {
       const [ax, az] = path[i - 1],
         [bx, bz] = path[i],
-        n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 160));
+        n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
       for (let k = 0; k < n; k++)
         for (const t of [k / n, (k + 1) / n]) {
           const x = mix(ax, bx, t),
@@ -365,6 +374,17 @@ export class BlueprintView {
   // What is really there: transmission lines on their towers, substations, freeways and rail
   private addWires(site: Site) {
     const { lines, subs, highways, rail } = site.around;
+    // Roads and rail end short of the building, so nothing scribbles over it
+    const keep = site.building ? Math.hypot(site.layout.length, site.layout.width) * 0.5 + 30 : 0,
+      clear = (flat: number[]) => {
+        const out: number[] = [];
+        for (let i = 0; i < flat.length; i += 6)
+          if (
+            Math.hypot((flat[i] + flat[i + 3]) / 2 - site.spot.x, (flat[i + 2] + flat[i + 5]) / 2 - site.spot.z) > keep
+          )
+            out.push(...flat.slice(i, i + 6));
+        return out;
+      };
     const towers: number[] = [];
     for (const [low, high, y, w, o] of [
       [-1, 100, 18, 1, 0.3],
@@ -398,19 +418,8 @@ export class BlueprintView {
       }
     }
     this.strokes(towers, "#3f9c78", 1, 0.4);
-    this.strokes(
-      highways.flatMap((p) => this.drape(p, 2)),
-      "#d6e6de",
-      2.4,
-      0.3,
-    );
-    this.strokes(
-      rail.flatMap((p) => this.drape(p, 2)),
-      "#d6e6de",
-      1.4,
-      0.45,
-      true,
-    );
+    this.strokes(clear(highways.flatMap((p) => this.drape(p, 2, 24))), "#d6e6de", 2.4, 0.22);
+    this.strokes(clear(rail.flatMap((p) => this.drape(p, 2, 24))), "#d6e6de", 1.2, 0.3);
     this.root.add(
       boxes(
         subs.flatMap(({ at: [x, z], kv }): Box[] => {
@@ -716,7 +725,7 @@ export class BlueprintView {
     });
     for (const s of stages) {
       const x = (s.x0 + s.x1) / 2;
-      this.addFlow(
+      const drop = this.addFlow(
         plant,
         [
           [x, y, 0],
@@ -728,6 +737,7 @@ export class BlueprintView {
         1.5,
         14,
       );
+      this.ticks.push((m) => (drop.mesh.visible = m.solar));
     }
   }
 
@@ -736,7 +746,7 @@ export class BlueprintView {
     const { energy, layout, mw } = site;
     for (const f of layout.feeds) {
       const k = energy.systems.indexOf(f.system),
-        steady = !site.building || energy.always.includes(f.system),
+        steady = !site.building,
         spots = this.lit[layout.stages.findIndex((s) => s.name === f.to)]?.far;
       // A line to a part of the floor that is dark carries nothing
       const on = () =>
@@ -769,7 +779,7 @@ export class BlueprintView {
       out = this.local(plant, yard.x, 4, yard.z - 90);
     // It leaves the back of the building, then heads for the substation
     const far = s ? Math.hypot(s.x - out.x, s.z - out.z) : 0,
-      bend = s && far > 60 ? new THREE.Vector3(mix(out.x, s.x, 60 / far), 9, mix(out.z, s.z, 60 / far)) : out;
+      bend = s && far > 60 ? this.wayOut(site, plant, out, s) : out;
     out.y = 9;
     const flow = new Flow([bend, out, end], GRID, site.mw * 0.9, { wide: 1.3, gap: 26 });
     this.root.add(flow.mesh);
@@ -795,6 +805,20 @@ export class BlueprintView {
       value.textContent = mwText(Math.abs(v));
       flow.color(back ? SUN : GRID);
     });
+  }
+
+  // Straight for the substation if nothing stands in the way, or else the smallest turn that misses the neighbors
+  private wayOut(site: Site, plant: THREE.Group, from: THREE.Vector3, to: { x: number; z: number }) {
+    const walls = (site.around.buildings ?? []).map((b) => b.at),
+      own = site.layout.outline?.map(([x, z]) => this.local(plant, x, 0, z)).flatMap((p) => [p.x, p.z]),
+      all = own ? [...walls, own] : walls,
+      ahead = Math.atan2(to.z - from.z, to.x - from.x);
+    const go = (a: number, d: number) => new THREE.Vector3(from.x + Math.cos(a) * d, 9, from.z + Math.sin(a) * d);
+    for (const off of [0, 15, -15, 30, -30, 45, -45, 60, -60, 80, -80, 100, -100]) {
+      const a = ahead + (off * Math.PI) / 180;
+      if (![15, 30, 45, 60, 75, 90].some((d) => all.some((w) => within(go(a, d), w)))) return go(a, 75);
+    }
+    return go(ahead, 60);
   }
 
   // The wire that would have to be built, from the substation that is really there to the plant's own yard
@@ -848,7 +872,7 @@ export class BlueprintView {
     wide: number,
     gap: number,
     system = -2,
-  ) {
+  ): Flow {
     const flow = new Flow(
       path.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
       color,
@@ -857,6 +881,7 @@ export class BlueprintView {
     );
     plant.add(flow.mesh);
     this.flows.push({ flow, mw });
+    return flow;
   }
 
   // The sun crosses from east to west over the plant, on the hours it is really up that month

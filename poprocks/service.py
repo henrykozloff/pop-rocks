@@ -1,9 +1,9 @@
 """How much automation a building's own electrical service can run.
 
 A service is sold in amps at a voltage. Nobody publishes what a given building has, so until someone
-types it in the app uses what a building that size usually gets, and says so. Everything the building
-always needs (its air and its lights) is fed first. What is left runs the automation, one piece of the
-floor at a time, and that share of the floor is the answer.
+types it in the app uses what a building that size usually gets, and says so. The whole building
+takes at least what a plain warehouse does. What is left automates the floor one piece at a time, and that
+share of the floor is the answer.
 """
 
 from __future__ import annotations
@@ -46,13 +46,13 @@ def order(amps: float) -> tuple[int, int]:
     return math.ceil(amps / SIZES[-1]), SIZES[-1]
 
 
-def share(always: np.ndarray, floor: np.ndarray, sun: np.ndarray, cap: float, store: float, rate: float, keep: float):
+def share(plain: np.ndarray, floor: np.ndarray, sun: np.ndarray, cap: float, store: float, rate: float, keep: float):
     """The biggest share of the floor, from 0 to 1, that never asks the service for more than `cap`.
 
     All of it is MW by month and hour. `store` is the battery in MWh, `rate` how fast it can work, and
     `keep` what comes back out of what goes in. Tries every whole percent at once."""
     s = np.linspace(0, 1, 101)[:, None, None]
-    net = always + floor * s - sun
+    net = plain + floor * s - sun
     over, under = np.maximum(net - cap, 0), np.minimum(np.maximum(cap - net, 0), rate)
     out, room = over.sum(-1), under.sum(-1) * keep
     fits = (over.max(-1) <= (rate if store else 0) + 1e-9) & (out <= room + 1e-9)

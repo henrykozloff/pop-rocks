@@ -42,3 +42,7 @@ export const tight = (text: string) => text.replace(/(\d) (kW|MW|GW|kV|amps|volt
 
 export const percent = (share: number) =>
   share > 0.994 ? "All" : share < 0.005 ? "None" : `${Math.max(1, Math.round(share * 100))}%`;
+
+// Open land the grid can't feed stays dark. A building that stands always has some power
+export const isDark = (site: { building?: unknown; answer: { level: string } }) =>
+  !site.building && site.answer.level === "no";

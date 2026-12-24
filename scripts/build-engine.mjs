@@ -9,7 +9,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const python = process.env.POP_ROCKS_PYTHON || "python3";
 if (!fs.existsSync(path.join(root, "web", "dist", "index.html"))) throw new Error("Run npm run build first (web/dist is missing)");
 
-const data = ["data/app", "data/markets.json", "data/sites.db", "web/dist"].flatMap((p) => {
+const data = ["data/app", "data/markets.json", "data/sites.db", "data/buildings.db", "web/dist"].flatMap((p) => {
   const inside = fs.statSync(path.join(root, p)).isDirectory() ? p : path.dirname(p);
   return ["--add-data", `${path.join(root, p)}${path.delimiter}${inside}`];
 });

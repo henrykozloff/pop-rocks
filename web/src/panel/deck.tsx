@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Site } from "../api";
-import { hour as hourText, money, MONTHS, mw, percent } from "../format";
+import { hour as hourText, isDark, money, MONTHS, mw, percent } from "../format";
 import { at, caseOf, type Moment } from "../three/blueprint";
 
 // The controls under the blueprint: one day of power, hour by hour. Drag across it to move the time.
@@ -11,7 +11,7 @@ const W = 720,
 
 // One sentence on what the switches just did, in this site's own numbers
 function story(site: Site, name: ReturnType<typeof caseOf>) {
-  if (site.answer.level === "no")
+  if (isDark(site))
     return "The grid here can't feed this plant, so the floor stays dark. The chart shows what it would need.";
   if (site.building) {
     const { cases } = site.energy,
@@ -19,11 +19,13 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
     if (own === "All")
       return `Its own service carries the whole floor, day and night, with ${mw(site.energy.cap_mw! - site.energy.need_mw)} to spare in the hottest hour.`;
     if (name === "grid")
-      return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor runs and the rest stays dark.`;
+      return `The dashed line is the most its service can bring in. Under it, ${own === "None" ? "none" : own} of the floor is automated and the rest stays plain storage.`;
     if (name === "solar")
       return sun === own
         ? "The roof can't light any more of the floor by itself, because the robots work all night."
         : `With the roof, ${sun} of the floor runs instead of ${own}.`;
+    if (both === own)
+      return "The rest of the building already takes all this service can bring, so the roof and a battery can't light more.";
     if (name === "battery") return "A battery alone only moves power around the day, and this load hardly rests.";
     return `Roof and battery together run ${both === "All" ? "all" : both} of the floor instead of ${own}.`;
   }
@@ -54,7 +56,7 @@ function key({ building, around: { lines, highways, rail, ground } }: Site) {
     return "The faint outlines are the real buildings next door. The street lines that feed this one aren't on any public map.";
   if (!lines.length && !highways.length && !rail.length)
     return "No power line, freeway or railroad is mapped within 3 miles of here.";
-  const others = [highways.length && "white ones are freeways", rail.length && "dashed ones are rail"]
+  const others = [highways.length && "thick white ones are freeways", rail.length && "thin white ones are rail"]
     .filter(Boolean)
     .join(" and ");
   const wires = lines.length
@@ -96,7 +98,7 @@ export function Deck({
   }, [playing, onMoment]);
 
   useEffect(() => setNear(true), [site]);
-  const dead = site.answer.level === "no";
+  const dead = isDark(site);
 
   // What each source brings, hour by hour. Anything above the white line is charging the battery or going back to the grid
   const { hours, top } = useMemo(() => {

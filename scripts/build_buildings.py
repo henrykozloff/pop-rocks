@@ -30,6 +30,7 @@ from poprocks.atlas import APP_DATA, Atlas  # noqa: E402
 RAW = ROOT / "data" / "raw" / "land" / "ov"
 SQFT = 10.7639
 LEAST = 50_000
+MOST = 6_500_000  # the biggest real one is about 5.9 million, so past this the outline is something else
 REACH = 40  # meters from the walls an address may stand
 # Uses nobody would automate a floor in. Anything unmarked stays
 SKIP = {"education", "medical", "religious", "residential", "entertainment", "civic", "military", "transportation"}
@@ -81,6 +82,7 @@ def main():
     tall = t["height"].to_numpy(zero_copy_only=False).astype(float)
     ok = (
         (sqft >= LEAST)
+        & (sqft <= MOST)
         & ~np.isin(subtype, list(SKIP))
         & ~np.isin(cls, list(SKIP_CLASS))
         & ~np.array([bool(n and SKIP_NAME.search(n) and not FREIGHT.search(n)) for n in name])

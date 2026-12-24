@@ -1,0 +1,75 @@
+"""Real buildings: finding one, and how much of its floor its own power can run."""
+
+import numpy as np
+import pytest
+
+from poprocks import energy, service
+from poprocks.buildings import Buildings, key, matches
+from poprocks.plants import KINDS, ask_mw
+
+AIR = np.full((12, 24), 25.0)
+SUN = np.tile(np.maximum(0, 900 * np.sin((np.arange(24) - 6) / 12 * np.pi)), (12, 1))
+CORONA = (-117.58144, 33.87937)  # 301 S Lincoln Ave, Corona, California
+
+
+@pytest.fixture(scope="module")
+def known():
+    return Buildings()
+
+
+def test_an_address_reads_the_same_however_it_is_typed():
+    assert key("1200 North Main Street") == key("1200 n. main st")
+    assert matches(["main", "st"], ["n", "main", "st", "dallas", "tx"])
+    assert not matches(["oak", "st", "dallas"], ["n", "main", "st", "dallas", "tx"])  # the street has to be right
+
+
+def test_a_search_and_a_click_find_the_same_building(known):
+    found = known.search("301 S Lincoln Ave Corona")[0]
+    row = known.at(*CORONA)
+    assert (found["lon"], found["lat"]) == (row["lon"], row["lat"]) and row["address"] == "301 S Lincoln Ave"
+    assert known.at(-117.0, 36.5) is None  # Death Valley
+
+
+def test_every_building_is_one_someone_could_automate(known):
+    assert len(known) > 200_000
+    assert 50_000 <= known.sqft.min() and known.sqft.max() < 6_500_000
+
+
+def test_the_outline_is_as_big_as_it_says(known):
+    row = known.at(*CORONA)
+    assert known.outline(row, *CORONA).area * 10.7639 == pytest.approx(row["sqft"], rel=0.05)
+
+
+def run(kind, sqft, amps, helped=False):
+    return energy.running(kind, sqft, SUN, AIR, ask_mw(kind, sqft), service.mw_of(amps), helped)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_more_amps_never_run_less_floor(kind):
+    got = [run(kind, 400_000, a) for a in (600, 1200, 2000, 4000, 40_000)]
+    assert got == sorted(got) and got[-1] == 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_roof_and_a_battery_never_hurt(kind):
+    assert run(kind, 300_000, 2000, True) >= run(kind, 300_000, 2000)
+
+
+def test_the_map_and_the_report_agree():
+    sqft, amps = np.array([60_000, 250_000, 900_000.0]), np.array([1200, 2000, 4000])
+    fast = energy.shares("electronics", sqft, np.zeros(3, int), AIR.reshape(1, -1), service.mw_of(1) * amps)
+    slow = [run("electronics", s, a) for s, a in zip(sqft, amps)]
+    assert np.allclose(fast, slow, atol=0.011)
+
+
+def test_the_day_never_draws_past_the_service():
+    cap = service.mw_of(2000)
+    plan = energy.plan("electronics", 300_000, SUN, AIR, 10, ask_mw("electronics", 300_000), cap)
+    for name, case in plan["cases"].items():
+        assert 0 < case["share"] < 1 and np.max(case["grid"]) <= cap * 1.02, name
+
+
+def test_switchgear_comes_in_the_sizes_it_is_sold_in():
+    assert service.order(1100) == (1, 1200)
+    assert service.order(9000) == (3, 4000)
+    assert service.mw_of(service.amps_for(1.5)) == pytest.approx(1.5)

@@ -13,6 +13,9 @@ from __future__ import annotations
 RUN_FACTOR = 2.0
 # What to ask the utility for: the running load plus a fifth, for the hottest day and motors starting up.
 MARGIN = 1.2
+# What a plain warehouse takes, in running watts a square foot, by the same rule. EIA's Commercial Buildings Energy
+# Consumption Survey for 2018 has warehouses that aren't refrigerated at 5.3 kWh a square foot a year.
+STORAGE_WATTS = 5.3 * 1000 / 8760 * RUN_FACTOR
 # Big factories sit on land about three times their own footprint: yard, docks, storm water, room to grow.
 BUILDING_SHARE = 0.3
 SQFT_PER_ACRE = 43_560
@@ -200,12 +203,6 @@ KINDS = {
 DEFAULT = {"kind": "cells", "sqft": 2_000_000}
 DEFAULT_INDOORS = "robotics"  # what a building that already stands is tried with first
 MIN_SQFT, MAX_SQFT = 50_000, 4_000_000
-
-
-def always_on(kind: str) -> list[str]:
-    """The systems the building needs whether or not the floor is running. A dry room or clean room isn't one:
-    its air is part of making the thing."""
-    return ["building"] if KINDS[kind]["systems"]["air"] != SYSTEMS["air"] else ["air", "building"]
 
 
 def ask_watts(kind: str) -> float:

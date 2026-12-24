@@ -1,9 +1,12 @@
-"""Downloads what scripts/build_land.py reads, for the lower 48. About 14 GB on disk when done, in data/raw/land.
+"""Downloads what scripts/build_land.py and scripts/build_buildings.py read, for the lower 48. About 15 GB on disk
+when done, in data/raw/land.
 
   cover   ESA WorldCover 2021, read at 40 m from its built in overviews    (CC BY 4.0)
   height  Terrain Tiles on AWS, zoom 10, whole meters
   use     Overture Maps land use and airports over about 15 hectares       (ODbL)
   buildings  the box around every Overture building over about 5,000 square meters  (ODbL)
+  outlines   the walls, height, name and use of every Overture building over about 50,000 square feet  (ODbL)
+  addresses  the street addresses within about 60 m of one of those, so run it after buildings
 
 Usage (from the repo root):  python scripts/data/fetch_land.py            all of them
                              python scripts/data/fetch_land.py cover      just one
@@ -151,8 +154,8 @@ def fetch_use():
         print(f"{name}: {rows.num_rows} areas")
 
 
-def fetch_buildings():
-    """The box around every building over about 5,000 square meters, to tell which open land has been built on."""
+def overture(theme: str, kind: str, keep=None):
+    """Everything of one kind in the lower 48, as pieces that can be read side by side."""
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
     import pyarrow.fs as fs
@@ -161,27 +164,94 @@ def fetch_buildings():
     s3 = fs.S3FileSystem(anonymous=True, region="us-west-2", proxy_options=os.environ.get("HTTPS_PROXY"))
     edge = lambda name: pc.field("bbox", name)
     here = (edge("xmin") > -125) & (edge("xmax") < -66.5) & (edge("ymin") > 24.3) & (edge("ymax") < 49.5)
-    big = ((edge("xmax") - edge("xmin")) * (edge("ymax") - edge("ymin"))) > 5e-7
-    edges = {k: edge(k) for k in ("xmin", "ymin", "xmax", "ymax")}
+    here = here if keep is None else here & keep
+    files = ds.dataset(f"{OVERTURE}/theme={theme}/type={kind}/", filesystem=s3).get_fragments(filter=here)
+    with ThreadPoolExecutor(12) as pool:
+        groups = [g for f in pool.map(lambda f: f.split_by_row_group(filter=here), files) for g in f]
 
-    def read(group):
+    def read(group, columns):
         for attempt in range(4):
             try:
-                t = group.to_table(columns=edges, filter=here & big)
-                return np.stack([t[k].to_numpy() for k in edges], 1).astype("f4")
+                return group.to_table(columns=columns, filter=here)
             except OSError:
                 time.sleep(1 + attempt)
         raise SystemExit("Overture stopped answering. Run this step again.")
 
-    files = ds.dataset(f"{OVERTURE}/theme=buildings/type=building/", filesystem=s3).get_fragments(filter=here)
+    return groups, read
+
+
+def big_buildings():
+    """Buildings whose box is over about 5,000 square meters."""
+    import pyarrow.compute as pc
+
+    edge = lambda name: pc.field("bbox", name)
+    return overture("buildings", "building", (edge("xmax") - edge("xmin")) * (edge("ymax") - edge("ymin")) > 5e-7)
+
+
+def fetch_buildings():
+    """The box around every big building, to tell which open land has been built on."""
+    import pyarrow.compute as pc
+
+    edges = {k: pc.field("bbox", k) for k in ("xmin", "ymin", "xmax", "ymax")}
+    groups, read = big_buildings()
     with ThreadPoolExecutor(12) as pool:
-        groups = [g for f in pool.map(lambda f: f.split_by_row_group(filter=here), files) for g in f]
-        boxes = np.concatenate(list(pool.map(read, groups)))
+        tables = pool.map(lambda g: read(g, edges), groups)
+        boxes = np.concatenate([np.stack([t[k].to_numpy() for k in edges], 1).astype("f4") for t in tables])
     np.save(OUT / "ov" / "buildings.npy", boxes)
     print(f"buildings: {len(boxes)} big ones")
 
 
-STEPS = {"cover": fetch_cover, "height": fetch_height, "use": fetch_use, "buildings": fetch_buildings}
+def fetch_outlines():
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    columns = {k: pc.field(k) for k in ("id", "geometry", "subtype", "class", "height", "num_floors")}
+    columns["name"] = pc.field("names", "primary")
+    groups, read = big_buildings()
+    with ThreadPoolExecutor(12) as pool:
+        rows = pa.concat_tables(pool.map(lambda g: read(g, columns), groups))
+    pq.write_table(rows, OUT / "ov" / "outlines.parquet")
+    print(f"outlines: {rows.num_rows} buildings")
+
+
+def fetch_addresses():
+    """There are over 100 million addresses, so only the ones in a small square that a big building touches stay."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    step, wide = 0.0006, 1_000_003
+    square = lambda x, y: (x // step).astype(np.int64) * wide + (y // step).astype(np.int64)
+    near = set()
+    for x0, y0, x1, y1 in np.load(OUT / "ov" / "buildings.npy").astype(float):
+        for i in range(int((x0 - step) // step), int((x1 + step) // step) + 1):
+            for j in range(int((y0 - step) // step), int((y1 + step) // step) + 1):
+                near.add(i * wide + j)
+    near = np.sort(np.fromiter(near, np.int64))
+    columns = {"x": pc.field("bbox", "xmin"), "y": pc.field("bbox", "ymin"), "levels": pc.field("address_levels")}
+    columns |= {k: pc.field(k) for k in ("number", "street", "postcode")}
+    groups, read = overture("addresses", "address", pc.field("country") == "US")
+
+    def close(group):
+        t = read(group, columns)
+        spot = square(t["x"].to_numpy().astype(float), t["y"].to_numpy().astype(float))
+        return t.filter(pa.array(near[np.searchsorted(near, spot).clip(0, len(near) - 1)] == spot))
+
+    with ThreadPoolExecutor(6) as pool:
+        rows = pa.concat_tables(pool.map(close, groups))
+    pq.write_table(rows, OUT / "ov" / "addresses.parquet")
+    print(f"addresses: {rows.num_rows} beside a big building")
+
+
+STEPS = {
+    "cover": fetch_cover,
+    "height": fetch_height,
+    "use": fetch_use,
+    "buildings": fetch_buildings,
+    "outlines": fetch_outlines,
+    "addresses": fetch_addresses,
+}
 if __name__ == "__main__":
     for step in sys.argv[1:] or STEPS:
         STEPS[step]()

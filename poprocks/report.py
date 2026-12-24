@@ -344,6 +344,8 @@ def building(row: dict, facts: dict, plant: dict, has: dict, plan: dict, others:
     known = f"{'It has' if has['known'] else 'Buildings this size usually have about'} {has['amps']:,.0f} amps"
     one = KINDS[kind]["one"]
     why = f"{known}. {one[0].upper()}{one[1:]} on the whole floor takes about {amps(need)} at {volts:.0f} volts."
+    if 0.005 < share <= 0.994:
+        why += " The rest would go on as plain storage."
     return {
         "id": None,
         "lon": row["lon"],
@@ -451,7 +453,12 @@ def fixes(plan: dict, has: dict, need: float, short: float, answer: dict, mw: fl
         {
             "what": "Use the roof and a battery",
             "share": cases["both"]["share"],
-            "text": f"{solar} of solar and a {battery} battery take the floor from {percent(cases['grid']['share'])} to {percent(cases['both']['share'])}, without asking the utility for more.",
+            "text": f"{solar} of solar and a {battery} battery "
+            + (
+                f"take the floor from {percent(cases['grid']['share'])} to {percent(cases['both']['share'])}, without asking the utility for more."
+                if cases["both"]["share"] > cases["grid"]["share"] + 0.005
+                else "don't stretch this service any further."
+            ),
         },
         {
             "what": "Get a bigger service",

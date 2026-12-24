@@ -57,6 +57,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | Land grid | ESA WorldCover 2021, Terrain Tiles, Overture Maps | `scripts/build_land.py` | `land.npz` (9 MB) | Lower 48, half mile cells: share that is open, slope class, and whether it is protected |
 | National sites | The land grid, plus every grid layer above | `scripts/build_sites.py` | `../sites.db` (33 MB) | 9,000 sites in 48 states, each with the land cover and height of the 3.2 mile square around it |
 | Sun and air | NASA POWER hourly climatology | `scripts/build_climate.py` | `climate.json` (2.5 MB) | Lower 48, one point every degree or so, 12 months by 24 hours |
+| Big buildings | Overture Maps buildings, addresses and land use | `scripts/build_buildings.py` | `../buildings.db` (42 MB) | Lower 48, 228,627 buildings of 50,000 square feet and up that could hold automation, 30.3 billion square feet. Schools, stores, offices, homes and the like are left out where the map marks them. 69% have a street address, 76% a height. It is the ground each one covers, so upper floors aren't counted |
 | Clock hours | OpenStreetMap time zone borders | `scripts/build_zones.py` | `zones.json` (0.1 MB) | 3,108 counties. A county split between two zones gets one of them |
 | Map drawing | The layers above, in an equal area projection | `scripts/build_map.py` | `map/` (3.5 MB) | Lower 48 |
 
@@ -98,6 +99,9 @@ All of these can be reached from the cloud without an account.
 | Terrain Tiles, zoom 10, about 110 m a pixel | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/` (page: https://registry.opendata.aws/terrain-tiles/) | PNG tiles | USGS 3DEP and others | Public domain in the US |
 | Overture Maps land use and airports, areas of about 15 hectares and up | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=base/` | GeoParquet | December 16, 2026 release | ODbL |
 | Overture Maps buildings of about 5,000 square meters and up, to drop land that has been built on since 2021 | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=buildings/` | GeoParquet | December 16, 2026 release | ODbL |
+| Overture Maps building outlines, heights and names, buildings of about 50,000 square feet and up | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=buildings/` | GeoParquet | December 16, 2026 release | ODbL |
+| Overture Maps street addresses beside those buildings | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=addresses/` (from the National Address Database and OpenAddresses) | GeoParquet | December 16, 2026 release | Mostly public domain, each source listed by Overture |
+| EIA Commercial Buildings Energy Consumption Survey: electricity a square foot in warehouses that aren't refrigerated | https://www.eia.gov/consumption/commercial/data/2018/ | Table, typed into `poprocks/plants.py` | 2018 | Public domain |
 | Time zone borders from OpenStreetMap, inside the `timezonefinder` package | https://github.com/jannikmi/timezonefinder | Python package | 2026 | ODbL |
 | NASA POWER hourly climatology: sunlight on flat ground and air temperature | `s3://nasa-power` (page: https://power.larc.nasa.gov/) | Zarr | 2001 to 2020 averages | Public domain |
 | EIA Manufacturing Energy Consumption Survey: electricity by industry and end use (table 5.3) and floor space (table 9.1) | https://www.eia.gov/consumption/manufacturing/data/2022/ | Tables, typed into `poprocks/plants.py` | 2022 | Public domain |

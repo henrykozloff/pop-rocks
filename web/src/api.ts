@@ -69,7 +69,6 @@ export type Energy = {
   peak_mw: number;
   need_mw: number;
   cap_mw: number | null; // the most its service can carry
-  always: string[]; // the systems that run whether or not the floor does
   systems: string[];
   names: Record<string, string>;
   load: number[][][];

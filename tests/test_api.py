@@ -104,3 +104,24 @@ def test_a_saved_site_that_left_the_list_still_opens(web):
 
 def test_other_sites_cannot_reach_in(web):
     assert web.get("/api/start", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_a_building_reports_in_full(web):
+    spot = {"lon": -117.58144, "lat": 33.87937, "kind": "electronics"}
+    site = web.get("/api/building", params=spot).json()
+    assert site["name"] == "301 S Lincoln Ave" and not site["service"]["known"]
+    assert len(site["layout"]["outline"]) > 4 and site["around"]["buildings"]
+    typed = web.get("/api/building", params={**spot, "amps": 4000}).json()
+    assert typed["service"]["known"] and typed["service"]["share"] >= site["service"]["share"]
+    assert "NaN" not in json.dumps(site)
+
+
+def test_a_field_is_not_a_building(web):
+    assert web.get("/api/building", params={"lon": -117.0, "lat": 36.5}).status_code == 404
+
+
+def test_the_map_of_floor_adds_up(web):
+    sky = web.get("/api/skyline", params={"kind": "robotics"}).json()
+    assert sum(sky["lit"]) == pytest.approx(sky["share"] * sum(sky["floor"]), rel=0.01)
+    lit = web.get("/api/lit.bin", params={"kind": "robotics"}).content
+    assert len(lit) == sum(sky["count"])

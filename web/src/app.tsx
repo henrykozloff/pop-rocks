@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type { Ask, Check, Fit, Found, Place, Saved, Site, Skyline, Spot, Start } from "./api";
-import { count } from "./format";
+import { count, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { BuildingReport } from "./panel/building";
 import { Deck } from "./panel/deck";
@@ -342,8 +342,7 @@ export function App() {
   useEffect(() => void stage.current?.map.follow(clicked ? card.current : null, clicked ?? undefined), [clicked]);
   // A plant with no power has no use for a roof full of panels either, so its chart shows the bare need
   const shown = useMemo(
-    () =>
-      page.view === "site" && page.site.answer.level === "no" ? { ...moment, solar: false, battery: false } : moment,
+    () => (page.view === "site" && isDark(page.site) ? { ...moment, solar: false, battery: false } : moment),
     [page, moment],
   );
   useEffect(() => void stage.current?.plan.set(shown), [shown]);
