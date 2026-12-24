@@ -124,6 +124,75 @@ All of these can be reached from the cloud without an account.
 NLCD, the USGS land cover map, was the first choice but its server can't be reached from the cloud.
 WorldCover misses small wetlands and says nothing about soil, and the app says so.
 
+## Metered buildings (added December 24, 2026)
+
+What real buildings draw, to hold the app's estimates against. Script: `meters`, then
+`scripts/build_meters.py`. `scripts/benchmark_meters.py` prints the comparison.
+
+| Source | URL | Coverage | Date | Terms |
+| --- | --- | --- | --- | --- |
+| California Energy Commission, building energy benchmarking (AB 802) | https://www.energy.ca.gov/sites/default/files/2026-09/2025_Download_ADA.xlsx | Excel. California, 50,000 square feet and up, 4,711 kept | 2025 | None stated |
+| Seattle, building energy benchmarking | https://cos-data.seattle.gov/resource/teqw-tu6e.csv | CSV. 82 kept | The newest year each building filed, 2022 on | Public domain |
+| New York City, Local Law 84 | https://data.cityofnewyork.us/resource/5zyy-y8am.csv | CSV. 572 kept | 2022 to 2025 | None stated |
+| Denver, building energy benchmarking | `https://www.arcgis.com/sharing/rest/content/items/<id>/data`, the ids are in the script | Excel, one file a year. 349 kept | 2023 to 2025 | As is |
+| Philadelphia, building energy benchmarking | https://hub.arcgis.com/api/v3/datasets/236455b7f9e94603a1e2466d4e5b82e3_0/downloads/data | CSV. 126 kept | 2024 | As is |
+| Department of Energy, Industrial Training and Assessment Centers database | https://itac.university/storage/ITAC_Database.zip | Excel. Visits by engineers to factories and warehouses, no names. 6,441 kept, 5,493 with the peak they are billed for | 2010 on | None stated |
+| EIA, Commercial Buildings Energy Consumption Survey, one row a building | https://www.eia.gov/consumption/commercial/data/2018/xls/cbecs2018_final_public.csv, and the 1986 to 1995 files listed in the script | CSV and text. 1,045 warehouses kept, no places. 452 say what the year's highest peak was | 2018, 1995, 1992, 1989 and 1986 | Public domain |
+| 17 warehouses known to run on robots, cranes or shuttles, and what each one's meter says | Each row of `data/truth/robot_warehouses.csv` names the page about its robots and the one with its power | Typed by hand, with the exact words kept. Most of the meters are in California's file, and the rest are from New York City, Massachusetts, Tallahassee's bond report and a newspaper's records request in Washington | 2025, and 2022 for Staten Island | Quoted |
+
+What comes out, all in git:
+
+- `data/clean/metered_buildings.csv`: 5,840 warehouses and factories. 4,346 are matched to a building in the app, by
+  address and coordinates together, or by one of them when the size agrees or nothing speaks against it. Checked
+  against county address points and city building records, about 1 match in 100 is the wrong roof. In New York City it
+  is 1 in 10.
+- `data/clean/metered_plants.csv`: 6,441 visits to factories and warehouses, by industry code.
+- `data/clean/metered_survey.csv`: 1,045 warehouses from the national survey.
+- `data/truth/robot_warehouses.csv`: 9 robot warehouses, 7 with robots in one part, and 1 cold store. `sqft` is the roof,
+  the size the app knows. `floors_sqft` is every level together, where somebody published it.
+
+Read them with these in mind:
+
+- A meter says what a building draws, not how big its electrical service is.
+- The size is the one on the owner's report. Some owners leave out the upper floors of a robot warehouse.
+- California doesn't check that a report has every meter in the building, so its lowest figures may be part of one.
+- California and Seattle let factories off reporting, so a "Factory" there is one that reported anyway.
+- The Department of Energy only visits small and middle sized plants. Nearly all pay between $100,000 and $3.5 million
+  a year for energy.
+- Its peak is a typical month's. EIA's is the highest of the year.
+- EIA stopped asking for the peak after 1995, so those buildings had older lights and no robots.
+- Left out: anything the owner estimated, buildings with less than a year on the meter where the file says so, and
+  figures that can't be right (under 0.25 kWh a square foot, over 100 in a warehouse, over 1,000 in a factory). Also
+  buildings a newer report calls something else, and New York City's "maximum demand", which the city says is the
+  highest of any one meter and not the building's peak.
+
+What it says about the app's estimates (December 24, 2026):
+
+| Kind | Real, all electricity over all floor | The middle one | The app |
+| --- | --- | --- | --- |
+| Ordinary warehouse, kWh a square foot a year | 3.5 to 5.3 by place, 5.7 in the survey | 2.0 to 4.2, 3.4 in the survey | 5.3 |
+| Cold storage | 14.5 to 24.7 | 14.7 to 24.2 | 29.6 |
+| Robots and machinery | 24.3 | 17.4 | 22.0 |
+| Vehicles and parts | 36.5 | 28.4 | 33.7 |
+| Metal parts | 28.6 | 20.4 | 23.8 |
+| Electronics assembly | 28.9 | 25.9 | 40.7 |
+| Food | 49.0 | 52.8 | 77.9 |
+| Robot warehouse, for each square foot of roof | 29.1 | 28.3 | 7.8 |
+| Robot warehouse, for each square foot on every floor | 9.8 | 8.6 | 7.8 |
+
+The robot warehouses are nine, and eight of them are Amazon's with robots on several floors. The app only knows the roof.
+
+Looked at and not used:
+
+- Massachusetts (Large Building Energy Reporting): 1,172 rows, but many show one meter of several, and some sizes are
+  a tenth of the real building.
+- Minnesota, Columbus and Miami only show electricity on maps run by a company whose terms bar automated copying. Ask
+  the state and the cities for the files instead. Minnesota's law calls the data public.
+- Four more warehouses that looked like robots but have no page saying so about that building: Amazon in Beaumont,
+  Nordstrom in Riverside, Albertsons in Brea and Amazon's sorting center in Tracy, where the robots carry parcels.
+- San Jose, Washington DC, Boston and Montgomery County have 20 to 72 such buildings each. Good for a later round.
+- EnerNOC's open data is for non-commercial use, and the same curve is filed under a mall and under factories.
+
 ## Utility load capacity (the part that matters most)
 
 Load capacity means MW of new load a stretch of line can take without upgrades. That is the
