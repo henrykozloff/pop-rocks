@@ -11,6 +11,7 @@ import json
 import math
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -104,16 +105,19 @@ class Lines:
 
     def __init__(self, parts: list[np.ndarray]):
         self.parts = parts
-        self.bbox = np.asarray([[*p.min(0), *p.max(0)] for p in parts])
+        xy, at = np.concatenate(parts), np.cumsum([0, *map(len, parts[:-1])])
+        self.bbox = np.hstack([np.minimum.reduceat(xy, at), np.maximum.reduceat(xy, at)])
 
     def nearest(self, lon: float, lat: float) -> Hit:
         kx = math.cos(math.radians(lat))
         dx = np.maximum.reduce([self.bbox[:, 0] - lon, np.zeros(len(self.bbox)), lon - self.bbox[:, 2]]) * kx
         dy = np.maximum.reduce([self.bbox[:, 1] - lat, np.zeros(len(self.bbox)), lat - self.bbox[:, 3]])
         lower = np.hypot(dx, dy) * MI_PER_DEG
-        # Boxes in order of how close they could possibly be. Stop once none can beat the best line.
-        best = Hit(math.inf, lon, lat, -1)
-        for i in np.argsort(lower):
+        # The closest box gives a first answer, and then only the boxes that could still beat it are worth a look
+        i = int(lower.argmin())
+        best = self._along(self.parts[i], lon, lat, kx, i)
+        near = np.nonzero(lower <= best.mi)[0]
+        for i in near[lower[near].argsort()]:
             if lower[i] > best.mi:
                 break
             hit = self._along(self.parts[i], lon, lat, kx, int(i))
@@ -141,16 +145,10 @@ def _deltas(d) -> np.ndarray:
     return np.cumsum(np.asarray(d, dtype=np.int64).reshape(-1, 2), axis=0) / 1e4
 
 
-def _chain(chain) -> list[np.ndarray]:
+def _chain(pieces) -> list[np.ndarray]:
     """Lines stored as one delta chain: each piece starts from the last point of the piece before."""
-    parts, at = [], np.zeros(2, dtype=np.int64)
-    for piece in chain:
-        a = np.asarray(piece, dtype=np.int64).reshape(-1, 2)
-        a[0] += at
-        xy = np.cumsum(a, axis=0)
-        at = xy[-1]
-        parts.append(xy / 1e4)
-    return parts
+    xy = np.fromiter(chain.from_iterable(pieces), np.int64).reshape(-1, 2).cumsum(0) / 1e4
+    return np.split(xy, np.cumsum([len(piece) // 2 for piece in pieces[:-1]]))
 
 
 def _group_of(runs) -> np.ndarray:
@@ -455,11 +453,10 @@ class Atlas:
 
 def _county_keys(counties: list[dict], shapes: list) -> list[str]:
     """ "Dallas|TX". Where a city stands apart from the county of the same name, the small one is the city."""
-    keys = [f"{f['properties']['name']}|{f['properties']['state']}" for f in counties]
-    for i, key in enumerate(keys):
-        if any(k == key and shapes[j].area > shapes[i].area for j, k in enumerate(keys) if j != i):
-            keys[i] = key.replace("|", " city|")
-    return keys
+    keys, biggest = [f"{f['properties']['name']}|{f['properties']['state']}" for f in counties], {}
+    for key, s in zip(keys, shapes):
+        biggest[key] = max(biggest.get(key, 0), s.area)
+    return [key if s.area == biggest[key] else key.replace("|", " city|") for key, s in zip(keys, shapes)]
 
 
 def rule_score(f: dict) -> float:

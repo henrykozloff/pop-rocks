@@ -22,6 +22,26 @@ NICKNAMES = {"new york": "new york city", "salt lake": "salt lake city"}
 # What can follow it all: the last four of a ZIP code, and the country in an address copied off a map
 ENDS = re.compile(r"(?:-\d{4})?(?:[,\s]+(?:USA?|U\.S\.A?\.?|United States))?\s*$", re.I)
 
+# Places outside the lower 48 share names with towns inside: Hamilton, ON and Hamilton, OH. A code comes after a comma
+# and ends something, and a name also counts at the very end, which leaves out "100 Alaska Ave"
+CODES = "AK|HI|PR|GU|VI|AB|BC|MB|NB|NL|NS|ON|QC|SK"
+NAMES = (
+    "Alaska|Hawaii|Puerto Rico|Guam|Alberta|British Columbia|Manitoba|Nova Scotia|Quebec|Saskatchewan|(?<!la )Canada"
+)
+POST = r"[A-Z]\d[A-Z] ?\d[A-Z]\d"  # a Canadian postal code
+ABROAD = re.compile(
+    rf"(?:^|, ?)(?:{CODES}|{NAMES})\b\.? ?(?=$|[,;:|)–-]|{POST})"
+    rf"|\b(?:AK 99[5-9]|HI 96[78]|PR 00[679]|(?:{CODES}) {POST})"
+    rf"|\b(?:{NAMES})(?: \d{{5}})?$| (?:AK|HI)$",
+    re.I,
+)
+
+
+def abroad(words: str) -> bool:
+    """Whether a place is one Pop Rocks doesn't cover."""
+    return bool(ABROAD.search(words.strip()))
+
+
 REGIONS = {
     "Southeast": ["AL", "FL", "GA", "KY", "MS", "NC", "SC", "TN", "VA", "WV"],
     "Midwest": ["IA", "IL", "IN", "MI", "MN", "MO", "OH", "WI"],
@@ -146,9 +166,9 @@ class Places:
             return [
                 {"kind": "spot", "label": f"{c[1]:.4f}, {c[0]:.4f}", "sub": "Coordinates", "lon": c[0], "lat": c[1]}
             ]
+        if abroad(query):
+            return []  # and Hawaiian Gardens in California isn't what they meant
         q = plain(query)
-        if q in ("alaska", "ak", "hawaii", "hi", "puerto rico", "pr"):
-            return []  # not covered, and Hawaiian Gardens in California isn't what they meant
         if re.fullmatch(r"\d{3,5}", q):
             hits = [k for k in self.zips if k.startswith(q)][:limit]
             return [

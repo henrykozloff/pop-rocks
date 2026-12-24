@@ -88,11 +88,11 @@ def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_
     rated.sort(key=lambda r: r.pop("order"))
     return {
         "fit": len(ids),
-        "does": int((says < 2).sum()),
-        "filed": int(((says < 2) & filed).sum()),
-        "just": int((says == 1).sum()),
-        "lease": int((says == 2).sum()),
-        "free": int(((says < 2) & ~working).sum()),  # the ones that aren't clearly someone's working plant
+        "does": int(((says < 2) & ~poor).sum()),
+        "filed": int(((says < 2) & ~poor & filed).sum()),
+        "just": int(((says == 1) & ~poor).sum()),
+        "lease": int(((says == 2) & ~poor).sum()),
+        "poor": int(((says < 2) & poor).sum()),  # these run it too, but come last or not at all
         "picks": rated,
     }
 

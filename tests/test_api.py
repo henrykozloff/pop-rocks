@@ -37,7 +37,7 @@ def test_a_listed_site_reports_in_full(web):
     assert "NaN" not in text and "null null" not in text
     for group in site["groups"]:
         for row in group["rows"]:
-            assert row["source"] or row["value"] == "Not published", row
+            assert row["source"] or row["value"] == "Not in our data", row
 
 
 def test_any_spot_in_the_country_can_be_checked(web):
@@ -167,6 +167,29 @@ def test_other_sites_cannot_reach_in(web):
     assert web.get("/api/start", headers={"host": "evil.example"}).status_code == 400
 
 
+def test_only_the_app_itself_gets_answers(web):
+    """Another web page can link to a building, and can't read what is saved or show the app inside itself."""
+    other = {"sec-fetch-site": "cross-site"}
+    assert web.get("/api/saved", headers={**other, "sec-fetch-dest": "empty"}).status_code == 403
+    assert web.get("/api/start", headers={**other, "sec-fetch-dest": "document"}).status_code == 200
+    assert web.get("/api/start").headers["cache-control"] == "no-cache"
+
+
+def test_an_even_share_of_typed_amps_says_so_all_the_way_down(web):
+    """Someone knows what the whole building has and takes a part of it. It once broke the page."""
+    spot = {"lon": -117.28062, "lat": 33.90403, "space": 100_000, "main": 1200}
+    for kind in ("warehouse", "food"):
+        page = web.get("/api/building", params={**spot, "kind": kind}).json()
+        has = page["service"]
+        assert has["by"] == "share" and has["amps"] < 1200 and "lease" in has["note"]
+
+
+@pytest.mark.parametrize("q", ["91-110 Hanua St, Kapolei, HI 96707", "200 Bay Street, Toronto, ON", "Anchorage, AK"])
+def test_places_outside_the_lower_48_say_so(web, q):
+    said = web.get("/api/search", params={"q": q})
+    assert "lower 48" in said.json()["detail"], said.json()
+
+
 def test_a_building_reports_in_full(web):
     spot = {"lon": -117.58144, "lat": 33.87937, "kind": "electronics"}
     site = web.get("/api/building", params=spot).json()
@@ -264,7 +287,12 @@ def test_an_address_in_another_town_is_not_the_one(web, typed, first):
 
 def test_the_closest_numbers_are_in_the_town_that_was_typed(web):
     found = web.get("/api/search", params={"q": "500 Industrial Blvd, Austin, TX"}).json()
-    assert found and all(p["label"].endswith("Austin, TX") and "Closest number" in p["sub"] for p in found)
+    assert found and all(p["label"].endswith("Austin, TX") for p in found)
+    # None of them is the one that was typed, so each is asked about, and the town is there for when it is none of them
+    assert all(
+        "Closest number" in p["sub"] and p["maybe"] for p in found if p["kind"] == "building" and p["sub"][0] == "C"
+    )
+    assert found[0]["sub"].startswith("Closest number") and found[-1]["kind"] == "town"
 
 
 def test_a_building_filed_under_the_next_town_is_offered_after_the_town(web):

@@ -18,7 +18,7 @@ from poprocks.around import M_PER_MI, Local
 from poprocks.atlas import miles_between
 from poprocks.buildings import NEXT_TOWN, SHORT, SIDES, STREETS, Buildings, as_place, buildings, clash, key
 from poprocks.names import STATES
-from poprocks.places import Places, plain
+from poprocks.places import Places, abroad, plain
 from poprocks.streets import Streets
 
 TOWN_MI = 15  # how far from the middle of town a listed building may stand
@@ -135,6 +135,8 @@ class Placing:
         """The place some words start with, like "Ontario, CA 91761, 2,000 amps": its `state` and `zip` when they say,
         and `spots`, the towns it could be. A town is never looked for in another state than the one that was typed."""
         words = re.sub(r"\s*,\s*(?!\d)", ", ", " ".join(re.sub(r"[()]", " ", words).split()))[:90]
+        if abroad(words):  # Hamilton, ON isn't Hamilton, OH
+            return {"state": "--", "zip": "", "city": "", "spots": []}
         state = state_in(words)
         code = next((m for m in ZIP.finditer(words) if m[1] in self.places.zips), None)
         ends = [m.start() for m in (state, code) if m and m.start()]
@@ -260,8 +262,9 @@ class Placing:
         found = self.b.search(street, lambda r: self.stands(r, place), place["state"])
         if not found and not place["state"]:  # "100 Old Columbus" can be a street that is still being typed
             return self.b.search(query)
-        elsewhere = found and found[0]["sub"].startswith(NEXT_TOWN)
-        return [*(self.places.town_in(query) if elsewhere else []), *found]
+        if found and found[0]["sub"].startswith(NEXT_TOWN):  # likely the one, but it says another town, so ask
+            return [*self.places.town_in(query), *({**f, "maybe": True} for f in found)]
+        return found
 
     def on_street(self, query: str, limit: int = 5) -> list[dict]:
         """A third of the buildings have no address of their own, only a street. So when a number isn't on the map, it

@@ -14,7 +14,6 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -42,7 +41,9 @@ Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
 
 def known(kind: str) -> str:
     if kind not in plants.KINDS:
-        raise HTTPException(422, f"Pop Rocks doesn't know a plant called {kind}. It knows {', '.join(plants.KINDS)}.")
+        raise HTTPException(
+            422, f"Pop Rocks doesn't know a plant called {whole(kind)}. It knows {', '.join(plants.KINDS)}."
+        )
     return kind
 
 
@@ -164,9 +165,10 @@ FOUND_CSV = {
 
 FROM = {
     "typed": "Your list",
+    "share": "Even share of the amps in your list",
     "permit": "A city permit",
     "listing": "Its own listing",
-    "meter": "The least its meter proves",
+    "meter": "What its meter points to",
     "size": "Guessed from its size",
 }
 
@@ -304,7 +306,7 @@ def found_csv(found: dict) -> str:
             "marked": p["use"] or "Not marked",
             "told": SAYS[p["says"]],
             "from": FROM[p["by"]],
-            "spare": "Not published" if p["spare"] is None else p["spare"],
+            "spare": "Not in our data" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
         day = [by_then(p["day"])] if p["day"] else []
@@ -341,9 +343,19 @@ def create(web: Path = WEB) -> FastAPI:
         yield
 
     app = FastAPI(title="Pop Rocks", lifespan=life)
-    app.add_middleware(GZipMiddleware, minimum_size=2000)
     # Only this computer may ask, so a web page can't reach in under another name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.middleware("http")
+    async def at_the_door(request: Request, go_on):
+        """Another web page may link to the app, but not send it anything or show it inside itself. And what is sent
+        back is checked again the next time, so an update never runs with the old version's pages."""
+        head = request.headers
+        if head.get("sec-fetch-site") == "cross-site" and head.get("sec-fetch-dest") != "document":
+            return JSONResponse({"detail": "Only Pop Rocks itself may ask."}, 403)
+        answer = await go_on(request)
+        answer.headers.setdefault("Cache-Control", "no-cache")
+        return answer
 
     # These three were written for the person. Anything else goes to the log, and they get one plain sentence
     say = lambda code: lambda _request, e: JSONResponse({"detail": str(e)}, code)
@@ -389,8 +401,8 @@ def create(web: Path = WEB) -> FastAPI:
     @app.get("/api/scout.csv")
     def scout_csv(plan: PlanQ, where: WhereQ):
         found = scout(plan, where)
-        name = f"pop-rocks-{found['kind']}-{found['mw']:g}-mw{'-' + where.states.lower().replace(',', '-') if where.states else ''}.csv"
-        return download(as_csv(found), name)
+        places = re.sub(r"[^a-z]+", "-", f"-{where.states or ''}".lower()).rstrip("-")
+        return download(as_csv(found), f"pop-rocks-{found['kind']}-{found['mw']:g}-mw{places}.csv")
 
     @app.get("/api/site")
     def site(plan: PlanQ, id: Id | None = None, lon: Lon | None = None, lat: Lat | None = None):

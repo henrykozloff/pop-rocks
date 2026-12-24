@@ -19,7 +19,7 @@ from poprocks.buildings import Buildings, as_place, is_factory, key, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
-from poprocks.places import Places, closest, plain
+from poprocks.places import Places, abroad, closest, plain
 from poprocks.names import STATES
 from poprocks.placing import Placing, core, halves
 from poprocks.records import Records
@@ -259,7 +259,7 @@ class Engine:
         """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
         own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
         if not roster.is_one(text):
-            return {"amps": None, "volts": None, "quote": "", "by": "list", "buildings": []}
+            return {"amps": None, "volts": None, "quote": "", "space": None, "by": "list", "buildings": []}
         told = listing.read(text)
         size, places = told["sqft"], [self.placing.where(" ".join(after)) for after in told["after"]]
         sure, maybe = {}, {}
@@ -274,8 +274,11 @@ class Engine:
         apart = lambda r: abs(math.log(r["sqft"] / size)) if size else 0
         found = sorted((sure or maybe).values(), key=apart)
         near = [] if sure else [r for r in self._by_size(size, places) if r["id"] not in maybe]
+        # Smaller than the roof is a suite, and its amps are the suite's own, the way a list reads them too
+        part = len(sure) == 1 and size and 5000 <= size < roster.WHOLE * found[0]["sqft"]
         return {
             **{k: told[k] for k in ("amps", "volts", "quote")},
+            "space": size if part else None,
             "by": "address" if sure else "maybe" if maybe else "size",
             "buildings": [as_place(r) for r in [*found, *near][:5]],
         }
@@ -308,8 +311,13 @@ class Engine:
 
     def search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
+        if abroad(query):
+            raise NotCovered("Pop Rocks covers the lower 48 states, so it has nothing there.")
         buildings, places = self.placing.search(query), self.places.search(query)
         numbered = query.strip()[:1].isdigit()
+        if buildings and buildings[0].get("maybe"):  # it could also be one without a number, or none of them
+            on_street = [b for b in self.placing.on_street(query) if b["label"] not in {n["label"] for n in buildings}]
+            return [*buildings, *on_street[:3], *self.places.town_in(query)]
         if buildings or places:
             return (buildings + places if numbered and buildings else places + buildings)[:7]
         if on_street := self.placing.on_street(query):
@@ -383,8 +391,8 @@ class Engine:
             "need": need,
             "mw": mw,
             "checked": len(ids),
-            **{k: found[k] for k in ("fit", "does", "filed", "just", "lease", "free")},
-            "split": None if found["free"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
+            **{k: found[k] for k in ("fit", "does", "filed", "just", "lease", "poor")},
+            "split": None if found["does"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
             "picks": [
                 {
                     **{k: v for k, v in p.items() if k != "poor"},
@@ -485,7 +493,7 @@ class Engine:
         whole, record = self._service(row, volts)
         whole, record = main or whole, None if main else record
         usual = whole * sqft / row["sqft"]  # a tenant gets an even share
-        found = record["by"] if record else "size"
+        found = "share" if main else record["by"] if record else "size"
         has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "by": "typed" if amps else found}
         has |= {"usual": usual, "usual_by": found, "record": record}
         cap = service.mw_of(has["amps"], has["volts"])
@@ -500,7 +508,7 @@ class Engine:
         peak = energy.peak(kind, want["mw"], air)
         big = service.grown(peak, volts) if grown and peak > cap else None
         plan = energy.plan(
-            kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat), big
+            kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat), big, grown
         )
         need = lambda k: round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts))
         return {"facts": facts, "plant": want, "has": has, "ifs": ifs, "plan": plan, "running": running, "need": need}
@@ -639,8 +647,12 @@ class Engine:
             theirs = runs(other) if len(picks) < 4 else 0
             if theirs and theirs >= share and theirs * other["sqft"] >= share * sqft:
                 picks.append((r, other, theirs))
+        # A closer substation alone is worth less than a utility's own number or a better answer, and the page says which
+        readier = lambda r: r[0] > mine[0] or r[1]
+        picks = [p for p in picks if readier(p[0])] or picks
         return [
             {
+                "readier": readier(r),
                 "name": title(other),
                 "share": theirs,
                 "place": ", ".join(p for p in (other["city"], other["state"]) if p),

@@ -42,7 +42,10 @@ TWICE = re.compile(r"\s*(?:x|×)\s*(\d)\b(?![\d,.]*\s*(?:amp|a\b|v|phase))", re.
 COULD_BE = re.compile(
     r"^(?:(?!with|and)[^.;]){0,30}?(?<!,)\s(?:upgrade|expansion)\s(?:potential|possible|available)", re.I
 )
-NOT_IT = re.compile(r"solar|batter|generator|lighting|charg|surplus|spare", re.I)
+NOT_IT = re.compile(r"solar|batter|generator|(?<!\bled )(?<!\bt[58] )lighting|charg|surplus|spare", re.I)
+# but not one the listing only names next: "2,000 amps with backup generator", "LED lighting | 2,000 amps"
+NEXT = r"\s[|/•–]\s|\.\s|\s(?:with|w/|and|plus)\s|[&+]"
+APART, ONLY_AFTER = re.compile(NEXT, re.I), re.compile(NEXT.replace("with|w/|", ""), re.I)
 # A part of the building's gear, not its whole service
 GEAR = re.compile(r"^(?:\s*units?\b|[^.;,\n]{0,25}?(?:panel|switch ?gear|breaker|buss?\b))", re.I)
 
@@ -107,7 +110,7 @@ A_BUILDING = re.compile(r"\s*(?:building|bldg|warehouse|facility)\b", re.I)
 
 
 def number(s: str) -> float:
-    return float(s.replace(",", ""))
+    return min(float(s.replace(",", "")), 1e12)  # someone's row of nines is still a number
 
 
 def sizes(text: str) -> list[tuple[int, re.Match]]:
@@ -160,7 +163,8 @@ def power(text: str) -> dict:
         # Only the words in the same part of the sentence speak about it
         before = re.split(r"[;\n]", text[max(0, m.start() - 60) : m.start()])[-1]
         after = re.split(r"[;\n]", text[m.end() : m.end() + 60])[0]
-        close = re.split(r",(?!\d)", before)[-1][-25:] + m[0] + re.split(r",(?!\d)", after)[0][:25]
+        said = ONLY_AFTER.split(re.split(r",(?!\d)", before)[-1])[-1], APART.split(re.split(r",(?!\d)", after)[0])[0]
+        close = said[0][-25:] + m[0] + said[1][:25]
         unbuilt = NOT_YET.search(before) or NOT_YET_EITHER.search(after) or COULD_BE.search(after)
         return not (unbuilt or NOT_IT.search(close))
 

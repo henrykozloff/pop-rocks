@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from poprocks import buildings, comps, energy, power, records, scout, service, unfit, waits
+from poprocks import buildings, comps, energy, mix, power, records, scout, service, unfit, waits
 from poprocks.plants import KINDS, MARGIN, acres_needed, ask_mw, sized_by, why as why_mw
 from poprocks.sources import SOURCES, tag
 
@@ -15,6 +15,10 @@ THIRSTY = {
     "food": "Food plants use a lot of water",
     "cells": "Cooling a battery plant takes a lot of water",
 }
+
+
+# Names that go with a building full of robots, whose service was built for them
+ROBOTS_IN = re.compile(r"amazon|fulfillment", re.I)
 
 
 def row(label, value, detail="", source="", flag=False, url="") -> dict:
@@ -68,6 +72,7 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
         "call": call(facts, supply, mw),
         "gaps": gaps(kind, zoning, flood),
         "energy": energy.plan(kind, sqft, sun, air, util["cents"], mw),
+        "mix": mix.at(facts["lon"], facts["lat"]),
         **drawing,
         "sources": [
             SOURCES[k]
@@ -75,6 +80,7 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
                 "substations",
                 "lines",
                 "plants",
+                "mix",
                 "price",
                 *sized_by(kind),
                 "sun",
@@ -130,8 +136,8 @@ def grid_rows(facts: dict, mw: float, supply: dict | None, way: str | None, leve
         out.append(
             row(
                 "Spare room on local lines",
-                "Not published",
-                "The utility here doesn't put this on a public map, so only it can say.",
+                "Not in our data",
+                "Only Southern California Edison and Con Edison share it in a form the app can use. Ask the utility here, which may have a map of its own.",
                 flag=True,
             )
         )
@@ -481,7 +487,7 @@ def building(
             **told["service"],
             "note": to_type(has, factory, filed=bool(permits)),
             "like": comps.like(row["sqft"], factory, but=records.spot(row["lon"], row["lat"]))
-            if has["by"] in ("size", "typed")
+            if has["by"] in ("size", "typed", "share")
             else [],
             "tested": comps.tested(factory),
             "grown": plan["big_mw"] and grown(plan["need_mw"], volts),
@@ -533,6 +539,7 @@ def building(
             *([] if flood["known"] else [{"what": "Flood risk", "text": flood["text"]}]),
         ],
         "energy": plan,
+        "mix": mix.at(facts["lon"], facts["lat"]),
         **drawing,
         "sources": [
             SOURCES[k]
@@ -544,6 +551,7 @@ def building(
                 "substations",
                 "lines",
                 "plants",
+                "mix",
                 "price",
                 "sun",
                 "clock",
@@ -568,6 +576,8 @@ def rests_on(has: dict, row: dict) -> str:
     """Where the amps come from, in a few words."""
     if has["by"] == "typed":
         return ""
+    if has["by"] == "share":
+        return "An even share of the building's own amps"
     if has["by"] == "permit":
         return f"{has['record']['city']} permit {has['record']['number']}"
     if has["by"] == "listing":
@@ -581,13 +591,15 @@ def to_type(has: dict, factory: bool, filed: bool) -> str:
     """What to do about the amps box, right under it. `filed` when there are permits, but none for the whole building."""
     if has["by"] == "typed":
         return ""
+    if has["by"] == "share":
+        return "The lease decides how many amps this space really gets."
     nameplate = "is on the main switchgear, so type it when you have it"
     if has["by"] == "listing":
         return f"From its own listing. What is there today {nameplate}."
     if has["by"] == "permit":
         return f"From {rests_on(has, {})}. What is there today {nameplate}."
     if has["by"] == "meter":
-        return f"The least its meter leaves room for. The real number {nameplate}."
+        return f"About what its meter points to. The real number {nameplate}."
     if filed:
         return f"The permits further down don't say what the whole building has. The real number {nameplate}."
     if factory:
@@ -599,7 +611,13 @@ def usually(has: dict, row: dict, volts: float) -> str:
     """What is known, or guessed, about the service of a building and of the part someone would take."""
     main, plant = has.get("main"), buildings.is_factory(row)
     # Its own service is many times that, and nobody publishes it
-    ordinary = " That is for an ordinary building, and this looks like a data center, so the guess doesn't apply here."
+    ordinary = ""
+    if unfit.is_data_center(row):
+        ordinary = (
+            " That is for an ordinary building, and this looks like a data center, so the guess doesn't apply here."
+        )
+    elif ROBOTS_IN.search(row["name"] or ""):
+        ordinary = " That is for an ordinary building. If robots already run through this one, it has far more."
     amps_ = count_amps
     whole = main["amps"] if main else has["amps"]
     if has["known"]:
@@ -612,9 +630,7 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = f"Its listing says this building has {amps_(whole)}{f' at {volts:,.0f} volts' if volts != service.VOLTS else ''}"
     elif has["by"] == "meter":
         m = has["record"]
-        told = (
-            f"The {million(m['kwh'])} kWh its owner reported for {m['year']} takes a service of at least {amps_(whole)}"
-        )
+        told = f"The {million(m['kwh'])} kWh on record for {m['year']} usually takes a service of about {amps_(whole)}"
     elif volts != service.VOLTS:
         told = f"A building this size would need about {amps_(whole)} at {volts:,.0f} volts to match the power it usually has"
     elif plant:
@@ -627,8 +643,7 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = f"Buildings this size usually have about {amps_(whole)}"
     if main:
         told += f". An even share of that for your space is about {amps_(service.said(has['amps']))}"
-    guessed = has["by"] == "size"
-    return f"{told}.{ordinary if guessed and unfit.is_data_center(row) else ''}"
+    return f"{told}.{ordinary if has['by'] == 'size' else ''}"
 
 
 def on_permit(p: dict, whole: float, volts: float) -> str:
@@ -693,7 +708,7 @@ def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, k
                 f"That is about {mean:,.0f} kW around the clock, or {meter['kwh'] / meter['sqft']:,.0f} kWh a square foot. "
                 f"{KINDS[kind]['one'].capitalize()} on that much floor would average about {plant:,.0f} kW."
                 + (more if meter["sqft"] > 1.1 * r["sqft"] else ""),
-                f"Reported by the owner to {meter['to']['name']}",
+                meter["to"].get("said") or f"Reported by the owner to {meter['to']['name']}",
                 url=meter["to"]["url"],
             )
         )
@@ -721,7 +736,7 @@ def filed(permits: list, meter: dict | None, listing: dict | None) -> list[dict]
         {
             "short": name,
             "as_of": str(meter["year"]),
-            "name": f"{name}, yearly energy reports from owners of large buildings",
+            "name": to.get("said") or f"{name}, yearly energy reports from owners of large buildings",
             "url": to["url"],
         },
     ]
@@ -744,9 +759,7 @@ def holds(has: dict) -> str:
         return "has"
     if has.get("main"):
         return "likely has"
-    return {"permit": "has on its permit", "listing": "is listed with", "meter": "has at the least"}.get(
-        has["by"], "likely has"
-    )
+    return {"permit": "has on its permit", "listing": "is listed with"}.get(has["by"], "likely has")
 
 
 def stated(has: dict) -> float:
@@ -891,7 +904,7 @@ def leased(plan: dict, has: dict, own: float) -> list[dict]:
 def roofed(plan: dict, has: dict, own: float, both: float) -> str:
     """What the roof and a battery do for the floor, in words."""
     solar, battery = power.fmt_mw(plan["solar_mwp"]), power.fmt_mwh(plan["battery_mwh"])
-    start = f"{solar} of solar and {an(battery)} battery"
+    start = f"{solar} of solar, on a bit under half of the roof, and {an(battery)} battery"
     if both - own <= 0.005:
         return f"{start} don't stretch this service any further."
     went = f"from {of_it(own)} to {of_it(both)}"

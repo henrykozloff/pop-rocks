@@ -115,7 +115,9 @@ class Buildings:
     def __init__(self, path: Path = BUILDINGS_DB):
         self.engine = open_db(path, tables) if path.exists() else None
         c = buildings.c
-        rows = self._rows(select(c.lon, c.lat, c.sqft, c.state, c.use, c.name, c.address, c.height).order_by(c.id))
+        rows = self._rows(
+            select(c.lon, c.lat, c.sqft, c.state, c.use, c.name, c.address, c.city, c.height).order_by(c.id)
+        )
         self.lon, self.lat, self.sqft = (np.array([r[k] for r in rows], float) for k in ("lon", "lat", "sqft"))
         self.state = np.array([r["state"] or "" for r in rows], "U2")
         self.factory = np.array([is_factory(r) for r in rows], bool)
@@ -124,6 +126,9 @@ class Buildings:
         self.shop = np.array([r["use"] in SHOPS for r in rows], bool)
         self.marked = np.array([r["use"] in MARKED for r in rows], bool)
         self.data_center = np.array([unfit.is_data_center(r) for r in rows], bool)
+        # Every word in every address, to tell a typo from a street name
+        said = " ".join({f"{r['address']} {r['city']}" for r in rows}).lower()
+        self.words = {*re.findall(r"[a-z]+", said), *SHORT.values()}
         self.offered = ~(unfit.heavy(self, rows) | self.data_center)  # the ones a search may suggest
 
     def __len__(self):
@@ -133,7 +138,11 @@ class Buildings:
         if not self.engine:
             return []
         with self.engine.connect() as conn:
-            return [dict(r) for r in conn.execute(query).mappings()]
+            rows = [dict(r) for r in conn.execute(query).mappings()]
+        for r in rows:
+            if r.get("city"):
+                r["city"] = spelled(r["city"])
+        return rows
 
     def near(self, lon: float, lat: float, meters: float) -> np.ndarray:
         """The ids of the buildings whose middles are in the square around a spot, closest first."""
@@ -211,6 +220,7 @@ class Buildings:
     def search(self, query: str, stands=None, state: str = "", limit: int = 6) -> list[dict]:
         """Buildings by street address, or by the name on them. When the town that was typed is known it isn't in the
         `query`, and `stands` tells how well a building fits it: 0 when it's somewhere else, 1 in the next town."""
+        by_name = False
         words = [w for w in key(SUITE.sub(" ", query)).split() if w not in ("usa", "us")]
         if not words or len(" ".join(words)) < 4:
             return []
@@ -226,14 +236,15 @@ class Buildings:
         elif len(words) > 1 and any(w in STREETS for w in words[1:]):
             found = [(1, r) for r in self._with(named, state) if fits(words, r) == 1]
         else:
-            start = " ".join(words)
+            start, by_name = " ".join(words), True
             found = [
                 (1, r)
                 for r in self._inside(state, c.name_key >= start, c.name_key < start + "~", limit=200)
                 if there(r) > 1
             ]
         found.sort(key=lambda f: (-there(f[1]), -f[0], -f[1]["sqft"]))
-        return [as_place(r, NEXT_TOWN if there(r) == 1 else "") for _, r in found[:limit]]
+        why = lambda r: NEXT_TOWN if there(r) == 1 else f"{r['name']}, " if by_name and r["address"] else ""
+        return [as_place(r, why(r)) for _, r in found[:limit]]
 
     def _inside(self, state: str, *where, limit: int | None = None) -> list[dict]:
         """The buildings that fit, in one state when it is known."""
@@ -245,22 +256,20 @@ class Buildings:
         """Every building with a word in its address. This reads them all, and the next letter typed asks again."""
         return self._inside(state, buildings.c.address.ilike(f"%{word}%")) if word else []
 
-    @cached_property
-    def words(self) -> set[str]:
-        """Every word in every address, to tell a typo from a street name."""
-        c = buildings.c
-        rows = self._rows(select(c.address, c.city).distinct())
-        return set(re.findall(r"[a-z]+", " ".join(f"{r['address']} {r['city']}" for r in rows).lower())) | {
-            *SHORT.values()
-        }
-
     @staticmethod
     def _next_door(number: int, street: list[dict]) -> list[dict]:
         """No building has that number, so the closest ones on the same street. A suite or a side door often has a
-        number of its own."""
+        number of its own. They are only `maybe` the one, so the person is asked."""
         found = [(abs(int(m[0]) - number), r) for r in street if (m := re.match(r"\d+", r["number"] or ""))]
         found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
-        return [as_place(r, "Closest number, ") for _, r in found[:3]]
+        return [as_place(r, "Closest number, ") | {"maybe": True} for _, r in found[:3]]
+
+
+def spelled(city: str) -> str:
+    """The map writes Mckinney, Dfw Airport and Nellis Afb."""
+    return re.sub(
+        r"\b(?:Dfw|Afb)\b", lambda m: m[0].upper(), re.sub(r"\bMc[a-z]", lambda m: "Mc" + m[0][2].upper(), city)
+    )
 
 
 def is_factory(row: dict) -> bool:

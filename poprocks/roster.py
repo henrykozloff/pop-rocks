@@ -7,12 +7,14 @@ import csv
 import io
 import re
 import zipfile
+from bisect import bisect_right
 from datetime import date, timedelta
 from functools import lru_cache
 from xml.etree import ElementTree
 
 from poprocks import listing, service
 from poprocks.names import STATES
+from poprocks.places import abroad
 
 MOST = 200  # rows in one list
 CELLS = 200  # columns worth reading
@@ -245,7 +247,8 @@ def roles(head: list[str], rows: list[list[str]]) -> dict[str, list[int]]:
         elif ranks["city"] is not None and fits(i, lambda c: re.search(r"[a-z]{3}", c, re.I) and not size(c)) >= 0.5:
             add("city", i, ranks["city"])
         elif ranks["state"] is not None or (cells(i) and fits(i, lambda c: c.upper() in STATES) >= 0.8):
-            if fits(i, lambda c: c.upper().strip(". ") in STATES or c.title() in STATES.values()) >= 0.5:
+            said = lambda c: c.upper().strip(". ") in STATES or c.title() in STATES.values() or abroad(c)
+            if fits(i, said) >= 0.5:
                 add("state", i, 0 if ranks["state"] is not None else 1)
         # The address is the column that really has addresses in it, whatever the others are called
         share = fits(i, lambda c: street(c, True))
@@ -606,9 +609,10 @@ def headings(lines: list[str]) -> dict[int, str]:
     on = {i for i, line in enumerate(lines) if lead(line)}
     towns = [i for i, line in enumerate(lines) if TOWN.match(line)]
     first = bool(towns) and towns[0] < min(on, default=0)  # the paste starts with a town, so towns come first in it
-    out = {}
+    out, filled = {}, [i for i, line in enumerate(lines) if line]
     for i, line in enumerate(lines):
-        after = [k for k in range(i + 1, len(lines)) if lines[k]][:2]
+        at = bisect_right(filled, i)
+        after = filled[at : at + 2]
         alone = i == 0 or not lines[i - 1]
         if on.isdisjoint(after) or i in on:
             continue
@@ -874,7 +878,7 @@ def unplaced(r: dict, spot: dict | None) -> tuple[dict | None, str]:
     """A row that isn't on the map still gets an answer when it says how big it is and where."""
     said, amps = r["space"] or r["sqft"], r["amps"]
     if not spot:
-        return None, "It isn't on the map, and the line doesn't name a town or a state Pop Rocks knows."
+        return None, "It isn't on the map, and the line doesn't name a town or a state in the lower 48."
     if not said:
         return None, "It isn't on the map, and the line doesn't say how big it is."
     if said < 5000 or (said < SMALL and not amps):
@@ -910,7 +914,8 @@ def from_sheet(file: bytes) -> dict:
             shared = [words(e) for e in read_xml("xl/sharedStrings.xml")] if "xl/sharedStrings.xml" in names else []
             sheets, dates = _sheets(names, read_xml), _dates(names, read_xml)
             for title, name in sheets:
-                rows = _rows(read_xml(name), shared, words, dates)
+                with z.open(name) as sheet:
+                    rows = _rows(sheet, shared, words, dates)
                 listed = tables(_text(rows[:LOOK]))
                 if rows and (listed or not best):
                     best = {"text": _text(rows), "sheet": title if len(sheets) > 1 else ""}
@@ -934,10 +939,14 @@ def _text(rows: list[list[str]]) -> str:
 
 
 def _rows(sheet, shared: list[str], words, dates: set[int]) -> list[list[str]]:
-    """The cells of a sheet, down to where it gets too long to use anyway. A run of empty rows counts as one."""
+    """The cells of a sheet, down to where it gets too long to use anyway. A run of empty rows counts as one. It is read
+    a row at a time and each one is let go, since a small file can hold millions of empty cells."""
     rows, long = [], 0
-    for r in sheet.iter(f"{SHEET}row"):
+    for _, r in ElementTree.iterparse(sheet):
+        if r.tag != f"{SHEET}row":
+            continue
         cells = _row(r, shared, words, dates)
+        r.clear()
         if any(cells):
             rows.append(cells)
             long += len(cells) + sum(map(len, cells))
@@ -992,7 +1001,7 @@ def _row(row, shared: list[str], words, dates: set[int]) -> list[str]:
         at = 0
         for letter in re.match(r"[A-Z]*", c.get("r") or "")[0]:
             at = at * 26 + ord(letter) - 64
-        if at > CELLS:
+        if max(at, len(out) + 1) > CELLS:
             break
         out += [""] * (max(at, 1) - 1 - len(out))
         v = c.find(f"{SHEET}v")
