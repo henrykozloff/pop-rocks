@@ -178,6 +178,38 @@ export type Contact = {
   read: string; // the month it was read
 };
 
+// Who a public parcel map says owns a building. A private person's name stays out
+export type Owner = {
+  id: number | null;
+  who: "firm" | "person" | "several";
+  name: string;
+  mail: string; // where the tax bill goes
+  known: string; // the landlord that address belongs to, when its names don't say
+  parcel: string;
+  county: string;
+  source: { name: string; page: string; as_of: string };
+  aside: string; // what to know about an owner of this kind
+  more: number; // other buildings of the same landlord
+  names: number;
+};
+// The same in a list
+export type Owned = { id: number; name: string; known: string; mail: string; parcel: string; county: string };
+// Everything one owner has. `rows` are the easiest to power, with their numbers, and `all` is every one for the map
+export type Held = {
+  id: number;
+  name: string;
+  known: string;
+  mail: string; // where most of its tax bills go
+  mailed: number; // the share of them that do
+  names: { name: string; count: number }[];
+  count: number;
+  sqft: number;
+  runs: number;
+  states: string[];
+  rows: (Omit<Compared, "ids" | "suite"> & { id: number })[];
+  all: { id: number; name: string; lon: number; lat: number; share: number }[];
+};
+
 export type Site = {
   id: number | null;
   lon: number;
@@ -207,7 +239,8 @@ export type Site = {
     contact: Contact | null;
     others: { name: string; contact: Contact | null }[];
     desk: string;
-    ask: { who: "utility" | "landlord" | "electrician"; ask: string[] }[];
+    owner: Owner | null;
+    ask: { who: "utility" | "landlord" | "electrician"; ask: string[]; letter: string }[];
   };
   gaps: { what: string; text: string }[];
   energy: Energy;
@@ -290,6 +323,7 @@ export type Place = {
   lat: number;
   states?: string[];
   maybe?: true; // only on the street that was typed
+  owner?: number; // when it is a company and not a place
 };
 export type Saved = {
   id: number;
@@ -338,6 +372,7 @@ export type Compared = {
   mw: number;
   building: NonNullable<Site["building"]>;
   utility: string | null;
+  owner: Owned | null;
   supply: { mi: number; way: string; text: string } | null;
   amps: number | null;
   volts: number | null;
@@ -399,6 +434,7 @@ export type Match = {
   supply_mi: number | null;
   supply_kv: number | null;
   supply_tap: boolean;
+  owner: Owned | null;
 };
 export type Matches = {
   kind: string;
@@ -507,6 +543,10 @@ export const rowsOf = async (file: File) => {
   return { text, sheet: "" };
 };
 export const saved = () => get<Saved[]>("api/saved");
+export const holds = (owner: number, kind: string, by: string | null) =>
+  get<Held>(`api/owner/${owner}?${query({ kind, by })}`);
+export const holdsCsv = (owner: number, kind: string, by: string | null) =>
+  `api/owner/${owner}/list.csv?${query({ kind, by })}`;
 export const compare = (kind: string, by: string | null) =>
   get<(Compared | Gone)[]>(`api/compare?${query({ kind, by })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));

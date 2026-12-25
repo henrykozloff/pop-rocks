@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useState } from "react";
-import type { Fit, Row, Service, Site, Start } from "../api";
+import type { Fit, Owner, Row, Service, Site, Start } from "../api";
 import { count, isAll, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 
@@ -47,8 +47,10 @@ export function Facts({ title, rows, note }: { title: string; rows: Row[]; note?
   );
 }
 
-// Everyone worth a call and what to ask them. Only the utility has a number, since nobody publishes the owner's
-const WHO = { utility: "The utility", landlord: "The landlord", electrician: "An electrician" };
+// Everyone worth a call and what to ask them. The utility has a phone number and the owner an address, since nobody
+// publishes the owner's number
+const WHO = { utility: "The utility", landlord: "The owner", electrician: "An electrician" };
+const LETTER = { utility: "Copy an email to them", landlord: "Copy a letter to them", electrician: "" };
 const LINE = {
   "new service": "Its line for new service",
   "business customers": "Its line for business customers",
@@ -63,30 +65,83 @@ const PAGE = {
   contact: "Its contact page",
   "": "",
 };
-const UNOWNED = "Pop Rocks doesn't have the owner's number. The listing or the county assessor should.";
+const UNOWNED = "Pop Rocks has no owner on file for this one. The listing or the county assessor should have it.";
 const NO_NUMBER = "Pop Rocks couldn't confirm a phone number for it.";
 const NOBODY = "No utility is mapped here. The state's utility commission can say who serves it.";
 const host = (url: string) => new URL(url).host.replace(/^www\./, "");
 
-export function Call({ call }: { call: Site["call"] }) {
+export function Call({ call, onOwner }: { call: Site["call"]; onOwner?: (id: number) => void }) {
   return (
     <section className="card call">
       <h2>Who to call next</h2>
-      {call.ask.map(({ who, ask }) => (
+      {call.ask.map(({ who, ask, letter }) => (
         <Fragment key={who}>
           {call.ask.length > 1 && <h3>{WHO[who]}</h3>}
           {who === "utility" && <Utility call={call} />}
-          {who === "landlord" && <p>{UNOWNED}</p>}
+          {who === "landlord" && <Owned by={call.owner} onOwner={onOwner} />}
           <blockquote>
             {ask.map((q) => (
               <p key={q}>{tight(q)}</p>
             ))}
           </blockquote>
+          {letter && <Copy text={() => letter} says={LETTER[who]} plain />}
         </Fragment>
       ))}
     </section>
   );
 }
+
+// Who has it and where to write to them. A person's name stays on the county's own site
+function Owned({ by, onOwner }: { by: Owner | null; onOwner?: (id: number) => void }) {
+  if (!by) return <p>{UNOWNED}</p>;
+  const more = by.more > 0 && by.id && onOwner;
+  return (
+    <>
+      {by.who === "firm" ? (
+        <p>
+          <strong>{by.name}</strong>
+          {by.mail && (
+            <>
+              <br />
+              {by.mail}
+            </>
+          )}
+        </p>
+      ) : (
+        <p>{UNNAMED[by.who]}</p>
+      )}
+      {by.aside && <p>{by.aside}</p>}
+      {more && (
+        <p>
+          <button className="link" onClick={() => onOwner(by.id!)}>
+            {by.more === 1 ? "One more building" : `${count(by.more)} more buildings`}
+          </button>{" "}
+          on the map {by.more === 1 ? "is" : "are"} {taxed(by)}
+          {by.names > 1 && `, under ${by.names} names`}.
+        </p>
+      )}
+      <small>
+        {lot(by)}
+        <a href={by.source.page} target="_blank" rel="noreferrer">
+          {by.source.name}
+        </a>
+        , {by.source.as_of}
+      </small>
+    </>
+  );
+}
+const taxed = ({ known, name, names }: Owner) =>
+  known && known !== name ? `taxed to ${known}` : `taxed to the same ${names > 1 ? "address" : "owner"}`;
+const UNNAMED: Record<string, string> = {
+  person: "A private person has it, so Pop Rocks leaves out the name. The county shows it under the parcel number.",
+  several: "This lot is split between several owners, like a condo. The county lists them under the parcel number.",
+  hidden: "The county's map leaves the owner's name out. Its assessor can look it up by the parcel number.",
+};
+// "PSBP Industrial LLC (Link Logistics)", since few people know the first name
+export const landlord = ({ name, known }: { name: string; known: string }) =>
+  known && known !== name ? `${name} (${known})` : name;
+const lot = ({ parcel, county }: Owner) =>
+  [parcel && `Parcel ${parcel}`, county].filter(Boolean).join(", ") + (parcel || county ? ". " : "");
 
 function Utility({ call: { utility, sure, map, contact, others, desk } }: { call: Site["call"] }) {
   if (!utility) return <p>{NOBODY}</p>;
@@ -148,9 +203,15 @@ function Utility({ call: { utility, sure, map, contact, others, desk } }: { call
 const Phone = ({ number }: { number: string }) => <a href={`tel:+1${number.replaceAll("-", "")}`}>{number}</a>;
 
 // The same as plain text
-function callText({ utility, sure, contact, others, desk, ask }: Site["call"]) {
+function callText({ utility, sure, contact, others, desk, ask, owner }: Site["call"]) {
   const who = {
-    landlord: UNOWNED,
+    landlord: !owner
+      ? UNOWNED
+      : owner.who === "firm"
+        ? [`${landlord(owner)}, ${owner.mail}`.replace(/, $/, ""), owner.aside, lot(owner).trim()]
+            .filter(Boolean)
+            .join("\n")
+        : `${UNNAMED[owner.who]} ${lot(owner)}`.trim(),
     electrician: "",
     utility: !utility
       ? NOBODY
@@ -213,7 +274,8 @@ export function Acts({ kept, saving, what, onKeep, text }: ActsProps) {
   );
 }
 
-export function Copy({ text }: { text: () => string }) {
+type CopyProps = { text: () => string; says?: string; plain?: boolean };
+export function Copy({ text, says = "Copy as text", plain }: CopyProps) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(text());
@@ -221,8 +283,8 @@ export function Copy({ text }: { text: () => string }) {
     setTimeout(() => setCopied(false), 1800);
   };
   return (
-    <button className="line" onClick={copy}>
-      {copied ? "Copied" : "Copy as text"}
+    <button className={plain ? "text letter" : "line"} onClick={copy}>
+      {copied ? "Copied" : says}
     </button>
   );
 }

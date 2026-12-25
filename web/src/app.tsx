@@ -6,6 +6,7 @@ import type {
   Compared,
   Fit,
   Found,
+  Held,
   Match,
   Matches,
   Need,
@@ -25,6 +26,7 @@ import { MapCredit } from "./panel/credits";
 import { Deck } from "./panel/deck";
 import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
+import { OwnerPage } from "./panel/owner";
 import { keep as remember, kept as remembered, RankedList } from "./panel/ranked";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
@@ -43,6 +45,7 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
   | { view: "ranked"; kind: string; by: string | null; text: string; roster: Roster | null }
+  | { view: "owner"; kind: string; by: string | null; held: Held }
   | { view: "site"; ask: Ask; site: Site }
   | { view: "building"; fit: Fit; site: Site; dated?: boolean; read?: Read | null } // `read` is what a listing says of its amps
 );
@@ -53,6 +56,7 @@ const READING = {
   list: "Checking every site against the grid",
   find: "Looking through the buildings",
   ranked: "Finding your buildings on the map",
+  owner: "Looking through what they own",
   site: "Reading the grid around this site",
   building: "Reading this building",
   asked: "Looking that up",
@@ -64,6 +68,7 @@ const BACK = {
   list: "All sites",
   find: "Back to the list",
   ranked: "Back to your list",
+  owner: "Back to the owner",
   saved: "Saved",
   site: "Back",
   building: "Back",
@@ -141,7 +146,9 @@ export function App() {
       ? toBuilding(p.site, p.fit)
       : p.view === "ranked" || p.view === "saved"
         ? `./?${p.view}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
-        : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
+        : p.view === "owner"
+          ? `./?owner=${p.held.id}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
+          : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
       const key = `${performance.timeOrigin} ${trail.current.size}`;
@@ -187,6 +194,14 @@ export function App() {
         () => api.building(to.at, to.fit),
         (site) => put({ view: "building", fit: to.fit, site }),
       );
+    if (to.view === "owner") {
+      const { owner, kind, by } = to;
+      return run(
+        READING.owner,
+        () => api.holds(owner, kind, by),
+        (held) => put({ view: "owner", kind, by, held }),
+      );
+    }
     if (to.view === "ranked") {
       const text = remembered();
       put({ view: "ranked", kind: to.kind, by: to.by, text, roster: null });
@@ -318,6 +333,18 @@ export function App() {
       },
     );
   };
+  // Everything one owner has. Other automation or another month keeps the page
+  const openOwner = (id: number, change: Partial<Pick<Fit, "kind" | "by">> = {}) => {
+    const was = page.view === "owner" ? page : null,
+      runs = { kind: was?.kind ?? kind, by: was?.by ?? by, ...change };
+    setKind(runs.kind);
+    setBy(runs.by);
+    run(
+      READING.owner,
+      () => api.holds(id, runs.kind, runs.by),
+      (held) => (was ? swap({ ...was, ...runs, held }) : show({ view: "owner", ...runs, held })),
+    );
+  };
   const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind" | "by" | "suite">) =>
     openBuilding(r, {
       kind: page.view === "ranked" ? page.kind : kind,
@@ -366,6 +393,7 @@ export function App() {
     if (page.view === "find" && page.need.by !== said.by) find({ ...page.need, ...said });
     if (page.view === "ranked" && page.by !== said.by) rank(page.text, page.kind, said.by);
     if (page.view === "saved") line(said);
+    if (page.view === "owner" && page.by !== said.by) openOwner(page.held.id, said);
   }, [page]);
   const act = useRef({
     site: (_: number) => {},
@@ -381,6 +409,8 @@ export function App() {
       if (match) return openMatch(match);
       const line = page.view === "ranked" && page.roster?.rows.find((r) => r.at === id);
       if (line && line.how !== "lost") return openLine(line);
+      const own = page.view === "owner" && page.held.all.find((b) => b.id === id);
+      if (own) return openBuilding(own);
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
       else open({ id });
@@ -509,16 +539,19 @@ export function App() {
                   ? { ...r, id: r.at, name: r.street || r.name, level: ringOf(r.service.share) }
                   : [],
               )
-            : page.view === "saved"
-              ? saved.map((s) => {
-                  const b = beside.find((b) => b.ids.includes(s.id));
-                  return b ? { ...s, level: ringOf(b.service.share) } : s;
-                })
-              : [];
+            : page.view === "owner"
+              ? page.held.all.map((b) => ({ ...b, level: ringOf(b.share) }))
+              : page.view === "saved"
+                ? saved.map((s) => {
+                    const b = beside.find((b) => b.ids.includes(s.id));
+                    return b ? { ...s, level: ringOf(b.service.share) } : s;
+                  })
+                : [];
     s.map.setRings(rings);
     const where = page.view === "list" ? page.ask.where : null;
     const spots = page.view === "find" && !rings.length && page.need.where ? [page.need.where] : rings;
-    if (page.view === "saved" || (page.view === "ranked" && rings.length))
+    if (page.view === "owner") s.map.frame(rings, 40);
+    else if (page.view === "saved" || (page.view === "ranked" && rings.length))
       s.map.frame(rings, page.view === "saved" ? 500 : 14);
     else if (page.view === "find" && spots.length) s.map.frame(spots, page.need.where?.states ? 260 : 14);
     else if (where) s.map.frame(rings.length ? rings : [where]);
@@ -685,6 +718,7 @@ export function App() {
             onLook={look}
             onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by }, read)}
             onPlace={(where) => find({ kind, by, sqft: floor, where })}
+            onOwner={openOwner}
             onLand={() => goTo("land")}
             onList={(text) =>
               text ? rank(text, kind, by) : show({ view: "ranked", kind, by, text: remembered(), roster: null })
@@ -744,6 +778,22 @@ export function App() {
             onLand={() => goTo("land")}
           />
         )}
+        {facts && page.view === "owner" && (
+          <OwnerPage
+            facts={facts}
+            held={page.held}
+            kind={page.kind}
+            by={page.by}
+            heard={heard}
+            onHeard={setHeard}
+            onKind={(kind) => openOwner(page.held.id, { kind })}
+            onBy={(by) => openOwner(page.held.id, { by })}
+            onOpen={(at) => openBuilding(at)}
+            onLight={(id) => stage.current?.map.light(id)}
+            backTo={page.from === "building" ? "Back to the building" : "Start over"}
+            onBack={() => (page.from === "building" ? back() : goTo("start"))}
+          />
+        )}
         {facts && page.view === "saved" && (
           <SavedSites
             facts={facts}
@@ -762,6 +812,7 @@ export function App() {
         {facts && page.view === "building" && (
           <BuildingReport
             onOpen={(at) => openBuilding(at)}
+            onOwner={openOwner}
             onFind={() => find({ kind: page.site.kind, by: page.fit.by, sqft: page.site.sqft, where: near(page.site) })}
             site={page.site}
             suite={suite}
@@ -808,7 +859,11 @@ export function App() {
         (onLand ? (
           <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
         ) : (
-          <FloorLegend sky={sky} near={close} rings={view === "find" ? NEED : ranked || compared ? FLOOR : null} />
+          <FloorLegend
+            sky={sky}
+            near={close}
+            rings={view === "find" ? NEED : ranked || compared || view === "owner" ? FLOOR : null}
+          />
         ))}
       <div hidden>
         <div className="spot" ref={card}>

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, spell, tight } from "../format";
-import { By, Copy, holds, Kinds, Reach } from "./parts";
+import { By, Copy, holds, Kinds, landlord, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -178,7 +178,7 @@ const IT = {
 };
 
 // The same few facts for every building in the same order, so an eye can run down them
-const pairs = ({ service: s, building: b, outside, supply, day }: Compared) =>
+const pairs = ({ service: s, building: b, outside, supply, owner, day }: Compared) =>
   [
     day &&
       !isAll(day.own) && [
@@ -192,6 +192,7 @@ const pairs = ({ service: s, building: b, outside, supply, day }: Compared) =>
     s.short_amps > 0 && ["Which usually takes", outside.wait],
     ["Under the roof", b.height ? `${Math.round(b.height * 3.281)} feet` : "Not mapped"],
     b.use && ["Marked on the map as", b.use],
+    ["Owner", owner ? landlord(owner) : "No company on file"],
     supply && ["Substation", `${miles(supply.mi)} ${supply.way}`],
   ].filter(Boolean) as [string, string][];
 
@@ -218,12 +219,13 @@ const substation = ({ text, mi, way }: NonNullable<Compared["supply"]>) => {
 };
 
 // What the building is, and what stands outside it
-const stands = ({ building: b, supply, utility }: Compared) =>
+const stands = ({ building: b, supply, utility, owner }: Compared) =>
   tight(
     [
       `${b.height ? `${Math.round(b.height * 3.281)} feet to the roof` : "Roof height not mapped"}${b.use && `, marked ${b.use.toLowerCase()}`}.`,
       supply && substation(supply),
       utility && `The utility is likely ${utility}.`,
+      owner && `The owner is ${[landlord(owner), owner.mail].filter(Boolean).join(", ")}.`,
     ]
       .filter(Boolean)
       .join(" "),

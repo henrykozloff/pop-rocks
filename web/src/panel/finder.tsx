@@ -2,7 +2,7 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, isAll, miles, mw, spell, tight } from "../format";
-import { By, Kinds, robots, Sqft, Waiting, type Heard } from "./parts";
+import { By, Kinds, landlord, robots, Sqft, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -93,6 +93,7 @@ export function Finder(p: Props) {
                 <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>
                 {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {then(b)}
                 {stands(b)} {more(b)}
+                {b.owner && ` Owned by ${landlord(b.owner)}.`}
               </span>
             </button>
           </li>

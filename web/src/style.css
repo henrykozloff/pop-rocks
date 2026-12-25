@@ -1237,6 +1237,9 @@ dl {
 .call h3 {
   margin-bottom: 6px;
 }
+.call .letter {
+  margin-top: 12px;
+}
 .call p + p {
   margin-top: 8px;
 }
@@ -1859,6 +1862,11 @@ blockquote {
   }
   .onpaper {
     display: block;
+  }
+  .call .link {
+    display: inline;
+    color: inherit;
+    text-decoration: none;
   }
   .page::after {
     content: ": " attr(href);

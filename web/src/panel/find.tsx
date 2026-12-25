@@ -8,14 +8,14 @@ type Props = {
   help: string;
   text: string;
   lost: string; // what to say when nothing matched
-  skip?: string; // a kind of place to leave out
+  placesOnly?: boolean; // leaves out buildings and owners
   onText: (t: string) => void;
   onPick: (p: Place) => void;
   onPaste?: (text: string) => void; // something longer than an address
 };
 
 // A box that finds places and buildings while you type
-export function Find({ label, hint, help, text, lost, skip, onText, onPick, onPaste }: Props) {
+export function Find({ label, hint, help, text, lost, placesOnly, onText, onPick, onPaste }: Props) {
   const [hits, setHits] = useState<Place[]>([]);
   const [at, setAt] = useState(0);
   const typing = useRef(false);
@@ -28,7 +28,10 @@ export function Find({ label, hint, help, text, lost, skip, onText, onPick, onPa
     const wait = setTimeout(
       () =>
         api.search(text).then(
-          (h) => live && typing.current && (setHits(h.filter((p) => p.kind !== skip)), setAt(0)),
+          (h) =>
+            live &&
+            typing.current &&
+            (setHits(placesOnly ? h.filter((p) => p.kind !== "building" && !p.owner) : h), setAt(0)),
           () => {},
         ),
       120,
@@ -37,7 +40,7 @@ export function Find({ label, hint, help, text, lost, skip, onText, onPick, onPa
       live = false;
       clearTimeout(wait);
     };
-  }, [text, skip]);
+  }, [text, placesOnly]);
 
   const pick = (p: Place) => {
     typing.current = false;

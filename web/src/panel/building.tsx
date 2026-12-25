@@ -45,6 +45,7 @@ type Props = {
   onFit: (change: Partial<Fit>) => void;
   onOpen: (at: { lon: number; lat: number }) => void;
   onFind: () => void;
+  onOwner: (id: number) => void;
   onPrint: () => void;
   onPicture: (words: string[]) => void;
 };
@@ -67,6 +68,7 @@ export function BuildingReport({
   onFit,
   onOpen,
   onFind,
+  onOwner,
   onPrint,
   onPicture,
 }: Props) {
@@ -193,7 +195,7 @@ export function BuildingReport({
       </section>
 
       {service.short_amps > 0 && <Nearby site={site} onOpen={onOpen} onFind={onFind} />}
-      <Call call={site.call} />
+      <Call call={site.call} onOwner={onOwner} />
       <Power site={site} moment={moment} onFocus={onFocus} />
       <Mix mix={site.mix} />
       {site.groups.map((g) => (

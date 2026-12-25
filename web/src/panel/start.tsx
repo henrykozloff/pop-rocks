@@ -17,6 +17,7 @@ type Props = {
   onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
   onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by">, read?: Read) => void;
   onPlace: (p: Place) => void;
+  onOwner: (id: number) => void;
   onLand: () => void;
   onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
 };
@@ -44,7 +45,7 @@ const WHICH: Record<Exclude<Listing["by"], "list"> | "street" | "number" | "town
 
 // The first screen: the question, a building or a place to look for one, and what you want to run in it. The map answers for the whole country.
 export function StartPanel(p: Props) {
-  const { facts, kind, sky, busy, heard, onHeard, onKind, onLook, onBuilding, onPlace, onLand, onList } = p;
+  const { facts, kind, sky, busy, heard, onHeard, onKind, onLook, onBuilding, onPlace, onOwner, onLand, onList } = p;
   const [text, setText] = useState("");
   const [lost, setLost] = useState("");
   const [said, setSaid] = useState("");
@@ -55,6 +56,7 @@ export function StartPanel(p: Props) {
     setText(p.label);
     setLost("");
     if (p.kind === "building") return onBuilding(p);
+    if (p.owner) return onOwner(p.owner);
     onPlace(p);
   };
   // A whole listing carries the one number the map can't have: the amps the building really has
@@ -103,10 +105,10 @@ export function StartPanel(p: Props) {
       {facts.trouble && <p className="problem">{facts.trouble}</p>}
       <Find
         label="Which building?"
-        hint="Street address, town or state"
+        hint="Street address, town, state or owner"
         help={
           said ||
-          "No building yet? Type a town or a state to find ones that fit. You can also paste a listing, or click the map."
+          "No building yet? Type a town to find ones that fit, or a landlord like Prologis to see what they have. You can also paste a listing, or click the map."
         }
         text={text}
         lost={lost}

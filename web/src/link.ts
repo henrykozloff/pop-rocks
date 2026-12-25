@@ -5,6 +5,7 @@ import type { Ask, Fit, Need, Place, Site, Spot } from "./api";
 // or ?find&kind=robotics&sqft=200000&in=Ontario, CA&near=-117.65,34.06&as=town
 // or ?ranked&kind=robotics, for the list this computer remembers, and ?saved&kind=robotics for the saved ones
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
+// or ?owner=1204&kind=robotics, for everything one owner has
 // Any of those last ones can have a month it must be running by, as &by=2027-10
 
 type Target =
@@ -13,6 +14,7 @@ type Target =
   | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
   | { view: "ranked"; kind: string; by: string | null }
   | { view: "saved"; kind: string; by: string | null }
+  | { view: "owner"; owner: number; kind: string; by: string | null }
   | { view: "land" };
 
 const pair = (lon: number, lat: number) => `${lon},${lat}`;
@@ -48,6 +50,8 @@ export function fromLink(search: string): Target | null {
   const by = q.get("by")?.match(/^20\d\d-(0[1-9]|1[0-2])$/)?.[0] ?? null;
   if (q.has("ranked") || q.has("saved"))
     return { view: q.has("saved") ? "saved" : "ranked", kind: q.get("kind") ?? "robotics", by };
+  if (Number(q.get("owner")))
+    return { view: "owner", owner: Number(q.get("owner")), kind: q.get("kind") ?? "robotics", by };
   const kind = q.get("kind"),
     building = q.get("building"),
     sqft = Number(q.get("sqft"));

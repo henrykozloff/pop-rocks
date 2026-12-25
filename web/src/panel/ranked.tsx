@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, spell, tight } from "../format";
-import { By, holds, Kinds, Reach, robots } from "./parts";
+import { By, holds, Kinds, landlord, Reach, robots } from "./parts";
 
 // The last list stays on this computer, so a reload or tomorrow morning finds it again
 const KEEP = "pop-rocks-list";
@@ -289,6 +289,7 @@ function Row({ row: r }: { row: Answered }) {
         {tight(power(r))}
         {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]}`}
         {s.short_amps > 0 && (r.day ? ` ${r.day.says}` : r.outside && ` That usually takes ${r.outside.wait}.`)}
+        {r.owner && <span className="note">Owned by {landlord(r.owner)}</span>}
         {r.notes.map((n, i) => (
           <span className={i || r.how === "address" ? "note" : "note check"} key={n}>
             {n}

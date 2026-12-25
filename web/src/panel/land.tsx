@@ -49,7 +49,7 @@ export function LandPanel({ facts, ask, check, busy, onAsk, onLook, onGo, onSpot
     onLook(
       () => api.search(text),
       (hits) => {
-        const where = hits.find((p) => p.kind !== "building");
+        const where = hits.find((p) => p.kind !== "building" && !p.owner);
         if (!where) return setLost(true);
         setText(where.label);
         goTo(where);
@@ -150,7 +150,7 @@ export function LandPanel({ facts, ask, check, busy, onAsk, onLook, onGo, onSpot
         help="A state or several, a region, a town, a ZIP code or coordinates"
         text={text}
         lost={lost ? "No place by that name in the lower 48. Try a state, a town, a ZIP code or coordinates." : ""}
-        skip="building"
+        placesOnly
         onText={(t) => {
           setText(t);
           setLost(false);
