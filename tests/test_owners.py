@@ -612,7 +612,7 @@ def test_a_letter_about_a_building_without_an_address(web):
 def test_a_letter_to_someone_who_isnt_named():
     person = {"who": "person", "name": "", "mail": "", "parcel": "88", "aside": ""}
     its = {"owner": person, "place": "at 12 Elm St, Dallas, TX", "sqft": 80_000, "suite": "", "floor": None}
-    its |= {"plant": {"kind": "warehouse", "sqft": 80_000}, "part": False, "amps": 200, "volts": 480}
+    its |= {"plant": {"kind": "warehouse", "sqft": 80_000}, "part": False, "wants": None, "amps": 200, "volts": 480}
     letter = letters.to_owner({**its, "ask": ["How many amps is it rated for?"]}, None)
     assert letter.startswith("[The owner's name and address]") and "(parcel 88)" in letter
     assert "80,000 square feet at 12 Elm St" in letter and "A photo of the label" in letter

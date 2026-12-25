@@ -1,19 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Compared, Fit, Gone, Saved, Start } from "../api";
+import type { Client, Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, spell, tight } from "../format";
 import { BookMaker, type OnBook } from "./book";
-import { By, Copy, holds, Kinds, landlord, Letters, Note, Reach } from "./parts";
+import { By, Copy, holds, Kinds, landlord, Letters, Note, Reach, Wants } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
 type Props = {
   facts: Start;
   rows: Saved[];
-  kind: string;
-  by: string | null;
-  onKind: (kind: string) => void;
-  onBy: (by: string | null) => void;
+  client: Client;
+  onClient: (change: Partial<Client>) => void;
   onOpen: (s: Saved) => void;
   onBuilding: (at: { lon: number; lat: number }, fit: Fit) => void;
   onForget: (ids: number[]) => void;
@@ -27,8 +25,9 @@ type Props = {
 };
 
 export function SavedSites(props: Props) {
-  const { facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onNote, onLight, onFound, onBook } = props;
+  const { facts, rows, client, onClient, onOpen, onBuilding, onForget, onNote, onLight, onFound, onBook } = props;
   const { dropped, onPutBack } = props;
+  const { kind, by, wants } = client;
   const land = rows.filter((s) => !s.building);
   const all = props.found.filter((b) => rows.some((s) => b.ids.includes(s.id)));
   const found = all.filter((b): b is Compared => !("gone" in b)),
@@ -39,12 +38,12 @@ export function SavedSites(props: Props) {
   useEffect(() => {
     let live = true;
     if (buildings)
-      api.compare(kind, by).then(
-        (f) => live && (setProblem(""), setAnswered(`${kind} ${by}`), onFound(f)),
+      api.compare(client).then(
+        (f) => live && (setProblem(""), setAnswered(now), onFound(f)),
         (e) => live && (setProblem(e.message), onFound([])),
       );
     return () => void (live = false);
-  }, [kind, by, buildings]);
+  }, [kind, by, wants, buildings]);
 
   const top = useRef<HTMLHeadingElement>(null); // the button goes away with its row, so the focus moves up here
   const point = (id: number) => ({
@@ -82,7 +81,7 @@ export function SavedSites(props: Props) {
       )}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
-        <Versus facts={facts} kind={kind} by={by} onKind={onKind} onBy={onBy}>
+        <Versus facts={facts} client={client} onClient={onClient}>
           {problem && <p className="problem">{problem}</p>}
           {!all.length && !problem && (
             <p className="lead" role="status">
@@ -96,7 +95,7 @@ export function SavedSites(props: Props) {
                   className="pick"
                   onClick={() => {
                     const { amps, volts, space, main, suite } = b;
-                    onBuilding(b, { kind, by, amps, volts, space, main, suite });
+                    onBuilding(b, { ...client, amps, volts, space, main, suite });
                   }}
                   {...point(b.ids[0])}
                 >
@@ -131,16 +130,16 @@ export function SavedSites(props: Props) {
           </ol>
           {found.length > 0 && (
             <>
-              <a className="text" href={api.savedFile("compare.csv", kind, by)} download>
+              <a className="text" href={api.savedFile("compare.csv", client)} download>
                 Download as a spreadsheet
               </a>
-              <Letters owners={found.map((b) => b.owner)} href={api.savedFile("compare/letters.docx", kind, by)} />
+              <Letters owners={found.map((b) => b.owner)} href={api.savedFile("compare/letters.docx", client)} />
               <p className="fine">Your notes go in the spreadsheet, and stay out of the letters and the copied text.</p>
               <Copy text={() => sheet(facts, kind, found)} />
               <BookMaker
                 count={found.length}
                 paged={found.length}
-                busy={answered !== `${kind} ${by}`}
+                busy={answered !== now}
                 onMake={(line, onPage) =>
                   onBook(
                     found.map((b) => {
@@ -148,11 +147,11 @@ export function SavedSites(props: Props) {
                       return {
                         name: b.shown,
                         at: { lon, lat },
-                        fit: { kind, by, amps, volts, space, main, suite },
+                        fit: { ...client, amps, volts, space, main, suite },
                         row: b,
                       };
                     }),
-                    { kind, by, need: null },
+                    { ...client, need: null },
                     line,
                     onPage,
                   )
@@ -187,19 +186,20 @@ export function SavedSites(props: Props) {
 }
 
 // Every saved building gets the same job, so the bars can be read against each other
-type VersusProps = Pick<Props, "facts" | "kind" | "by" | "onKind" | "onBy"> & {
+type VersusProps = Pick<Props, "facts" | "client" | "onClient"> & {
   children: React.ReactNode;
 };
-function Versus({ facts, kind, by, onKind, onBy, children }: VersusProps) {
+function Versus({ facts, client: { kind, by, wants }, onClient, children }: VersusProps) {
   const id = useId();
   return (
     <>
       <p className="lead">How much of each floor its power could run, the easiest first.</p>
       <div className="ask">
         <label htmlFor={id}>Automation to run</label>
-        <Kinds id={id} facts={facts} kind={kind} onKind={onKind} />
+        <Kinds id={id} facts={facts} kind={kind} onKind={(kind) => onClient({ kind })} />
       </div>
-      <By by={by} onBy={onBy} />
+      <Wants wants={wants} onWants={(wants) => onClient({ wants })} />
+      <By by={by} onBy={(by) => onClient({ by })} />
       {children}
     </>
   );
@@ -222,7 +222,7 @@ const IT = {
 };
 
 // The same few facts for every building in the same order, so an eye can run down them
-const pairs = ({ service: s, building: b, outside, supply, owner, day }: Compared) =>
+const pairs = ({ service: s, building: b, outside, supply, owner, day, wants }: Compared) =>
   [
     day &&
       !isAll(day.own) && [
@@ -230,7 +230,7 @@ const pairs = ({ service: s, building: b, outside, supply, owner, day }: Compare
         `${percent(day.share)}${day.maybe > day.share + 0.005 ? `, or ${percent(day.maybe).toLowerCase()} at best` : ""}`,
       ],
     [s.main && !s.known ? IT.share : IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
-    [b.space ? "That space takes" : "The whole floor takes", `${count(s.need_amps)} amps`],
+    [wants ? "They ask for" : b.space ? "That space takes" : "The whole floor takes", `${count(s.need_amps)} amps`],
     s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
     s.short_amps > 0 && ["Which usually takes", outside.wait],
@@ -246,13 +246,13 @@ const has = ({ service: s }: Compared) =>
   );
 
 // How much of its amps the whole floor would take, which is what tells two buildings that both run it apart
-const rest = ({ service: s, outside, mw: need }: Compared) => {
+const rest = ({ service: s, outside, mw: need, wants }: Compared) => {
   if (s.short_amps > 0)
     return tight(
       `For the whole floor, ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
   const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
-  return tight(`The whole floor takes about ${count(s.need_amps)} of them.${half}`);
+  return tight(`${wants ? "They ask for" : "The whole floor takes about"} ${count(s.need_amps)} of them.${half}`);
 };
 
 // Many have no name on the map: "The substation is 1.3 miles southwest, 138 kV."

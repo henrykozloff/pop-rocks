@@ -9,6 +9,7 @@ import mimetypes
 import re
 import threading
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Annotated
@@ -39,6 +40,7 @@ Sqft = Annotated[int, Field(gt=0, le=10**9)]
 Amps = Annotated[float, Field(gt=0, le=400_000, allow_inf_nan=False)]
 Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Space = Annotated[int, Field(ge=5000, le=plants.MAX_SQFT)]  # what a tenant would take of a building
+Wants = Annotated[float, Field(ge=50, le=400_000, allow_inf_nan=False)]  # the amps at 480 volts a client asked for
 # The month it has to be running, like 2027-10, which goes on with the months until then
 Month = Annotated[str, Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$"), AfterValidator(waits.when)]
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
@@ -71,6 +73,11 @@ class Pasted(BaseModel):
     kind: Kind = plants.DEFAULT_INDOORS
     by: Month | None = None
     need: Space | None = None
+    wants: Wants | None = None
+
+    @property
+    def ask(self) -> tuple:
+        return self.text, self.kind, self.by, self.need, self.wants
 
 
 class Typed(BaseModel):
@@ -121,6 +128,15 @@ class Plan(BaseModel):
     mw: MW | None = None
 
 
+@dataclass
+class Client:  # not a model, which would check the month a second time once it is no longer text
+    """What a client wants to run, the month it has to be running and the service they asked for, when they said."""
+
+    kind: Kind = plants.DEFAULT_INDOORS
+    by: Month | None = None
+    wants: Wants | None = None
+
+
 class Where(BaseModel):
     """Some states ("OH,IN"), a circle around a spot, or neither for the whole country."""
 
@@ -136,7 +152,7 @@ class Where(BaseModel):
         }
 
 
-PlanQ, TypedQ, WhereQ = (Annotated[model, Depends()] for model in (Plan, Typed, Where))
+PlanQ, TypedQ, WhereQ, ClientQ = (Annotated[model, Depends()] for model in (Plan, Typed, Where, Client))
 CSV = {
     "Rank": "rank",
     "Place": "name",
@@ -169,6 +185,7 @@ FOUND_CSV = {
     "Feet to the roof": "feet",
     "Marked as": "marked",
     "Does its power cover it": "told",
+    "Amps they'd likely get, at 480 volts": "amps",
     "Where its amps come from": "from",
     "Square feet it likely runs on an even share of its power": "runs",
     "Can the grid bring more (estimated)": "label",
@@ -185,6 +202,7 @@ OWNED = {
     "Parcel": "parcel",
     "Parcel's county": "county",
 }
+ASKS = "Amps your client asks for, at 480 volts"
 FROM = {
     "typed": "Your list",
     "share": "Even share of the amps in your list",
@@ -262,7 +280,11 @@ def roster_csv(found: dict) -> str:
         "Amps it has": lambda r, s: round(s["amps"]),
         "Volts": lambda r, s: round(s["volts"]),
         "Where those amps come from": lambda r, s: whose(r, s),
-        "Amps the whole floor takes": lambda r, s: s["need_amps"],
+        **(
+            {ASKS: lambda r, s: round(found["wants"])}
+            if found["wants"]
+            else {"Amps the whole floor takes": lambda r, s: s["need_amps"]}
+        ),
         "Can the grid outside bring more (estimated)": lambda r, s: (
             r["outside"]["label"] if r["outside"] else "Not checked"
         ),
@@ -351,7 +373,8 @@ def found_csv(found: dict) -> str:
     """The buildings for a client's need, the best first."""
     need, name = found["need"], plants.KINDS[found["kind"]]["name"]
     then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
-    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes"]]
+    asks = [round(found["wants"])] if found["wants"] else []
+    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *[ASKS] * len(asks)]]
     for i, p in enumerate(found["picks"], 1):
         all_of_it = p["says"] in ("runs", "just")
         shown = {
@@ -369,7 +392,7 @@ def found_csv(found: dict) -> str:
         }
         day = [by_then(p["day"])] if p["day"] else []
         who = owned(p["owner"]).values()
-        out.append([*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"])])
+        out.append([*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"]), *asks])
     return to_csv(out)
 
 
@@ -409,7 +432,7 @@ def numbers(r: dict, kind: str) -> dict:
         "Amps it has": round(s["amps"]),
         "Volts": round(s["volts"]),
         "Where those amps come from": "You typed them" if s["known"] else shared(s) or FROM[s["by"]],
-        "Amps it takes": s["need_amps"],
+        **({ASKS: round(r["wants"])} if r["wants"] else {"Amps it takes": s["need_amps"]}),
         "Can the grid bring more (estimated)": r["outside"]["label"] if more else "It has enough",
         "How long that usually takes": r["outside"]["wait"] if more else "",
         **({f"By {waits.spell(r['day']['by'])}": by_then(r["day"])} if r["day"] else {}),
@@ -542,48 +565,52 @@ def create(web: Path = WEB) -> FastAPI:
             raise HTTPException(404, "That site isn't on the list any more. Run the search again.")
 
     @app.get("/api/building")
-    def building(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ, by: Month | None = None, suite: Suite | None = None):
+    def building(
+        lon: Lon,
+        lat: Lat,
+        plan: PlanQ,
+        typed: TypedQ,
+        wants: Wants | None = None,
+        by: Month | None = None,
+        suite: Suite | None = None,
+    ):
         """The building at a spot, and how much automation its power can run."""
-        return engine.building(lon, lat, plan.kind, plan.mw, **typed.model_dump(), by=by, suite=suite)
+        return engine.building(lon, lat, plan.kind, plan.mw, **typed.model_dump(), wants=wants, by=by, suite=suite)
 
     @app.get("/api/find")
-    def find(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
+    def find(where: WhereQ, client: ClientQ, need: Sqft):
         """Buildings for a client who wants to automate `need` square feet in some states or around a town."""
-        return engine.find(kind, need, **where.ask, by=by)
+        return engine.find(client.kind, need, **where.ask, by=client.by, wants=client.wants)
 
     @app.get("/api/find.csv")
-    def find_csv(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
-        return download(found_csv(find(where, need, kind, by)), f"pop-rocks-buildings-{kind}-{need}.csv")
+    def find_csv(where: WhereQ, client: ClientQ, need: Sqft):
+        return download(found_csv(find(where, client, need)), f"pop-rocks-buildings-{client.kind}-{need}.csv")
 
     @app.get("/api/find/letters.docx")
-    def find_letters(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
-        """A letter to the landlord of every building on that list."""
-        return posted(engine.letters(find(where, need, kind, by)["picks"], kind, by, need))
+    def find_letters(where: WhereQ, client: ClientQ, need: Sqft):
+        """A letter to the landlord of every building on that list. The amps in it are Pop Rocks' own, so it asks."""
+        rows = [{k: p[k] for k in ("lon", "lat", "space", "owner")} for p in find(where, client, need)["picks"]]
+        return posted(engine.letters(rows, client.kind, client.by, need, client.wants))
 
     @app.get("/api/owner/{owner}")
-    def owner(owner: Id, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None, need: Space | None = None):
+    def owner(owner: Id, client: ClientQ, need: Space | None = None):
         """Everything one owner has on the map, and how much automation each building could power."""
-        return engine.holds(owner, kind, by, need)
+        return engine.holds(owner, client.kind, client.by, need, client.wants)
 
     @app.get("/api/owner/{owner}/list.csv")
-    def owner_csv(owner: Id, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None, need: Space | None = None):
-        return download(held_csv(engine.holds(owner, kind, by, need, None)), f"pop-rocks-owner-{owner}-{kind}.csv")
+    def owner_csv(owner: Id, client: ClientQ, need: Space | None = None):
+        held = engine.holds(owner, client.kind, client.by, need, client.wants, None)
+        return download(held_csv(held), f"pop-rocks-owner-{owner}-{client.kind}.csv")
 
     @app.get("/api/owner/{owner}/letter.docx")
-    def owner_letter(
-        owner: Id,
-        kind: Kind = plants.DEFAULT_INDOORS,
-        by: Month | None = None,
-        need: Space | None = None,
-        also: Id | None = None,
-    ):
+    def owner_letter(owner: Id, client: ClientQ, need: Space | None = None, also: Id | None = None):
         """One letter about the buildings of theirs that are the easiest to power, and the one someone came from."""
-        return posted(engine.letter_to(owner, kind, by, need, also))
+        return posted(engine.letter_to(owner, client.kind, client.by, need, client.wants, also))
 
     @app.get("/api/easier")
-    def easier(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ):
+    def easier(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ, wants: Wants | None = None):
         """Buildings nearby of about that size where the grid has more to give."""
-        return engine.easier(round(lon, 5), round(lat, 5), plan.kind, plan.mw, **typed.model_dump())
+        return engine.easier(round(lon, 5), round(lat, 5), plan.kind, plan.mw, **typed.model_dump(), wants=wants)
 
     @app.get("/api/buildings")
     def buildings(west: Lon, south: Lat, east: Lon, north: Lat):
@@ -629,19 +656,19 @@ def create(web: Path = WEB) -> FastAPI:
     @app.post("/api/list")
     def ranked(pasted: Pasted):
         """Every building in a pasted list, found on the map where it can be and ranked. Nothing is kept here either."""
-        return engine.roster(pasted.text, pasted.kind, pasted.by, pasted.need)
+        return engine.roster(*pasted.ask)
 
     @app.post("/api/list.csv")
     def ranked_csv(pasted: Pasted):
-        found = engine.roster(pasted.text, pasted.kind, pasted.by, pasted.need)
+        found = engine.roster(*pasted.ask)
         return download(roster_csv(found), f"pop-rocks-ranked-{pasted.kind}.csv")
 
     @app.post("/api/list/letters.docx")
     def ranked_letters(pasted: Pasted):
-        rows = engine.roster(pasted.text, pasted.kind, pasted.by, pasted.need)["rows"]
+        rows = engine.roster(*pasted.ask)["rows"]
         # A letter about a building that only might be the right one could go to somebody else's landlord
         rows = [r for r in rows if r["how"] == "address" and not r["small"]]
-        return posted(engine.letters(rows, pasted.kind, pasted.by, pasted.need))
+        return posted(engine.letters(rows, *pasted.ask[1:]))
 
     @app.get("/api/list/example")
     def example():
@@ -662,13 +689,13 @@ def create(web: Path = WEB) -> FastAPI:
         return saved.all()
 
     @app.get("/api/compare")
-    def compare(kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
+    def compare(client: ClientQ):
         """The saved buildings side by side, all running the same thing."""
-        return engine.compare(saved.all(), kind, by)
+        return engine.compare(saved.all(), client.kind, client.by, client.wants)
 
     @app.get("/api/compare.csv")
-    def compare_csv(kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
-        rows = compare(kind, by)
+    def compare_csv(client: ClientQ):
+        rows, kind = compare(client), client.kind
         lost = {i for r in rows if "gone" in r for i in r["ids"]}
         others = [
             {**s, "why": "No longer on the map" if s["building"] else "Open land"}
@@ -678,8 +705,9 @@ def create(web: Path = WEB) -> FastAPI:
         return download(saved_csv([r for r in rows if "gone" not in r], others, kind), f"pop-rocks-saved-{kind}.csv")
 
     @app.get("/api/compare/letters.docx")
-    def compare_letters(kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
-        return posted(engine.letters([r for r in compare(kind, by) if "gone" not in r], kind, by))
+    def compare_letters(client: ClientQ):
+        rows = [r for r in compare(client) if "gone" not in r]
+        return posted(engine.letters(rows, client.kind, client.by, wants=client.wants))
 
     @app.post("/api/saved/note")
     def note(told: Note):

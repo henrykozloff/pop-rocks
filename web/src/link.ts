@@ -1,4 +1,4 @@
-import type { Ask, Asked, Fit, Need, Place, Site, Spot } from "./api";
+import type { Ask, Asked, Client, Fit, Need, Place, Site, Spot } from "./api";
 
 // Every screen has its own address, so a reload or a copied link opens the same one.
 // ?list&kind=cells&sqft=2000000&in=Ohio&states=OH&as=state or ?site=451234&kind=cells&sqft=2000000
@@ -6,14 +6,14 @@ import type { Ask, Asked, Fit, Need, Place, Site, Spot } from "./api";
 // or ?ranked&kind=robotics&need=150000, for the list this computer remembers, and ?saved&kind=robotics for the saved ones
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
 // or ?owner=1204&kind=robotics&need=200000, for everything one owner has with room for that
-// Any of those last ones can have a month it must be running by, as &by=2027-10
+// Any of those last ones can have a month it must be running by and the amps a client asked for, as &by=2027-10&wants=4000
 
 type Target =
   | { view: "list" | "site"; ask: Ask; spot: Spot }
   | { view: "find"; need: Need }
   | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
   | ({ view: "ranked" } & Asked)
-  | { view: "saved"; kind: string; by: string | null }
+  | ({ view: "saved" } & Client)
   | ({ view: "owner"; owner: number } & Asked)
   | { view: "land" };
 
@@ -32,6 +32,7 @@ export function toLink(view: string, ask?: Ask | Need, site?: Site) {
     q.set("sqft", String(ask.sqft));
     if ("mw" in ask && ask.mw) q.set("mw", String(ask.mw));
     if ("by" in ask && ask.by) q.set("by", ask.by);
+    if ("wants" in ask && ask.wants) q.set("wants", String(ask.wants));
     if (ask.where) {
       q.set("in", ask.where.label);
       if (ask.where.states) q.set("states", ask.where.states.join(","));
@@ -48,8 +49,9 @@ export function fromLink(search: string): Target | null {
   const q = new URLSearchParams(search);
   if (q.has("land")) return { view: "land" };
   const by = q.get("by")?.match(/^20\d\d-(0[1-9]|1[0-2])$/)?.[0] ?? null;
-  const runs = { kind: q.get("kind") ?? "robotics", by, need: Number(q.get("need")) || null };
-  if (q.has("saved")) return { view: "saved", kind: runs.kind, by };
+  const client = { kind: q.get("kind") ?? "robotics", by, wants: Number(q.get("wants")) || null };
+  const runs = { ...client, need: Number(q.get("need")) || null };
+  if (q.has("saved")) return { view: "saved", ...client };
   if (q.has("ranked")) return { view: "ranked", ...runs };
   if (Number(q.get("owner"))) return { view: "owner", owner: Number(q.get("owner")), ...runs };
   const kind = q.get("kind"),
@@ -61,13 +63,12 @@ export function fromLink(search: string): Target | null {
       view: "building",
       at: { lon, lat },
       fit: {
-        kind,
+        ...client,
         amps: Number(q.get("amps")) || null,
         volts: Number(q.get("volts")) || null,
         space: Number(q.get("space")) || null,
         main: Number(q.get("main")) || null,
         suite: q.get("suite"),
-        by,
       },
     };
   }
@@ -85,7 +86,7 @@ export function fromLink(search: string): Target | null {
         states: q.get("states")?.split(","),
       }
     : null;
-  if (q.has("find")) return { view: "find", need: { kind, sqft, where, by } };
+  if (q.has("find")) return { view: "find", need: { ...client, sqft, where } };
   const at = q.get("at"),
     spot: Spot = { id: Number(q.get("site")) || null };
   if (at) [spot.lon, spot.lat] = split(at);

@@ -15,7 +15,7 @@ type Props = {
   onHeard: (h: Heard | null) => void;
   onKind: (kind: string) => void;
   onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
-  onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by">, read?: Read) => void;
+  onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by" | "wants">, read?: Read) => void;
   onPlace: (p: Place) => void;
   onOwner: (id: number) => void;
   onLand: () => void;
@@ -24,7 +24,7 @@ type Props = {
 
 // A warehouse whose power falls short, for someone who only wants to see what this does
 const EXAMPLE = { lon: -117.28062, lat: 33.90403 };
-const PLAIN = (kind: string): Omit<Fit, "by"> => ({
+const PLAIN = (kind: string): Omit<Fit, "by" | "wants"> => ({
   kind,
   amps: null,
   volts: null,

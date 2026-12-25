@@ -215,6 +215,7 @@ export type Held = {
   count: number;
   sqft: number;
   need: number | null; // the square feet a client needs, when someone said
+  wants: number | null; // and the amps
   fit: number; // how many have room for that. `runs`, `rows` and `all` are only about those
   runs: number;
   states: string[];
@@ -234,6 +235,7 @@ export type Site = {
   sqft: number;
   mw: number;
   own_mw: boolean;
+  wants?: number | null; // the amps at 480 volts a client asked for, only for a building
   acres: number | null;
   needs_acres: number;
   score: number;
@@ -384,6 +386,7 @@ export type Compared = {
   lat: number;
   sqft: number;
   mw: number;
+  wants: number | null; // the amps a client asked for
   building: NonNullable<Site["building"]>;
   utility: string | null;
   owner: Owned | null;
@@ -416,23 +419,23 @@ type Answered = Omit<Compared, "ids" | "suite"> & {
 };
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
-// What to run in every building of a list, the month it has to be running and the square feet a client needs
-export type Asked = { kind: string; by: string | null; need: number | null };
+// What a client wants to run, the month it has to be running, and the service they asked for in amps at 480 volts
+export type Client = { kind: string; by: string | null; wants: number | null };
+// The same for every building of a list, in so many square feet of each
+export type Asked = Client & { need: number | null };
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
 // The automation to try in a building, and its service when someone knows it
 // (`main` is the whole building's service, when they'd take only `space` square feet of it)
-export type Fit = {
-  kind: string;
+export type Fit = Client & {
   amps: number | null;
   volts: number | null;
   space: number | null;
   main: number | null;
   suite: string | null; // only a name, for telling two spaces in one building apart
-  by: string | null; // the month it has to be running, like 2027-10
 };
 // So many square feet of automation, somewhere: what a client has before there is a building
-export type Need = { kind: string; sqft: number; where: Place | null; by: string | null };
+export type Need = Client & { sqft: number; where: Place | null };
 export type Match = {
   id: number;
   name: string;
@@ -447,6 +450,7 @@ export type Match = {
   use: string;
   height: number | null; // meters to the roof
   factory: boolean; // built as one, so it likely has more power than a warehouse its size
+  amps: number; // what the client likely gets of its service
   by: Service["by"];
   day: Day | null;
   level: Level;
@@ -488,7 +492,7 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
-function query(o: Record<string, string | number | null | undefined>) {
+export function query(o: Record<string, string | number | null | undefined>) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(o)) if (v !== null && v !== undefined) q.set(k, String(v));
   return q.toString();
@@ -507,7 +511,8 @@ export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
-export const needQuery = (n: Need) => query({ kind: n.kind, need: n.sqft, by: n.by, ...whereQuery(n.where) });
+export const needQuery = (n: Need) =>
+  query({ kind: n.kind, need: n.sqft, by: n.by, wants: n.wants, ...whereQuery(n.where) });
 export const find = (n: Need) => get<Matches>(`api/find?${needQuery(n)}`);
 // Asks with everything someone typed on the building's page, so the two agree on how much of its floor runs
 export const easier = (s: Site, kind: string) => {
@@ -517,6 +522,7 @@ export const easier = (s: Site, kind: string) => {
     volts: s.service?.volts,
     space: s.building?.space,
     main: s.service?.main?.known ? s.service.main.amps : null,
+    wants: s.wants,
   };
   return get<Easier[]>(`api/easier?${query({ lon: s.lon, lat: s.lat, kind, ...typed })}`);
 };
@@ -570,10 +576,8 @@ export const holdsCsv = (owner: number, a: Asked) => `api/owner/${owner}/list.cs
 // `also` is the building someone came from, which the letter is about too
 export const holdsLetter = (owner: number, a: Asked, also: number | null) =>
   `api/owner/${owner}/letter.docx?${query({ ...a, also })}`;
-export const savedFile = (file: "compare.csv" | "compare/letters.docx", kind: string, by: string | null) =>
-  `api/${file}?${query({ kind, by })}`;
-export const compare = (kind: string, by: string | null) =>
-  get<(Compared | Gone)[]>(`api/compare?${query({ kind, by })}`);
+export const savedFile = (file: "compare.csv" | "compare/letters.docx", c: Client) => `api/${file}?${query(c)}`;
+export const compare = (c: Client) => get<(Compared | Gone)[]>(`api/compare?${query(c)}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));
 // It still goes out when the page is just being closed
 export const note = (ids: number[], words: string) =>

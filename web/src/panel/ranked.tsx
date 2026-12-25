@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Asked, Ranked, Roster, Start } from "../api";
+import type { Asked, Client, Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, spell, tight } from "../format";
 import { BookMaker, type Leaf, type OnBook } from "./book";
-import { By, holds, Kinds, landlord, Letters, Reach, robots, Sqft } from "./parts";
+import { By, holds, Kinds, landlord, Letters, Reach, robots, Sqft, Wants } from "./parts";
 
 // The last list they ranked stays on this computer, so a reload or tomorrow morning finds it again, and so do lines
 // they typed since and haven't ranked yet
@@ -164,7 +164,7 @@ function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }:
 function Ranking({
   facts,
   text,
-  runs: { kind, by, need },
+  runs: { kind, by, need, wants },
   asked,
   found,
   busy,
@@ -213,7 +213,7 @@ function Ranking({
         {one ? called(answered[0]) : `Your list, ${by ? `by what runs in ${spell(by)}` : "the easiest to power first"}`}
       </h1>
       <p className="lead" role="status">
-        {told(answered, found, need)}
+        {told(answered, found, need, wants)}
         {lost.length > 0 && (
           <>
             {" "}
@@ -239,6 +239,7 @@ function Ranking({
         onSet={(need) => onAsk({ need })}
         onClear={() => onAsk({ need: null })}
       />
+      <Wants wants={asked.wants} onWants={(wants) => onAsk({ wants })} />
       <By by={asked.by} onBy={(by) => onAsk({ by })} />
       {(problem || wrong) && (
         <p className="problem" role="alert">
@@ -250,11 +251,11 @@ function Ranking({
           <li key={r.at}>
             {r.how === "town" ? (
               <div className="pick still">
-                <Row row={r} />
+                <Row row={r} wants={wants} />
               </div>
             ) : (
               <button className="pick" onClick={() => onOpen(r)} {...point(r)}>
-                <Row row={r} />
+                <Row row={r} wants={wants} />
               </button>
             )}
           </li>
@@ -300,8 +301,8 @@ function Ranking({
         }
         onMake={(line, onPage) =>
           onBook(
-            leaves.map((r) => leafOf(r, kind, by)),
-            { kind, by, need },
+            leaves.map((r) => leafOf(r, { kind, by, wants })),
+            { kind, by, need, wants },
             line,
             onPage,
           )
@@ -327,14 +328,14 @@ function Ranking({
 const called = (r: Ranked) => [r.street || r.line, r.suite].filter(Boolean).join(", ");
 
 // Its page in a client's book, which opens the way the row does
-const leafOf = (r: Answered, kind: string, by: string | null): Leaf => ({
+const leafOf = (r: Answered, client: Client): Leaf => ({
   name: r.shown,
   at: r.how === "address" ? { lon: r.lon, lat: r.lat } : null,
-  fit: { kind, by, amps: r.amps, volts: r.volts, space: r.space, main: r.main, suite: r.suite || null },
+  fit: { ...client, amps: r.amps, volts: r.volts, space: r.space, main: r.main, suite: r.suite || null },
   row: r,
 });
 
-function Row({ row: r }: { row: Answered }) {
+function Row({ row: r, wants }: { row: Answered; wants: number | null }) {
   const { service: s, building: b } = r;
   return (
     <>
@@ -343,7 +344,7 @@ function Row({ row: r }: { row: Answered }) {
       <span className="more">
         {b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft)} sq ft in {r.place}
         {runsAll(r) ? <br /> : <Reach service={s} />}
-        {tight(power(r))}
+        {tight(power(r, wants))}
         {s.short_amps > 0 && r.outside && ` ${BRINGS[r.outside.level]}`}
         {s.short_amps > 0 && (r.day ? ` ${r.day.says}` : r.outside && ` That usually takes ${r.outside.wait}.`)}
         {r.owner && <span className="note">Owned by {landlord(r.owner)}</span>}
@@ -358,15 +359,17 @@ function Row({ row: r }: { row: Answered }) {
 }
 
 // What it has next to what the floor takes, and whether the number came from the list
-function power(r: Answered) {
+function power(r: Answered, wants: number | null) {
   const { service: s } = r,
     whole = r.share_of ?? (s.main?.known ? s.main.amps : null),
     times = s.amps / Math.max(s.need_amps, 1),
     part = !!r.building.space;
   const has = whole ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}` : holds(s);
   return runsAll(r) && times >= 1.05
-    ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what ${part ? "that" : "the whole floor"} takes.`
-    : `${has}. ${part ? "That" : "The whole floor"} takes ${count(s.need_amps)}.`;
+    ? `${has}, ${times < 10 ? +times.toFixed(1) : Math.round(times)} times what ${wants ? "they ask for" : `${part ? "that" : "the whole floor"} takes`}.`
+    : wants
+      ? `${has}.`
+      : `${has}. ${part ? "That" : "The whole floor"} takes ${count(s.need_amps)}.`;
 }
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);
@@ -377,7 +380,7 @@ const BRINGS = {
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing
-function told(answered: Answered[], { rows, left, guessed: names }: Roster, need: number | null) {
+function told(answered: Answered[], { rows, left, guessed: names }: Roster, need: number | null, wants: number | null) {
   const roomy = answered.filter((r) => !r.small),
     small = answered.length - roomy.length,
     all = roomy.filter(runsAll).length,
@@ -390,9 +393,10 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster, need
   const out = [
     n === 1
       ? `Its own power runs ${percent(answered[0].service.share).toLowerCase()} of the floor.`
-      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} can run ${need ? `all ${count(need)} square feet` : "the whole floor"} on ${each(all, "its", "their")} own power.`,
+      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} ${wants ? `${each(all, "has", "have")} the ${count(wants)} amps they ask for.` : `can run ${need ? `all ${count(need)} square feet` : "the whole floor"} on ${each(all, "its", "their")} own power.`}`,
   ];
-  if (n > 1 && helped) out.push(`${said(helped)} ${all ? "more " : ""}could with roof solar and a battery.`);
+  if (n > 1 && helped)
+    out.push(`${said(helped)} ${all ? "more " : ""}could ${wants ? "do it " : ""}with roof solar and a battery.`);
   if (small) out.push(`${said(small)} ${each(small, "is", "are")} too small for that.`);
   if (guessed)
     out.push(

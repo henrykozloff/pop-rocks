@@ -1,6 +1,19 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { Fit, Owned as Behind, Owner, Row, Service, Site, Start } from "../api";
-import { count, isAll, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
+import {
+  carries,
+  count,
+  isAll,
+  MONTHS,
+  money,
+  mw,
+  percent,
+  quarters,
+  serviceFor,
+  spell,
+  tight,
+  typed,
+} from "../format";
 import { released } from "../press";
 import { caseOf, type Moment } from "../three/blueprint";
 
@@ -618,12 +631,6 @@ export function Reach({
   );
 }
 
-// "4,000 amps", "4000A", "120,000 sq ft" and "120k" are all just numbers
-export const typed = (text: string) => {
-  const bare = text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq(uare|\.)? ?(ft|feet)\.?)$/i, "");
-  return Number(bare.replace(/k$/i, "") || NaN) * (/k$/i.test(bare) ? 1000 : 1);
-};
-
 // The kinds of automation to pick from, wherever that is asked
 type KindsProps = { id: string; facts: Start; kind: string; onKind: (kind: string) => void };
 export function Kinds({ id, facts, kind, onKind }: KindsProps) {
@@ -656,29 +663,34 @@ export function By({ by, onBy }: { by: string | null; onBy: (by: string | null) 
   );
 }
 
-// One box for square feet, wherever they are asked. What it can't take stays in the box, with the reason under it
-// `onClear` is for a box that may stay empty
-type SqftProps = {
+// One box for a number someone types, wherever it is asked. What it can't take stays in the box, with the reason under it
+// `read` finds the number in what they typed, and `onClear` is for a box that may stay empty
+type BoxProps = {
   label: string;
-  sqft: number | null;
+  value: number | null;
+  says?: (n: number) => string;
+  read?: (text: string) => number;
   least: number;
   most: number;
-  onSet: (sqft: number) => void;
+  needs: string; // what to type instead
+  more?: string; // what there is to say about the number
+  onSet: (n: number) => void;
   onClear?: () => void;
 };
-export function Sqft({ label, sqft, least, most, onSet, onClear }: SqftProps) {
-  const now = sqft ? count(sqft) : "",
+function Box({ label, value, says = count, read = typed, least, most, needs, more, onSet, onClear }: BoxProps) {
+  const now = value ? says(value) : "",
     id = useId();
   const [text, setText] = useState(now);
   const [wrong, setWrong] = useState(false);
   useEffect(() => (setText(now), setWrong(false)), [now]);
   const set = () => {
-    if (onClear && !text.trim()) return (setWrong(false), sqft !== null && onClear());
-    const wants = Math.round(typed(text)),
-      ok = wants >= least && wants <= most;
+    if (onClear && !text.trim()) return (setWrong(false), value !== null && onClear());
+    if (text === now) return setWrong(false);
+    const n = Math.round(read(text)),
+      ok = n >= least && n <= most;
     setWrong(!ok);
-    if (ok) setText(count(wants));
-    if (ok && wants !== sqft) onSet(wants);
+    if (ok) setText(says(n));
+    if (ok && n !== value) onSet(n);
   };
   return (
     <div className="ask">
@@ -694,11 +706,38 @@ export function Sqft({ label, sqft, least, most, onSet, onClear }: SqftProps) {
         onBlur={set}
         onFocus={(e) => e.target.select()}
       />
-      {wrong && (
+      {wrong ? (
         <small className="lost" role="alert">
-          Type a number of square feet, from {count(least)} to {count(most)}.
+          {needs}
         </small>
+      ) : (
+        more && <small>{more}</small>
       )}
     </div>
+  );
+}
+
+type SqftProps = Pick<BoxProps, "label" | "least" | "most" | "onSet" | "onClear"> & { sqft: number | null };
+export function Sqft({ sqft, ...box }: SqftProps) {
+  const needs = `Type a number of square feet, from ${count(box.least)} to ${count(box.most)}.`;
+  return <Box {...box} value={sqft} needs={needs} />;
+}
+
+// The service a client asks for. Without one, what the floor takes goes by the automation and its size
+type WantsProps = { wants: number | null; onWants: (wants: number | null) => void };
+export function Wants({ wants, onWants }: WantsProps) {
+  return (
+    <Box
+      label="Power they ask for"
+      value={wants}
+      says={(n) => `${count(n)} amps`}
+      read={serviceFor}
+      least={50}
+      most={400_000}
+      needs="Type amps, like 4,000 amps or 2,000 amps at 208 volts. MW and kVA work too."
+      more={wants ? tight(`At 480 volts, which carries ${mw(carries(wants))} around the clock.`) : undefined}
+      onSet={onWants}
+      onClear={() => onWants(null)}
+    />
   );
 }

@@ -2,7 +2,7 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Asked, Held, Start } from "../api";
 import { count, isAll, tight } from "../format";
-import { By, holds, Kinds, Reach, robots, signed, Sqft, Waiting, type Heard } from "./parts";
+import { By, holds, Kinds, Reach, robots, signed, Sqft, Waiting, Wants, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -62,6 +62,7 @@ export function OwnerPage(p: Props) {
         onSet={(need) => onAsk({ need })}
         onClear={() => onAsk({ need: null })}
       />
+      <Wants wants={asked.wants} onWants={(wants) => onAsk({ wants })} />
       <By by={asked.by} onBy={(by) => onAsk({ by })} />
       <Waiting heard={heard} onHeard={onHeard} />
       <ol>
@@ -81,7 +82,9 @@ export function OwnerPage(p: Props) {
                 {r.space ? `${count(r.space)} of ${count(r.building.sqft)}` : count(r.building.sqft)} sq ft in {r.place}
                 {isAll(r.service.share) ? <br /> : <Reach service={r.service} />}
                 {tight(
-                  `${holds(r.service)}. ${r.space ? "That" : "The whole floor"} takes ${count(r.service.need_amps)} amps.`,
+                  held.wants
+                    ? `${holds(r.service)}.`
+                    : `${holds(r.service)}. ${r.space ? "That" : "The whole floor"} takes ${count(r.service.need_amps)} amps.`,
                 )}
                 {r.day && !isAll(r.day.own) && ` ${tight(r.day.says)}`}
                 {r.owner && r.owner.name !== held.name && <span className="note">Under the name {r.owner.name}</span>}
@@ -117,7 +120,7 @@ export function OwnerPage(p: Props) {
   );
 }
 
-function told({ count: n, sqft, names, mail, mailed, states, runs, need, fit }: Held) {
+function told({ count: n, sqft, names, mail, mailed, states, runs, need, wants, fit }: Held) {
   const many = names.length > 1,
     where = states.length > 1 ? `in ${states.length} states` : `in ${states[0]}`;
   const size = sqft >= 1e6 ? `${(sqft / 1e6).toFixed(1)} million` : count(sqft);
@@ -129,15 +132,20 @@ function told({ count: n, sqft, names, mail, mailed, states, runs, need, fit }: 
     ? ` ${n === 1 ? "Its" : `${mailed > 0.98 ? "Their" : mailed > 0.5 ? "Most of their" : "Many of their"}`} tax bills go to ${mail}.`
     : "";
   const under = many ? ` They are under ${count(names.length)} names.` : "";
+  const them = wants && `the ${count(wants)} amps they ask for`;
   const could = !runs
-    ? "none likely has the power to run its whole floor"
-    : `${runs === 1 ? "one" : count(runs)} could likely run the whole floor on the power ${runs === 1 ? "it has" : "they have"}`;
+    ? `none likely has ${them || "the power to run its whole floor"}`
+    : them
+      ? `${runs === 1 ? "one" : count(runs)} likely ${runs === 1 ? "has" : "have"} ${them}`
+      : `${runs === 1 ? "one" : count(runs)} could likely run the whole floor on the power ${runs === 1 ? "it has" : "they have"}`;
   if (!need) return `${start}${under}${post}${n === 1 ? "" : ` ${could[0].toUpperCase()}${could.slice(1)}.`}`;
   const room = `room for ${count(need)} square feet`;
   if (!fit) return `${start}${under}${post} ${n === 1 ? "It doesn't have" : "None of them has"} ${room}.`;
   const has =
       n === 1 ? "It has" : fit === n ? "All of them have" : `${count(fit)} of them ${fit === 1 ? "has" : "have"}`,
-    all = `run all of that on ${runs > 1 ? "their" : "its"} part of the building's power`;
+    all = them
+      ? `give them ${them.replace(" they ask for", "")}`
+      : `run all of that on ${runs > 1 ? "their" : "its"} part of the building's power`;
   const does =
     fit === 1
       ? runs

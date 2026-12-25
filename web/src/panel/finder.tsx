@@ -2,7 +2,7 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, isAll, miles, mw, spell, tight } from "../format";
-import { By, Kinds, landlord, Letters, robots, Sqft, Waiting, type Heard } from "./parts";
+import { By, Kinds, landlord, Letters, robots, Sqft, Waiting, Wants, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -62,6 +62,7 @@ export function Finder(p: Props) {
           most={facts.max_sqft}
           onSet={(sqft) => onNeed({ sqft })}
         />
+        <Wants wants={asked.wants} onWants={(wants) => onNeed({ wants })} />
         <By by={asked.by} onBy={(by) => onNeed({ by })} />
         <p role="status">{told(found, need)}</p>
         {found.split && (
@@ -91,7 +92,9 @@ export function Finder(p: Props) {
               <span className="more">
                 {[b.known_as, b.place].filter(Boolean).join(", ")}
                 {(b.known_as || b.place) && ". "}
-                <span className={`level ${LEVEL[b.says]}`}>{SAYS[b.says](b)}</span>
+                <span className={`level ${LEVEL[b.says]}`}>
+                  {need.wants ? HAS[b.says](b, need.wants) : SAYS[b.says](b)}
+                </span>
                 {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {then(b)}
                 {stands(b)} {more(b)}
                 {b.owner && ` Owned by ${landlord(b.owner)}.`}
@@ -144,6 +147,15 @@ const SAYS: Record<Match["says"], (b: Match) => string> = {
   some: (b) => `Likely runs ${about(b.runs)}`,
 };
 
+// The same for a client who asks for a service, next to what each building likely has of it
+const amps = (n: number) => count(n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
+const HAS: Record<Match["says"], (b: Match, wants: number) => string> = {
+  runs: (b) => `Likely has ${amps(b.amps)} amps`,
+  just: (b) => `Likely has about ${amps(b.amps)} amps, just what they ask for`,
+  lease: (b) => `Likely has ${amps(b.amps)} amps as an even share, and all they ask for if the lease promises more`,
+  some: (b, wants) => `Likely has ${amps(b.amps)} of the ${count(wants)} amps`,
+};
+
 // By the date, for one that would need more power first. What it runs today is already said
 function then({ day, says }: Match) {
   if (!day || says === "runs" || says === "just") return "";
@@ -176,11 +188,16 @@ function told(f: Matches, need: Need) {
   // A low roof, a shop floor or a company's plant is a poor fit however good its power is, so those are counted apart
   const POOR = "a low roof, shops in it or a company's name on it",
     last = after(f);
+  const them = need.wants ? `the ${count(need.wants)} amps they ask for` : "",
+    likely = (n: number) =>
+      need.wants ? `likely ${n === 1 ? "has" : "have"} ${them}` : `likely run${n === 1 ? "s" : ""} it`;
   const runs = !f.does
     ? f.poor
-      ? `On ${usual}, ${count(f.poor)} likely run${f.poor === 1 ? "s" : ""} it, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}${last}.`
-      : `None likely has the ${mw(f.mw)} it takes on ${usual}.`
-    : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 || sure === f.fit ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
+      ? `On ${usual}, ${count(f.poor)} ${likely(f.poor)}, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}${last}.`
+      : `None likely has ${them || `the ${mw(f.mw)} it takes`} on ${usual}.`
+    : need.wants
+      ? `On ${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : `none likely has more than ${them}`}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}${f.just === 1 ? "has" : "have"} just about that` : ""}.`
+      : `On ${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
   const filed = f.filed
     ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a number on record, such as a city permit.`
     : "";

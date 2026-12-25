@@ -13,12 +13,14 @@ import numpy as np
 from poprocks import power, service
 from poprocks.around import M_PER_MI
 from poprocks.atlas import miles_between
+from poprocks.plants import STORAGE_WATTS
 
 PICKS = 24
 LOOK_AT = 72  # buildings whose grid is worth reading
 TIGHT, LOOSE = 0.95, 2.5  # how much smaller or bigger than the need a building can be
 PER_TOWN = 2  # over a whole state, so the list isn't one industrial park
-SNUG = 0.8  # a floor that takes more than this much of a guessed service only just fits
+SNUG, SURE = 0.8, 0.9  # a floor that takes more than this much of a guessed service, or of a real one, only just fits
+HAIR = 1.0001  # and exactly that much still has room
 MILE = 0.2  # a mile to the substation weighs as much as a fifth more floor than the client needs
 LOW = 6.1  # meters: a roof under 20 feet leaves no room for tall racks, or for ducts and lifts over machines
 RUNS, JUST, LEASE, SOME = "runs", "just", "lease", "some"  # the four answers, best first
@@ -34,17 +36,25 @@ def inside(b, states: tuple[str, ...] | None, near: tuple[float, float] | None, 
     return ids[b.offered[ids]]
 
 
-def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_at, wide: bool):
-    """The best of `ids` for `need` square feet, best first, and more of them than a list shows. `share` is how much of the client's floor each one likely runs, and
-    `strain` how much of its part of the service that floor would take. `filed` says which ones go by a permit or a
-    meter instead of a guess. All of them are in the same order."""
+def pick(b, ids: np.ndarray, share, strain, filed, firm, need: float, mw, carries, grid_at, wide: bool, wants=None):
+    """The best of `ids` for `need` square feet, best first, and more of them than a list shows. `share` is how much of
+    the client's floor each one likely runs, and `strain` how much of its part of the service that floor would take.
+    `filed` says which ones go by a record instead of a guess, and `firm` where that names the amps. `mw` is what to ask
+    the utility for there, and `carries` what the service has to carry. All of them are in the same order. `wants` is
+    the MW of the service a client asked for, when they named one. That leaves them room already, so a firm one only has
+    to match it."""
     size = b.sqft[ids]
     fits = (size >= TIGHT * need) & (size <= LOOSE * need)
-    ids, size, share, strain, filed = (v[fits] for v in (ids, size, share, strain, filed))
+    these = (ids, size, share, strain, filed, firm, mw, carries)
+    ids, size, share, strain, filed, firm, mw, carries = (v[fits] for v in these)
     want = np.minimum(size, need)
-    runs, most = share * want, np.minimum(share * size, want)
+    runs = share * want
+    whole = share * size >= service.ALL * want  # what it would run on all of the building's power
+    if wants:  # less what the others in it need to keep their lights on
+        whole = wants / strain * size / want - STORAGE_WATTS * (size - want) / 1e6 >= wants
     all_ = share >= service.ALL
-    says = np.select([all_ & (strain <= SNUG), all_, most >= service.ALL * want], [0, 1, 2], 3)
+    roomy = strain <= np.where(firm, 2 if wants else SURE, SNUG) * HAIR
+    says = np.select([all_ & roomy, all_, whole], [0, 1, 2], 3)
     # A plant with a company's name on it is likely in use, and a low roof or a shop floor is a poor fit for machines
     working, low, shop = b.factory[ids] & b.named[ids], b.height[ids] < LOW, b.shop[ids]
     # They come after the rest, though still ahead of any that fall short
@@ -65,7 +75,8 @@ def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_
     rated = []
     for i in look:
         grid = grid_at(b.lon[ids[i]], b.lat[ids[i]])
-        told, sub = power.answer(grid, mw), power.source(grid, mw)
+        short = None if all_[i] else max(mw[i], carries[i]) - carries[i] / strain[i]  # the rest is there already
+        told, sub = power.answer(grid, mw[i], short), power.source(grid, mw[i])
         spare = grid["spare"]["mw"] if grid["spare"] else None
         way = 0 if spare and told["level"] == "yes" else sub["mi"] if sub else 20
         off = abs(size[i] / need - 1) + MILE * way - runs[i] / need

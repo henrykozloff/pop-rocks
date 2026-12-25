@@ -89,11 +89,12 @@ def battery(net: np.ndarray, size: float) -> np.ndarray:
     return best
 
 
-def split(kind: str, mw: float, air: np.ndarray, sqft: float) -> tuple[np.ndarray, np.ndarray]:
+def split(kind: str, mw: float, air: np.ndarray, sqft: float, named=False) -> tuple[np.ndarray, np.ndarray]:
     """MW by month and hour: what the building takes as plain storage, and what automating the whole floor adds.
-    Any part of the floor that isn't automated goes on being a warehouse."""
+    Any part of the floor that isn't automated goes on being a warehouse. A client who `named` the service they need has
+    counted all of that in already, so 2,000 of their 4,000 amps is half."""
     load = loads(kind, mw, air).sum(-1)
-    plain = np.minimum(STORAGE_WATTS * sqft / 1e6, load)
+    plain = np.minimum(0 if named else STORAGE_WATTS * sqft / 1e6, load)
     return plain, load - plain
 
 
@@ -101,31 +102,45 @@ def peak(kind: str, ask: float, air: np.ndarray) -> float:
     return float(loads(kind, ask / MARGIN, air).sum(-1).max())
 
 
-def running(kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, ask: float, cap: float, helped=False) -> float:
+def running(
+    kind: str, sqft: float, sun: np.ndarray, air: np.ndarray, ask: float, cap: float, helped=False, named=False
+) -> float:
     """The share of the floor a service can run, by itself or `helped` by roof solar and a battery."""
-    plain, floor = split(kind, ask / MARGIN, air, sqft)
+    plain, floor = split(kind, ask / MARGIN, air, sqft, named)
     if not helped:
         return service.share(plain, floor, np.zeros((12, 24)), cap, 0, 0, ROUND_TRIP)
     size = tidy(ask / MARGIN * BATTERY_HOURS)
     return service.share(plain, floor, solar_mw(sqft, sun, air), cap, size, size / BATTERY_HOURS, ROUND_TRIP)
 
 
-def shares(kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: np.ndarray) -> np.ndarray:
+def hardest(kind: str, air: np.ndarray) -> np.ndarray:
+    """How far the hottest hour of the year goes over the load a plant is sized by, in every climate of `air`."""
+    return np.array([loads(kind, 1, a.reshape(12, 24)).sum(-1).max() for a in air])
+
+
+def shares(
+    kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: np.ndarray, wants: float | None = None
+) -> np.ndarray:
     """`running` for every building in the country at once, with no help. `air` has one climate a row, 288 hours
-    each, `cell` says which row each building is in, and `cap` is what its service carries."""
-    rate = run_watts(kind, sqft)  # watts a square foot
+    each, `cell` says which row each building is in, and `cap` is what its service carries. `wants` is what the client
+    says the whole floor takes in its hottest hour, in MW, when they have said."""
+    # Watts a square foot
+    rate = wants * 1e6 / hardest(kind, air)[cell] / sqft if wants else run_watts(kind, sqft)
     year = np.array([loads(kind, 1, a.reshape(12, 24)).sum(-1).ravel() for a in air])
     # The tightest hour decides. For any amount of room it is one of the hottest, so the top few are enough to look at
     load = -np.sort(-year, axis=1)[:, :4][cell]
-    plain = np.minimum((STORAGE_WATTS / rate)[:, None], load)
-    room = cap * 1e6 / (sqft * rate)
-    return np.clip(((room[:, None] - plain) / (load - plain)).min(1), 0, 1)
+    plain = 0 if wants else np.minimum((STORAGE_WATTS / rate)[:, None], load)
+    room = (cap * 1e6 / (sqft * rate))[:, None]
+    # A client can want so little that plain storage takes as much
+    more = np.maximum(load - plain, 1e-9)
+    return np.clip(np.where(room >= load, 1, (room - plain) / more).min(1), 0, 1)
 
 
-def strain(kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: np.ndarray) -> np.ndarray:
-    """What the whole floor would take in its hardest hour, as a share of what each building's service carries."""
-    hardest = np.array([loads(kind, 1, a.reshape(12, 24)).sum(-1).max() for a in air])
-    return sqft * run_watts(kind, sqft) / 1e6 * hardest[cell] / cap
+def strain(
+    kind: str, sqft: np.ndarray, cell: np.ndarray, air: np.ndarray, cap: np.ndarray, wants: float | None = None
+) -> np.ndarray:
+    """What the whole floor would take in its hottest hour, as a share of what each building's service carries."""
+    return (wants or sqft * run_watts(kind, sqft) / 1e6 * hardest(kind, air)[cell]) / cap
 
 
 def plan(
@@ -139,16 +154,18 @@ def plan(
     dull: np.ndarray | None = None,
     big: float | None = None,
     hourly: bool = True,
+    named: bool = False,
 ) -> dict:
     """The whole year for four versions of the site: with and without solar, with and without a battery.
     `ask` is the MW asked of the utility, which leaves the plant's running load some room. `cap` is the most
     the building's service can carry, if there is one. Then only as much of the floor runs as fits under it, and on
     a cloudy day too: `dull` is the share of a typical day's sun that is left on one, by month. `big` is what the
     service that runs the whole floor would carry, and gives the same four versions once more. A list of buildings
-    only shows shares, so it leaves out the battery's hour by hour work with `hourly`."""
+    only shows shares, so it leaves out the battery's hour by hour work with `hourly`. `named` is for a client who said
+    themselves how much they need."""
     mw = ask / MARGIN
     load = loads(kind, mw, air)
-    plain, floor = split(kind, mw, air, sqft)
+    plain, floor = split(kind, mw, air, sqft, named)
     everything = plain + floor
     roof = solar_mw(sqft, sun, air)
     size = tidy(mw * BATTERY_HOURS)

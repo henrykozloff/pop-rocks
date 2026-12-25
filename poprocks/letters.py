@@ -65,14 +65,16 @@ def to_owner(b: dict, by: str | None) -> str:
     """On paper, since a parcel map has an address for the owner and never a phone number. `b` is one building: its
     `owner`, its `place` to go after the word building, as in "at 12 Elm Street", its `sqft`, the `suite` and the `floor`
     the client wants when someone said, the `plant` for it, the `amps` and `volts` that takes and what to `ask`. It says
-    if the client takes a `part` of it, if it needs `more` power and if its amps are `known`."""
+    if the client `wants` those amps by name, takes a `part` of it, if it needs `more` power and if its amps are
+    `known`."""
     owner, floor = b["owner"], b["floor"]
     named = owner and owner["name"]
     here = unspotted(b["place"])
     its = in_yours(b["suite"]) if b["suite"] else "a part of your building" if b["part"] else "your building"
     size = "" if floor else f" of about {b['sqft']:,} square feet"
     suits = f"{client(b, floor)} {its}{size} {here}{on_paper(owner, owner['to'] if named else '')} could suit them."
-    takes = "" if b["part"] else f"the whole floor would take about {b['amps']:,} amps at {b['volts']:,.0f} volts"
+    amps = f"{b['amps']:,} amps at {b['volts']:,.0f} volts"
+    takes = f"they need {amps}" if b["wants"] else "" if b["part"] else f"the whole floor would take about {amps}"
     if named and owner["title"]:  # it holds the title, and somebody else runs the building
         lease = "so could you tell me which company has the lease, and who to ask there?"
         if inside := HELD.fullmatch(owner["name"]):
@@ -133,12 +135,15 @@ def to_landlord(to: dict, its: list[dict], by: str | None) -> str:
     what `post`."""
     if len(its) == 1:
         return to_owner({**its[0], "owner": {**its[0]["owner"], **to}}, by)
-    floors, volts = {b["floor"] for b in its}, {b["volts"] for b in its}
+    first, floors, volts = its[0], {b["floor"] for b in its}, {b["volts"] for b in its}
     floor = floors.pop() if len(floors) == 1 else None
     low, high = min(b["amps"] for b in its), max(b["amps"] for b in its)
     takes = f"about {low:,} amps" if low == high else f"{low:,} to {high:,} amps"
     weather = "" if low == high else ", depending on the weather there"
-    takes = f" That takes {takes} at {volts.pop():,.0f} volts{weather}." if floor and len(volts) == 1 else ""
+    if first["wants"] and len(volts) == 1:
+        takes = f" They need {low:,} amps at {volts.pop():,.0f} volts."
+    else:
+        takes = f" That takes {takes} at {volts.pop():,.0f} volts{weather}." if floor and len(volts) == 1 else ""
     unread = any(not b["known"] and not b["part"] for b in its)
     parts, titles = [b["part"] for b in its], [b["owner"]["title"] for b in its]
     ask = [
@@ -160,7 +165,7 @@ def to_landlord(to: dict, its: list[dict], by: str | None) -> str:
         ask.append(
             any(titles) and "Where you only hold the title, which company has the lease, and who do I ask there?"
         )
-    many, first = len({b["id"] for b in its}), its[0]
+    many = len({b["id"] for b in its})
     if many > 1:
         subject, these, marks = f"{many} of your buildings", "these buildings of yours", apart(its)
         lines = [one_of_many(b, to["to"], floor, marks.get(b["id"], "")) for b in its]

@@ -5,6 +5,7 @@ import type {
   Ask,
   Asked,
   Check,
+  Client,
   Compared,
   Fit,
   Found,
@@ -46,15 +47,16 @@ import { Stage } from "./three/stage";
 // and brings back where it was left: how far down, which row, and the switches under the blueprint
 type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches } & (
   | { view: "start" | "land" }
-  | { view: "saved"; kind: string; by: string | null }
+  | ({ view: "saved" } & Client)
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
   | ({ view: "ranked"; text: string; roster: Roster | null } & Asked)
-  | { view: "owner"; kind: string; by: string | null; held: Held; came: At | null } // from the page of one of theirs
+  | ({ view: "owner"; held: Held; came: At | null } & Client) // from the page of one of theirs
   | { view: "site"; ask: Ask; site: Site }
-  | { view: "building"; fit: Fit; site: Site; dated?: boolean; read?: Read | null } // `read` is what a listing says of its amps
+  | { view: "building"; fit: Fit; site: Site; told?: Told; read?: Read | null } // `read` is what a listing says of its amps
 );
 type At = { lon: number; lat: number };
+type Told = Partial<Pick<Client, "by" | "wants">>; // what someone set on a building's page about their client
 type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
 
@@ -84,6 +86,8 @@ const forget = async (ids: number[]) => {
   for (const id of ids) left = await api.forget(id);
   return left;
 };
+// What the client wants, out of anything that says it
+const clientOf = ({ kind, by, wants }: Client): Client => ({ kind, by, wants });
 const USUAL = { amps: null, volts: null, space: null, main: null, suite: null }; // nothing typed in yet
 // A new plant is planned with a roof full of panels. A building is first shown the way it stands
 const usual = (view: Page["view"]): Switches => ({ solar: view === "site", battery: view === "site", bigger: false });
@@ -97,6 +101,7 @@ export function App() {
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
   const [kind, setKind] = useState("robotics"); // the automation, for every building
   const [by, setBy] = useState<string | null>(null); // and the month it has to be running, once someone gives one
+  const [wants, setWants] = useState<number | null>(null); // and the amps the client asked for
   const [heard, setHeard] = useState<Heard | null>(null); // amps in a listing whose building isn't found yet
   const [floor, setFloor] = useState(200_000); // square feet a client wants to automate
   const [sky, setSky] = useState<Skyline | null>(null);
@@ -122,9 +127,10 @@ export function App() {
   const turn = useRef(0); // the newest request wins
   // What the open page was last asked, even while the answer is still loading. A change starts from there, so two of
   // them right after each other both count
-  const want = useRef<Fit>({ kind, by, ...USUAL }), // a building
+  const client = { kind, by, wants };
+  const want = useRef<Fit>({ ...client, ...USUAL }), // a building
     needed = useRef<Need | null>(null), // a search
-    asked = useRef<Asked>({ kind, by, need: null }); // an owner or a pasted list
+    asked = useRef<Asked>({ ...client, need: null }); // an owner or a pasted list
   const switches = useRef<Switches>(moment);
   switches.current = moment;
   const stays = useRef<Page | null>(null); // the newest page, when it is the same screen with other numbers
@@ -134,11 +140,11 @@ export function App() {
   const settle = useCallback((p: Page) => {
     if (p.view === "building") want.current = p.fit;
     if (p.view === "find") needed.current = p.need;
-    if (p.view === "ranked") asked.current = { kind: p.kind, by: p.by, need: p.need };
-    if (p.view === "owner") asked.current = { kind: p.kind, by: p.by, need: p.held.need };
+    if (p.view === "ranked") asked.current = { ...clientOf(p), need: p.need };
+    if (p.view === "owner") asked.current = { ...clientOf(p), need: p.held.need };
     const runs = p.view === "building" ? p.fit : p.view === "find" ? p.need : p;
     if ("kind" in runs) setKind(runs.kind);
-    if ("by" in runs) setBy(runs.by);
+    if ("by" in runs) (setBy(runs.by), setWants(runs.wants));
   }, []);
   const land = useCallback((next: Page) => {
     turn.current++; // whatever was still loading is no longer wanted
@@ -161,9 +167,9 @@ export function App() {
     p.view === "building"
       ? toBuilding(p.site, p.fit)
       : p.view === "ranked" || p.view === "saved"
-        ? `./?${p.view}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}${"need" in p && p.need ? `&need=${p.need}` : ""}`
+        ? `./?${p.view}&${api.query({ ...clientOf(p), need: "need" in p ? p.need : null })}`
         : p.view === "owner"
-          ? `./?owner=${p.held.id}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}${p.held.need ? `&need=${p.held.need}` : ""}`
+          ? `./?owner=${p.held.id}&${api.query({ ...clientOf(p), need: p.held.need })}`
           : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
@@ -205,7 +211,7 @@ export function App() {
       if ("ask" in next) setAsk(next.ask);
     };
     if (!to || to.view === "land") return put({ view: to?.view ?? "start" });
-    if (to.view === "saved") return put({ view: "saved", kind: to.kind, by: to.by });
+    if (to.view === "saved") return put(to);
     if (to.view === "building")
       return run(
         READING.building,
@@ -213,22 +219,22 @@ export function App() {
         (site) => put({ view: "building", fit: to.fit, site }),
       );
     if (to.view === "owner") {
-      const { owner, kind, by, need } = to;
+      const { owner, need } = to,
+        client = clientOf(to);
       return run(
         READING.owner,
-        () => api.holds(owner, { kind, by, need }),
-        (held) => put({ view: "owner", kind, by, held, came: null }),
+        () => api.holds(owner, { ...client, need }),
+        (held) => put({ view: "owner", ...client, held, came: null }),
       );
     }
     if (to.view === "ranked") {
-      const text = remembered(),
-        { kind, by, need } = to;
-      put({ view: "ranked", kind, by, need, text, roster: null });
+      const text = remembered();
+      put({ ...to, text, roster: null });
       if (!text) return;
       return run(
         READING.ranked,
-        () => api.rank(text, { kind, by, need }),
-        (roster) => put({ view: "ranked", kind, by, need, text, roster }),
+        () => api.rank(text, { ...clientOf(to), need: to.need }),
+        (roster) => put({ ...to, text, roster }),
       );
     }
     if (to.view === "find")
@@ -265,7 +271,7 @@ export function App() {
   // a listing whose building wasn't found go to the building that gets opened next, and the page says so until then
   const openBuilding = (
     at: { lon: number; lat: number },
-    with_: Fit = { kind, by, ...USUAL, ...heard },
+    with_: Fit = { ...client, ...USUAL, ...heard },
     read?: Read,
   ) => {
     stage.current?.map.light(null);
@@ -279,16 +285,15 @@ export function App() {
     );
   };
   // A client's need comes along to the building, so the list and the page answer the same question
-  const openFor = (at: At, whole: number, { kind, sqft, by }: Pick<Need, "kind" | "sqft" | "by">) => {
+  const openFor = (at: At, whole: number, sqft: number, client: Client) => {
     const space = whole > sqft * 1.02 ? sqft : null,
       told = heard && (space ? { volts: heard.volts, main: heard.amps } : heard); // a listing names the whole service
-    openBuilding(at, { kind, by, ...USUAL, space, ...told });
+    openBuilding(at, { ...client, ...USUAL, space, ...told });
   };
-  const openMatch = (b: Match) => page.view === "find" && openFor(b, b.sqft, page.need);
+  const openMatch = (b: Match) => page.view === "find" && openFor(b, b.sqft, page.need.sqft, clientOf(page.need));
   const openOwn = (b: Held["all"][number]) => {
     if (page.view !== "owner") return;
-    const { kind, by, held } = page;
-    openFor(b, b.sqft, { kind, by, sqft: held.need ?? Infinity });
+    openFor(b, b.sqft, page.held.need ?? Infinity, clientOf(page));
   };
   // The same screen with other numbers on it
   const swap = (changed: Page, stay = true) => {
@@ -306,6 +311,10 @@ export function App() {
     const next = (want.current = { ...want.current, ...change });
     setKind(next.kind);
     setBy(next.by);
+    setWants(next.wants);
+    const { by, wants } = next;
+    // Their number says nothing of other automation, so trying some of that isn't news about the client
+    const told: Told = { ...("by" in change && { by }), ...("wants" in change && !("kind" in change) && { wants }) };
     run(
       READING.building,
       () => api.building(page.site, next),
@@ -314,7 +323,7 @@ export function App() {
           ...page,
           fit: next,
           site,
-          dated: page.dated || "by" in change,
+          told: { ...page.told, ...told },
           read: "amps" in change || "main" in change ? null : page.read, // someone knows better than the listing
         }),
     );
@@ -325,6 +334,7 @@ export function App() {
     needed.current = need;
     setKind(need.kind);
     setBy(need.by);
+    setWants(need.wants);
     setFloor(need.sqft);
     run(
       READING.find,
@@ -336,9 +346,10 @@ export function App() {
   // `stay` is for a change to the ranking in front of them
   const rank = (text: string, change: Partial<Asked> = {}, stay = false) => {
     const was = page.view === "ranked" ? page : null;
-    const runs = (asked.current = { ...(was ? asked.current : { kind, by, need: null }), ...change });
+    const runs = (asked.current = { ...(was ? asked.current : { ...client, need: null }), ...change });
     setKind(runs.kind);
     setBy(runs.by);
+    setWants(runs.wants);
     if (!stay) remember(text);
     run(
       READING.ranked,
@@ -356,12 +367,13 @@ export function App() {
       from = page.view === "building" ? page : null,
       searched = from?.from === "find" ? (needed.current?.sqft ?? null) : null;
     const runs = (asked.current = {
-      ...(was ? asked.current : { kind, by, need: from?.fit.space ?? searched }),
+      ...(was ? asked.current : { ...client, need: from?.fit.space ?? searched }),
       ...change,
     });
     setKind(runs.kind);
     setBy(runs.by);
-    const under = { kind: runs.kind, by: runs.by };
+    setWants(runs.wants);
+    const under = clientOf(runs);
     run(
       READING.owner,
       () => api.holds(id, runs),
@@ -371,10 +383,9 @@ export function App() {
           : show({ view: "owner", ...under, held, came: from && { lon: from.site.lon, lat: from.site.lat } }),
     );
   };
-  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind" | "by" | "suite">) =>
+  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, keyof Client | "suite">) =>
     openBuilding(r, {
-      kind: page.view === "ranked" ? page.kind : kind,
-      by: page.view === "ranked" ? page.by : by,
+      ...(page.view === "ranked" ? clientOf(page) : client),
       amps: r.amps,
       volts: r.volts,
       space: r.space,
@@ -383,7 +394,7 @@ export function App() {
     });
   const openSaved = (s: Saved) =>
     s.building
-      ? openBuilding(s, { kind, by, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
+      ? openBuilding(s, { ...client, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
           { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
@@ -399,27 +410,29 @@ export function App() {
       ? stage.current?.map.home()
       : page.from === view
         ? history.back()
-        : show(view === "saved" ? { view, kind, by } : { view });
+        : show(view === "saved" ? { view, ...client } : { view });
   // The saved ones side by side, with other automation or another month
-  const line = (change: Partial<Pick<Fit, "kind" | "by">>) => {
+  const line = (change: Partial<Client>) => {
     if (page.view !== "saved") return;
     const next = { ...page, ...change };
     setKind(next.kind);
     setBy(next.by);
+    setWants(next.wants);
     swap(next);
   };
   const back = () => (page.from ? history.back() : show({ view: "start" }));
   // The map keeps one set of handlers for good, so it always calls the newest of these
-  // A month someone sets on a building is their client's, so the list they go back to takes it on
-  const carry = useRef<{ by: string | null } | null>(null);
+  // A month or a service someone sets on a building is their client's, so the list they go back to takes it on
+  const carry = useRef<Told | null>(null);
   useEffect(() => {
     const said = carry.current;
     carry.current = null;
-    if (!said || !("by" in page || "need" in page)) return;
-    if (page.view === "find" && page.need.by !== said.by) find({ ...page.need, ...said });
-    if (page.view === "ranked" && page.by !== said.by) rank(page.text, said, true);
+    const was = page.view === "find" ? page.need : "by" in page ? page : null;
+    if (!was || !said || !Object.entries(said).some(([k, v]) => was[k as keyof Told] !== v)) return;
+    if (page.view === "find") find({ ...page.need, ...said });
+    if (page.view === "ranked") rank(page.text, said, true);
     if (page.view === "saved") line(said);
-    if (page.view === "owner" && page.by !== said.by) openOwner(page.held.id, said);
+    if (page.view === "owner") openOwner(page.held.id, said);
   }, [page]);
   const act = useRef({
     site: (_: number) => {},
@@ -458,9 +471,9 @@ export function App() {
     const moved = () => {
       const seen = trail.current.get(history.state),
         was = here.current;
-      if (was.view === "building" && was.dated && was.from === seen?.view) {
-        carry.current = { by: was.fit.by };
-        was.dated = false;
+      if (was.view === "building" && was.told && was.from === seen?.view) {
+        carry.current = was.told;
+        was.told = undefined;
       }
       if (seen) land(seen);
       else restore();
@@ -785,12 +798,12 @@ export function App() {
               onHeard={setHeard}
               onKind={setKind}
               onLook={look}
-              onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by }, read)}
-              onPlace={(where) => find({ kind, by, sqft: floor, where })}
+              onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by, wants }, read)}
+              onPlace={(where) => find({ ...client, sqft: floor, where })}
               onOwner={openOwner}
               onLand={() => goTo("land")}
               onList={(text) =>
-                text ? rank(text) : show({ view: "ranked", kind, by, need: null, text: remembered(), roster: null })
+                text ? rank(text) : show({ view: "ranked", ...client, need: null, text: remembered(), roster: null })
               }
             />
           )}
@@ -798,7 +811,7 @@ export function App() {
             <RankedList
               facts={facts}
               text={page.text}
-              runs={{ kind: page.kind, by: page.by, need: page.need }}
+              runs={{ ...clientOf(page), need: page.need }}
               asked={asked.current}
               found={page.roster}
               busy={busy === READING.ranked}
@@ -869,10 +882,8 @@ export function App() {
             <SavedSites
               facts={facts}
               rows={saved}
-              kind={page.kind}
-              by={page.by}
-              onKind={(kind) => line({ kind })}
-              onBy={(by) => line({ by })}
+              client={clientOf(page)}
+              onClient={line}
               onOpen={openSaved}
               onBuilding={openBuilding}
               onForget={drop}
@@ -889,9 +900,7 @@ export function App() {
             <BuildingReport
               onOpen={(at) => openBuilding(at)}
               onOwner={openOwner}
-              onFind={() =>
-                find({ kind: page.site.kind, by: page.fit.by, sqft: page.site.sqft, where: near(page.site) })
-              }
+              onFind={() => find({ ...clientOf(page.fit), sqft: page.site.sqft, where: near(page.site) })}
               site={page.site}
               suite={suite}
               asked={want.current}

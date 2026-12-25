@@ -24,7 +24,7 @@ def building(place="at 12 Elm Street, Dayton, OH", name="Elm 12 LLC", title=Fals
     row = {"id": place, "owner": owner, "place": place, "name": "", "spot": "39.75000, -84.19000"}
     row |= {"sqft": 90_000, "suite": "", "floor": None, "plant": PLANT}
     power = {"ask": ["How many amps is it rated for?"], "amps": 400, "volts": 480, "known": False, "more": True}
-    return {**row, **power, "part": False, **more}
+    return {**row, **power, "part": False, "wants": None, **more}
 
 
 def letter(*its, to=TO, by=None):

@@ -56,6 +56,31 @@ export function quarters(by: string | null) {
   return by && !all.includes(by) ? [by, ...all].sort() : all; // a link can name any month
 }
 
+// "4,000 amps", "4000A", "120,000 sq ft" and "120k" are all just numbers
+export const typed = (text: string) => {
+  const bare = text.replaceAll(",", "").replace(/\s*(a|amps?|sf|sq(uare|\.)? ?(ft|feet)\.?)$/i, "");
+  return Number(bare.replace(/k$/i, "") || NaN) * (/k$/i.test(bare) ? 1000 : 1);
+};
+
+// What a service of so many amps at 480 volts carries around the clock, in MW. poprocks/service.py has the same rule
+export const carries = (amps: number) => (amps * 480 * Math.sqrt(3) * 0.8 * 0.9) / 1e6;
+
+// The amps at 480 volts behind the way a client says it: "4,000 amps", "2 x 2000A, 120/208V", "3 MW" or "2,500 kVA"
+export function serviceFor(text: string) {
+  const said = text.toLowerCase().replaceAll(",", "");
+  const power = said.match(/(\d+(?:\.\d+)?)[\s-]*(mw|megawatts?|kw|kilowatts?|mva|kva)\b/);
+  if (power) {
+    const mega = Number(power[1]) / (power[2][0] === "k" ? 1000 : 1);
+    return (power[2].endsWith("va") ? 0.9 * mega : mega) / carries(1);
+  }
+  const amps = said.match(/(?:(\d+)\s*(?:x|services? of)\s*)?(\d+(?:\.\d+)?)[\s-]*(k?)\s*a(?:mps?|mperes?)?\b/);
+  if (!amps) return typed(text);
+  const kv = said.match(/(\d+(?:\.\d+)?)\s*kv\b/),
+    v = said.match(/(\d{3,5})y?(?:\s*\/\s*(\d{3,5}))?\s*v/);
+  const volts = kv ? Number(kv[1]) * 1000 : v ? Math.max(Number(v[1]), Number(v[2] ?? 0)) : 480;
+  return (Number(amps[1] ?? 1) * Number(amps[2]) * (amps[3] ? 1000 : 1) * volts) / 480;
+}
+
 export const miles = (mi: number) =>
   mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;
 

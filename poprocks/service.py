@@ -76,6 +76,7 @@ def said(amps: float, volts: float = VOLTS) -> int:
 
 def order(amps: float) -> tuple[int, int]:
     """The switchgear that covers a load, in amps at 480 volts: how many, and how big each one is."""
+    amps = round(amps, 6)  # 4,000 amps that went to MW and back still take one of 4,000
     if amps <= SIZES[-1]:
         return 1, next(s for s in SIZES if s >= amps)
     return math.ceil(amps / SIZES[-1]), SIZES[-1]
@@ -83,7 +84,7 @@ def order(amps: float) -> tuple[int, int]:
 
 def raised(need: float, volts: float) -> int:
     """The amps to ask for on a high voltage, where the feed is built to fit: the next round number up."""
-    amps = amps_for(need, volts)
+    amps = round(amps_for(need, volts), 6)
     step = 5 if amps < 100 else 10 if amps < 1000 else 50
     return math.ceil(amps / step) * step
 

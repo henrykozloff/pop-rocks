@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Day, Easier, Fit, Fix, Read, Service, Site, Start } from "../api";
-import { count, isAll, mw, percent, spell, tight } from "../format";
+import { count, isAll, mw, percent, spell, tight, typed } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import {
   robots,
@@ -21,7 +21,7 @@ import {
   Sources,
   Sqft,
   switchedOn,
-  typed,
+  Wants,
 } from "./parts";
 import { MapCredit } from "./credits";
 
@@ -128,6 +128,7 @@ export function BuildingReport({
           <Kinds id={kind} facts={facts} kind={asked.kind} onKind={(kind) => onFit({ kind })} />
         </div>
         <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
+        <Wants wants={asked.wants} onWants={(wants) => onFit({ wants })} />
         <By by={asked.by} onBy={(by) => onFit({ by })} />
         <h2>
           How much of {building.space ? "that space" : "the floor"}{" "}
@@ -181,11 +182,18 @@ export function BuildingReport({
 
       <section className="card">
         <h2>What else it could run</h2>
-        <p>With the amps {building.space ? "that space" : "the whole floor"} would need for each.</p>
+        <p>
+          With the amps {building.space ? "that space" : "the whole floor"} would need for each.
+          {site.wants &&
+            ` The ${count(site.wants)} amps your client asks for are for the one picked here, and the others go by an estimate.`}
+        </p>
         <ul className="bars pickable">
           {site.others!.map((o) => (
             <li key={o.id}>
-              <button aria-pressed={o.id === site.kind} onClick={() => onFit({ kind: o.id })}>
+              <button
+                aria-pressed={o.id === site.kind}
+                onClick={() => o.id !== site.kind && onFit({ kind: o.id, wants: null })}
+              >
                 <span>
                   {o.name} <small>{count(rounded(o.amps, service.amps))} amps</small>
                 </span>
