@@ -227,3 +227,94 @@ def test_a_portfolios_size_doesnt_hide_the_building(engine):
     row = {"sqft": 1_400_000, "space": 283_630, "amps": 4000.0, "volts": 480, "own": False}
     fit, notes = roster.terms(row, {"sqft": 284_900}, "address")
     assert (fit["amps"], fit["space"], notes) == (4000, None, [])
+
+
+def test_a_drive_in_door_is_not_a_street_but_a_drive_in_dallas_is():
+    text = (
+        "1200 Commerce Drive in Dallas, TX - 120,000 SF - 2,000 amps\n4550 Industrial Pkwy, Fort Worth, TX - 250,000 SF"
+    )
+    assert [r[0] for r in rows(text)] == ["1200 Commerce Drive", "4550 Industrial Pkwy"]
+    assert one(f"{AT}158,000 SF\n6 loading docks and 2 drive-ins\n2,000 amps") == (158_000, None, 2000, 480)
+
+
+@pytest.mark.parametrize("street", ["14000 S Broadway", "41 Bergen Tpke", "4141 Pinnacle Point", "945 Broadway"])
+def test_a_rare_kind_of_street_counts_when_there_is_no_other(street):
+    assert listing.read(f"{street}, 24,500 SF, 3 docks")["streets"] == [street]
+
+
+@pytest.mark.parametrize(
+    "near", ["Exit 8A New Jersey Turnpike", "John Smith\nABC Realty\n200 Park Plaza", "1290 Broadway"]
+)
+def test_and_it_doesnt_count_beside_a_plain_one(near):
+    text = f"{AT}158,000 SF, 2,000 amps\n{near}"
+    assert roster.is_one(text)
+    assert listing.read(text)["streets"] == ["5858 W 73rd Street"]
+
+
+@pytest.mark.parametrize(
+    "words, size",
+    [
+        ("10,500 ft, one drive-in", 10_500),
+        ("24,500 feet, 3 docks", 24_500),
+        ("Runway of 10,500 ft next door", None),
+        ("Expandable: Yes, to 150,000 SF\n90,000 SF now", 90_000),
+        ("90,000 SF, possible expansion to 150,000 SF", 90_000),
+    ],
+)
+def test_plain_feet_and_what_isnt_built_yet(words, size):
+    assert listing.read(f"{AT}{words}")["sqft"] == size
+
+
+def test_small_services_keep_their_amps():
+    assert listing.read(f"{AT}11,200 SF, 225 amps 240V")["amps"] == 225
+    assert listing.read(f"{AT}11,200 SF, 1 MW")["amps"] % 10 == 0
+
+
+def test_what_somebody_asked_for_in_an_older_email_isnt_the_building():
+    text = (
+        "1450 E Vernon Ave, Vernon CA. 66,000 SF, 3,000 amps 480V. Want a tour?\n\n"
+        "On Tue, Dec 1, Marcy wrote:\n> Do you have anything around 75,000 SF with 2,000 amps?"
+    )
+    assert one(text) == (66_000, None, 3000, 480)
+
+
+def test_suites_without_amps_are_a_list_but_offices_and_a_warehouse_are_not():
+    at, suites = "9300 Gateway Dr, Reno, NV", "\nSuite A: 105,000 SF, 14 docks\nSuite B: 70,000 SF, 9 docks"
+    assert [r[1:3] for r in rows(at + suites)] == [("Suite A", 105_000), ("Suite B", 70_000)]
+    told = roster.read(f"{at}, 175,000 SF, 3,000 amps{suites}")["rows"]
+    assert [(r["space"], r["amps"], r["own"]) for r in told] == [(105_000, 3000, False), (70_000, 3000, False)]
+    assert roster.is_one(f"{at}\nSuite A: 12,000 SF office\nSuite B: 100,000 SF warehouse, 2,000 amps")
+
+
+WANT = [("8500 Mercury Ln", 71_000, 35_000, 1600), ("3100 Fujita St", 44_200, 44_200, 800)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Address City Bldg SF Avail SF Amps Volts Clear\n"
+        "8500 Mercury Ln Pico Rivera 71,000 35,000 1600 480 32'\n3100 Fujita St Torrance 44,200 44,200 800 480 22'",
+        "Address City Total Bldg SF SF Available Clear Power\n"
+        "8500 Mercury Ln Pico Rivera 71,000 35,000 24' 1,600A\n3100 Fujita St Torrance 44,200 44,200 22' 800A",
+        "Property Building Size Available Power Lease Rate Comments\n"
+        "8500 Mercury Ln 71,000 SF 35,000 SF 1,600 $1.45 NNN Dock high\n"
+        "3100 Fujita St 44,200 SF 44,200 SF 800 $1.10 NNN Full building",
+        "Address City State Zip Bldg SF Avail SF Amps\n"
+        "8500 Mercury Ln Pico Rivera CA 90660 71,000 35,000 1,600\n3100 Fujita St Torrance CA 90505 44,200 44,200 800",
+        "property_address,building_sf,available_sf,amps\n8500 Mercury Ln,71000,35000,1600\n3100 Fujita St,44200,44200,800",
+        "Street #\tStreet Name\tBldg SF\tAvail SF\tAmps\n"
+        "8500\tMercury Ln\t71,000\t35,000\t1,600\n3100\tFujita St\t44,200\t44,200\t800",
+    ],
+)
+def test_tables_with_two_sizes(text):
+    assert [(street, size, space or size, amps) for street, _, size, space, amps in rows(text)] == WANT
+
+
+def test_a_building_number_isnt_put_before_a_street_that_has_its_own():
+    text = "Bldg #\tStreet\tBuilding Sq Ft\tPower\n1\t1200 Commerce Dr\t120,000\t2,000\n2\t4550 Industrial Pkwy\t250,000\t4,000"
+    assert [r[0] for r in rows(text)] == ["1200 Commerce Dr", "4550 Industrial Pkwy"]
+
+
+def test_the_floor_before_the_suite():
+    text = "2200 Harbor Blvd, Costa Mesa, CA\nFloor\tSuite\tRSF\tTenant\n1\tSuite 100\t8,200\tVacant\n2\tSuite 200\t14,000\tVacant"
+    assert [r[1:3] for r in rows(text)] == [("Suite 100", 8_200), ("Suite 200", 14_000)]
