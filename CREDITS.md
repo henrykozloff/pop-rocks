@@ -72,6 +72,16 @@ This site provides applications using data that has been modified for use from i
 
 This map was developed using New Jersey Department of Environmental Protection Geographic Information System digital data, but this secondary product has not been verified by NJDEP and is not state-authorized or endorsed.
 
+**Owners.** The parcel maps of 91 states, counties, cities and appraisal districts, each named beside the owner it gives. Pop Rocks keeps only the companies and public bodies in them, and it changed how the names and addresses are written. None of them endorses it. Some ask for more:
+
+- State of Colorado Public parcels were accessed on December 25, 2026 from https://gis.colorado.gov/public/rest/services/Address_and_Parcel
+- Data provided by Ottawa County, Michigan (Geospatial Insights & Solutions), changed, retrieved December 25, 2026
+- Licking County, Ohio. The City of Indianapolis and Marion County, Indiana. NC OneMap. Cass County, North Dakota. The Montgomery County and Prince George's County Planning Departments, Maryland. The East Baton Rouge Parish Assessor's Office, Louisiana
+- Bureau of Geographic Information (MassGIS), Commonwealth of Massachusetts, Executive Office of Technology and Security Services
+- MapPLUTO 26v3, New York City Department of City Planning. Metro Nashville and Davidson County, Tennessee, from data.nashville.gov, retrieved December 25, 2026
+- Under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): Madison County, Illinois GIS Department, the City of Sioux Falls, the City of Medford and Jackson County, Oregon, the City of Yakima and Yakima County GIS, Utah County through the Utah Geospatial Resource Center, and the DeKalb County GIS Department. Tarrant Appraisal District, Texas, says CC BY without a version, and the City of Baltimore uses [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- Fulton County, Georgia, under CC BY-SA. Its rows in the file of owners stay under [the same license](https://creativecommons.org/licenses/by-sa/4.0/), not the code's
+
 **Listings and published studies.** Brokers' pages, the building lists of the Kentucky Cabinet for Economic Development, the City of Denton and the South Suburban Mayors and Managers Association, Hines, EPRI, the utilities' own filings and the national labs are quoted in a few words, with a link to each page. What two big plants would draw is from news about [Panasonic in Kansas](https://www.yahoo.com/news/panasonic-plant-require-much-power-103000534.html) and [Intel in Ohio](https://www.wosu.org/politics-government/2024-08-02/electric-build-up-for-intel-will-cost-95-million-all-of-aep-ohios-customers-could-be-on-the-hook).
 
 ## Everything else

@@ -398,6 +398,141 @@ Read them with these in mind:
   Power Authority's own papers. A business with several buildings in reach was left out, and so were requests still pending.
 - Left out in Kentucky: contracts from before 2003, ones for backup power or an expansion, and ones whose numbers are blacked out.
 
+## Who owns each building (added December 25, 2026)
+
+`data/owners.db` (17 MB): for 89,144 buildings, what a parcel map says of the lot under the middle of the building. 80,928 name
+a company or a public body, 6,933 belong to a private person and 1,238 are split between several owners. For the last 45 the
+county gives only a stand-in, such as "property owner". Built by `scripts/build_owners.py` from the 91 maps below, whose columns
+are in `scripts/owner_sources.json`. All of them answer over the web through Esri's map service, as JSON.
+
+Read them with these in mind:
+
+- Only companies and public bodies are named. A private person's name is left out, also where they share a building with a
+  company, and the app gives the parcel number and the county instead. No prices and no values are asked for.
+- The owner is who the tax roll names, and the address is where the tax bill goes. Both can lag a sale by months. A long
+  lease or a tax break can put someone else's name there, such as a development authority's.
+- Which names are one landlord is worked out here, not published. It goes by the same mailing address, the same name in one
+  state, and a hand-checked list of 108 big landlords with their addresses (`scripts/landlords.json`). At the addresses of tax
+  advisers and registered agents the name has to match too.
+- "None stated" means that no terms were found with the map or with its publisher. That is not a permission. Each one was
+  read twice, and a map came out when its publisher forbids copying, wants to be covered against claims, sells the same
+  file, or has terms that nobody could open.
+- Conditions some of them set (credit, a sentence, the same license) are met in CREDITS.md.
+
+| State | Source | URL | Buildings | Date | Terms |
+| --- | --- | --- | --- | --- | --- |
+| AL | [City of Montgomery GIS, Parcels](https://gis.montgomeryal.gov/server/rest/services/Parcels/MapServer) | https://gis.montgomeryal.gov/server/rest/services/Parcels/MapServer/0 | 263 | 2026 | None stated |
+| AL | [Jefferson County GIS, Parcels](https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer) | https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer/0 | 634 | 2026 | None stated |
+| AR | [Arkansas GIS Office, the parcels of the state's county assessors](https://gis.arkansas.gov/metadata/HTML/asdi.planning_cadastre.PARCEL_POLYGON_CAMP_export.html) | https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6 | 2,335 | 2026 | May be used in any manner |
+| CO | [State of Colorado, the public parcels of its counties](https://www.arcgis.com/home/item.html?id=55234e04218f47c9868900e439fcbd5a) | https://gis.colorado.gov/public/rest/services/Address_and_Parcel/Colorado_Public_Parcels/FeatureServer/0 | 2,402 | 2026 | Free to use with the State's sentence, which is in CREDITS.md. The data itself may not be sold |
+| CT | [Connecticut GIS Office, the parcels and assessors' files of the state's towns](https://www.arcgis.com/home/item.html?id=82a733423a244c43a9d4bf552954cea9) | https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0 | 2,205 | 2026 | CC0 |
+| DE | [New Castle County, Delaware, parcels](https://gis.nccde.org/agsserver/rest/services/CustomMaps/Ownership/MapServer) | https://gis.nccde.org/agsserver/rest/services/CustomMaps/Ownership/MapServer/0 | 374 | 2026 | None stated |
+| FL | [Florida Department of Revenue, the parcels of all 67 counties](https://floridarevenue.com/property/Pages/DataPortal.aspx) | https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0 | 11,250 | 2026 | No restrictions on use, public records law |
+| GA | [Clayton County, Georgia, tax parcels](https://www.claytoncountyga.gov/government/tax-assessor/mapping-department/) | https://gis.claytoncountyga.gov/server/rest/services/TaxAssessor/Parcels/MapServer/0 | 368 | 2026 | None stated |
+| GA | [DeKalb County GIS, Parcels](https://www.arcgis.com/home/item.html?id=1181deaadec047478dd7e91f3d94c69d) | https://services2.arcgis.com/IxVN2oUE9EYLSnPE/arcgis/rest/services/Parcels/FeatureServer/0 | 554 | 2026 | CC BY 4.0 |
+| GA | [Fulton County GIS, Tax Parcels](https://gisdata.fultoncountyga.gov/) | https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Tax_Parcels/FeatureServer/0 | 1,097 | 2026 | CC BY-SA. Its rows in owners.db stay under the same license |
+| GA | [Savannah Area GIS, Chatham County Parcel Digest 2025](https://data-sagis.opendata.arcgis.com/) | https://pub.sagis.org/arcgis/rest/services/OpenData/Parcels/MapServer/27 | 461 | 2025 | None stated |
+| IA | [Black Hawk County, Iowa, parcels](https://www.arcgis.com/home/item.html?id=581e6313d07a4c5bb8a2dac8f446696d) | https://services5.arcgis.com/ya62ECiavqTkK0wv/arcgis/rest/services/ParcelFabricPublished_gdb/FeatureServer/15 | 122 | 2026 | None stated |
+| IA | [Dubuque County, Iowa, parcels](https://www.arcgis.com/home/item.html?id=50b8c3b596fc4ed7997c0a42ecfd468d) | https://services5.arcgis.com/lCfrR7MoHN9FsfMi/arcgis/rest/services/AGOL_Land_Records/FeatureServer/3 | 108 | 2026 | None stated |
+| IA | [Woodbury County, Iowa, parcels](https://www.arcgis.com/home/item.html?id=e0c2830cf2a74fd39d3875434d756fb4) | https://services.arcgis.com/kd1jFI4TM5bZHeP8/arcgis/rest/services/Woodbury_County_IA_Parcel_Data_Feature/FeatureServer/0 | 100 | 2026 | Public use allowed |
+| IL | [Cook County Assessor, parcel addresses](https://datacatalog.cookcountyil.gov/Property-Taxation/Assessor-Parcel-Addresses/3723-97qp) | https://gis.cookcountyil.gov/traditional/rest/services/cookVwrDynmc/MapServer/44 | 2,709 | 2026 | None stated |
+| IL | [Kane County GIS, parcels with assessment records](https://www.arcgis.com/home/item.html?id=20eece40e17e4fb5b613602baa74b6fe) | https://services1.arcgis.com/oRKmdBXD6EbdmVgJ/arcgis/rest/services/KaneCo_IL_Parcels/FeatureServer/0 | 543 | 2026 | None stated |
+| IL | [Lake County, Illinois open data, tax parcels](https://www.arcgis.com/home/item.html?id=318e616ff0d14efe83927d8dd3bc1e12) | https://services3.arcgis.com/HESxeTbDliKKvec2/arcgis/rest/services/OpenData_ParcelPolygons/FeatureServer/0 | 600 | 2026 | Any personal or business use. It lists taxpayers |
+| IL | [Madison County GIS Department, county parcels](https://www.arcgis.com/home/item.html?id=1bd63878b0194f85862cf55d69759db6) | https://services.arcgis.com/Z0kKj2K728ngqqrp/arcgis/rest/services/County_Parcels/FeatureServer/12 | 189 | 2026 | CC BY 4.0 |
+| IN | [City of Indianapolis and Marion County, parcels with owner information](https://www.arcgis.com/home/item.html?id=0d28e222479743baa97f8f4456da7bb4) | https://gis.indy.gov/server/rest/services/MapIndy/MapIndyProperty/MapServer/10 | 991 | 2026 | No restrictions, with an acknowledgement |
+| IN | [Evansville and Vanderburgh County, tax parcels](https://www.arcgis.com/home/item.html?id=eb92dc98ed854334a2ff7e8d2a708311) | https://maps.evansvillegis.com/arcgis_server/rest/services/PROPERTY/PARCELS/MapServer/0 | 177 | 2026 | None stated |
+| IN | [Porter County, ownership parcels](https://www.arcgis.com/home/item.html?id=4d085e8514da48f9aebddf1c78c16c3d) | https://services6.arcgis.com/TQ2Al5QIvv4tMBL7/arcgis/rest/services/PropertyParcel/FeatureServer/0 | 116 | 2026 | None stated |
+| LA | [Calcasieu Parish Police Jury, parcels](https://www.arcgis.com/home/item.html?id=569fd92b26b54edaab1b4e6f573906db) | https://lak-dc-arcgis2.cppj.net/arcgis/rest/services/HubLayers/Parcels/FeatureServer/0 | 115 | 2026 | None stated |
+| LA | [East Baton Rouge Parish and its Assessor, tax parcels](https://www.arcgis.com/home/item.html?id=0f69c6a9d0e944178799ccd834f4aec5) | https://services.arcgis.com/KYvXadMcgf0K1EzK/arcgis/rest/services/Tax_Parcels_2026/FeatureServer/0 | 261 | 2026 | For public use |
+| MA | [MassGIS, the property tax parcels of Massachusetts's cities and towns](https://www.mass.gov/info-details/massgis-data-property-tax-parcels) | https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0 | 3,567 | 2026 | May be passed on and built into other products, with credit |
+| MD | [City of Baltimore, Real Property Information](https://www.arcgis.com/home/item.html?id=64110b108565433d8da40dd0e422064e) | https://baltegis.baltimorecity.gov/mapping/rest/services/CityView/RealProperty_OB/FeatureServer/0 | 294 | 2026 | CC BY 3.0 |
+| MD | [Montgomery County Planning Department, Maryland, parcels](https://www.arcgis.com/home/item.html?id=e93b0bad12254aed8cacceb1e8801907) | https://montgomeryplans.org/arcgis4/rest/services/Cached_overlays/property_poly_with_data/MapServer/0 | 197 | 2026 | Free to copy, change and share, with credit |
+| MD | [Prince George's County Planning Department, Maryland, property](https://www.arcgis.com/home/item.html?id=9e4f38c1e35f47249c738872b7a6a107) | https://services1.arcgis.com/qS7AYixGtf3sv8B6/arcgis/rest/services/Property_Flattened_Py/FeatureServer/0 | 536 | 2026 | Free to copy, change and share, with credit |
+| MI | [City of Detroit Office of the Assessor, parcels updated daily](https://www.arcgis.com/home/item.html?id=3c784c118e5c4083b37038e9b38573df) | https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/parcel_file_current/FeatureServer/0 | 351 | 2026 | Open data, free to analyze, redistribute and reuse |
+| MI | [Ingham County, parcels 2025 (from Ingham County Equalization)](https://www.arcgis.com/home/item.html?id=efbd4a3842dd4afb85de1443a7177ef4) | https://services3.arcgis.com/ySzhFSJfYeginRjx/arcgis/rest/services/Ingham_County_Parcels_2025_view/FeatureServer/1 | 155 | 2025 | None stated |
+| MI | [Ottawa County Geospatial Insights & Solutions, parcels and property information](https://www.arcgis.com/home/item.html?id=507876aecff547d9ad902f3ae611eeed) | https://gis.miottawa.org/arcgis/rest/services/HostedServices/ParcelsPublic/MapServer/0 | 341 | 2026 | Free to copy, change and publish, with credit |
+| MN | [Hennepin County, Minnesota, from the parcels MnGeo compiles](https://www.arcgis.com/home/item.html?id=69148d3959194a05a23964cc60f6517b) | https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0 | 1,062 | 2026 | May be used for any purpose |
+| MN | [Minnesota parcels, compiled by MnGeo from the counties that opted in](https://www.arcgis.com/home/item.html?id=69148d3959194a05a23964cc60f6517b) | https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0 | 2,279 | 2026 | May be used for any purpose |
+| MS | [MARIS, the parcels of eastern Mississippi's counties, collected for the state's Department of Environmental Quality](https://maris.mississippi.edu/HTML/Maps/RestMapServices.html) | https://gis.mississippi.edu/server/rest/services/Cadastral/MS_MDEQPARCELS_East_2024/MapServer/0 | 1,413 | 2026 | None stated on this half. The western half says there are no limits on use |
+| MS | [MARIS, the parcels of western Mississippi's counties, collected for the state's Department of Environmental Quality](https://maris.mississippi.edu/HTML/Maps/RestMapServices.html) | https://gis.mississippi.edu/server/rest/services/Cadastral/MS_MDEQPARCELS_West_2024/MapServer/0 | 1,276 | 2026 | No access or use limitations |
+| NC | [NC OneMap, the parcels of North Carolina's counties](https://www.nconemap.gov/pages/parcels) | https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1 | 8,437 | 2026 | Free and unrestricted access. The data itself may not be sold. Asks to be cited |
+| ND | [Cass County, North Dakota, tax parcels](https://www.arcgis.com/home/item.html?id=ef3abbb09d9a41c8a0650639f211aa8d) | https://gisweb.casscountynd.gov/arcgis/rest/services/OpenData/OpenData/FeatureServer/7 | 198 | 2026 | Public domain |
+| NE | [Douglas County, Nebraska, public parcels](https://www.arcgis.com/home/item.html?id=0937da9304a0443a84da5106527d8707) | https://dcgis.org/server/rest/services/vector/Parcels_public/FeatureServer/0 | 359 | 2026 | None stated |
+| NE | [Lancaster County, Nebraska, tax parcels](https://www.arcgis.com/home/item.html?id=e311ff702f1b491997a770607633ab07) | https://gis.lincoln.ne.gov/public/rest/services/Assessor/TaxParcels/MapServer/0 | 173 | 2026 | None stated |
+| NE | [Sarpy County, Nebraska, tax parcels](https://www.arcgis.com/home/item.html?id=870d5e73fd3e43e3b8e5f9a2029b9573) | https://geodata.sarpy.gov/arcgis/rest/services/Cadastral/LandRecordsSearch/MapServer/5 | 145 | 2026 | Public domain dedication |
+| NM | [Bernalillo County Assessor, public parcels](https://www.arcgis.com/home/item.html?id=03416c809573415aa6ee14c939a1ac04) | https://assessormap.bernco.gov/server/rest/services/GIS/Public_Assessor_Parcels/MapServer/0 | 287 | 2026 | None stated |
+| NY | [Clinton County, New York, the county's tax parcels](https://clintoncountyny.gov/node/463) | https://services3.arcgis.com/33FPYaVQYNa7sFJ5/arcgis/rest/services/Parcels_ClintonWeb1_view/FeatureServer/0 | 100 | 2026 | None stated |
+| NY | [New York City Department of City Planning, the tax lots of the five boroughs (MapPLUTO)](https://www.nyc.gov/content/planning/pages/resources/datasets/mappluto-pluto-change) | https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/MAPPLUTO/FeatureServer/0 | 635 | 2026 | No restrictions. Source and version have to be named (MapPLUTO 26v3) |
+| NY | [New York State, the tax parcels of the counties that share them](https://gis.ny.gov/parcels) | https://services6.arcgis.com/EbVsqZ18sv1kVJ3k/arcgis/rest/services/NYS_Tax_Parcels_Public/FeatureServer/1 | 4,139 | 2026 | None stated |
+| OH | [Butler County Engineer's Office, parcel search layer](https://gismaps.bceo.org/server/rest/services/Public/ParcelQuery/MapServer) | https://gismaps.bceo.org/server/rest/services/Public/ParcelQuery/MapServer/0 | 20 | 2026 | None stated |
+| OH | [CAGIS open data, Hamilton County parcels with the Auditor's ownership data](https://www.arcgis.com/home/item.html?id=b9c115e7b74a44fd95b951905101cdb2) | https://services.arcgis.com/JyZag7oO4NteHGiq/arcgis/rest/services/Parcel_Polygons/FeatureServer/0 | 679 | 2026 | Free to download and use without restriction |
+| OH | [Franklin County Auditor, tax parcels](https://www.arcgis.com/home/item.html?id=3b1c75018fca40c8b24083fd48197e74) | https://gis.franklincountyohio.gov/hosting/rest/services/ParcelFeatures/Parcel_Features/MapServer/0 | 1,132 | 2026 | None stated |
+| OH | [Lake County GIS Department, parcels updated nightly](https://www.arcgis.com/home/item.html?id=845b331d124c403bb769dfc09b8ccfe3) | https://gis.lakecountyohio.gov/arcgis/rest/services/Sharing/LCGIS_SHARE_2023/FeatureServer/0 | 233 | 2026 | None stated |
+| OH | [Licking County Auditor, parcels updated nightly](https://gis.lickingcounty.gov/server/rest/services/Auditor/Parcels/FeatureServer/0) | https://gis.lickingcounty.gov/server/rest/services/Auditor/Parcels/FeatureServer/0 | 206 | 2026 | May be used publicly in apps |
+| OH | [Ohio Department of Natural Resources, statewide parcels from Ohio's counties](https://gis.ohiodnr.gov/arcgis/rest/services/OIT_Services/odnr_landbase_v2/MapServer/4) | https://gis.ohiodnr.gov/arcgis/rest/services/OIT_Services/odnr_landbase_v2/MapServer/4 | 6,392 | 2023 | None stated |
+| OH | [Stark County Auditor, parcels](https://www.arcgis.com/home/item.html?id=eb71081b5c4d4260a4f0906b541e24ab) | https://scgisa.starkcountyohio.gov/arcgis/rest/services/Auditor/StarkCountyParcels/MapServer/0 | 335 | 2026 | None stated |
+| OH | [Summit County, tax parcels updated daily](https://www.arcgis.com/home/item.html?id=ba22859d9634480ca0c63b4fae11e9fe) | https://services3.arcgis.com/3Ukh5HzAdI6WZ3KP/arcgis/rest/services/Parcels_07162026/FeatureServer/0 | 548 | 2026 | None stated |
+| OK | [Canadian County Assessor, parcels](https://www.arcgis.com/home/item.html?id=7bbc6322290241a891f237dc43ed16bd) | https://services2.arcgis.com/0NjdXxmJp53hZWPd/arcgis/rest/services/ParcelDataService_2_view/FeatureServer/3 | 87 | 2026 | None stated |
+| OK | [Indian Nations Council of Governments and the Tulsa County Assessor, parcels](https://www.arcgis.com/home/item.html?id=6bba0af6689642dfaa884abcf3b3efe4) | https://map11.incog.org/arcgis11wa/rest/services/Parcels_TulsaCo/FeatureServer/0 | 469 | 2026 | None stated |
+| OK | [Oklahoma County Assessor, tax parcels](https://www.arcgis.com/home/item.html?id=244ff1c03cf34c459092e10142b13b01) | https://services8.arcgis.com/euhkr1dAJeQBIjV0/arcgis/rest/services/TaxParcelsPublics_view/FeatureServer/0 | 711 | 2026 | None stated |
+| OR | [Jackson County, Oregon, tax lots (City of Medford)](https://www.arcgis.com/home/item.html?id=4c79196af6bd4ef391e4bedde35d112a) | https://maps.medfordmaps.org/arcgis/rest/services/Public/Cadastral_Service/MapServer/8 | 97 | 2026 | CC BY 4.0 |
+| OR | [Marion County, Oregon, parcels](https://gis.co.marion.or.us/arcgis/rest/services/Public/Parcels/MapServer) | https://gis.co.marion.or.us/arcgis/rest/services/Public/Parcels/MapServer/0 | 202 | 2026 | None stated |
+| PA | [Dauphin County, Pennsylvania, parcel boundaries](https://www.arcgis.com/home/item.html?id=972c40628478453abd29addfc38888e9) | https://services2.arcgis.com/EEtiX55QzkHKYQKY/arcgis/rest/services/DC_Parcels/FeatureServer/0 | 228 | 2026 | None stated |
+| PA | [Lackawanna County, Pennsylvania, land records](https://gis.lackawannacounty.org/arcgis/rest/services/GISViewer/LandRecords/MapServer) | https://gis.lackawannacounty.org/arcgis/rest/services/GISViewer/LandRecords/MapServer/85 | 194 | 2026 | None stated |
+| PA | [Lycoming County, Pennsylvania, parcels](https://gis.lyco.org/arcgis/rest/services/Parcels/FeatureServer) | https://gis.lyco.org/arcgis/rest/services/Parcels/FeatureServer/4 | 108 | 2026 | None stated |
+| PA | [Montgomery County, Pennsylvania, parcel data](https://www.arcgis.com/home/item.html?id=228cad7975554088a350bee4caf3ca45) | https://gis.montcopa.org/arcgis/rest/services/Parcels/Montgomery_County_Parcel_Data/FeatureServer/0 | 543 | 2026 | A free and open resource. The data itself may not be sold |
+| RI | [City of Cranston, Rhode Island, the city's tax parcels](https://www.arcgis.com/home/item.html?id=6644bd27394f4ae5a7dd59294d409293) | https://arcgisserver.cranstonri.org/arcgis/rest/services/Parcels/FeatureServer/54 | 52 | 2026 | None stated |
+| SD | [City of Sioux Falls, South Dakota, parcels](https://www.arcgis.com/home/item.html?id=d57efdf717064169a21c70b8b380e387) | https://gis.siouxfalls.gov/arcgis/rest/services/Data/Property/MapServer/1 | 196 | 2026 | CC BY 4.0 |
+| SD | [Minnehaha County, South Dakota, parcels](https://www.arcgis.com/home/item.html?id=00831c64a1b54096832bcfd941a1901e) | https://gis.minnehahacounty.gov/minnemap/rest/services/Parcels/MapServer/0 | 29 | 2026 | None stated |
+| TN | [City of Murfreesboro GIS, Rutherford County Parcel Data](https://www.arcgis.com/home/item.html?id=f3ec2bfab6d745eaa81498c5c0406d1b) | https://services5.arcgis.com/A5C0MR9xfkxVRwat/arcgis/rest/services/Parcel_Data/FeatureServer/1 | 275 | 2026 | None stated |
+| TN | [Hamilton County GIS, Parcels](https://gis.hamiltontn.gov/server/rest/services/Parcels/MapServer) | https://gis.hamiltontn.gov/server/rest/services/Parcels/MapServer/0 | 339 | 2026 | None stated |
+| TN | [Metro Nashville Planning Department, Parcels](https://data.nashville.gov/) | https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Parcels_view/FeatureServer/0 | 758 | 2026 | Free to use, with source and date |
+| TX | [Bell County Appraisal District (Texas), parcels](https://www.arcgis.com/home/item.html?id=6edf878a32924eb098c8dc1c0f53ce6c) | https://services7.arcgis.com/EHW2HuuyZNO7DZct/arcgis/rest/services/BellCADWebService/FeatureServer/0 | 152 | 2026 | None stated |
+| TX | [Bexar County and the Bexar Appraisal District, parcels](https://gis-bexar.opendata.arcgis.com) | https://maps.bexar.org/arcgis/rest/services/Parcels/MapServer/0 | 977 | 2021 | None stated |
+| TX | [Brazoria Central Appraisal District, parcels](https://brazoriacad.org/public-gis-and-property-data-downloads/) | https://services6.arcgis.com/j94FvPaik4etwHFk/arcgis/rest/services/BrazoriaCADWebService/FeatureServer/0 | 206 | 2026 | Public domain |
+| TX | [City of Brownsville and the Cameron Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=f211edd6b24042ff8386759dec074c4d) | https://services2.arcgis.com/6oaLMZEZlktbQpyi/arcgis/rest/services/CCAD_Parcels_View/FeatureServer/0 | 236 | 2026 | Public domain |
+| TX | [City of Red Oak and the Ellis Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=c1e5dcd1f0824013b19d0a3c8366669f) | https://services7.arcgis.com/URKkSE6MsjA926qB/arcgis/rest/services/Ellis_County_Parcel_Ownership/FeatureServer/0 | 181 | 2026 | None stated |
+| TX | [City of Waco and the McLennan Central Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=3e41ae77cae5427f8c00729dfeaf1b61) | https://gis.wacotx.gov/server/rest/services/PublicMap/PublicMap_Property/FeatureServer/2 | 241 | 2026 | None stated |
+| TX | [Collin Central Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=72f346e67729468380fabdf0b0289848) | https://services2.arcgis.com/uXyoacYrZTPTKD3R/arcgis/rest/services/CCAD_Parcel_Feature_Set/FeatureServer/4 | 571 | 2026 | Public domain |
+| TX | [Dallas Central Appraisal District, parcels](https://www.dallascad.org/gisdataproducts.aspx) | https://maps.dcad.org/prdwa/rest/services/Property/ParcelQuery/MapServer/4 | 2,746 | 2026 | None stated |
+| TX | [Denton County, parcels](https://www.arcgis.com/home/item.html?id=4cc6f4b95e174ff69246ed2e032a71ec) | https://gis.dentoncounty.gov/arcgis/rest/services/Parcels_FC/MapServer/0 | 528 | 2026 | None stated |
+| TX | [Fort Bend Central Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=1c1da7411ae64b1e99a0669e692afb3c) | https://services2.arcgis.com/D4saGHECICkCeoJm/arcgis/rest/services/FBCAD_Public_Data/FeatureServer/0 | 369 | 2026 | None stated |
+| TX | [Harris County and the Harris Central Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=c00366c724dc47e3a550fa494d214463) | https://www.gis.hctx.net/arcgishcpid/rest/services/HCAD/Parcels/MapServer/0 | 4,181 | 2026 | None stated |
+| TX | [Jefferson Central Appraisal District parcels, as published by the City of Port Arthur](https://www.arcgis.com/home/item.html?id=233b548e8f3941e1bcb8348d6bf4d8fb) | https://services1.arcgis.com/kFBW8xGuknyS8WK0/arcgis/rest/services/JCAD_GIS_Apr2025/FeatureServer/1 | 237 | 2026 | None stated |
+| TX | [Lubbock Central Appraisal District, parcels](https://lubbockcad.org/) | https://gis.lubbockcad.org/arcgis/rest/services/LubbockCADWebService/MapServer/129 | 222 | 2026 | None stated |
+| TX | [Nueces County Appraisal District, parcels](https://nuecescad.net/) | https://services6.arcgis.com/j94FvPaik4etwHFk/arcgis/rest/services/NuecesCADWebService/FeatureServer/0 | 178 | 2026 | None stated |
+| TX | [Tarrant Appraisal District, parcels](https://gis-tad.opendata.arcgis.com) | https://services2.arcgis.com/5S5T6XdxjqI5BK2Y/arcgis/rest/services/OD_ParcelView/FeatureServer/0 | 1,829 | 2026 | CC BY |
+| TX | [Waller County Appraisal District (Texas), parcels](https://www.arcgis.com/home/item.html?id=a5986a1afdb24caab9a22a18be4d0cc5) | https://services3.arcgis.com/KKhSlBnH1Rm0YK62/arcgis/rest/services/WallerCADWebService/FeatureServer/0 | 117 | 2026 | None stated |
+| TX | [Williamson Central Appraisal District, parcels](https://www.arcgis.com/home/item.html?id=1c5426672fb042faa956ba593485af4e) | https://services1.arcgis.com/Xff0bbfp6vwIWmlU/arcgis/rest/services/WCAD_Tax_Parcels/FeatureServer/0 | 289 | 2026 | None stated |
+| UT | [Utah County, parcels published by the Utah Geospatial Resource Center](https://gis.utah.gov/data/cadastre/parcels) | https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Parcels_Utah/FeatureServer/0 | 331 | 2026 | CC BY 4.0 |
+| VA | [Chesterfield County, Virginia, parcels](https://www.arcgis.com/home/item.html?id=cadb8e716a3348eda94352f863338c8f) | https://services3.arcgis.com/TsynfzBSE6sXfoLq/arcgis/rest/services/Cadastral_ProdA/FeatureServer/3 | 230 | 2026 | CC0 |
+| VA | [City of Newport News, Virginia, parcels](https://www.arcgis.com/home/item.html?id=3c6fea310b1d4abe908ade9c4bf02d2b) | https://maps.nnva.gov/gis/rest/services/Operational/Parcel/MapServer/0 | 125 | 2026 | None stated |
+| VA | [City of Richmond, Virginia, parcels](https://www.arcgis.com/home/item.html?id=fbfce2aab2a44c05bc0abc2d6ea7e54a) | https://services1.arcgis.com/k3vhq11XkBNeeOfM/arcgis/rest/services/Parcels/FeatureServer/0 | 131 | 2026 | None stated |
+| WA | [Yakima County, Washington, parcels from the City of Yakima's map server](https://gis.yakimawa.gov/arcgis/rest/services/Assessor/AssessorParcels/MapServer) | https://gis.yakimawa.gov/arcgis/rest/services/Assessor/AssessorParcels/MapServer/0 | 296 | 2027 | CC BY 4.0 |
+| WI | [Wisconsin Statewide Parcel Map Database, version 12](https://www.sco.wisc.edu/parcels/data/) | https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0 | 5,979 | 2025 | Free for public consumption |
+| WV | [West Virginia GIS Technical Center and the State Tax Division, the parcels of all 55 counties](https://mapwv.gov/parcel/) | https://services.wvgis.wvu.edu/arcgis/rest/services/Planning_Cadastre/WV_Parcels/MapServer/0 | 849 | 2023 | None stated |
+| WY | [Wyoming Department of Revenue, the parcels of all counties, served by the Office of State Lands](https://www.arcgis.com/home/item.html?id=60f17ca7c8bc42f9933c7344b0c81c0b) | https://gis2.statelands.wyo.gov/arcgis/rest/services/oslisde/Parcels2025/MapServer/0 | 192 | 2025 | None stated |
+
+Left out:
+
+- Laws against lists of people for selling to them: Arizona (Pima, Pinal and Maricopa counties), Idaho, Montana, Kansas, South
+  Carolina, Kentucky (Warren County) and Washington (Grant, Skagit and Whatcom counties).
+- Terms that forbid copying or business use: Philadelphia, York, Lancaster, Bucks, Chester, Luzerne, Berks, Lehigh and
+  Westmoreland counties in Pennsylvania. Howard and Washington counties in Maryland. St. Joseph, Lake and Hamilton
+  counties in Indiana. DuPage, Will, Winnebago and Peoria counties in Illinois. Genesee and Washtenaw counties in Michigan.
+  Gwinnett, Cobb, Augusta and Bartow in Georgia. Tuscaloosa, Shelby and Mobile counties in Alabama. Taylor and Montgomery
+  counties in Texas. Linn County in Iowa, Doña Ana County in New Mexico, Weber County in Utah, El Paso County in Colorado,
+  the statewide maps of Tennessee, Nevada and Vermont, Greater Portland in Oregon, St. Louis and Greene County in Missouri,
+  Snohomish, Spokane and Thurston counties in Washington, and Chesapeake and Hampton Roads in Virginia.
+- Whoever uses it has to cover the publisher against claims: Anne Arundel County in Maryland, Prince William County in Virginia,
+  and Butler, Franklin and Washington counties in Pennsylvania.
+- The county sells the same file: Clark County in Nevada, Douglas County in Georgia, Jasper County in Missouri, and Cumberland,
+  Lebanon and Northampton counties in Pennsylvania.
+- Terms that exist but refused to open: Baltimore County in Maryland, St. Louis County and Kansas City in Missouri, McHenry County in Illinois and Scott County
+  in Iowa. Harford County in Maryland keeps all rights. Saratoga County in New York isn't among the ones that agreed to
+  share, and Portland in Maine marks its map for internal use.
+- No map with owner names turned up: California, New Jersey, New Hampshire, and most of Michigan, Virginia, Oregon and Utah.
+
 ## Official lists of available buildings (added December 25, 2026)
 
 These name the amps of whole buildings and are quoted in `data/truth/services.csv` like any listing.

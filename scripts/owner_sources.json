@@ -1,0 +1,2378 @@
+{
+  "north-carolina": {
+    "name": "NC OneMap, the parcels of North Carolina's counties",
+    "page": "https://www.nconemap.gov/pages/parcels",
+    "url": "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1",
+    "states": [
+      "NC"
+    ],
+    "owner": [
+      "ownname"
+    ],
+    "mail": [
+      "mailadd",
+      "mcity",
+      "mstate",
+      "mzip"
+    ],
+    "parcel": "parno",
+    "year": "sourcedatx",
+    "as_of": "2026",
+    "terms": "Free and unrestricted access. The data itself may not be sold. Asks to be cited"
+  },
+  "florida": {
+    "name": "Florida Department of Revenue, the parcels of all 67 counties",
+    "page": "https://floridarevenue.com/property/Pages/DataPortal.aspx",
+    "url": "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0",
+    "states": [
+      "FL"
+    ],
+    "owner": [
+      "OWN_NAME"
+    ],
+    "mail": [
+      "OWN_ADDR1",
+      "OWN_ADDR2",
+      "OWN_CITY",
+      "OWN_STATE",
+      "OWN_ZIPCD"
+    ],
+    "parcel": "PARCEL_ID",
+    "year": "ASMNT_YR",
+    "as_of": "2026",
+    "few": 10,
+    "specks": true,
+    "at_once": 6,
+    "terms": "No restrictions on use, public records law"
+  },
+  "wisconsin": {
+    "name": "Wisconsin Statewide Parcel Map Database, version 12",
+    "page": "https://www.sco.wisc.edu/parcels/data/",
+    "url": "https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0",
+    "states": [
+      "WI"
+    ],
+    "owner": [
+      "OWNERNME1"
+    ],
+    "mail": [
+      "PSTLADRESS"
+    ],
+    "parcel": "PARCELID",
+    "year": "TAXROLLYEAR",
+    "as_of": "2025",
+    "terms": "Free for public consumption"
+  },
+  "minnesota": {
+    "name": "Minnesota parcels, compiled by MnGeo from the counties that opted in",
+    "page": "https://www.arcgis.com/home/item.html?id=69148d3959194a05a23964cc60f6517b",
+    "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0",
+    "states": [
+      "MN"
+    ],
+    "owner": [
+      "owner_name"
+    ],
+    "mail": [
+      "own_add_l1",
+      "own_add_l2",
+      "own_add_l3",
+      "own_add_l4"
+    ],
+    "parcel": "county_pin",
+    "year": "tax_year",
+    "as_of": "2026",
+    "terms": "May be used for any purpose"
+  },
+  "hennepin-mn": {
+    "name": "Hennepin County, Minnesota, from the parcels MnGeo compiles",
+    "page": "https://www.arcgis.com/home/item.html?id=69148d3959194a05a23964cc60f6517b",
+    "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0",
+    "states": [
+      "MN"
+    ],
+    "owner": [
+      "owner_name"
+    ],
+    "mail": [
+      "tax_add_l1",
+      "tax_add_l2",
+      "tax_add_l3",
+      "tax_add_l4"
+    ],
+    "parcel": "county_pin",
+    "year": "tax_year",
+    "box": [
+      -93.744,
+      44.786,
+      -93.188,
+      45.23
+    ],
+    "where": "co_name='Hennepin'",
+    "as_of": "2026",
+    "terms": "May be used for any purpose"
+  },
+  "massachusetts": {
+    "name": "MassGIS, the property tax parcels of Massachusetts's cities and towns",
+    "page": "https://www.mass.gov/info-details/massgis-data-property-tax-parcels",
+    "url": "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0",
+    "states": [
+      "MA"
+    ],
+    "owner": [
+      "OWNER1"
+    ],
+    "mail": [
+      "OWN_ADDR",
+      "OWN_CITY",
+      "OWN_STATE",
+      "OWN_ZIP"
+    ],
+    "parcel": "PROP_ID",
+    "year": "FY",
+    "where": "UPPER(OWNER1) NOT IN ('OWNER UNKNOWN','UNKNOWN OWNER','OWNERS UNKNOWN','UNKNOWN')",
+    "as_of": "2026",
+    "town": "CITY",
+    "terms": "May be passed on and built into other products, with credit"
+  },
+  "connecticut": {
+    "name": "Connecticut GIS Office, the parcels and assessors' files of the state's towns",
+    "page": "https://www.arcgis.com/home/item.html?id=82a733423a244c43a9d4bf552954cea9",
+    "url": "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0",
+    "states": [
+      "CT"
+    ],
+    "owner": [
+      "Owner"
+    ],
+    "mail": [
+      "Mailing_Address",
+      "Mailing_City",
+      "Mailing_State",
+      "Mailing_Zip"
+    ],
+    "parcel": "Parcel_ID",
+    "year": "CAMA_Collection_Year",
+    "where": "UPPER(Owner) NOT IN ('CURRENT OWNER','OWNER UNKNOWN','UNKNOWN OWNER','OWNERS UNKNOWN','UNKNOWN')",
+    "as_of": "2026",
+    "town": "Town_Name",
+    "terms": "CC0"
+  },
+  "colorado": {
+    "name": "State of Colorado, the public parcels of its counties",
+    "page": "https://www.arcgis.com/home/item.html?id=55234e04218f47c9868900e439fcbd5a",
+    "url": "https://gis.colorado.gov/public/rest/services/Address_and_Parcel/Colorado_Public_Parcels/FeatureServer/0",
+    "states": [
+      "CO"
+    ],
+    "owner": [
+      "owner"
+    ],
+    "mail": [
+      "ownerAdd",
+      "ownAddCty",
+      "ownAddStt",
+      "ownAddZip"
+    ],
+    "parcel": "parcel_id",
+    "year": "dateReceived",
+    "as_of": "2026",
+    "terms": "Free to use with the State's sentence, which is in CREDITS.md. The data itself may not be sold"
+  },
+  "marion-in": {
+    "name": "City of Indianapolis and Marion County, parcels with owner information",
+    "page": "https://www.arcgis.com/home/item.html?id=0d28e222479743baa97f8f4456da7bb4",
+    "url": "https://gis.indy.gov/server/rest/services/MapIndy/MapIndyProperty/MapServer/10",
+    "states": [
+      "IN"
+    ],
+    "box": [
+      -86.336,
+      39.627,
+      -85.944,
+      39.936
+    ],
+    "owner": [
+      "FULLOWNERNAME"
+    ],
+    "mail": [
+      "OWNERADDRESS",
+      "OWNERADDRESS2",
+      "OWNERCITY",
+      "OWNERSTATE",
+      "OWNERZIP"
+    ],
+    "parcel": "STATEPARCELNUMBER",
+    "year": "MODDATE",
+    "as_of": "2026",
+    "terms": "No restrictions, with an acknowledgement"
+  },
+  "lake-il": {
+    "name": "Lake County, Illinois open data, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=318e616ff0d14efe83927d8dd3bc1e12",
+    "url": "https://services3.arcgis.com/HESxeTbDliKKvec2/arcgis/rest/services/OpenData_ParcelPolygons/FeatureServer/0",
+    "states": [
+      "IL"
+    ],
+    "box": [
+      -88.207,
+      42.144,
+      -87.785,
+      42.503
+    ],
+    "owner": [
+      "taxpayer_name"
+    ],
+    "mail": [
+      "taxpayer_addr_line_1",
+      "taxpayer_addr_line_2",
+      "taxpayer_addr_city",
+      "taxpayer_addr_state",
+      "taxpayer_addr_zip"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "Any personal or business use. It lists taxpayers"
+  },
+  "madison-il": {
+    "name": "Madison County GIS Department, county parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=1bd63878b0194f85862cf55d69759db6",
+    "url": "https://services.arcgis.com/Z0kKj2K728ngqqrp/arcgis/rest/services/County_Parcels/FeatureServer/12",
+    "states": [
+      "IL"
+    ],
+    "box": [
+      -90.209,
+      38.649,
+      -89.666,
+      38.977
+    ],
+    "owner": [
+      "OWN_FULL"
+    ],
+    "mail": [
+      "OWN_ADD",
+      "OWN_ADD_2",
+      "OWN_CITY",
+      "OWN_STATE",
+      "OWN_ZIP"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "CC BY 4.0"
+  },
+  "licking-oh": {
+    "name": "Licking County Auditor, parcels updated nightly",
+    "page": "https://gis.lickingcounty.gov/server/rest/services/Auditor/Parcels/FeatureServer/0",
+    "url": "https://gis.lickingcounty.gov/server/rest/services/Auditor/Parcels/FeatureServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -82.78,
+      39.93,
+      -82.242,
+      40.247
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [
+      "OwnerAddress",
+      "OwnerCity",
+      "OwnerState",
+      "OwnerZip"
+    ],
+    "parcel": "Parcel",
+    "as_of": "2026",
+    "terms": "May be used publicly in apps"
+  },
+  "ottawa-mi": {
+    "name": "Ottawa County Geospatial Insights & Solutions, parcels and property information",
+    "page": "https://www.arcgis.com/home/item.html?id=507876aecff547d9ad902f3ae611eeed",
+    "url": "https://gis.miottawa.org/arcgis/rest/services/HostedServices/ParcelsPublic/MapServer/0",
+    "states": [
+      "MI"
+    ],
+    "box": [
+      -86.251,
+      42.758,
+      -85.776,
+      43.188
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [
+      "MailingAddress",
+      "MailingCity",
+      "MailingState",
+      "MailingZip"
+    ],
+    "parcel": "FinalPIN",
+    "as_of": "2026",
+    "terms": "Free to copy, change and publish, with credit"
+  },
+  "new-york-city": {
+    "name": "New York City Department of City Planning, the tax lots of the five boroughs (MapPLUTO)",
+    "page": "https://www.nyc.gov/content/planning/pages/resources/datasets/mappluto-pluto-change",
+    "url": "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/MAPPLUTO/FeatureServer/0",
+    "states": [
+      "NY"
+    ],
+    "box": [
+      -74.26,
+      40.49,
+      -73.69,
+      40.92
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [],
+    "parcel": "BBL",
+    "year": "Version",
+    "where": "OwnerName <> 'UNAVAILABLE OWNER'",
+    "as_of": "2026",
+    "terms": "No restrictions. Source and version have to be named (MapPLUTO 26v3)"
+  },
+  "sioux-falls-sd": {
+    "name": "City of Sioux Falls, South Dakota, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=d57efdf717064169a21c70b8b380e387",
+    "url": "https://gis.siouxfalls.gov/arcgis/rest/services/Data/Property/MapServer/1",
+    "states": [
+      "SD"
+    ],
+    "box": [
+      -96.898,
+      43.42,
+      -96.55,
+      43.68
+    ],
+    "owner": [
+      "OWNNAME1"
+    ],
+    "mail": [
+      "OWNADDRESS",
+      "OWNCITY",
+      "OWNSTATE",
+      "OWNZIP"
+    ],
+    "parcel": "COUNTYID",
+    "as_of": "2026",
+    "terms": "CC BY 4.0"
+  },
+  "cass-nd": {
+    "name": "Cass County, North Dakota, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=ef3abbb09d9a41c8a0650639f211aa8d",
+    "url": "https://gisweb.casscountynd.gov/arcgis/rest/services/OpenData/OpenData/FeatureServer/7",
+    "states": [
+      "ND"
+    ],
+    "box": [
+      -97.402,
+      46.629,
+      -96.779,
+      47.16
+    ],
+    "owner": [
+      "Name"
+    ],
+    "mail": [
+      "MailAddr",
+      "MailAddr2",
+      "MailCity",
+      "MailState",
+      "MailZip"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "Public domain"
+  },
+  "sarpy-ne": {
+    "name": "Sarpy County, Nebraska, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=870d5e73fd3e43e3b8e5f9a2029b9573",
+    "url": "https://geodata.sarpy.gov/arcgis/rest/services/Cadastral/LandRecordsSearch/MapServer/5",
+    "states": [
+      "NE"
+    ],
+    "box": [
+      -96.269,
+      41.062,
+      -95.891,
+      41.2
+    ],
+    "owner": [
+      "OWNERNME1"
+    ],
+    "mail": [
+      "PSTLADDRESS",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "year": "LASTUPDATE",
+    "as_of": "2026",
+    "terms": "Public domain dedication"
+  },
+  "woodbury-ia": {
+    "name": "Woodbury County, Iowa, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=e0c2830cf2a74fd39d3875434d756fb4",
+    "url": "https://services.arcgis.com/kd1jFI4TM5bZHeP8/arcgis/rest/services/Woodbury_County_IA_Parcel_Data_Feature/FeatureServer/0",
+    "states": [
+      "IA"
+    ],
+    "box": [
+      -96.483,
+      42.239,
+      -95.77,
+      42.551
+    ],
+    "owner": [
+      "deedhldr_name1"
+    ],
+    "mail": [
+      "deedhldr_addr1",
+      "deedhldr_addr2",
+      "deedhldr_city",
+      "deedhldr_state",
+      "deedhldr_zip"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "Public use allowed"
+  },
+  "jackson-or": {
+    "name": "Jackson County, Oregon, tax lots (City of Medford)",
+    "page": "https://www.arcgis.com/home/item.html?id=4c79196af6bd4ef391e4bedde35d112a",
+    "url": "https://maps.medfordmaps.org/arcgis/rest/services/Public/Cadastral_Service/MapServer/8",
+    "states": [
+      "OR"
+    ],
+    "box": [
+      -123.172,
+      42.226,
+      -122.729,
+      42.69
+    ],
+    "owner": [
+      "FEEOWNER"
+    ],
+    "mail": [
+      "ADDRESS1",
+      "ADDRESS2",
+      "CITY",
+      "STATE",
+      "ZIPCODE"
+    ],
+    "parcel": "MAPLOT",
+    "as_of": "2026",
+    "terms": "CC BY 4.0"
+  },
+  "yakima-wa": {
+    "name": "Yakima County, Washington, parcels from the City of Yakima's map server",
+    "page": "https://gis.yakimawa.gov/arcgis/rest/services/Assessor/AssessorParcels/MapServer",
+    "url": "https://gis.yakimawa.gov/arcgis/rest/services/Assessor/AssessorParcels/MapServer/0",
+    "states": [
+      "WA"
+    ],
+    "box": [
+      -120.771,
+      46.174,
+      -119.865,
+      46.729
+    ],
+    "owner": [
+      "DBO.Parcels.ORG_NAME"
+    ],
+    "mail": [
+      "DBO.Parcels.MAILING_ADDR",
+      "DBO.Parcels.MAILING_CITY",
+      "DBO.Parcels.MAILING_STATE",
+      "DBO.Parcels.MAILING_ZIP"
+    ],
+    "parcel": "DBO.Parcels.ASSESSOR_NO",
+    "year": "DBO.Parcels.TAX_YEAR",
+    "as_of": "2027",
+    "terms": "CC BY 4.0"
+  },
+  "utah-county-ut": {
+    "name": "Utah County, parcels published by the Utah Geospatial Resource Center",
+    "page": "https://gis.utah.gov/data/cadastre/parcels",
+    "url": "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/Parcels_Utah/FeatureServer/0",
+    "states": [
+      "UT"
+    ],
+    "owner": [
+      "OWNERNAME"
+    ],
+    "mail": [],
+    "parcel": "PARCEL_ID",
+    "year": "ParcelsCur",
+    "box": [
+      -112.089,
+      39.908,
+      -111.486,
+      40.466
+    ],
+    "as_of": "2026",
+    "terms": "CC BY 4.0"
+  },
+  "cook-il": {
+    "name": "Cook County Assessor, parcel addresses",
+    "page": "https://datacatalog.cookcountyil.gov/Property-Taxation/Assessor-Parcel-Addresses/3723-97qp",
+    "url": "https://gis.cookcountyil.gov/traditional/rest/services/cookVwrDynmc/MapServer/44",
+    "states": [
+      "IL"
+    ],
+    "box": [
+      -88.272,
+      41.468,
+      -87.516,
+      42.163
+    ],
+    "names": {
+      "url": "https://datacatalog.cookcountyil.gov/resource/3723-97qp.json",
+      "lot": "PIN14",
+      "number": "pin",
+      "digits": 14,
+      "where": "year=2026"
+    },
+    "owner": [
+      "owner_address_name"
+    ],
+    "payer": "mail_address_name",
+    "mail": [
+      "mail_address_full",
+      "mail_address_city_name",
+      "mail_address_state",
+      "mail_address_zipcode_1"
+    ],
+    "parcel": "pin",
+    "year": "year",
+    "few": 60,
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "mississippi-east": {
+    "name": "MARIS, the parcels of eastern Mississippi's counties, collected for the state's Department of Environmental Quality",
+    "page": "https://maris.mississippi.edu/HTML/Maps/RestMapServices.html",
+    "url": "https://gis.mississippi.edu/server/rest/services/Cadastral/MS_MDEQPARCELS_East_2024/MapServer/0",
+    "states": [
+      "MS"
+    ],
+    "box": [
+      -90.0,
+      30.17,
+      -88.09,
+      35.01
+    ],
+    "owner": [
+      "OWNNAME"
+    ],
+    "mail": [
+      "MAILADD1",
+      "MAILADD2",
+      "MCITY1",
+      "MSTATE1",
+      "MZIP1"
+    ],
+    "parcel": "PARNO",
+    "year": "TAXYEAR",
+    "as_of": "2026",
+    "terms": "None stated on this half. The western half says there are no limits on use"
+  },
+  "mississippi-west": {
+    "name": "MARIS, the parcels of western Mississippi's counties, collected for the state's Department of Environmental Quality",
+    "page": "https://maris.mississippi.edu/HTML/Maps/RestMapServices.html",
+    "url": "https://gis.mississippi.edu/server/rest/services/Cadastral/MS_MDEQPARCELS_West_2024/MapServer/0",
+    "states": [
+      "MS"
+    ],
+    "box": [
+      -91.72,
+      30.98,
+      -89.36,
+      35.01
+    ],
+    "owner": [
+      "OWNNAME"
+    ],
+    "mail": [
+      "MAILADD1",
+      "MAILADD2",
+      "MCITY1",
+      "MSTATE1",
+      "MZIP1"
+    ],
+    "parcel": "PARNO",
+    "year": "TAXYEAR",
+    "as_of": "2026",
+    "terms": "No access or use limitations"
+  },
+  "fulton-ga": {
+    "name": "Fulton County GIS, Tax Parcels",
+    "page": "https://gisdata.fultoncountyga.gov/",
+    "url": "https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Tax_Parcels/FeatureServer/0",
+    "states": [
+      "GA"
+    ],
+    "box": [
+      -84.674,
+      33.512,
+      -84.146,
+      34.155
+    ],
+    "owner": [
+      "Owner"
+    ],
+    "mail": [
+      "OwnerAddr1",
+      "OwnerAddr2"
+    ],
+    "parcel": "ParcelID",
+    "year": "TaxYear",
+    "as_of": "2026",
+    "terms": "CC BY-SA. Its rows in owners.db stay under the same license"
+  },
+  "davidson-tn": {
+    "name": "Metro Nashville Planning Department, Parcels",
+    "page": "https://data.nashville.gov/",
+    "url": "https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Parcels_view/FeatureServer/0",
+    "states": [
+      "TN"
+    ],
+    "box": [
+      -86.982,
+      35.985,
+      -86.569,
+      36.363
+    ],
+    "owner": [
+      "Owner"
+    ],
+    "mail": [
+      "OwnAddr1",
+      "OwnAddr2",
+      "OwnAddr3",
+      "OwnCity",
+      "OwnState",
+      "OwnZip"
+    ],
+    "parcel": "STANPAR",
+    "as_of": "2026",
+    "terms": "Free to use, with source and date"
+  },
+  "dekalb-ga": {
+    "name": "DeKalb County GIS, Parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=1181deaadec047478dd7e91f3d94c69d",
+    "url": "https://services2.arcgis.com/IxVN2oUE9EYLSnPE/arcgis/rest/services/Parcels/FeatureServer/0",
+    "states": [
+      "GA"
+    ],
+    "box": [
+      -84.359,
+      33.643,
+      -84.064,
+      33.978
+    ],
+    "owner": [
+      "OWNERNME1",
+      "OWNERNME2"
+    ],
+    "mail": [
+      "PSTLADDRES",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "as_of": "2026",
+    "terms": "CC BY 4.0"
+  },
+  "jefferson-al": {
+    "name": "Jefferson County GIS, Parcels",
+    "page": "https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer",
+    "url": "https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer/0",
+    "states": [
+      "AL"
+    ],
+    "box": [
+      -87.195,
+      33.291,
+      -86.51,
+      33.811
+    ],
+    "owner": [
+      "OWNERNAME",
+      "Name2"
+    ],
+    "mail": [
+      "PROP_MAIL",
+      "CITYMAIL",
+      "STATE_Mail",
+      "ZIP_MAIL"
+    ],
+    "parcel": "PARCELID",
+    "year": "RecordYear",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "chatham-ga": {
+    "name": "Savannah Area GIS, Chatham County Parcel Digest 2025",
+    "page": "https://data-sagis.opendata.arcgis.com/",
+    "url": "https://pub.sagis.org/arcgis/rest/services/OpenData/Parcels/MapServer/27",
+    "states": [
+      "GA"
+    ],
+    "box": [
+      -81.37,
+      31.93,
+      -80.88,
+      32.236
+    ],
+    "owner": [
+      "Owner",
+      "Owner2"
+    ],
+    "mail": [
+      "Mailing_Address",
+      "Mailing_City",
+      "Mailing_State",
+      "Mailing_Zip"
+    ],
+    "parcel": "PIN",
+    "year": "Date_Updated",
+    "as_of": "2025",
+    "terms": "None stated"
+  },
+  "clayton-ga": {
+    "name": "Clayton County, Georgia, tax parcels",
+    "page": "https://www.claytoncountyga.gov/government/tax-assessor/mapping-department/",
+    "url": "https://gis.claytoncountyga.gov/server/rest/services/TaxAssessor/Parcels/MapServer/0",
+    "states": [
+      "GA"
+    ],
+    "box": [
+      -84.466,
+      33.41,
+      -84.255,
+      33.658
+    ],
+    "owner": [
+      "OWNERNME"
+    ],
+    "mail": [
+      "PSTLADDRES",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "hamilton-tn": {
+    "name": "Hamilton County GIS, Parcels",
+    "page": "https://gis.hamiltontn.gov/server/rest/services/Parcels/MapServer",
+    "url": "https://gis.hamiltontn.gov/server/rest/services/Parcels/MapServer/0",
+    "states": [
+      "TN"
+    ],
+    "box": [
+      -85.401,
+      34.973,
+      -85.018,
+      35.404
+    ],
+    "owner": [
+      "OWNERNAME1",
+      "OWNERNAME2"
+    ],
+    "mail": [
+      "MASTNUM",
+      "MADIRPFX",
+      "MASTNAME",
+      "MATYPESFX",
+      "MALINE2",
+      "MACITY",
+      "MASTATE",
+      "MAZIP"
+    ],
+    "parcel": "TAX_MAP_NO",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "rutherford-tn": {
+    "name": "City of Murfreesboro GIS, Rutherford County Parcel Data",
+    "page": "https://www.arcgis.com/home/item.html?id=f3ec2bfab6d745eaa81498c5c0406d1b",
+    "url": "https://services5.arcgis.com/A5C0MR9xfkxVRwat/arcgis/rest/services/Parcel_Data/FeatureServer/1",
+    "states": [
+      "TN"
+    ],
+    "box": [
+      -86.657,
+      35.69,
+      -86.239,
+      36.032
+    ],
+    "owner": [
+      "Owner1",
+      "Owner2",
+      "Owner3"
+    ],
+    "mail": [
+      "MailingAddress",
+      "MailingAddress2",
+      "MailingCity",
+      "MailingState",
+      "MailingZipCode"
+    ],
+    "parcel": "ParcelID",
+    "year": "YearID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "montgomery-al": {
+    "name": "City of Montgomery GIS, Parcels",
+    "page": "https://gis.montgomeryal.gov/server/rest/services/Parcels/MapServer",
+    "url": "https://gis.montgomeryal.gov/server/rest/services/Parcels/MapServer/0",
+    "states": [
+      "AL"
+    ],
+    "box": [
+      -86.47,
+      32.073,
+      -86.091,
+      32.46
+    ],
+    "owner": [
+      "OwnerName",
+      "OwnerName2"
+    ],
+    "mail": [
+      "MailAddress1",
+      "MailAddress2",
+      "MailCity",
+      "MailState",
+      "MailZip"
+    ],
+    "parcel": "ParcelNo",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "new-york": {
+    "name": "New York State, the tax parcels of the counties that share them",
+    "page": "https://gis.ny.gov/parcels",
+    "url": "https://services6.arcgis.com/EbVsqZ18sv1kVJ3k/arcgis/rest/services/NYS_Tax_Parcels_Public/FeatureServer/1",
+    "states": [
+      "NY"
+    ],
+    "owner": [
+      "PRIMARY_OWNER"
+    ],
+    "mail": [
+      "MAIL_ADDR",
+      "MAIL_CITY",
+      "MAIL_STATE",
+      "MAIL_ZIP"
+    ],
+    "parcel": "PRINT_KEY",
+    "year": "ROLL_YR",
+    "where": "COUNTY_NAME NOT IN ('Bronx','Kings','New York','Queens','Richmond')",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "ohio": {
+    "name": "Ohio Department of Natural Resources, statewide parcels from Ohio's counties",
+    "page": "https://gis.ohiodnr.gov/arcgis/rest/services/OIT_Services/odnr_landbase_v2/MapServer/4",
+    "url": "https://gis.ohiodnr.gov/arcgis/rest/services/OIT_Services/odnr_landbase_v2/MapServer/4",
+    "states": [
+      "OH"
+    ],
+    "owner": [
+      "OWNER1",
+      "OWNER2"
+    ],
+    "mail": [],
+    "parcel": "PIN",
+    "year": "CurrentTo",
+    "as_of": "2023",
+    "terms": "None stated"
+  },
+  "franklin-oh": {
+    "name": "Franklin County Auditor, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=3b1c75018fca40c8b24083fd48197e74",
+    "url": "https://gis.franklincountyohio.gov/hosting/rest/services/ParcelFeatures/Parcel_Features/MapServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -83.21,
+      39.803,
+      -82.756,
+      40.146
+    ],
+    "owner": [
+      "OWNERNME1",
+      "OWNERNME2"
+    ],
+    "mail": [
+      "PSTLADDRES"
+    ],
+    "parcel": "PARCELID",
+    "year": "LASTUPDATE",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "hamilton-oh": {
+    "name": "CAGIS open data, Hamilton County parcels with the Auditor's ownership data",
+    "page": "https://www.arcgis.com/home/item.html?id=b9c115e7b74a44fd95b951905101cdb2",
+    "url": "https://services.arcgis.com/JyZag7oO4NteHGiq/arcgis/rest/services/Parcel_Polygons/FeatureServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -84.83,
+      39.043,
+      -84.256,
+      39.314
+    ],
+    "owner": [
+      "OWNNM1",
+      "OWNNM2"
+    ],
+    "mail": [
+      "MLADR1",
+      "MLADR1A",
+      "MLADR2"
+    ],
+    "parcel": "PARCELID",
+    "as_of": "2026",
+    "terms": "Free to download and use without restriction"
+  },
+  "summit-oh": {
+    "name": "Summit County, tax parcels updated daily",
+    "page": "https://www.arcgis.com/home/item.html?id=ba22859d9634480ca0c63b4fae11e9fe",
+    "url": "https://services3.arcgis.com/3Ukh5HzAdI6WZ3KP/arcgis/rest/services/Parcels_07162026/FeatureServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -81.694,
+      40.898,
+      -81.384,
+      41.36
+    ],
+    "owner": [
+      "ownernme1",
+      "ownernme2"
+    ],
+    "mail": [
+      "pstladdress",
+      "pstlcity",
+      "pstlstate",
+      "pstlzip5"
+    ],
+    "parcel": "parcelid",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "butler-oh": {
+    "name": "Butler County Engineer's Office, parcel search layer",
+    "page": "https://gismaps.bceo.org/server/rest/services/Public/ParcelQuery/MapServer",
+    "url": "https://gismaps.bceo.org/server/rest/services/Public/ParcelQuery/MapServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -84.78,
+      39.289,
+      -84.329,
+      39.555
+    ],
+    "owner": [
+      "OWNER"
+    ],
+    "mail": [],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "stark-oh": {
+    "name": "Stark County Auditor, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=eb71081b5c4d4260a4f0906b541e24ab",
+    "url": "https://scgisa.starkcountyohio.gov/arcgis/rest/services/Auditor/StarkCountyParcels/MapServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -81.656,
+      40.648,
+      -81.078,
+      40.988
+    ],
+    "owner": [
+      "OWNER"
+    ],
+    "mail": [
+      "MAILING_ADDRESS1",
+      "MAILING_ADDRESS2",
+      "MAILING_ADDRESS3"
+    ],
+    "parcel": "PIN",
+    "year": "UpdatedDate",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "lake-oh": {
+    "name": "Lake County GIS Department, parcels updated nightly",
+    "page": "https://www.arcgis.com/home/item.html?id=845b331d124c403bb769dfc09b8ccfe3",
+    "url": "https://gis.lakecountyohio.gov/arcgis/rest/services/Sharing/LCGIS_SHARE_2023/FeatureServer/0",
+    "states": [
+      "OH"
+    ],
+    "box": [
+      -81.498,
+      41.574,
+      -80.994,
+      41.832
+    ],
+    "owner": [
+      "A_OWNER_NAME"
+    ],
+    "mail": [
+      "G_T_FLADDRESS",
+      "G_T_FLCITY"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "vanderburgh-in": {
+    "name": "Evansville and Vanderburgh County, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=eb92dc98ed854334a2ff7e8d2a708311",
+    "url": "https://maps.evansvillegis.com/arcgis_server/rest/services/PROPERTY/PARCELS/MapServer/0",
+    "states": [
+      "IN"
+    ],
+    "box": [
+      -87.697,
+      37.934,
+      -87.454,
+      38.153
+    ],
+    "owner": [
+      "OWNER1",
+      "OWNER2"
+    ],
+    "mail": [
+      "own_street",
+      "own_city",
+      "own_state",
+      "own_zip"
+    ],
+    "parcel": "StatePIN",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "porter-in": {
+    "name": "Porter County, ownership parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=4d085e8514da48f9aebddf1c78c16c3d",
+    "url": "https://services6.arcgis.com/TQ2Al5QIvv4tMBL7/arcgis/rest/services/PropertyParcel/FeatureServer/0",
+    "states": [
+      "IN"
+    ],
+    "box": [
+      -87.231,
+      41.306,
+      -86.965,
+      41.653
+    ],
+    "owner": [
+      "Owner"
+    ],
+    "mail": [
+      "MailAdres1",
+      "MailAdres2",
+      "MailCity",
+      "MailState",
+      "MailZIP"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "detroit-mi": {
+    "name": "City of Detroit Office of the Assessor, parcels updated daily",
+    "page": "https://www.arcgis.com/home/item.html?id=3c784c118e5c4083b37038e9b38573df",
+    "url": "https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/parcel_file_current/FeatureServer/0",
+    "states": [
+      "MI"
+    ],
+    "box": [
+      -83.288,
+      42.255,
+      -82.91,
+      42.451
+    ],
+    "owner": [
+      "taxpayer_1",
+      "taxpayer_2"
+    ],
+    "mail": [
+      "taxpayer_address",
+      "taxpayer_city",
+      "taxpayer_state",
+      "taxpayer_zip_code"
+    ],
+    "parcel": "parcel_id",
+    "as_of": "2026",
+    "terms": "Open data, free to analyze, redistribute and reuse"
+  },
+  "ingham-mi": {
+    "name": "Ingham County, parcels 2025 (from Ingham County Equalization)",
+    "page": "https://www.arcgis.com/home/item.html?id=efbd4a3842dd4afb85de1443a7177ef4",
+    "url": "https://services3.arcgis.com/ySzhFSJfYeginRjx/arcgis/rest/services/Ingham_County_Parcels_2025_view/FeatureServer/1",
+    "states": [
+      "MI"
+    ],
+    "box": [
+      -84.612,
+      42.436,
+      -84.171,
+      42.779
+    ],
+    "owner": [
+      "OWNERNAME"
+    ],
+    "mail": [
+      "OWNERSTREE",
+      "OWNERCITY",
+      "OWNERSTATE",
+      "OWNERZIP"
+    ],
+    "parcel": "PARCELNUM",
+    "as_of": "2025",
+    "terms": "None stated"
+  },
+  "kane-il": {
+    "name": "Kane County GIS, parcels with assessment records",
+    "page": "https://www.arcgis.com/home/item.html?id=20eece40e17e4fb5b613602baa74b6fe",
+    "url": "https://services1.arcgis.com/oRKmdBXD6EbdmVgJ/arcgis/rest/services/KaneCo_IL_Parcels/FeatureServer/0",
+    "states": [
+      "IL"
+    ],
+    "box": [
+      -88.602,
+      41.714,
+      -88.229,
+      42.162
+    ],
+    "owner": [
+      "TaxName"
+    ],
+    "mail": [
+      "MailingAddress",
+      "MailingAddress2",
+      "MailingCity",
+      "MailingState",
+      "MailingZip"
+    ],
+    "parcel": "PIN",
+    "year": "EditDate",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "wyoming": {
+    "name": "Wyoming Department of Revenue, the parcels of all counties, served by the Office of State Lands",
+    "page": "https://www.arcgis.com/home/item.html?id=60f17ca7c8bc42f9933c7344b0c81c0b",
+    "url": "https://gis2.statelands.wyo.gov/arcgis/rest/services/oslisde/Parcels2025/MapServer/0",
+    "states": [
+      "WY"
+    ],
+    "owner": [
+      "ownername1"
+    ],
+    "mail": [
+      "mailaddres",
+      "mailcity",
+      "mailstate",
+      "mailzipcod"
+    ],
+    "parcel": "parcelnb",
+    "year": "taxyear",
+    "as_of": "2025",
+    "terms": "None stated"
+  },
+  "bernalillo-nm": {
+    "name": "Bernalillo County Assessor, public parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=03416c809573415aa6ee14c939a1ac04",
+    "url": "https://assessormap.bernco.gov/server/rest/services/GIS/Public_Assessor_Parcels/MapServer/0",
+    "states": [
+      "NM"
+    ],
+    "box": [
+      -106.963,
+      34.979,
+      -106.473,
+      35.22
+    ],
+    "owner": [
+      "OWNER"
+    ],
+    "mail": [
+      "OWNADD",
+      "OWNADD2"
+    ],
+    "parcel": "UPC",
+    "year": "TAXYR",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "clinton-ny": {
+    "name": "Clinton County, New York, the county's tax parcels",
+    "page": "https://clintoncountyny.gov/node/463",
+    "url": "https://services3.arcgis.com/33FPYaVQYNa7sFJ5/arcgis/rest/services/Parcels_ClintonWeb1_view/FeatureServer/0",
+    "states": [
+      "NY"
+    ],
+    "box": [
+      -74.05,
+      44.4,
+      -73.3,
+      45.02
+    ],
+    "owner": [
+      "OWNER"
+    ],
+    "mail": [],
+    "parcel": "PRINT_KEY",
+    "as_of": "2026",
+    "town": "MUNI",
+    "terms": "None stated"
+  },
+  "cranston-ri": {
+    "name": "City of Cranston, Rhode Island, the city's tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=6644bd27394f4ae5a7dd59294d409293",
+    "url": "https://arcgisserver.cranstonri.org/arcgis/rest/services/Parcels/FeatureServer/54",
+    "states": [
+      "RI"
+    ],
+    "box": [
+      -71.55,
+      41.72,
+      -71.37,
+      41.82
+    ],
+    "owner": [
+      "CAMAExtract_Owner1"
+    ],
+    "mail": [
+      "CAMAExtract_OwnerAddress",
+      "CAMAExtract_OwnerCity",
+      "CAMAExtract_OwnerState",
+      "CAMAExtract_OwnerZip"
+    ],
+    "parcel": "Parcels_ParcelID",
+    "year": "CAMAExtract_TaxRollYear",
+    "as_of": "2026",
+    "town": "Parcels_MuniName",
+    "terms": "None stated"
+  },
+  "marion-or": {
+    "name": "Marion County, Oregon, parcels",
+    "page": "https://gis.co.marion.or.us/arcgis/rest/services/Public/Parcels/MapServer",
+    "url": "https://gis.co.marion.or.us/arcgis/rest/services/Public/Parcels/MapServer/0",
+    "states": [
+      "OR"
+    ],
+    "box": [
+      -123.106,
+      44.748,
+      -122.668,
+      45.271
+    ],
+    "owner": [
+      "OWNERNAME"
+    ],
+    "mail": [
+      "OWNERADDR",
+      "OWNERCSZ"
+    ],
+    "parcel": "TAXLOT",
+    "year": "LASTUPDATE",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "douglas-ne": {
+    "name": "Douglas County, Nebraska, public parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=0937da9304a0443a84da5106527d8707",
+    "url": "https://dcgis.org/server/rest/services/vector/Parcels_public/FeatureServer/0",
+    "states": [
+      "NE"
+    ],
+    "box": [
+      -96.384,
+      41.187,
+      -95.875,
+      41.402
+    ],
+    "owner": [
+      "OWNER_NAME"
+    ],
+    "mail": [
+      "ADDRESS1",
+      "ADDRESS2",
+      "OWNER_CITY",
+      "OWNER_STAT",
+      "OWNER_ZIP"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "lancaster-ne": {
+    "name": "Lancaster County, Nebraska, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=e311ff702f1b491997a770607633ab07",
+    "url": "https://gis.lincoln.ne.gov/public/rest/services/Assessor/TaxParcels/MapServer/0",
+    "states": [
+      "NE"
+    ],
+    "box": [
+      -96.857,
+      40.543,
+      -96.51,
+      41.03
+    ],
+    "owner": [
+      "OWNERNME1"
+    ],
+    "mail": [
+      "PSTLADDRESS",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "minnehaha-sd": {
+    "name": "Minnehaha County, South Dakota, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=00831c64a1b54096832bcfd941a1901e",
+    "url": "https://gis.minnehahacounty.gov/minnemap/rest/services/Parcels/MapServer/0",
+    "states": [
+      "SD"
+    ],
+    "box": [
+      -97.102,
+      43.491,
+      -96.448,
+      43.836
+    ],
+    "owner": [
+      "MRTNM1"
+    ],
+    "mail": [
+      "MRTADR",
+      "MRTCTY",
+      "MRTSTATE",
+      "MRTZPC"
+    ],
+    "parcel": "MRRDID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "black-hawk-ia": {
+    "name": "Black Hawk County, Iowa, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=581e6313d07a4c5bb8a2dac8f446696d",
+    "url": "https://services5.arcgis.com/ya62ECiavqTkK0wv/arcgis/rest/services/ParcelFabricPublished_gdb/FeatureServer/15",
+    "states": [
+      "IA"
+    ],
+    "box": [
+      -92.498,
+      42.348,
+      -92.239,
+      42.647
+    ],
+    "owner": [
+      "deedholder"
+    ],
+    "mail": [
+      "taxmailto3",
+      "taxmailto4",
+      "taxmailto5"
+    ],
+    "parcel": "PIN",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "dubuque-ia": {
+    "name": "Dubuque County, Iowa, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=50b8c3b596fc4ed7997c0a42ecfd468d",
+    "url": "https://services5.arcgis.com/lCfrR7MoHN9FsfMi/arcgis/rest/services/AGOL_Land_Records/FeatureServer/3",
+    "states": [
+      "IA"
+    ],
+    "box": [
+      -91.139,
+      42.294,
+      -90.637,
+      42.633
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [
+      "Line1",
+      "City",
+      "State",
+      "PostalCode"
+    ],
+    "parcel": "PIN",
+    "year": "TaxYear",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "arkansas": {
+    "name": "Arkansas GIS Office, the parcels of the state's county assessors",
+    "page": "https://gis.arkansas.gov/metadata/HTML/asdi.planning_cadastre.PARCEL_POLYGON_CAMP_export.html",
+    "url": "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6",
+    "states": [
+      "AR"
+    ],
+    "owner": [
+      "ownername"
+    ],
+    "mail": [],
+    "parcel": "parcelid",
+    "year": "camadate",
+    "as_of": "2026",
+    "terms": "May be used in any manner"
+  },
+  "harris-tx": {
+    "name": "Harris County and the Harris Central Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=c00366c724dc47e3a550fa494d214463",
+    "url": "https://www.gis.hctx.net/arcgishcpid/rest/services/HCAD/Parcels/MapServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -95.926,
+      29.511,
+      -94.913,
+      30.146
+    ],
+    "owner": [
+      "owner_name_1",
+      "owner_name_2",
+      "owner_name_3"
+    ],
+    "mail": [
+      "mail_addr_1",
+      "mail_addr_2",
+      "mail_city",
+      "mail_state",
+      "mail_zip"
+    ],
+    "parcel": "HCAD_NUM",
+    "year": "tax_year",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "dallas-tx": {
+    "name": "Dallas Central Appraisal District, parcels",
+    "page": "https://www.dallascad.org/gisdataproducts.aspx",
+    "url": "https://maps.dcad.org/prdwa/rest/services/Property/ParcelQuery/MapServer/4",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.045,
+      32.541,
+      -96.513,
+      32.998
+    ],
+    "owner": [
+      "OWNERNME1",
+      "OWNERNME2"
+    ],
+    "mail": [
+      "PSTLADDRESS",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "year": "LASTUPDATE",
+    "where": "USECD IS NULL OR USECD<>'3'",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "tarrant-tx": {
+    "name": "Tarrant Appraisal District, parcels",
+    "page": "https://gis-tad.opendata.arcgis.com",
+    "url": "https://services2.arcgis.com/5S5T6XdxjqI5BK2Y/arcgis/rest/services/OD_ParcelView/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.554,
+      32.54,
+      -97.021,
+      33.001
+    ],
+    "owner": [
+      "Owner_Name"
+    ],
+    "mail": [
+      "Owner_Address",
+      "Owner_CityState",
+      "OWNER_ZIP"
+    ],
+    "parcel": "Account_Num",
+    "year": "Appraisal_Year",
+    "where": "RP<>'P'",
+    "as_of": "2026",
+    "terms": "CC BY"
+  },
+  "bexar-tx": {
+    "name": "Bexar County and the Bexar Appraisal District, parcels",
+    "page": "https://gis-bexar.opendata.arcgis.com",
+    "url": "https://maps.bexar.org/arcgis/rest/services/Parcels/MapServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -98.815,
+      29.134,
+      -98.205,
+      29.744
+    ],
+    "owner": [
+      "Owner"
+    ],
+    "mail": [
+      "AddrLn1",
+      "AddrLn2",
+      "AddrLn3",
+      "AddrCity",
+      "AddrSt",
+      "Zip"
+    ],
+    "parcel": "PropID",
+    "as_of": "2021",
+    "terms": "None stated"
+  },
+  "collin-tx": {
+    "name": "Collin Central Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=72f346e67729468380fabdf0b0289848",
+    "url": "https://services2.arcgis.com/uXyoacYrZTPTKD3R/arcgis/rest/services/CCAD_Parcel_Feature_Set/FeatureServer/4",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -96.853,
+      32.972,
+      -96.292,
+      33.388
+    ],
+    "owner": [
+      "ownerName",
+      "ownerNameAddtl"
+    ],
+    "mail": [
+      "ownerAddrLine1",
+      "ownerAddrLine2",
+      "ownerAddrCity",
+      "ownerAddrState",
+      "ownerAddrZip"
+    ],
+    "parcel": "PROP_ID",
+    "year": "dataDate",
+    "as_of": "2026",
+    "terms": "Public domain"
+  },
+  "denton-tx": {
+    "name": "Denton County, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=4cc6f4b95e174ff69246ed2e032a71ec",
+    "url": "https://gis.dentoncounty.gov/arcgis/rest/services/Parcels_FC/MapServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.405,
+      32.979,
+      -96.831,
+      33.416
+    ],
+    "owner": [
+      "name",
+      "nameSecondary"
+    ],
+    "mail": [
+      "addrDeliveryLine",
+      "addrUnitDesignator",
+      "addrCity",
+      "addrState",
+      "addrZip"
+    ],
+    "parcel": "pid",
+    "year": "pYear",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "fort-bend-tx": {
+    "name": "Fort Bend Central Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=1c1da7411ae64b1e99a0669e692afb3c",
+    "url": "https://services2.arcgis.com/D4saGHECICkCeoJm/arcgis/rest/services/FBCAD_Public_Data/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -95.98,
+      29.458,
+      -95.427,
+      29.785
+    ],
+    "owner": [
+      "OWNERNAME"
+    ],
+    "mail": [
+      "OADDR2",
+      "OADDR3",
+      "OWNERCITY",
+      "OWNERSTATE",
+      "OWNERZIP"
+    ],
+    "parcel": "QUICKREFID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "williamson-tx": {
+    "name": "Williamson Central Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=1c5426672fb042faa956ba593485af4e",
+    "url": "https://services1.arcgis.com/Xff0bbfp6vwIWmlU/arcgis/rest/services/WCAD_Tax_Parcels/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -98.014,
+      30.423,
+      -97.205,
+      30.86
+    ],
+    "owner": [
+      "OWNERNME1",
+      "OWNERNME2"
+    ],
+    "mail": [
+      "PSTLADDRESS",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "year": "LASTUPDATE",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "cameron-tx": {
+    "name": "City of Brownsville and the Cameron Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=f211edd6b24042ff8386759dec074c4d",
+    "url": "https://services2.arcgis.com/6oaLMZEZlktbQpyi/arcgis/rest/services/CCAD_Parcels_View/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.855,
+      25.877,
+      -97.176,
+      26.306
+    ],
+    "owner": [
+      "owner",
+      "adtnName"
+    ],
+    "mail": [
+      "addr1",
+      "addr2",
+      "addr3",
+      "addrCity",
+      "addrState",
+      "addrZip"
+    ],
+    "parcel": "pID",
+    "year": "pYear",
+    "as_of": "2026",
+    "terms": "Public domain"
+  },
+  "mclennan-tx": {
+    "name": "City of Waco and the McLennan Central Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=3e41ae77cae5427f8c00729dfeaf1b61",
+    "url": "https://gis.wacotx.gov/server/rest/services/PublicMap/PublicMap_Property/FeatureServer/2",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.538,
+      31.38,
+      -96.809,
+      31.811
+    ],
+    "owner": [
+      "file_as_name"
+    ],
+    "mail": [],
+    "parcel": "PROP_ID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "jefferson-tx": {
+    "name": "Jefferson Central Appraisal District parcels, as published by the City of Port Arthur",
+    "page": "https://www.arcgis.com/home/item.html?id=233b548e8f3941e1bcb8348d6bf4d8fb",
+    "url": "https://services1.arcgis.com/kFBW8xGuknyS8WK0/arcgis/rest/services/JCAD_GIS_Apr2025/FeatureServer/1",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -94.385,
+      29.745,
+      -93.85,
+      30.184
+    ],
+    "owner": [
+      "file_as_na"
+    ],
+    "mail": [
+      "addr_line1",
+      "addr_line2",
+      "addr_line3",
+      "addr_city",
+      "addr_state",
+      "zip"
+    ],
+    "parcel": "Prop_ID",
+    "year": "owner_tax_",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "lubbock-tx": {
+    "name": "Lubbock Central Appraisal District, parcels",
+    "page": "https://lubbockcad.org/",
+    "url": "https://gis.lubbockcad.org/arcgis/rest/services/LubbockCADWebService/MapServer/129",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -102.063,
+      33.426,
+      -101.619,
+      33.83
+    ],
+    "owner": [
+      "OName"
+    ],
+    "mail": [
+      "OAddr1",
+      "OAddr2",
+      "OAddr3",
+      "OwnerCity",
+      "OwnerState",
+      "OwnerZip"
+    ],
+    "parcel": "QuickRefID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "brazoria-tx": {
+    "name": "Brazoria Central Appraisal District, parcels",
+    "page": "https://brazoriacad.org/public-gis-and-property-data-downloads/",
+    "url": "https://services6.arcgis.com/j94FvPaik4etwHFk/arcgis/rest/services/BrazoriaCADWebService/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -95.773,
+      28.916,
+      -95.179,
+      29.605
+    ],
+    "owner": [
+      "file_as_name"
+    ],
+    "mail": [
+      "addr_line1",
+      "addr_line2",
+      "addr_line3",
+      "addr_city",
+      "addr_state",
+      "zip"
+    ],
+    "parcel": "prop_id",
+    "year": "owner_tax_yr",
+    "as_of": "2026",
+    "terms": "Public domain"
+  },
+  "nueces-tx": {
+    "name": "Nueces County Appraisal District, parcels",
+    "page": "https://nuecescad.net/",
+    "url": "https://services6.arcgis.com/j94FvPaik4etwHFk/arcgis/rest/services/NuecesCADWebService/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.839,
+      27.554,
+      -97.275,
+      27.859
+    ],
+    "owner": [
+      "file_as_name"
+    ],
+    "mail": [
+      "addr_line1",
+      "addr_line2",
+      "addr_line3",
+      "addr_city",
+      "addr_state",
+      "zip"
+    ],
+    "parcel": "prop_id",
+    "year": "owner_tax_yr",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "ellis-tx": {
+    "name": "City of Red Oak and the Ellis Appraisal District, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=c1e5dcd1f0824013b19d0a3c8366669f",
+    "url": "https://services7.arcgis.com/URKkSE6MsjA926qB/arcgis/rest/services/Ellis_County_Parcel_Ownership/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.077,
+      32.202,
+      -96.577,
+      32.556
+    ],
+    "owner": [
+      "fileasname",
+      "secondname"
+    ],
+    "mail": [
+      "owneraddr",
+      "ownersuite",
+      "ownercity",
+      "ownerstate",
+      "ownerzip"
+    ],
+    "parcel": "pid",
+    "year": "pyear",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "bell-tx": {
+    "name": "Bell County Appraisal District (Texas), parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=6edf878a32924eb098c8dc1c0f53ce6c",
+    "url": "https://services7.arcgis.com/EHW2HuuyZNO7DZct/arcgis/rest/services/BellCADWebService/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -97.83,
+      30.921,
+      -97.27,
+      31.263
+    ],
+    "owner": [
+      "file_as_name"
+    ],
+    "mail": [
+      "addr_line1",
+      "addr_line2",
+      "addr_line3",
+      "addr_city",
+      "addr_state",
+      "zip"
+    ],
+    "parcel": "prop_id",
+    "year": "owner_tax_yr",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "waller-tx": {
+    "name": "Waller County Appraisal District (Texas), parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=a5986a1afdb24caab9a22a18be4d0cc5",
+    "url": "https://services3.arcgis.com/KKhSlBnH1Rm0YK62/arcgis/rest/services/WallerCADWebService/FeatureServer/0",
+    "states": [
+      "TX"
+    ],
+    "box": [
+      -96.117,
+      29.74,
+      -95.835,
+      30.204
+    ],
+    "owner": [
+      "file_as_name"
+    ],
+    "mail": [
+      "addr_line1",
+      "addr_line2",
+      "addr_line3",
+      "addr_city",
+      "addr_state",
+      "zip"
+    ],
+    "parcel": "prop_id",
+    "year": "owner_tax_yr",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "oklahoma-ok": {
+    "name": "Oklahoma County Assessor, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=244ff1c03cf34c459092e10142b13b01",
+    "url": "https://services8.arcgis.com/euhkr1dAJeQBIjV0/arcgis/rest/services/TaxParcelsPublics_view/FeatureServer/0",
+    "states": [
+      "OK"
+    ],
+    "box": [
+      -97.682,
+      35.368,
+      -97.159,
+      35.72
+    ],
+    "owner": [
+      "name1",
+      "name2"
+    ],
+    "mail": [
+      "mailingaddress1",
+      "city",
+      "state",
+      "zipcode"
+    ],
+    "parcel": "accountno",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "tulsa-ok": {
+    "name": "Indian Nations Council of Governments and the Tulsa County Assessor, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=6bba0af6689642dfaa884abcf3b3efe4",
+    "url": "https://map11.incog.org/arcgis11wa/rest/services/Parcels_TulsaCo/FeatureServer/0",
+    "states": [
+      "OK"
+    ],
+    "box": [
+      -96.158,
+      35.885,
+      -95.753,
+      36.365
+    ],
+    "owner": [
+      "Owner"
+    ],
+    "mail": [
+      "Address1",
+      "Address2",
+      "City",
+      "State",
+      "ZIPCode"
+    ],
+    "parcel": "ParcelNo",
+    "year": "LoadDate",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "canadian-ok": {
+    "name": "Canadian County Assessor, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=7bbc6322290241a891f237dc43ed16bd",
+    "url": "https://services2.arcgis.com/0NjdXxmJp53hZWPd/arcgis/rest/services/ParcelDataService_2_view/FeatureServer/3",
+    "states": [
+      "OK"
+    ],
+    "box": [
+      -98.132,
+      35.373,
+      -97.664,
+      35.665
+    ],
+    "owner": [
+      "owners_name",
+      "mail_info"
+    ],
+    "mail": [
+      "mail_info2",
+      "mail_address",
+      "mail_city",
+      "mail_state",
+      "mail_zip"
+    ],
+    "parcel": "parcel_id",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "east-baton-rouge-la": {
+    "name": "East Baton Rouge Parish and its Assessor, tax parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=0f69c6a9d0e944178799ccd834f4aec5",
+    "url": "https://services.arcgis.com/KYvXadMcgf0K1EzK/arcgis/rest/services/Tax_Parcels_2026/FeatureServer/0",
+    "states": [
+      "LA"
+    ],
+    "box": [
+      -91.289,
+      30.333,
+      -90.982,
+      30.716
+    ],
+    "owner": [
+      "OWNER"
+    ],
+    "mail": [
+      "OWNER_ADDRESS",
+      "OWNER_CITY_STATE_ZIP"
+    ],
+    "parcel": "ASSESSMENT_NUM",
+    "as_of": "2026",
+    "terms": "For public use"
+  },
+  "calcasieu-la": {
+    "name": "Calcasieu Parish Police Jury, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=569fd92b26b54edaab1b4e6f573906db",
+    "url": "https://lak-dc-arcgis2.cppj.net/arcgis/rest/services/HubLayers/Parcels/FeatureServer/0",
+    "states": [
+      "LA"
+    ],
+    "box": [
+      -93.673,
+      30.043,
+      -93.001,
+      30.464
+    ],
+    "owner": [
+      "NAME"
+    ],
+    "mail": [
+      "ADDRESS1",
+      "ADDRESS2"
+    ],
+    "parcel": "ASSESSMENT",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "west-virginia": {
+    "name": "West Virginia GIS Technical Center and the State Tax Division, the parcels of all 55 counties",
+    "page": "https://mapwv.gov/parcel/",
+    "url": "https://services.wvgis.wvu.edu/arcgis/rest/services/Planning_Cadastre/WV_Parcels/MapServer/0",
+    "states": [
+      "WV"
+    ],
+    "owner": [
+      "FullOwnerName"
+    ],
+    "mail": [
+      "FullOwnerAddress"
+    ],
+    "parcel": "CleanParcelID",
+    "as_of": "2023",
+    "terms": "None stated"
+  },
+  "new-castle-de": {
+    "name": "New Castle County, Delaware, parcels",
+    "page": "https://gis.nccde.org/agsserver/rest/services/CustomMaps/Ownership/MapServer",
+    "url": "https://gis.nccde.org/agsserver/rest/services/CustomMaps/Ownership/MapServer/0",
+    "states": [
+      "DE"
+    ],
+    "box": [
+      -75.797,
+      39.304,
+      -75.437,
+      39.844
+    ],
+    "owner": [
+      "CNTCTLAST"
+    ],
+    "mail": [
+      "OWNADDR",
+      "OWNADDR2",
+      "OWNCITY",
+      "OWNSTATE",
+      "OWNZIP"
+    ],
+    "parcel": "PRCLID",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "montgomery-md": {
+    "name": "Montgomery County Planning Department, Maryland, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=e93b0bad12254aed8cacceb1e8801907",
+    "url": "https://montgomeryplans.org/arcgis4/rest/services/Cached_overlays/property_poly_with_data/MapServer/0",
+    "states": [
+      "MD"
+    ],
+    "box": [
+      -77.486,
+      38.929,
+      -76.917,
+      39.242
+    ],
+    "owner": [
+      "OWNERS_NAME",
+      "OWNERS_NAME2"
+    ],
+    "mail": [
+      "OWNERS_ADDR1",
+      "OWNERS_ADDR2",
+      "OWNERS_CITY",
+      "OWNERS_STATE",
+      "OWNERS_ZIP"
+    ],
+    "parcel": "ACCT",
+    "year": "LOAD_DATE",
+    "as_of": "2026",
+    "terms": "Free to copy, change and share, with credit"
+  },
+  "baltimore-city": {
+    "name": "City of Baltimore, Real Property Information",
+    "page": "https://www.arcgis.com/home/item.html?id=64110b108565433d8da40dd0e422064e",
+    "url": "https://baltegis.baltimorecity.gov/mapping/rest/services/CityView/RealProperty_OB/FeatureServer/0",
+    "states": [
+      "MD"
+    ],
+    "box": [
+      -76.719,
+      39.194,
+      -76.52,
+      39.377
+    ],
+    "owner": [
+      "OWNER_1",
+      "OWNER_2",
+      "OWNER_3"
+    ],
+    "mail": [
+      "MAILTOADD"
+    ],
+    "parcel": "PIN",
+    "year": "LDATE",
+    "as_of": "2026",
+    "terms": "CC BY 3.0"
+  },
+  "prince-georges-md": {
+    "name": "Prince George's County Planning Department, Maryland, property",
+    "page": "https://www.arcgis.com/home/item.html?id=9e4f38c1e35f47249c738872b7a6a107",
+    "url": "https://services1.arcgis.com/qS7AYixGtf3sv8B6/arcgis/rest/services/Property_Flattened_Py/FeatureServer/0",
+    "states": [
+      "MD"
+    ],
+    "box": [
+      -77.049,
+      38.534,
+      -76.674,
+      39.12
+    ],
+    "owner": [
+      "OWNER_NAME"
+    ],
+    "mail": [
+      "ICO_NAME",
+      "MAIL_STREET",
+      "MAIL_CITY",
+      "MAIL_STATE",
+      "MAIL_ZIP5"
+    ],
+    "parcel": "ACCOUNT",
+    "year": "UPDATED_DATE",
+    "as_of": "2026",
+    "terms": "Free to copy, change and share, with credit"
+  },
+  "montgomery-pa": {
+    "name": "Montgomery County, Pennsylvania, parcel data",
+    "page": "https://www.arcgis.com/home/item.html?id=228cad7975554088a350bee4caf3ca45",
+    "url": "https://gis.montcopa.org/arcgis/rest/services/Parcels/Montgomery_County_Parcel_Data/FeatureServer/0",
+    "states": [
+      "PA"
+    ],
+    "owner": [
+      "OWN1",
+      "OWN2"
+    ],
+    "mail": [
+      "ADDR1",
+      "ADDR2",
+      "ADDR3"
+    ],
+    "parcel": "TAXPIN",
+    "box": [
+      -75.698,
+      39.995,
+      -75.019,
+      40.429
+    ],
+    "as_of": "2026",
+    "terms": "A free and open resource. The data itself may not be sold"
+  },
+  "dauphin-pa": {
+    "name": "Dauphin County, Pennsylvania, parcel boundaries",
+    "page": "https://www.arcgis.com/home/item.html?id=972c40628478453abd29addfc38888e9",
+    "url": "https://services2.arcgis.com/EEtiX55QzkHKYQKY/arcgis/rest/services/DC_Parcels/FeatureServer/0",
+    "states": [
+      "PA"
+    ],
+    "owner": [
+      "last_name"
+    ],
+    "mail": [
+      "address1",
+      "address2",
+      "city",
+      "state_code",
+      "zip_code"
+    ],
+    "parcel": "PID",
+    "box": [
+      -76.973,
+      40.138,
+      -76.602,
+      40.645
+    ],
+    "where": "org_indi_f='O'",
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "lackawanna-pa": {
+    "name": "Lackawanna County, Pennsylvania, land records",
+    "page": "https://gis.lackawannacounty.org/arcgis/rest/services/GISViewer/LandRecords/MapServer",
+    "url": "https://gis.lackawannacounty.org/arcgis/rest/services/GISViewer/LandRecords/MapServer/85",
+    "states": [
+      "PA"
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [],
+    "parcel": "ParcelPIN",
+    "box": [
+      -75.811,
+      41.189,
+      -75.456,
+      41.65
+    ],
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "lycoming-pa": {
+    "name": "Lycoming County, Pennsylvania, parcels",
+    "page": "https://gis.lyco.org/arcgis/rest/services/Parcels/FeatureServer",
+    "url": "https://gis.lyco.org/arcgis/rest/services/Parcels/FeatureServer/4",
+    "states": [
+      "PA"
+    ],
+    "owner": [
+      "FULL_NAME"
+    ],
+    "mail": [
+      "OWNER_ADD",
+      "OWNER_ADD2",
+      "OWNER_CITY",
+      "OWNER_ST",
+      "OWNER_ZIP"
+    ],
+    "parcel": "PARCEL",
+    "box": [
+      -77.281,
+      41.137,
+      -76.721,
+      41.325
+    ],
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "chesterfield-va": {
+    "name": "Chesterfield County, Virginia, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=cadb8e716a3348eda94352f863338c8f",
+    "url": "https://services3.arcgis.com/TsynfzBSE6sXfoLq/arcgis/rest/services/Cadastral_ProdA/FeatureServer/3",
+    "states": [
+      "VA"
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [
+      "OwnerAddress",
+      "OwnerCity",
+      "OwnerState",
+      "OwnerZip"
+    ],
+    "parcel": "GPIN",
+    "year": "AssessmentYear",
+    "box": [
+      -77.883,
+      37.216,
+      -77.27,
+      37.535
+    ],
+    "as_of": "2026",
+    "terms": "CC0"
+  },
+  "newport-news-va": {
+    "name": "City of Newport News, Virginia, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=3c6fea310b1d4abe908ade9c4bf02d2b",
+    "url": "https://maps.nnva.gov/gis/rest/services/Operational/Parcel/MapServer/0",
+    "states": [
+      "VA"
+    ],
+    "owner": [
+      "OWNERNME1",
+      "OWNERNME2"
+    ],
+    "mail": [
+      "PSTLADDRESS1",
+      "PSTLADDRESS2",
+      "PSTLCITY",
+      "PSTLSTATE",
+      "PSTLZIP5"
+    ],
+    "parcel": "PARCELID",
+    "year": "LASTUPDATE",
+    "box": [
+      -76.601,
+      36.962,
+      -76.4,
+      37.193
+    ],
+    "as_of": "2026",
+    "terms": "None stated"
+  },
+  "richmond-va": {
+    "name": "City of Richmond, Virginia, parcels",
+    "page": "https://www.arcgis.com/home/item.html?id=fbfce2aab2a44c05bc0abc2d6ea7e54a",
+    "url": "https://services1.arcgis.com/k3vhq11XkBNeeOfM/arcgis/rest/services/Parcels/FeatureServer/0",
+    "states": [
+      "VA"
+    ],
+    "owner": [
+      "OwnerName"
+    ],
+    "mail": [
+      "MailAddress",
+      "MailCity",
+      "MailState",
+      "MailZip"
+    ],
+    "parcel": "PIN",
+    "box": [
+      -77.583,
+      37.441,
+      -77.399,
+      37.606
+    ],
+    "as_of": "2026",
+    "terms": "None stated"
+  }
+}
