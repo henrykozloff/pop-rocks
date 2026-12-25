@@ -386,13 +386,16 @@ def count_amps(a: float) -> str:
     return f"{a:,.0f} amp{'' if round(a) == 1 else 's'}"
 
 
-def amps(a: float, has: float = 0) -> str:
-    """The way people say it, but never on the other side of the amps there are."""
+def about(a: float, has: float = 0) -> int:
+    """The amps the way people say them, but never on the other side of the ones there are."""
     steps = (100 if a >= 1000 else 10 if a >= 100 else 1, 10, 1)
     sets = lambda x: math.ceil(x / service.SIZES[-1])  # 4,007 amps take two services, so they aren't "about 4,000"
     fits = lambda r: r > 0 and (r > has) == (a > has) and sets(r) == sets(a)
-    near = next((r for s in steps if fits(r := round(a / s) * s)), math.ceil(a))
-    return count_amps(near)
+    return next((r for s in steps if fits(r := round(a / s) * s)), math.ceil(a))
+
+
+def amps(a: float, has: float = 0) -> str:
+    return count_amps(about(a, has))
 
 
 def asks(facts: dict, plan: dict, has: dict, mw: float) -> dict:
@@ -479,6 +482,7 @@ def building(
     drawing: dict,
     by: tuple | None = None,
     owner: dict | None = None,
+    suite: str = "",
 ):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
     what someone typed in, what a city permit or its own meter says, or what a building its size usually gets.
@@ -488,7 +492,6 @@ def building(
     util, volts, supply = facts["utility"], has["volts"], told["supply"]
     share, factory = told["service"]["share"], told["service"]["plant"]
     need = service.amps_for(plan["need_mw"], volts)
-    short = share < service.ALL
     answer = asks(facts, plan, has, mw)
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
@@ -546,7 +549,7 @@ def building(
         "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
         if plant["own_mw"]
         else why_mw(kind),
-        "call": ring(row, facts, plant, has, need, questions(has, part, short or tight, mw, need), by, owner),
+        "call": ring(facts, has, for_letter(row, facts, plant, has, plan, owner, suite), by),
         "gaps": [
             {
                 "what": "The service it has",
@@ -604,7 +607,7 @@ def stands(row: dict, state: str) -> str:
     if row["address"]:
         return f"at {buildings.title(row)}, {town}" + ("" if row["number"] else f" ({spot(row)})")
     if row["name"]:
-        return f"known as {row['name']}, {town} ({spot(row)})"
+        return f"known as {buildings.name_of(row)}, {town} ({spot(row)})"
     near = f"{'' if ' miles ' in row['street'] else 'on '}{row['street']}, " if row["street"] else "in "
     return f"{near}{town} ({spot(row)})"
 
@@ -630,21 +633,53 @@ def its_power(has: dict) -> str:
     return f"{now} My client would take a part of the building." if main else now
 
 
-def ring(
-    row: dict, facts: dict, plant: dict, has: dict, need: float, ask: list[dict], by: tuple | None, owner: dict | None
+def wants_more(plan: dict, has: dict) -> bool:
+    """Whether the floor needs more power than the building surely has."""
+    return plan["cases"]["grid"]["share"] < service.ALL or snug(plan, has)
+
+
+def for_letter(
+    row: dict, facts: dict, plant: dict, has: dict, plan: dict, owner: dict | None, suite: str = "", need: int = 0
 ) -> dict:
-    """Everyone to call about a building, with a letter for its owner and one for the utility."""
-    place = stands(row, facts["state"])
-    where = re.sub(r"^(?:at|known as) ", "", place)
-    asks, day = {a["who"]: a["ask"] for a in ask}, by and by[0]
-    takes = f", which takes about {amps(need, has['amps'])} at {has['volts']:,.0f} volts"
+    """What a letter to the owner says of a building, for a client who wants `need` square feet of it, when they said."""
+    part, more = plant["sqft"] < row["sqft"], wants_more(plan, has)
+    takes = service.amps_for(plan["need_mw"], has["volts"])
+    asks = questions(has, part, more, plant["mw"], takes)
+    return {
+        "id": row["id"],
+        "owner": owner,
+        "place": stands(row, facts["state"]),
+        "name": buildings.name_of(row),
+        "spot": spot(row),
+        "sqft": row["sqft"],
+        "suite": suite or "",
+        "floor": need or (plant["sqft"] if part else None),
+        "plant": plant,
+        "asks": asks,
+        "ask": next(a["ask"] for a in asks if a["who"] == "landlord"),
+        "amps": about(takes, has["amps"]),
+        "volts": has["volts"],
+        "part": part,
+        "more": more,
+        "known": has["known"],
+    }
+
+
+def ring(facts: dict, has: dict, told: dict, by: tuple | None) -> dict:
+    """Everyone to call about a building, with a letter for its owner and one for the utility. `told` is what the letter
+    to the owner says."""
+    where, plant, day = letters.alone(told["place"]), told["plant"], by and by[0]
+    if told["suite"]:
+        where = f"{told['suite']}, {where}"
+    takes = f", which takes about {count_amps(told['amps'])} at {has['volts']:,.0f} volts"
+    asks = next(a["ask"] for a in told["asks"] if a["who"] == "utility")
     sent = {
-        "landlord": letters.to_owner(owner, place, plant, asks["landlord"], day),
+        "landlord": letters.to_owner(told, day),
         "utility": letters.to_utility(
-            f"a building {place}" if where == place else where, plant, takes, its_power(has), asks["utility"], day
+            where.replace("A building", "a building", 1), plant, takes, its_power(has), asks, day
         ),
     }
-    return to_call(facts["utility"], facts["state"], "new service or load desk", ask, sent, owner)
+    return to_call(facts["utility"], facts["state"], "new service or load desk", told["asks"], sent, told["owner"])
 
 
 # What is still missing about its service, by where the amps come from

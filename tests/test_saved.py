@@ -1,5 +1,7 @@
 """What a person saved is never lost without a word, and nothing that breaks speaks to them like a programmer."""
 
+import csv
+import io
 import json
 import sqlite3
 
@@ -7,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
-from poprocks import api, db
+from poprocks import api, db, roster
 
 HERE = {"lon": -117.28062, "lat": 33.90403}  # 581,500 square feet in Corona, CA
 ROW = {"name": "A building", **HERE, "kind": "robotics", "sqft": 581_500, "mw": 2.0, "score": 50, "level": "yes"}
@@ -198,3 +200,156 @@ def test_every_refusal_is_a_sentence(web):
     ):
         got = web.get(path)
         assert got.status_code == 422 and got.json()["detail"].endswith("."), path
+
+
+# ---------- notes ----------
+
+
+def test_a_note_stays_with_its_building(web):
+    first, second = save(web), save(web, amps=2000)
+    told = web.post("/api/saved/note", json={"ids": [first, second], "note": " Free in March \n"}).json()
+    assert {s["note"] for s in told} == {"Free in March"}
+    [row] = compare(web)
+    assert row["note"] == "Free in March" and set(row["ids"]) == {first, second}
+    web.post("/api/saved/note", json={"ids": [second], "note": ""})
+    assert compare(web)[0]["note"] == "Free in March"  # the other one still says so
+    assert web.post("/api/saved/note", json={"ids": [], "note": "x"}).status_code == 422
+
+
+def test_the_saved_buildings_download_with_their_notes(web):
+    save(web, amps=1000, volts=208, note='=2+2 "maybe"')
+    save(web, space=100_000, main=4000, suite="Suite B")
+    head, *rows = csv.reader(io.StringIO(web.get("/api/compare.csv").content.decode("utf-8-sig")))
+    whole, part = sorted((dict(zip(head, r)) for r in rows), key=lambda r: "Suite" in r["Building"])
+    assert whole["Note"].startswith("'=2+2") and whole["Volts"] == "208" and whole["Amps it has"] == "1000"
+    assert whole["Where those amps come from"] == "You typed them"
+    assert part["Square feet they'd take"] == "100000" and "you typed" in part["Where those amps come from"]
+
+
+def test_nothing_saved_still_downloads(web):
+    assert "Nothing saved yet" in web.get("/api/compare.csv").text
+    assert web.get("/api/compare/letters.docx").status_code == 404
+
+
+def test_a_note_is_in_the_spreadsheet_even_where_there_are_no_numbers(web):
+    save(web, note="Ask again in May")
+    save(web, name="Gone Rd", lon=-117.0, lat=36.5, note="Lost one")
+    web.post("/api/saved", json={**ROW, "name": "A field", "note": "Too wet"})
+    read = lambda: list(csv.DictReader(io.StringIO(web.get("/api/compare.csv").content.decode("utf-8-sig"))))
+    rows = {r["Note"]: r for r in read()}
+    assert list(rows) == ["Ask again in May", "Lost one", "Too wet"]
+    assert rows["Lost one"]["Floor its power could run"] == "No longer on the map" and not rows["Lost one"]["Rank"]
+    assert rows["Too wet"]["Building"] == "A field" and rows["Too wet"]["Floor its power could run"] == "Open land"
+    first = rows["Ask again in May"]
+    assert float(first["Miles to it"]) > 0 and first["Closest substation or line"] and first["Roof height in feet"]
+
+
+# ---------- our own spreadsheets, pasted back ----------
+
+ROW_1 = {"lat": 33.75, "lon": -84.39, "need": 150_000}  # Atlanta
+
+
+def table(answer) -> str:
+    return answer.content.decode("utf-8-sig")
+
+
+def ranked(web, text) -> list[dict]:
+    rows = web.post("/api/list", json={"text": text, "kind": "robotics"}).json()["rows"]
+    return sorted(rows, key=lambda r: r["at"])
+
+
+def test_the_buildings_it_found_read_back_as_the_same_ones(web):
+    """Each of its rows has a link to its spot on the map, and none of its guesses comes back as something known."""
+    text = table(web.get("/api/find.csv", params=ROW_1))
+    want = [*csv.DictReader(io.StringIO(text))]
+    rows = ranked(web, text)
+    assert len(rows) == len(want) > 10 and {r["how"] for r in rows} == {"address"}
+    assert [(r["name"], r["building"]["sqft"]) for r in rows] == [(r["Building"], int(r["Square feet"])) for r in want]
+    assert not any(r["service"]["known"] or r["amps"] for r in rows)
+    assert {r["space"] for r in rows if r["building"]["sqft"] > 200_000} == {150_000}
+    again = ranked(web, "\n".join("\t".join(r) for r in csv.reader(io.StringIO(text))))  # copied out of Excel
+    assert [r["name"] for r in again] == [r["name"] for r in rows]
+
+
+def test_the_saved_buildings_read_back_with_what_was_typed(web):
+    save(web, amps=1000, volts=208, note="Has 2 docks")
+    save(web, space=100_000)
+    save(web, name="A lost one", lon=-117.0, lat=36.5)
+    part, whole, lost = ranked(web, table(web.get("/api/compare.csv")))
+    assert lost["how"] == "lost" and lost["street"] == "A lost one"  # named, and not left out without a word
+    assert (whole["amps"], whole["volts"], whole["service"]["known"]) == (1000, 208, True)
+    assert (part["space"], part["amps"], part["service"]["known"]) == (100_000, None, False)
+
+
+def test_a_ranked_list_reads_back_as_it_was(web):
+    text = web.get("/api/list/example").json()["text"]
+    keep = lambda text: {(r["name"], r["space"], r["amps"], r["how"]) for r in ranked(web, text)}
+    assert keep(table(web.post("/api/list.csv", json={"text": text, "kind": "robotics"}))) == keep(text)
+
+
+def test_every_column_it_writes_is_known_when_it_comes_back(web):
+    """A new column is either an answer of its own or something to read again."""
+    save(web)
+    text = web.get("/api/list/example").json()["text"]
+    owner = web.get("/api/find", params=ROW_1).json()["picks"]
+    owner = next(p["owner"]["id"] for p in owner if p["owner"])
+    files = [
+        web.get("/api/find.csv", params={**ROW_1, "by": "2028-03"}),
+        web.get("/api/compare.csv", params={"by": "2028-03"}),
+        web.get(f"/api/owner/{owner}/list.csv", params={"by": "2028-03"}),
+        web.post("/api/list.csv", json={"text": text, "kind": "robotics", "by": "2028-03"}),
+    ]
+    read = {"Building", "Town", "Note", "Notes", "Latitude", "Longitude", "Volts", "Square feet"}
+    read |= {"Square feet they'd take", "Square feet to automate", *text.splitlines()[0].split("\t")}
+    for file in files:
+        head = next(csv.reader(io.StringIO(table(file))))
+        assert not [name for name in head if name not in read and not roster.ANSWERS.fullmatch(name)]
+
+
+# ---------- our own spreadsheet of a list of plain lines ----------
+
+PLAIN_LINES = """3800 E Philadelphia St, Ontario, CA, 3,000 amps
+6207 Cajon Blvd, San Bernardino, CA, 5,000 amps
+Victory Packaging, Austell, GA, 334,300 SF
+Building on Kennedy Road, Forest Park, GA, 322,300 SF, 4,000 amps
+4810 Eisenhauer Road, San Antonio, TX, 200,000 SF
+999 Nowhere Lane, Dallas, TX, 200,000 SF, 2,000 amps"""
+
+
+@pytest.mark.parametrize("without", [(), ("Map",)], ids=["whole", "no links"])
+@pytest.mark.parametrize("mark", [",", "\t"], ids=["file", "copied"])
+def test_a_ranked_list_of_lines_reads_back_as_it_was(web, without, mark):
+    """With what the broker typed and what was only guessed told apart, also when somebody cut the links out."""
+    told = lambda text: {
+        (r["name"], r["how"], r["amps"], r["service"]["known"], r["building"]["sqft"] if r["building"] else None)
+        for r in ranked(web, text)
+    }
+    out = web.post("/api/list.csv", json={"text": PLAIN_LINES, "kind": "robotics"}).content.decode("utf-8-sig")
+    rows = [*csv.DictReader(io.StringIO(out))]
+    into = io.StringIO()
+    file = csv.DictWriter(into, [c for c in rows[0] if c not in without], extrasaction="ignore", delimiter=mark)
+    file.writeheader()
+    file.writerows(rows)
+    assert told(into.getvalue()) == told(PLAIN_LINES)
+
+
+def test_rows_copied_without_the_names_of_their_columns(web):
+    """Each has a link to its spot, so the owner's own address is never taken for the building."""
+    out = web.get("/api/find.csv", params={"lat": 25.85, "lon": -80.35, "need": 100_000}).content.decode("utf-8-sig")
+    head, *rows = csv.reader(io.StringIO(out))
+    got = ranked(web, "\n".join("\t".join(r) for r in rows))
+    assert len(got) == len(rows) > 5 and {r["how"] for r in got} == {"address"}
+    assert sorted(r["name"] for r in got) == sorted(r[head.index("Building")] for r in rows)
+
+
+@pytest.mark.parametrize(
+    "note", ["Owner says 2,000 amps. Free in March.", "Neighbor has 800 amps free", "Free in March"]
+)
+def test_a_number_in_a_note_never_replaces_the_amps_that_were_typed(web, note):
+    """Also after the saved spreadsheet was ranked, downloaded and opened once more."""
+    save(web, amps=12_000, note=note)
+    text = table(web.get("/api/compare.csv"))
+    for _ in range(3):
+        row = ranked(web, text)[0]
+        assert (row["amps"], row["service"]["known"]) == (12_000, True)
+        text = table(web.post("/api/list.csv", json={"text": text, "kind": "robotics"}))

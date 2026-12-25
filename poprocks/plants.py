@@ -340,7 +340,7 @@ def ask_mw(kind: str, sqft: float) -> float:
 
 
 def tidy(mw: float) -> float:
-    return round(float(mw), 2 if mw < 2 else 1 if mw < 20 else 0)
+    return round(float(mw), 3 if mw < 0.1 else 2 if mw < 2 else 1 if mw < 20 else 0)
 
 
 def sized_by(kind: str) -> tuple[str, ...]:

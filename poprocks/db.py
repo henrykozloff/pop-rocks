@@ -31,6 +31,7 @@ from sqlalchemy import (
     inspect,
     select,
     text,
+    update,
 )
 from sqlalchemy.exc import DatabaseError, OperationalError
 from sqlalchemy.pool import StaticPool
@@ -85,6 +86,7 @@ saved = Table(
     Column("space", Integer),  # the square feet a tenant would take, when it isn't the whole building
     Column("main", Float),  # the amps of the whole building, when someone who takes part of it knows them
     Column("suite", String),  # what a broker's list calls the space
+    Column("note", String),  # whatever they want to remember, like what the owner said
 )
 
 
@@ -205,3 +207,7 @@ class Saved:
     def remove(self, saved_id: int) -> None:
         with self._change() as conn:
             conn.execute(delete(saved).where(saved.c.id == saved_id))
+
+    def note(self, ids: list[int], words: str) -> None:
+        with self._change() as conn:
+            conn.execute(update(saved).where(saved.c.id.in_(ids)).values(note=words))

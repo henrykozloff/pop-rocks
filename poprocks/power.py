@@ -102,17 +102,23 @@ def fmt_mi(mi: float) -> str:
     return "under 0.1 miles" if mi < 0.1 else f"{mi:.1f} miles" if mi < 10 else f"{mi:.0f} miles"
 
 
+def _small(v: float) -> str:
+    """Thousandths the way people say them: 640, 87 or "under 1". web/src/format.ts has the same steps."""
+    n = round(v * 1000)
+    return f"{round(n, -1):.0f}" if n >= 100 else str(n) if n or not v else "under 1"
+
+
 def fmt_mw(mw: float) -> str:
     if mw >= 1000:
         return f"{mw / 1000:.1f} GW"
     if mw < 0.995:
-        return f"{round(mw * 1000, -1):.0f} kW"
+        return f"{_small(mw)} kW"
     return f"{mw:.1f} MW".replace(".0 ", " ") if mw < 20 else f"{mw:.0f} MW"
 
 
 def fmt_mwh(mwh: float) -> str:
     if mwh < 0.995:
-        return f"{round(mwh * 1000, -1):.0f} kWh"
+        return f"{_small(mwh)} kWh"
     return f"{mwh:.1f} MWh".replace(".0 ", " ") if mwh < 10 else f"{mwh:.0f} MWh"
 
 

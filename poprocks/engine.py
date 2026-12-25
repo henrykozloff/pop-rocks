@@ -6,23 +6,38 @@ import logging
 import math
 import re
 import threading
+from collections import Counter
 from functools import cached_property, lru_cache
 
 import numpy as np
 import shapely
 
-from poprocks import db, energy, ground, layout, listing, power, report, roster, rules, scout, service, shortlist
+from poprocks import (
+    db,
+    energy,
+    ground,
+    layout,
+    letters,
+    listing,
+    power,
+    report,
+    roster,
+    rules,
+    scout,
+    service,
+    shortlist,
+)
 from poprocks.albers import project
 from poprocks.around import M_PER_MI, Local, around
 from poprocks.atlas import Atlas, miles_between
-from poprocks.buildings import Buildings, as_place, is_factory, key, title
+from poprocks.buildings import Buildings, as_place, is_factory, key, name_of, title
 from poprocks.climate import Climate
 from poprocks.land import Land
 from poprocks.model import SiteModel
 from poprocks.places import Places, abroad, closest, plain
 from poprocks.names import STATES
 from poprocks.owners import Owners
-from poprocks.placing import Placing, core, halves
+from poprocks.placing import SAME, Placing, core, halves, off
 from poprocks.records import Records
 from poprocks.streets import Streets
 from poprocks.plants import DEFAULT, DEFAULT_INDOORS, KINDS, MAX_SQFT, MIN_SQFT, STORAGE_WATTS, ask_mw
@@ -37,9 +52,11 @@ AWAY_MI, LOOK_AT = 15, 60  # how far to look for an easier building, and at how 
 FIND_MI = 15  # how far "in Ontario, CA" reaches when looking for buildings
 ROOMY = 1.02  # a building this much bigger than the need has a part left over. web/src/app.tsx has the same number
 SHOWN = 30  # of an owner's buildings with their numbers. The spreadsheet has more
+IN_ONE = 10  # and of those in one letter. web/src/panel/owner.tsx has the same number
 FEW = 5  # with fewer buildings than this for a need, it helps to know how it would split
 REGION_MI = 150  # buildings closer together than this are one market
 NEAR_TOWN_M = 16_000  # how far from the middle of town a listed building may stand
+STILL_CLOSEST = "This was only the closest match before, so check that it is the right one."
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
 
 
@@ -49,6 +66,25 @@ buildings = lambda n: "1 building" if n == 1 else f"{n:,} buildings"
 
 class NotCovered(ValueError):
     """The spot is outside the lower 48 states."""
+
+
+def part_of(row: dict, need: int | None) -> int | None:
+    """The square feet a client takes of a building with more room than they need, or None when it is all of it."""
+    return need if need and row["sqft"] > ROOMY * need else None
+
+
+def taking(fit: dict, roof: int, need: int | None) -> bool:
+    """Makes a row's terms about the square feet a client needs, when its space or its roof has more, with an even share
+    of the amps. True when it has too few."""
+    room = fit["space"] or roof
+    if need and room > ROOMY * need:
+        if fit["space"] and fit["amps"]:
+            fit["share_of"] = fit["share_of"] or fit["amps"]
+            fit["amps"] = max(50.0, round(fit["amps"] * need / room, -1))
+        elif fit["amps"]:
+            fit.update(amps=None, main=fit["amps"])
+        fit["space"] = need
+    return bool(need) and room < shortlist.TIGHT * need
 
 
 def plant(kind: str | None, sqft: int | None, mw: float | None) -> dict:
@@ -270,7 +306,7 @@ class Engine:
     def read(self, text: str) -> dict:
         """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
         own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
-        if not roster.is_one(text):
+        if not roster.is_one(text, self._known):
             nothing = dict.fromkeys(("amps", "main", "volts", "space"))
             return {**nothing, "quote": "", "also": [], "by": "list", "buildings": []}
         text = roster.tidy(text)
@@ -435,6 +471,14 @@ class Engine:
         c = self._cells
         return energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"])
 
+    def _running(self, kind: str, ids: np.ndarray, need: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """The share of its floor that each of these likely runs, and how much of its service that takes. A client who
+        needs only a part of a bigger building gets an even share of its service."""
+        c, whole = self._cells, self.buildings.sqft[ids]
+        size = np.where(whole > ROOMY * need, need, whole) if need else whole
+        lent = c["cell"][ids], c["air"], c["cap"][ids] * size / whole
+        return energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
+
     @lru_cache(maxsize=64)
     def find(
         self,
@@ -449,15 +493,12 @@ class Engine:
             raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
         b, c = self.buildings, self._cells
         mw, ids = ask_mw(kind, need), shortlist.inside(b, states, near, FIND_MI)
-        # A client in part of a bigger building gets an even share of its service
-        size = np.where(b.sqft[ids] > ROOMY * need, need, b.sqft[ids])
-        lent = c["cell"][ids], c["air"], c["cap"][ids] * size / b.sqft[ids]
-        share, strain = energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
+        share, strain = self._running(kind, ids, need)
         found = shortlist.pick(b, ids, share, strain, c["filed"][ids], need, mw, self.atlas.grid_facts, wide=not near)
         picks, days = found["picks"], {}
         if by:
             for p, r in zip(picks, b.get(p["id"] for p in picks)):
-                if got := self._tried(r, kind, space=need if r["sqft"] > ROOMY * need else None, by=by):
+                if got := self._tried(r, kind, space=part_of(r, need), by=by):
                     days[p["id"]] = got["day"]
             picks = shortlist.dated([p for p in picks if p["id"] in days], days, need)
         picks = picks[: shortlist.PICKS]
@@ -473,10 +514,11 @@ class Engine:
             "split": None if found["does"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0])),
             "picks": [
                 {
-                    **{k: v for k, v in p.items() if k != "poor"},
+                    **p,
                     **{k: r[k] for k in ("lon", "lat", "sqft", "use", "height")},
                     "name": title(r),
-                    "known_as": r["name"] if r["address"] else "",
+                    "known_as": name_of(r) if r["address"] else "",
+                    "space": part_of(r, need),
                     "place": ", ".join(v for v in (r["city"], r["state"]) if v),
                     "label": power.LEVELS[p["level"]],
                     "factory": is_factory(r),
@@ -607,6 +649,7 @@ class Engine:
         space: int | None,
         main: float | None,
         by: tuple[str, float] | None,
+        suite: str,
     ) -> dict:
         """`space` is the part of the floor a tenant takes, when it isn't the whole building, and `main` the amps of
         the whole building when they know them. `by` is the month it has to be running."""
@@ -676,6 +719,7 @@ class Engine:
             },
             by,
             self.owners.of(building_id),
+            suite,
         )
 
     @lru_cache(maxsize=64)
@@ -759,13 +803,23 @@ class Engine:
         )
 
     def building(
-        self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None, by=None
+        self,
+        lon: float,
+        lat: float,
+        kind=None,
+        mw=None,
+        amps=None,
+        volts=None,
+        space=None,
+        main=None,
+        by=None,
+        suite="",
     ) -> dict:
-        """The building at a spot, and how much automation its power can run."""
+        """The building at a spot, and how much automation its power can run. `suite` is only a name for the letters."""
         row = self.buildings.at(lon, lat)
         if row is None:
             raise NotCovered("Pop Rocks has no building of 50,000 square feet or more at this spot.")
-        return self._building(row["id"], *self._typed(row, kind, mw, amps, volts, space, main), by)
+        return self._building(row["id"], *self._typed(row, kind, mw, amps, volts, space, main), by, suite or "")
 
     def compare(self, saved: list[dict], kind: str, by: tuple[str, float] | None = None) -> list[dict]:
         """Every saved building under the same automation, the easiest to power first. The same space saved twice shows
@@ -777,8 +831,9 @@ class Engine:
                 gone.append({"ids": [s["id"]], "name": s["name"], "gone": True})
                 continue
             spot = row["id"], s["space"], s["suite"]
-            ids = [*(rows[spot]["ids"] if spot in rows else []), s["id"]]
-            rows[spot] = {**got, **fit, "suite": s["suite"], "ids": ids}
+            before = rows.get(spot, {"ids": [], "note": ""})
+            note = s["note"] or before["note"]
+            rows[spot] = {**got, **fit, "suite": s["suite"], "note": note, "ids": [*before["ids"], s["id"]]}
         return [*sorted(rows.values(), key=easiest), *gone]
 
     def _powered(
@@ -803,17 +858,25 @@ class Engine:
     # ---------- everything one owner has ----------
 
     @lru_cache(maxsize=16)
-    def holds(self, owner: int, kind: str, by: tuple[str, float] | None = None, most: int | None = SHOWN) -> dict:
+    def holds(
+        self,
+        owner: int,
+        kind: str,
+        by: tuple[str, float] | None = None,
+        need: int | None = None,
+        most: int | None = SHOWN,
+    ) -> dict:
         """Every building of one landlord, and how much each could run. The easiest `most` of them come with their
-        numbers, and the rest are only on the map."""
+        numbers, and the rest are only on the map. For a client who needs so many square feet it is the ones with room
+        for that."""
         if (who := self.owners.get(owner)) is None:
             raise NotCovered("That owner isn't on the map any more. Open the building again.")
         ids, names, mail, mailed = self.owners.holds(who)
-        ids, b, c = np.array(ids), self.buildings, self._cells
-        share = self._shares(kind)[ids]
-        strain = energy.strain(kind, b.sqft[ids], c["cell"][ids], c["air"], c["cap"][ids])
-        order = np.lexsort((-b.sqft[ids], strain, -np.round(np.minimum(share, service.ALL), 2)))
-        rows = [{**got, "id": r["id"]} for r in b.get(ids[order[:most]]) if (got := self._tried(r, kind, by=by))]
+        ids, b = np.array(ids), self.buildings
+        fit = ids[b.sqft[ids] >= shortlist.TIGHT * need] if need else ids
+        share, strain = self._running(kind, fit, need)
+        order = np.lexsort((-b.sqft[fit], strain, -np.round(np.minimum(share, service.ALL), 2)))
+        rows = [self._held(r, kind, by, need) for r in b.get(fit[order[:most]])]
         return {
             "id": who["id"],
             "known": who["known"],
@@ -825,28 +888,86 @@ class Engine:
             "names": [{"name": name, "count": n} for name, n in names],
             "count": len(ids),
             "sqft": int(b.sqft[ids].sum()),
+            "need": need,
+            "fit": len(fit),
             "runs": int((share >= service.ALL).sum()),
             "states": sorted(set(b.state[ids].tolist())),
-            "rows": sorted(rows, key=easiest),
+            "rows": sorted(filter(None, rows), key=easiest),
             "all": [
-                {"id": r["id"], "name": title(r), "lon": r["lon"], "lat": r["lat"], "share": round(float(s), 3)}
-                for r, s in zip(b.get(ids), share)
+                {"name": title(r), **{k: r[k] for k in ("id", "lon", "lat", "sqft")}, "share": round(float(s), 3)}
+                for r, s in zip(b.get(fit), share)
             ],
         }
 
+    def _held(self, row: dict, kind: str, by: tuple[str, float] | None, need: int | None) -> dict | None:
+        space = part_of(row, need)
+        got = self._tried(row, kind, space=space, by=by)
+        return got and {**got, "id": row["id"], "space": space}
+
+    # ---------- letters ----------
+
+    def letter_to(
+        self,
+        owner: int,
+        kind: str,
+        by: tuple[str, float] | None = None,
+        need: int | None = None,
+        also: int | None = None,
+    ) -> list[str]:
+        """The letter to one landlord, about the buildings of theirs that are the easiest to power and the one the
+        broker came from, which is `also`."""
+        rows = self.holds(owner, kind, by, need)["rows"][:IN_ONE]
+        if also in self.owners.holds(self.owners.get(owner))[0] and also not in [r["id"] for r in rows]:
+            first = self._held(self.buildings.get([also])[0], kind, by, need)
+            rows = [first, *rows[: IN_ONE - 1]] if first else rows
+        return self.letters(rows, kind, by, need)
+
+    def letters(
+        self, rows: list[dict], kind: str, by: tuple[str, float] | None = None, need: int | None = None
+    ) -> list[str]:
+        """A letter to the landlord of each of these buildings, about all of theirs at once, for a client who wants
+        `need` square feet or the space each row names. The ones without a company on file get none."""
+        mine: dict[str, dict] = {}
+        for r in rows:
+            if not (owner := r.get("owner")) or not (row := self.buildings.at(r["lon"], r["lat"])):
+                continue
+            typed, suite = {k: r.get(k) for k in ("amps", "volts", "space", "main")}, r.get("suite")
+            read = self._read(row, *self._typed(row, kind, None, **typed))
+            now = (read[k] for k in ("facts", "plant", "has", "plan"))
+            told = report.for_letter(row, *now, owner, suite, need or r.get("space"))
+            mine.setdefault(owner["one"], {})[row["id"], typed["space"], suite] = told
+        return [self._letter([*its.values()], by and by[0]) for its in mine.values()]
+
+    def _letter(self, its: list[dict], by: str | None) -> str:
+        """One letter about all of these. When their maps don't agree on who gets it or where, that is the company with
+        the most of this landlord's buildings, at its busiest address. A public body has one name and one office here,
+        in more than one spelling."""
+        owner, to = its[0]["owner"], {}
+        for k in ("to", "post"):
+            said = Counter(b["owner"][k] for b in its if b["owner"][k]).most_common()
+            to[k] = said[0][0] if said else ""
+            if len(said) > 1 and owner["one"] == owner["desk"]:
+                to[k] = self.owners.lead(owner["desk"])[k]
+        return letters.to_landlord(to, its, by)
+
     # ---------- a broker's own list ----------
 
-    def roster(self, text: str, kind: str, by: tuple[str, float] | None = None) -> dict:
+    def roster(self, text: str, kind: str, by: tuple[str, float] | None = None, need: int | None = None) -> dict:
         """Every building in a list someone pasted, found on the map where it can be, and ranked for one kind of
-        automation. The list's own sizes and amps always win over a guess."""
-        told, spots = roster.read(text), self._spots(text)
+        automation, in `need` square feet of each when a client said how many. The list's own sizes and amps always win
+        over a guess. Buildings that are too `small` for the client come after the others."""
+        told, spots = roster.read(text, self._known), self._spots(text)
         rows = []
         for i, (r, (row, how, notes)) in enumerate(zip(told["rows"], spots)):
-            line = {k: r[k] for k in ("street", "suite", "cells", "quote")} | {"line": r["text"], "at": i}
+            line = {k: r[k] for k in ("suite", "cells", "quote")} | {"line": r["text"], "at": i}
+            line["street"] = r["street"] or r["name"]
             if row is None:
                 rows.append({**line, "how": "lost", "notes": notes})
                 continue
             fit, more = roster.terms(r, row, how)
+            small = taking(fit, row["sqft"], need)
+            if small:
+                more.insert(0, f"Too small for the {need:,} sq ft they need.")
             share_of = fit.pop("share_of")
             if (got := self._tried(row, kind, **fit, by=by, placed=how != "town")) is None:
                 rows.append({**line, "how": "lost", "notes": ["Pop Rocks has no answer for this spot."]})
@@ -857,11 +978,12 @@ class Engine:
                 more.insert(
                     0, f'"{r["unread"]}" doesn\'t say how many amps the building has now, so these are a guess.'
                 )
-            rows.append({**line, "how": how, "notes": notes + more, "share_of": share_of, **got, **fit})
-        found = sorted((r for r in rows if r["how"] != "lost"), key=easiest)
+            rows.append({**line, "how": how, "notes": notes + more, "small": small, "share_of": share_of, **got, **fit})
+        found = sorted((r for r in rows if r["how"] != "lost"), key=lambda r: (r["small"], easiest(r)))
         return {
             "kind": kind,
             "by": by and by[0],
+            "need": need,
             "head": told["head"],
             "left": told["left"],
             "guessed": told["guessed"],
@@ -869,11 +991,17 @@ class Engine:
             "rows": found + [r for r in rows if r["how"] == "lost"],
         }
 
+    @lru_cache(maxsize=1024)
+    def _known(self, name: str, town: str) -> bool:
+        """Whether the map has a building with exactly this name in a town."""
+        found = self.placing.titled(name, self.placing.where(town), None)
+        return isinstance(found, str) or bool(found) and found[1] == "address"
+
     @lru_cache(maxsize=4)
     def _spots(self, text: str) -> list[tuple[dict | None, str, list[str]]]:
         """The building behind each row, how it was found and what to know about that, or nothing and why. Finding them
         is the slow part, and it stays the same when only the automation changes."""
-        told, place = roster.read(text), self.placing
+        told, place = roster.read(text, self._known), self.placing
         rows = told["rows"]
         above = [w for line in told["above"].splitlines() if (w := place.where(line))]
         above = min(above, key=lambda w: w["state"] == "--", default=None)  # one of ours, if any line names one
@@ -888,6 +1016,8 @@ class Engine:
 
     def _spot(self, r: dict, where: dict | None, middle: dict | None, away) -> tuple[dict | None, str, list[str]]:
         place, sqft, notes = self.placing, r["sqft"] or r["space"], []
+        if r.get("spot") and (row := self.buildings.at(*r["spot"])):  # back from one of our own spreadsheets
+            return (row, "street", [STILL_CLOSEST]) if r["unsure"] else (row, "address", [])
         if r.get("like") and where and where["spots"]:
             notes.append(
                 f"Its town is blank in your list, so this is {where['spots'][0]['label']}, like the row above."
@@ -903,6 +1033,20 @@ class Engine:
         found, town = min(tries, key=lambda t: not t[0])
         if len(spots) > 1:
             notes.append(f"Your list doesn't name its state, so this is the one in {town['label']}.")
+        if not found and r["name"]:
+            found = place.titled(r["name"], where, sqft)
+            if isinstance(found, str):
+                return None, "lost", [found]
+            if found and found[1] == "street":
+                its = title(found[0])
+                its = f"{found[0]['name']}, {its}" if found[0]["address"] else its
+                return (*found, [f"The closest match by name is {its}, so check that it is the right one.", *notes])
+            if found and r.get("unsure"):
+                return found[0], "street", [STILL_CLOSEST, *notes]
+            if found and not place.home(found[0], where):
+                notes.append(f"The map has it in {found[0]['city']}, {found[0]['state']}.")
+            if found:
+                return (*found, notes)
         if not found:
             row, how = roster.unplaced(r, place.land(town if where else None, where["state"] if where else ""))
             if row is None:
@@ -926,7 +1070,20 @@ class Engine:
             notes.append(f"{filed}.")
         if core(halves(typed)[1]) != core(halves(row["address"])[1]):
             notes.append(f"The map spells it {row['address']}.")
+        if r.get("unsure"):
+            return row, "street", [STILL_CLOSEST, *notes]
+        if (n := self._sharing(row, typed, where, town, r["sqft"])) > 1:
+            says = f"{n} buildings with different owners share this address, so check that it is the right one."
+            return row, "street", [says, *notes]
         return row, how, notes
+
+    def _sharing(self, row: dict, typed: str, where: dict | None, town: dict | None, sqft: int | None) -> int:
+        """How many buildings at an address it could be, when they don't all have the same landlord."""
+        others = self.placing.at(typed, where, town)
+        if sqft and off(row["sqft"], sqft) <= SAME:
+            others = [r for r in others if off(r["sqft"], sqft) <= SAME]
+        landlords = {(self.owners.of(r["id"]) or {}).get("one") for r in others} - {None}
+        return len(others) if len(landlords) > 1 else 0
 
 
 def easiest(r: dict) -> tuple:
