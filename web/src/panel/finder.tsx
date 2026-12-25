@@ -1,7 +1,7 @@
 import { Fragment, useId, useRef } from "react";
 import * as api from "../api";
 import type { Match, Matches, Message, Need, Place, Start } from "../api";
-import { count, isAll, miles, mw, spell, tight } from "../format";
+import { ampsAt, count, isAll, miles, mw, spell, tight } from "../format";
 import { By, Kinds, landlord, Letters, robots, Sqft, Waiting, Wants, type Heard } from "./parts";
 
 type Props = {
@@ -71,8 +71,8 @@ export function Finder(p: Props) {
         {found.split && (
           <p>
             {found.split.count} buildings of about {count(found.split.sqft)}
-            {found.split.wants && ` with ${count(found.split.wants)}\u00a0amps each`} would likely work, because each
-            brings its own service.{" "}
+            {found.split.wants && tight(` with ${found.split.wants} each`)} would likely work, because each brings its
+            own service.{" "}
             <button
               type="button"
               className="link"
@@ -101,7 +101,7 @@ export function Finder(p: Props) {
                 {[b.known_as, b.place].filter(Boolean).join(", ")}
                 {(b.known_as || b.place) && ". "}
                 <span className={`level ${LEVEL[b.says]}`}>
-                  {need.wants ? HAS[b.says](b, need.wants) : SAYS[b.says](b)}
+                  {need.wants ? tight(HAS[b.says](b, need.wants)) : SAYS[b.says](b)}
                 </span>
                 {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {then(b)}
                 {stands(b)} {more(b)}
@@ -190,12 +190,17 @@ const SAYS: Record<Match["says"], (b: Match) => string> = {
   some: (b) => `Likely runs ${about(b.runs)}`,
 };
 
-// The same for a client who asks for a service, next to what each building likely has of it
-const HAS: Record<Match["says"], (b: Match, wants: number) => string> = {
-  runs: (b) => `Likely has ${count(b.amps)} amps`,
-  just: (b) => `Likely has about ${count(b.amps)} amps, just what they ask for`,
-  lease: (b) => `Likely has ${count(b.amps)} amps as an even share, and all they ask for if the lease promises more`,
-  some: (b, wants) => `Likely has ${count(b.amps)} of the ${count(wants)} amps`,
+// The same for a client who asks for a service, next to what each building likely has. When they take only a part of one,
+// that is an even share of its amps
+const own = (b: Match, wants: string) =>
+  b.main > b.amps
+    ? `${ampsAt(b.main, 480, wants)}, ${count(b.amps)} of them as an even share`
+    : ampsAt(b.amps, 480, wants);
+const HAS: Record<Match["says"], (b: Match, wants: string) => string> = {
+  runs: (b, wants) => `Likely has ${own(b, wants)}`,
+  just: (b, wants) => `Likely has about ${own(b, wants)}, just what they ask for`,
+  lease: (b, wants) => `Likely has ${own(b, wants)}, and all they ask for if the lease promises more`,
+  some: (b, wants) => `Likely has ${own(b, wants)}, short of the ${wants} they ask for`,
 };
 
 // By the date, for one that would need more power first. What it runs today is already said
@@ -230,7 +235,7 @@ function told(f: Matches, need: Need) {
   // A low roof, a shop floor or a company's plant is a poor fit however good its power is, so those are counted apart
   const POOR = "a low roof, shops in it or a company's name on it",
     last = after(f);
-  const them = need.wants ? `the ${count(need.wants)} amps they ask for` : "",
+  const them = need.wants ? `the ${need.wants} they ask for` : "",
     likely = (n: number) =>
       need.wants ? `likely ${n === 1 ? "has" : "have"} ${them}` : `likely run${n === 1 ? "s" : ""} it`;
   const runs = !f.does

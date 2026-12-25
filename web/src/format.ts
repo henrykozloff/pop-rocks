@@ -65,24 +65,21 @@ export const typed = (text: string) => {
 // What a service of so many amps at 480 volts carries around the clock, in MW. poprocks/service.py has the same rule
 export const carries = (amps: number) => (amps * 480 * Math.sqrt(3) * 0.8 * 0.9) / 1e6;
 
-// The amps at 480 volts behind the way a client says it: "4,000 amps", "two 2000A services at 208", "3 MW" or "2,500 kVA".
-// Of a range it takes the first number. poprocks/needs.py reads an email the same way
+// A client says it in their own way: "4,000 amps", "two 2000A services at 208", "3 MW" or "2,500 kVA". Of a range this
+// takes the first number. poprocks/needs.py reads an email the same way, and poprocks/service.py has the same words
 const TIMES: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, dual: 2, twin: 2 };
 const MEGA = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?[\s-]*(mw|megawatts?|kw|kilowatts?|mva|kva)\b/;
 const AMPS =
   /(?:\(?(\d|one|two|three|four|dual|twin)\)?\s*(?:x|×|@|services? of)?\s*)?(?<![\d.])(\d+(?:\.\d+)?)\s*(k?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*(k?))?[\s-]*a(?:mps?|mperes?)?\b/;
 // Right behind the amps a voltage needs no V
 const BARE = /^\s*(?:at|@|\/|-|\()?\s*(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600)(?![\d.])/;
-export function serviceFor(text: string) {
+const UNITS: Record<string, string> = { mva: "MVA", kva: "kVA", m: "MW", k: "kW" };
+function serviceIn(text: string): { n: number; unit: string; volts: number } {
   const said = text.toLowerCase().replaceAll(",", ""),
     power = said.match(MEGA);
-  if (power) {
-    const mega = Number(power[1]) / (power[2][0] === "k" ? 1000 : 1);
-    // A service is sold in kVA, and 2,500 of them is one of 3,000 amps. MW is what the plant takes all day
-    return power[2].endsWith("va") ? (mega * 1e6) / (480 * Math.sqrt(3)) : mega / carries(1);
-  }
+  if (power) return { n: Number(power[1]), unit: UNITS[power[2]] ?? UNITS[power[2][0]], volts: 480 };
   const amps = said.match(AMPS);
-  if (!amps) return typed(text);
+  if (!amps) return { n: typed(text), unit: "amps", volts: 480 };
   const [all, times = "1", n, k, later] = amps;
   const kv = said.match(/(\d+(?:\.\d+)?)\s*kv\b/),
     v = said.match(/(\d{3,5})y?(?:\s*\/\s*(\d{3,5}))?\s*v/),
@@ -94,14 +91,44 @@ export function serviceFor(text: string) {
       : bare
         ? Number(bare[1])
         : 480;
-  return ((TIMES[times] ?? Number(times)) * Number(n) * (k || later ? 1000 : 1) * volts) / 480;
+  return { n: (TIMES[times] ?? Number(times)) * Number(n) * (k || later ? 1000 : 1), unit: "amps", volts };
 }
+
+// The amps at 480 volts that bring the same power. A service is sold in kVA, and 2,500 of them is one of 3,000 amps. MW is
+// what the plant takes all day
+export function ampsIn(text: string) {
+  const { n, unit, volts } = serviceIn(text),
+    mega = n / (unit[0] === "k" ? 1000 : 1);
+  if (unit === "amps") return (n * volts) / 480;
+  return unit.endsWith("VA") ? (mega * 1e6) / (480 * Math.sqrt(3)) : mega / carries(1);
+}
+
+// The words that stay with it everywhere, like "4,000 amps" or "1,200 amps at 208 volts", or null when it is no service
+export function asService(text: string) {
+  const { n, unit, volts } = serviceIn(text),
+    amps = Math.round(ampsIn(text));
+  if (!(amps >= 50 && amps <= 400_000 && volts >= 120 && volts <= 35_000)) return null;
+  if (unit !== "amps") return `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${unit}`;
+  return `${count(n)} amps${volts === 480 ? "" : ` at ${count(volts)} volts`}`;
+}
+const PLAIN = /^[\d,]+ amps$/;
+export const inFull = (wants: string) => (PLAIN.test(wants) ? `${wants} at 480 volts` : wants);
+
+// What a building has. The volts only go without saying when both that and what the client asks for are at 480
+export const ampsAt = (amps: number, volts: number, wants?: string | null) =>
+  `${count(amps)} amps${volts === 480 && (!wants || PLAIN.test(wants)) ? "" : ` at ${count(volts)} volts`}`;
+
+// What the client asks for, and the amps that takes at the volts this building has
+export const askedOf = (wants: string, amps: number, volts: number) =>
+  asService(`${amps} amps at ${volts} volts`) === wants
+    ? inFull(wants)
+    : `${inFull(wants)}, which is ${count(amps)} amps at ${count(volts)}`;
 
 export const miles = (mi: number) =>
   mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;
 
 // The same for whole sentences that come from the engine
-export const tight = (text: string) => text.replace(/(\d) (kW|MW|GW|kV|amps|volts|miles)\b/g, "$1\u00a0$2");
+export const tight = (text: string) => text.replace(/(\d) (kW|MW|GW|kV|kVA|MVA|amps|volts|miles)\b/g, "$1\u00a0$2");
 
 // From here on people would call it all of the floor. poprocks/service.py has the same number
 export const isAll = (share: number) => share >= 0.995;

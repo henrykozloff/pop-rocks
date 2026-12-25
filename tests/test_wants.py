@@ -9,9 +9,10 @@ from fastapi.testclient import TestClient
 from poprocks import service
 from poprocks.api import create
 from poprocks.engine import part_of
+from poprocks.service import Asked, asked
 
 NEAR, KIND, NEED = (-117.6, 34.05), "robotics", 200_000
-WANTS = [1000, 2000, 4000, 8000]
+WANTS = [Asked(1000), Asked(2000), Asked(4000), Asked(8000)]
 
 
 @pytest.fixture(scope="module")
@@ -20,13 +21,13 @@ def web():
         yield client
 
 
-@pytest.mark.parametrize("wants", WANTS)
+@pytest.mark.parametrize("wants", WANTS, ids=str)
 def test_the_list_and_the_page_agree(engine, wants):
     found = engine.find(KIND, NEED, near=NEAR, wants=wants)
-    assert found["takes"] == wants
+    assert found["takes"] == wants.amps
     for p in found["picks"][:6]:
         page = engine._tried(engine.buildings.get([p["id"]])[0], KIND, space=part_of(p, NEED), wants=wants)["service"]
-        assert page["need_amps"] == wants and page["amps"] == pytest.approx(p["amps"], rel=0.002)
+        assert page["need_amps"] == wants.amps and page["amps"] == pytest.approx(p["amps"], rel=0.002)
         assert (page["share"] >= 0.999) == (p["says"] in ("runs", "just"))
 
 
@@ -34,9 +35,9 @@ def test_every_building_that_runs_it_has_the_amps(engine):
     for wants in WANTS:
         for p in engine.find(KIND, NEED, near=NEAR, wants=wants)["picks"]:
             if p["says"] in ("runs", "just"):
-                assert p["amps"] >= 0.98 * wants
+                assert p["amps"] >= 0.98 * wants.amps
             else:
-                assert p["amps"] < wants
+                assert p["amps"] < wants.amps
 
 
 def test_more_amps_never_find_more_buildings(engine):
@@ -54,11 +55,11 @@ def test_a_round_number_of_amps_stays_that_number(wants):
 def test_the_page_names_the_amps_the_client_asked_for(web):
     here = {"lon": -117.74146, "lat": 34.02067, "kind": KIND}
     page = web.get("/api/building", params={**here, "wants": 9000}).json()
-    assert page["wants"] == 9000 and "Your client asks for 9,000 amps at 480 volts" in page["answer"]["why"]
+    assert page["wants"] == "9,000 amps" and "Your client asks for 9,000 amps at 480 volts" in page["answer"]["why"]
     letters = [a["letter"] for a in page["call"]["ask"]]
     assert any("9,000 amps at 480 volts" in t for t in letters)
     low = web.get("/api/building", params={**here, "wants": 9000, "volts": 208}).json()
-    assert "9,000 amps at 480 volts, which is about" in low["answer"]["why"]
+    assert "9,000 amps at 480 volts, which is 20,769 amps at 208 volts" in low["answer"]["why"]
 
 
 def test_other_kinds_keep_their_own_estimate(web):
@@ -80,29 +81,71 @@ def test_the_spreadsheets_say_what_was_asked(web):
     assert asks not in web.post("/api/list.csv", json=pasted).text
 
 
-@pytest.mark.parametrize("wrong", [0, 49, 400_001, "lots", "nan"])
+@pytest.mark.parametrize("wrong", [0, 49, 400_001, "lots", "nan", "3 GW", "1,200 amps at 20 volts", "-3 MW"])
 def test_amps_nobody_would_ask_for_are_refused(web, wrong):
     params = {"lon": NEAR[0], "lat": NEAR[1], "kind": KIND, "need": NEED, "wants": wrong}
     assert web.get("/api/find", params=params).status_code == 422
 
 
 def test_a_letter_asks_for_the_clients_own_number(engine):
-    picks = engine.find(KIND, NEED, near=(-84.39, 33.75), wants=4000)["picks"]
-    told = engine.letters(picks, KIND, None, NEED, 4000)
+    picks = engine.find(KIND, NEED, near=(-84.39, 33.75), wants=Asked(4000))["picks"]
+    told = engine.letters(picks, KIND, None, NEED, Asked(4000))
     assert told and all("4,000 amps at 480 volts" in t for t in told)
 
 
 def test_smaller_buildings_share_what_was_asked(engine):
     """Four of 50,000 square feet were promised once, and then each was held against all of the amps."""
-    found = engine.find(KIND, NEED, near=(-96.8067, 32.7831), wants=3000)
+    found = engine.find(KIND, NEED, near=(-96.8067, 32.7831), wants=Asked(3000))
     split = found["split"]
-    assert found["does"] == 0 and split == {"count": 4, "sqft": 50_000, "wants": 750}
-    assert engine.find(KIND, split["sqft"], near=(-96.8067, 32.7831), wants=split["wants"])["does"] > 4
+    assert found["does"] == 0 and split == {"count": 4, "sqft": 50_000, "wants": "750 amps"}
+    assert engine.find(KIND, split["sqft"], near=(-96.8067, 32.7831), wants=asked(split["wants"]))["does"] > 4
 
 
 def test_a_client_who_asks_for_a_hundred_times_more(engine):
     """A hundred amps run less than one percent of what they want. The page broke on dividing by the nothing it used."""
     at = engine.find(KIND, NEED, near=NEAR)["picks"][0]
-    page = engine.building(at["lon"], at["lat"], KIND, wants=30_000, amps=100, volts=480)
+    page = engine.building(at["lon"], at["lat"], KIND, wants=Asked(30_000), amps=100, volts=480)
     grid = page["energy"]["cases"]["grid"]
     assert (grid["share"], grid["bought_mwh"], grid["own_share"]) == (0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "said,amps",
+    [
+        ("3,000 amps", 3000),
+        ("1,200 amps at 208 volts", 520),
+        ("100 amps at 12,470 volts", 2598),
+        ("3 MW", 5012),
+        ("750 kW", 1253),
+        ("2,500 kVA", 3007),
+        ("2.5 MVA", 3007),
+    ],
+)
+def test_a_service_stays_in_the_clients_own_words(web, said, amps):
+    """A client whose gear is all 208 volts was quoted to the utility as asking for 520 amps at 480."""
+    assert str(asked(said)) == said and round(asked(said).amps) == amps
+    here = {"lon": -117.74146, "lat": 34.02067, "kind": KIND, "wants": said}
+    page = web.get("/api/building", params=here).json()
+    full = said if "volts" in said or "amps" not in said else f"{said} at 480 volts"
+    assert page["wants"] == said and f"Your client asks for {full}" in page["answer"]["why"]
+    letters = {a["who"]: a["letter"] for a in page["call"]["ask"]}
+    assert f"They asked for a service of {full}." in letters["utility"]
+    assert page["service"]["need_amps"] == amps
+
+
+def test_a_building_on_the_clients_own_voltage_needs_no_other_number(web):
+    here = {"lon": -117.74146, "lat": 34.02067, "kind": KIND, "wants": "1,200 amps at 208 volts", "volts": 208}
+    page = web.get("/api/building", params=here).json()
+    assert page["answer"]["why"].endswith("asks for 1,200 amps at 208 volts.")
+    assert page["service"]["need_amps"] == 1200
+    short = web.get("/api/building", params={**here, "amps": 800}).json()
+    assert short["answer"]["why"].startswith(
+        "It has 800 amps at 208 volts. Your client asks for 1,200 amps at 208 volts."
+    )
+    assert "down to the 208 volts they use" in next(f["text"] for f in short["fixes"] if f["id"] == "service")
+
+
+def test_the_same_power_said_two_ways_is_not_mixed_up(engine):
+    """Answers are remembered, and 1,200 amps at 208 volts are exactly as much as 520 at 480."""
+    ways = [Asked(1200, volts=208), Asked(520)]
+    assert [engine.find(KIND, NEED, near=NEAR, wants=w)["wants"] for w in ways] == [str(w) for w in ways]

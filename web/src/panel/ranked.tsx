@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Asked, Client, Ranked, Roster, Start } from "../api";
-import { count, isAll, percent, spell, tight } from "../format";
+import { ampsAt, count, isAll, percent, spell, tight } from "../format";
 import { BookMaker, type Leaf, type OnBook } from "./book";
 import { By, holds, Kinds, landlord, Letters, Reach, robots, Sqft, Wants } from "./parts";
 
@@ -335,7 +335,7 @@ const leafOf = (r: Answered, client: Client): Leaf => ({
   row: r,
 });
 
-function Row({ row: r, wants }: { row: Answered; wants: number | null }) {
+function Row({ row: r, wants }: { row: Answered; wants: string | null }) {
   const { service: s, building: b } = r;
   return (
     <>
@@ -359,12 +359,12 @@ function Row({ row: r, wants }: { row: Answered; wants: number | null }) {
 }
 
 // What it has next to what the floor takes, and whether the number came from the list
-function power(r: Answered, wants: number | null) {
+function power(r: Answered, wants: string | null) {
   const { service: s } = r,
     whole = r.share_of ?? (s.main?.known ? s.main.amps : null),
     times = s.amps / Math.max(s.need_amps, 1),
     part = !!r.building.space;
-  const has = whole ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}` : holds(s);
+  const has = whole ? `An even share of its ${ampsAt(whole, s.volts, wants)} is ${amps(s.amps)}` : holds(s, wants);
   return runsAll(r) && times >= 1.05
     ? `${has}, ${times < 10 ? +times.toFixed(1) : Math.round(times)} times what ${wants ? "they ask for" : `${part ? "that" : "the whole floor"} takes`}.`
     : wants
@@ -380,7 +380,7 @@ const BRINGS = {
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing
-function told(answered: Answered[], { rows, left, guessed: names }: Roster, need: number | null, wants: number | null) {
+function told(answered: Answered[], { rows, left, guessed: names }: Roster, need: number | null, wants: string | null) {
   const roomy = answered.filter((r) => !r.small),
     small = answered.length - roomy.length,
     all = roomy.filter(runsAll).length,
@@ -393,7 +393,7 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster, need
   const out = [
     n === 1
       ? `Its own power runs ${percent(answered[0].service.share).toLowerCase()} of the floor.`
-      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} ${wants ? `${each(all, "has", "have")} the ${count(wants)} amps they ask for.` : `can run ${need ? `all ${count(need)} square feet` : "the whole floor"} on ${each(all, "its", "their")} own power.`}`,
+      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} ${wants ? `${each(all, "has", "have")} the ${wants} they ask for.` : `can run ${need ? `all ${count(need)} square feet` : "the whole floor"} on ${each(all, "its", "their")} own power.`}`,
   ];
   if (n > 1 && helped)
     out.push(`${said(helped)} ${all ? "more " : ""}could ${wants ? "do it " : ""}with roof solar and a battery.`);

@@ -24,7 +24,7 @@ import type {
   Spot,
   Start,
 } from "./api";
-import { carries, count, isAll, isDark } from "./format";
+import { ampsIn, carries, count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { bind, BookPages, draw, publish, type Book, type OnBook } from "./panel/book";
 import { BuildingReport } from "./panel/building";
@@ -48,7 +48,7 @@ import { Stage } from "./three/stage";
 // and brings back where it was left: how far down, which row, and the switches under the blueprint
 type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches } & (
   | { view: "start" | "land" }
-  | ({ view: "saved" } & Client)
+  | ({ view: "saved"; told?: Told } & Client)
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches; message?: Message } // `message` is what the need was read from
   | ({ view: "ranked"; text: string; roster: Roster | null } & Asked)
@@ -57,7 +57,7 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "building"; fit: Fit; site: Site; told?: Told; read?: Read | null } // `read` is what a listing says of its amps
 );
 type At = { lon: number; lat: number };
-type Told = Partial<Pick<Client, "by" | "wants">>; // what someone set on a building's page about their client
+type Told = Partial<Pick<Client, "by" | "wants">>; // what someone set about their client on a page they go back from
 type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
 
@@ -103,7 +103,7 @@ export function App() {
   const [ask, setAsk] = useState<Ask>({ kind: "cells", sqft: 2_000_000, mw: null, where: null });
   const [kind, setKind] = useState("robotics"); // the automation, for every building
   const [by, setBy] = useState<string | null>(null); // and the month it has to be running, once someone gives one
-  const [wants, setWants] = useState<number | null>(null); // and the amps the client asked for
+  const [wants, setWants] = useState<string | null>(null); // and the service the client asked for
   const [heard, setHeard] = useState<Heard | null>(null); // amps in a listing whose building isn't found yet
   const [floor, setFloor] = useState(USUAL_FLOOR); // square feet a client wants to automate
   const [sky, setSky] = useState<Skyline | null>(null);
@@ -416,7 +416,8 @@ export function App() {
   // The saved ones side by side, with other automation or another month
   const line = (change: Partial<Client>) => {
     if (page.view !== "saved") return;
-    const next = { ...page, ...change };
+    const { kind: _, ...told } = change;
+    const next = { ...page, ...change, told: { ...page.told, ...told } };
     setKind(next.kind);
     setBy(next.by);
     setWants(next.wants);
@@ -424,7 +425,8 @@ export function App() {
   };
   const back = () => (page.from ? history.back() : show({ view: "start" }));
   // The map keeps one set of handlers for good, so it always calls the newest of these
-  // A month or a service someone sets on a building is their client's, so the list they go back to takes it on
+  // A month or a service someone sets on a building or the saved ones is their client's, so the list they go back to
+  // takes it on
   const carry = useRef<Told | null>(null);
   useEffect(() => {
     const said = carry.current;
@@ -440,7 +442,7 @@ export function App() {
   const plotFor = ({ kind: runs, wants, where, sqft }: Message): Ask => ({
     kind: runs ?? kind,
     sqft: Math.min(Math.max(sqft ?? ask.sqft, facts!.min_sqft), facts!.max_sqft),
-    mw: wants ? Math.round(carries(wants) * 10) / 10 : null,
+    mw: wants ? Math.round(carries(ampsIn(wants)) * 10) / 10 : null,
     where,
   });
   const act = useRef({
@@ -480,7 +482,7 @@ export function App() {
     const moved = () => {
       const seen = trail.current.get(history.state),
         was = here.current;
-      if (was.view === "building" && was.told && was.from === seen?.view) {
+      if ((was.view === "building" || was.view === "saved") && was.told && was.from === seen?.view) {
         carry.current = was.told;
         was.told = undefined;
       }

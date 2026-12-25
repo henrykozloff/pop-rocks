@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Asked, Compared, Fit, Fix, Site, Start } from "../api";
-import { count, isAll, miles, percent, spell, tight } from "../format";
+import { ampsAt, askedOf, count, inFull, isAll, miles, percent, spell, tight } from "../format";
 import type { Mark } from "../three/map";
 import type { Stage } from "../three/stage";
 import { MADE, MAP, unsure } from "./building";
@@ -223,10 +223,7 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
     plant = facts.plants.find((p) => p.id === asked.kind)!,
     guessed = leaves.filter((l) => l.row.service.by === "size").length,
     part = leaves.some((l) => l.row.building.space);
-  const seeks = [
-    asked.need && `${count(asked.need)} square feet`,
-    asked.wants && `${count(asked.wants)} amps at 480 volts`,
-  ]
+  const seeks = [asked.need && `${count(asked.need)} square feet`, asked.wants && inFull(asked.wants)]
     .filter(Boolean)
     .join(" and ");
   // Several suites can be in one building
@@ -278,7 +275,7 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
                   {row.listed && <small>{count(row.listed)} in the listing</small>}
                 </td>
                 <td>
-                  {count(row.service.amps)} amps
+                  {tight(ampsAt(row.service.amps, row.service.volts, asked.wants))}
                   <small>{from(row)}</small>
                 </td>
                 <td>
@@ -298,7 +295,7 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
             The percentage is how much of the {part ? "space in the table its" : "floor a building's own"} electrical
             service could run as {plant.one}
             {n > 1 && !asked.by && ", and the easiest one comes first"}.{" "}
-            {asked.wants && `All of it takes the ${count(asked.wants)} amps you asked for. `}
+            {asked.wants && `All of it takes the ${asked.wants} you asked for. `}
             {asked.by &&
               `The column for ${spell(asked.by)} counts on a bigger service where there is time to get one, ${n > 1 ? "and the list goes by that column" : "as its page tells"}. `}
             {n > 1 &&
@@ -329,10 +326,9 @@ function BuildingPage({ no, leaf: { name, row }, page: { site, picture } }: { no
     it = building.space ? "that space" : "the floor";
   const facts = [
     ["Electrical service", `${count(service.amps)} amps at ${count(service.volts)} volts`],
-    [
-      site.wants ? "You ask for" : building.space ? "That space takes" : "The whole floor takes",
-      `${count(service.need_amps)} amps`,
-    ],
+    site.wants
+      ? ["You ask for", askedOf(site.wants, service.need_amps, service.volts)]
+      : [building.space ? "That space takes" : "The whole floor takes", `${count(service.need_amps)} amps`],
     day && !isAll(day.own) && [`Running by ${spell(day.by)}`, percent(day.share)],
     short && outside && ["More from the grid", outside.label],
     short && outside && ["Which usually takes", outside.wait],
@@ -396,7 +392,7 @@ function BuildingPage({ no, leaf: { name, row }, page: { site, picture } }: { no
               <strong>
                 {f.what}. Then {percent(f.share).toLowerCase()} of {it} runs.
               </strong>{" "}
-              {tight(f.text)}
+              {tight(f.text.replace("what they ask for", "what you ask for"))}
               {took(f)}
             </p>
           ))}

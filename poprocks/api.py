@@ -40,7 +40,7 @@ Sqft = Annotated[int, Field(gt=0, le=10**9)]
 Amps = Annotated[float, Field(gt=0, le=400_000, allow_inf_nan=False)]
 Volts = Annotated[float, Field(ge=120, le=35_000, allow_inf_nan=False)]
 Space = Annotated[int, Field(ge=5000, le=plants.MAX_SQFT)]  # what a tenant would take of a building
-Wants = Annotated[float, Field(ge=50, le=400_000, allow_inf_nan=False)]  # the amps at 480 volts a client asked for
+Wants = Annotated[str | float, AfterValidator(service.asked)]  # the service a client asked for, like "3,000 amps"
 # The month it has to be running, like 2027-10, which goes on with the months until then
 Month = Annotated[str, Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$"), AfterValidator(waits.when)]
 Id = Annotated[int, Field(gt=0, lt=2**53)]  # what a browser can count to
@@ -203,6 +203,7 @@ OWNED = {
     "Parcel's county": "county",
 }
 ASKS = "Amps your client asks for, at 480 volts"
+asks = lambda answer: round(service.asked(answer["wants"]).amps)
 FROM = {
     "typed": "Your list",
     "share": "Even share of the amps in your list",
@@ -281,7 +282,7 @@ def roster_csv(found: dict) -> str:
         "Volts": lambda r, s: round(s["volts"]),
         "Where those amps come from": lambda r, s: whose(r, s),
         **(
-            {ASKS: lambda r, s: round(found["wants"])}
+            {ASKS: lambda r, s: asks(found)}
             if found["wants"]
             else {"Amps the whole floor takes": lambda r, s: s["need_amps"]}
         ),
@@ -373,8 +374,8 @@ def found_csv(found: dict) -> str:
     """The buildings for a client's need, the best first."""
     need, name = found["need"], plants.KINDS[found["kind"]]["name"]
     then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
-    asks = [round(found["wants"])] if found["wants"] else []
-    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *[ASKS] * len(asks)]]
+    want = [asks(found)] if found["wants"] else []
+    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *[ASKS] * len(want)]]
     for i, p in enumerate(found["picks"], 1):
         all_of_it = p["says"] in ("runs", "just")
         shown = {
@@ -392,7 +393,7 @@ def found_csv(found: dict) -> str:
         }
         day = [by_then(p["day"])] if p["day"] else []
         who = owned(p["owner"]).values()
-        out.append([*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"]), *asks])
+        out.append([*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"]), *want])
     return to_csv(out)
 
 
@@ -432,7 +433,7 @@ def numbers(r: dict, kind: str) -> dict:
         "Amps it has": round(s["amps"]),
         "Volts": round(s["volts"]),
         "Where those amps come from": "You typed them" if s["known"] else shared(s) or FROM[s["by"]],
-        **({ASKS: round(r["wants"])} if r["wants"] else {"Amps it takes": s["need_amps"]}),
+        **({ASKS: asks(r)} if r["wants"] else {"Amps it takes": s["need_amps"]}),
         "Can the grid bring more (estimated)": r["outside"]["label"] if more else "It has enough",
         "How long that usually takes": r["outside"]["wait"] if more else "",
         **({f"By {waits.spell(r['day']['by'])}": by_then(r["day"])} if r["day"] else {}),

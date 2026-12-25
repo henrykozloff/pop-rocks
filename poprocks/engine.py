@@ -40,6 +40,7 @@ from poprocks.names import STATES
 from poprocks.owners import Owners
 from poprocks.placing import SAME, Placing, core, halves, off
 from poprocks.records import Records
+from poprocks.service import Asked
 from poprocks.streets import Streets
 from poprocks.plants import (
     DEFAULT,
@@ -112,10 +113,10 @@ def plant(kind: str | None, sqft: int | None, mw: float | None) -> dict:
     }
 
 
-def to_ask(kind: str, sqft: float, air: np.ndarray, wants: float | None = None) -> float:
-    """The MW to ask the utility for: for the floor, or for the service of `wants` amps a client named, which has to
-    carry the hottest hour."""
-    return service.mw_of(wants) / energy.peak(kind, 1, air) if wants else ask_mw(kind, sqft)
+def to_ask(kind: str, sqft: float, air: np.ndarray, wants: Asked | None = None) -> float:
+    """The MW to ask the utility for: for the floor, or for the service a client `wants`, which has to carry the hottest
+    hour."""
+    return wants.mw / energy.peak(kind, 1, air) if wants else ask_mw(kind, sqft)
 
 
 def as_hit(owner: dict) -> dict:
@@ -328,7 +329,8 @@ class Engine:
         if need := needs.read(text, self.places):
             if need["abroad"]:
                 raise NotCovered("Pop Rocks covers the lower 48 states, so it has nothing there.")
-            return {**nothing, "by": "need", "need": need}
+            wants = need["wants"] and str(need["wants"])
+            return {**nothing, "by": "need", "need": {**need, "wants": wants}}
         if not roster.is_one(text, self._known):
             return {**nothing, "by": "list"}
         text = roster.tidy(text)
@@ -496,14 +498,14 @@ class Engine:
         return energy.shares(kind, self.buildings.sqft, c["cell"], c["air"], c["cap"])
 
     def _running(
-        self, kind: str, ids: np.ndarray, need: int | None = None, wants: float | None = None
+        self, kind: str, ids: np.ndarray, need: int | None = None, wants: Asked | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
         """The share of its floor that each of these likely runs, and how much of its service that takes. A client who
         needs only a part of a bigger building gets an even share of its service. `wants` is the service they asked
         for, whatever the size of the building."""
         c, whole = self._cells, self.buildings.sqft[ids]
         size = np.where(whole > ROOMY * need, need, whole) if need else whole
-        lent = c["cell"][ids], c["air"], c["cap"][ids] * size / whole, wants and service.mw_of(wants)
+        lent = c["cell"][ids], c["air"], c["cap"][ids] * size / whole, wants and wants.mw
         return energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
 
     @lru_cache(maxsize=64)
@@ -514,17 +516,17 @@ class Engine:
         states: tuple[str, ...] | None = None,
         near: tuple[float, float] | None = None,
         by: tuple[str, float] | None = None,
-        wants: float | None = None,
+        wants: Asked | None = None,
     ) -> dict:
         """Buildings for a client who wants to automate `need` square feet somewhere, by a month if they gave one, and on
-        `wants` amps at 480 volts if they named the service."""
+        the service they `wants` if they named it."""
         if kind not in KINDS:
             raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
         b, c = self.buildings, self._cells
         ids = shortlist.inside(b, states, near, FIND_MI)
         share, strain = self._running(kind, ids, need, wants)
         hot = energy.hardest(kind, c["air"])[c["cell"][ids if len(ids) else slice(None)]]
-        carries = service.mw_of(wants) if wants else run_watts(kind, need) * need / 1e6 * hot
+        carries = wants.mw if wants else run_watts(kind, need) * need / 1e6 * hot
         mw = np.broadcast_to(carries, hot.shape) if wants else carries / hot * MARGIN
         found = shortlist.pick(
             b,
@@ -538,7 +540,7 @@ class Engine:
             np.broadcast_to(carries, hot.shape)[: len(ids)],
             self.atlas.grid_facts,
             wide=not near,
-            wants=wants and service.mw_of(wants),
+            wants=wants and wants.mw,
         )
         picks, days = found["picks"], {}
         if by:
@@ -553,8 +555,8 @@ class Engine:
             "kind": kind,
             "by": by and by[0],
             "need": need,
-            "wants": wants,
-            "takes": wants or float(service.amps_for(np.median(carries))),
+            "wants": wants and str(wants),
+            "takes": wants.amps if wants else float(service.amps_for(np.median(carries))),
             "mw": float(np.median(mw)),
             "checked": len(ids),
             **{k: found[k] for k in ("fit", "does", "filed", "just", "lease", "poor")},
@@ -588,7 +590,7 @@ class Engine:
             "by": (record or {"by": "size"})["by"],
         }
 
-    def _split(self, kind: str, need: int, by: int, wants: float | None = None) -> dict | None:
+    def _split(self, kind: str, need: int, by: int, wants: Asked | None = None) -> dict | None:
         """When no single building is likely to run it all: how many smaller ones would, each on its own service."""
         c = self._cells
         for n in range(2, 9):
@@ -598,12 +600,9 @@ class Engine:
             size, cap = np.array([each]), service.mw_of(1) * service.usual_all(np.array([each]))
             if wants:  # they asked for a service, and a guess that only just matches it isn't one
                 cap = cap * shortlist.SNUG
-            part = wants and wants / n
-            if (
-                energy.shares(kind, size, c["cell"][[by]], c["air"], cap, part and service.mw_of(part))[0]
-                >= service.ALL
-            ):
-                return {"count": n, "sqft": round(each / 1000) * 1000, "wants": part and round(part)}
+            part = wants and wants.part(n)
+            if energy.shares(kind, size, c["cell"][[by]], c["air"], cap, part and part.mw)[0] >= service.ALL:
+                return {"count": n, "sqft": round(each / 1000) * 1000, "wants": part and str(part)}
         return None
 
     @cached_property
@@ -672,7 +671,7 @@ class Engine:
         self, row, kind, mw=None, amps=None, volts=service.VOLTS, space=None, main=None, wants=None, grown=False
     ) -> dict:
         """The power side of a building, without its drawing: what it has, what the floor takes and how far that goes.
-        `wants` is the service the client asked for, in amps at 480 volts. `grown` works out the bigger service too,
+        `wants` is the service the client asked for. `grown` works out the bigger service too,
         which only a building's own page shows."""
         lon, lat, sqft = row["lon"], row["lat"], space or row["sqft"]
         facts = self._facts(lon, lat, row["city"])
@@ -682,8 +681,8 @@ class Engine:
         ask = lambda k: to_ask(k, sqft, air, wants if k == kind else None)
         load, named = mw or ask(kind), bool(wants)
         # What a client named is what to ask for. Anybody else gets some room on top of what the floor takes
-        want = {"kind": kind, "sqft": sqft, "mw": service.mw_of(wants) if named else load, "own_mw": bool(mw)}
-        want["wants"] = wants
+        want = {"kind": kind, "sqft": sqft, "mw": wants.mw if named else load, "own_mw": bool(mw)}
+        want["wants"] = wants and str(wants)
         whole, record = self._service(row, volts)
         whole, record = main or whole, None if main else record
         usual = whole * sqft / row["sqft"]  # a tenant gets an even share
@@ -724,7 +723,7 @@ class Engine:
         volts: float,
         space: int | None,
         main: float | None,
-        wants: float | None,
+        wants: Asked | None,
         by: tuple[str, float] | None,
         suite: str,
     ) -> dict:
@@ -836,8 +835,8 @@ class Engine:
             """The share of its floor that would run on what is usual for its size."""
             sun, air, *_ = self.climate.at(r["lon"], r["lat"], self.atlas.county(r["lon"], r["lat"], close=True))
             cap = service.mw_of(self._service(r)[0])
-            ask = mw * r["sqft"] / sqft if want["own_mw"] else to_ask(kind, r["sqft"], air, want["wants"])
-            return energy.running(kind, r["sqft"], sun, air, ask, cap, named=bool(want["wants"]))
+            ask = mw * r["sqft"] / sqft if want["own_mw"] else to_ask(kind, r["sqft"], air, wants)
+            return energy.running(kind, r["sqft"], sun, air, ask, cap, named=bool(wants))
 
         # A line with more room is no help in a building that would run less floor to begin with
         picks = []
@@ -877,7 +876,7 @@ class Engine:
             float(volts or service.VOLTS),
             part,
             main and part and float(main),
-            wants and float(wants),
+            wants,
         )
 
     def building(
@@ -902,7 +901,7 @@ class Engine:
         return self._building(row["id"], *typed, by, suite or "")
 
     def compare(
-        self, saved: list[dict], kind: str, by: tuple[str, float] | None = None, wants: float | None = None
+        self, saved: list[dict], kind: str, by: tuple[str, float] | None = None, wants: Asked | None = None
     ) -> list[dict]:
         """Every saved building under the same automation, the easiest to power first. The same space saved twice shows
         once, with the service someone typed in over the guess. One a newer map has lost comes last, as `gone`."""
@@ -926,7 +925,7 @@ class Engine:
         """The numbers a list shows for one building, the same ones its own page has."""
         read = self._read(row, *self._typed(row, kind, None, amps, volts, space, main, wants))
         told = report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")), by, placed)
-        return {**told, "wants": wants}
+        return told
 
     def _tried(self, row: dict, kind: str, **fit) -> dict | None:
         """The same for one of many, with its owner. Whatever goes wrong with it goes to the log, and the others still
@@ -949,7 +948,7 @@ class Engine:
         kind: str,
         by: tuple[str, float] | None = None,
         need: int | None = None,
-        wants: float | None = None,
+        wants: Asked | None = None,
         most: int | None = SHOWN,
     ) -> dict:
         """Every building of one landlord, and how much each could run. The easiest `most` of them come with their
@@ -975,7 +974,7 @@ class Engine:
             "count": len(ids),
             "sqft": int(b.sqft[ids].sum()),
             "need": need,
-            "wants": wants,
+            "wants": wants and str(wants),
             "fit": len(fit),
             "runs": int((share >= service.ALL).sum()),
             "states": sorted(set(b.state[ids].tolist())),
@@ -987,7 +986,7 @@ class Engine:
         }
 
     def _held(
-        self, row: dict, kind: str, by: tuple[str, float] | None, need: int | None, wants: float | None
+        self, row: dict, kind: str, by: tuple[str, float] | None, need: int | None, wants: Asked | None
     ) -> dict | None:
         space = part_of(row, need)
         got = self._tried(row, kind, space=space, by=by, wants=wants)
@@ -1001,7 +1000,7 @@ class Engine:
         kind: str,
         by: tuple[str, float] | None = None,
         need: int | None = None,
-        wants: float | None = None,
+        wants: Asked | None = None,
         also: int | None = None,
     ) -> list[str]:
         """The letter to one landlord, about the buildings of theirs that are the easiest to power and the one the
@@ -1018,7 +1017,7 @@ class Engine:
         kind: str,
         by: tuple[str, float] | None = None,
         need: int | None = None,
-        wants: float | None = None,
+        wants: Asked | None = None,
     ) -> list[str]:
         """A letter to the landlord of each of these buildings, about all of theirs at once, for a client who wants
         `need` square feet or the space each row names. The ones without a company on file get none."""
@@ -1053,10 +1052,10 @@ class Engine:
         kind: str,
         by: tuple[str, float] | None = None,
         need: int | None = None,
-        wants: float | None = None,
+        wants: Asked | None = None,
     ) -> dict:
         """Every building in a list someone pasted, found on the map where it can be, and ranked for one kind of
-        automation, in `need` square feet of each and on `wants` amps when a client said how many. The list's own sizes
+        automation, in `need` square feet of each and on the service a client `wants` when they said. The list's own sizes
         and amps always win over a guess. Buildings that are too `small` for the client come after the others."""
         told, spots = roster.read(text, self._known), self._spots(text)
         rows = []
@@ -1090,7 +1089,7 @@ class Engine:
             "kind": kind,
             "by": by and by[0],
             "need": need,
-            "wants": wants,
+            "wants": wants and str(wants),
             "head": told["head"],
             "left": told["left"],
             "guessed": told["guessed"],

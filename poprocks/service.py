@@ -9,6 +9,8 @@ share of the floor is the answer.
 from __future__ import annotations
 
 import math
+import re
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -43,6 +45,55 @@ def mw_of(amps: float, volts: float = VOLTS) -> float:
 
 def amps_for(mw: float, volts: float = VOLTS) -> float:
     return mw / mw_of(1, volts)
+
+
+@dataclass(frozen=True)
+class Asked:
+    """The service a client asked for, the way they said it: so many "amps" at a voltage, or so many "MW" or "kVA"."""
+
+    n: float
+    unit: str = "amps"
+    volts: float = VOLTS
+
+    @property
+    def amps(self) -> float:
+        """The amps at 480 volts that bring the same power. A service is sold in kVA, and MW is what a plant takes all
+        day."""
+        if self.unit == "amps":
+            return self.n * self.volts / VOLTS
+        mega = self.n / (1000 if self.unit[0] == "k" else 1)
+        return mega * 1e6 / (VOLTS * math.sqrt(3)) if self.unit.endswith("VA") else amps_for(mega)
+
+    @property
+    def mw(self) -> float:
+        return mw_of(self.amps)
+
+    def part(self, n: int) -> Asked:
+        """What each of so many smaller buildings has to bring."""
+        return Asked(round(self.n / n, 0 if self.unit == "amps" else 2), self.unit, self.volts)
+
+    def __str__(self) -> str:
+        n = f"{self.n:,.0f}" if self.unit == "amps" else f"{self.n:,.2f}".rstrip("0").rstrip(".")
+        return f"{n} {self.unit}{'' if self.volts == VOLTS else f' at {self.volts:,.0f} volts'}"
+
+    @property
+    def full(self) -> str:
+        """The same for a letter, where 480 volts has to be said too."""
+        return f"{self} at {VOLTS} volts" if self.unit == "amps" and self.volts == VOLTS else str(self)
+
+
+ASKED = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:amps(?: at (\d[\d,]*) volts)?|(MW|kW|kVA|MVA))?")
+
+
+def asked(text: str) -> Asked:
+    """Reads those words back. Only a number is so many amps at 480 volts."""
+    if not (m := ASKED.fullmatch(str(text).strip())):
+        raise ValueError(f"{text} isn't a service, like 4,000 amps, 1,200 amps at 208 volts or 3 MW.")
+    n, volts = (float(v.replace(",", "")) if v else VOLTS for v in (m[1], m[2]))
+    got = Asked(n, m[3] or "amps", volts)
+    if not (120 <= volts <= 35_000 and 49.5 <= got.amps <= 400_000.5):
+        raise ValueError("Ask for 50 to 400,000 amps at 480 volts, or the same power another way.")
+    return got
 
 
 def usual_all(sqft: np.ndarray, factory: np.ndarray | bool = False) -> np.ndarray:

@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from poprocks import waits
 from poprocks.engine import Engine
 from poprocks.plants import KINDS
+from poprocks.service import asked
 
 # A number that never got filled in, a hole between two words, or "1 miles"
 WRONG = re.compile(
@@ -27,7 +28,12 @@ WRONG = re.compile(
     r"|\d{4,} (?:amps|sq)"
 )
 MONTHS = None, None, "2027-02", "2027-10", "2028-06", "2029-12"
-ASKED = None, None, 150, 1200, 4000, 30_000  # the amps a client names, when they name any
+# The service a client names, when they name one
+ASKED = (
+    None,
+    None,
+    *map(asked, ("150 amps", "1,200 amps at 208 volts", "4,000 amps", "3 MW", "2,500 kVA", "30,000 amps")),
+)
 
 
 def words(page, at: str = ""):

@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Client, Compared, Fit, Gone, Saved, Start } from "../api";
-import { count, isAll, miles, mw, percent, spell, tight } from "../format";
+import { askedOf, count, isAll, miles, mw, percent, spell, tight } from "../format";
 import { BookMaker, type OnBook } from "./book";
-import { By, Copy, holds, Kinds, landlord, Letters, Note, Reach, Wants } from "./parts";
+import { By, Copy, holds, Kinds, landlord, Letters, Note, part, Reach, Wants } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -231,7 +231,9 @@ const pairs = ({ service: s, building: b, outside, supply, owner, day, wants }: 
         `${percent(day.share)}${day.maybe > day.share + 0.005 ? `, or ${percent(day.maybe).toLowerCase()} at best` : ""}`,
       ],
     [s.main && !s.known ? IT.share : IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
-    [wants ? "They ask for" : b.space ? "That space takes" : "The whole floor takes", `${count(s.need_amps)} amps`],
+    wants
+      ? ["They ask for", askedOf(wants, s.need_amps, s.volts)]
+      : [b.space ? "That space takes" : "The whole floor takes", `${count(s.need_amps)} amps`],
     s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
     s.short_amps > 0 && ["Which usually takes", outside.wait],
@@ -241,16 +243,14 @@ const pairs = ({ service: s, building: b, outside, supply, owner, day, wants }: 
     supply && ["Substation", `${miles(supply.mi)} ${supply.way}`],
   ].filter(Boolean) as [string, string][];
 
-const has = ({ service: s }: Compared) =>
-  tight(
-    `${s.by === "size" && s.plant ? "Built as a factory. " : ""}${holds(s)}${s.volts === 480 ? "" : `, at ${count(s.volts)} volts`}`,
-  );
+const has = ({ service: s, wants }: Compared) =>
+  tight(`${s.by === "size" && s.plant ? "Built as a factory. " : ""}${holds(s, wants)}`);
 
 // How much of its amps the whole floor would take, which is what tells two buildings that both run it apart
 const rest = ({ service: s, outside, mw: need, wants }: Compared) => {
   if (s.short_amps > 0)
     return tight(
-      `${wants ? `They ask for ${count(wants)} amps, so` : "For the whole floor,"} ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
+      `${wants ? `They ask for ${wants}, so` : "For the whole floor,"} ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
   const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
   return tight(`${wants ? "They ask for" : "The whole floor takes about"} ${count(s.need_amps)} of them.${half}`);
@@ -287,7 +287,7 @@ function sheet(facts: Start, kind: string, found: Compared[]) {
       size(b).replaceAll("sq ft", "square feet"),
       `Its power can run: ${b.service.says} of the floor`.replace("All of", "all of").replace("None of", "none of") +
         (b.service.helped > b.service.share + 0.005
-          ? `, or ${percent(b.service.helped)} with roof solar and a battery`
+          ? `, or ${part(b.service.helped)} with roof solar and a battery`
           : ""),
       `${has(b)}. ${rest(b)}${b.day ? ` ${b.day.says} ${b.day.ask}`.trimEnd() : ""}`,
       stands(b),

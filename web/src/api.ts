@@ -215,7 +215,7 @@ export type Held = {
   count: number;
   sqft: number;
   need: number | null; // the square feet a client needs, when someone said
-  wants: number | null; // and the amps
+  wants: string | null; // and the service
   fit: number; // how many have room for that. `runs`, `rows` and `all` are only about those
   runs: number;
   states: string[];
@@ -235,7 +235,7 @@ export type Site = {
   sqft: number;
   mw: number;
   own_mw: boolean;
-  wants?: number | null; // the amps at 480 volts a client asked for, only for a building
+  wants?: string | null; // the service a client asked for, only for a building
   acres: number | null;
   needs_acres: number;
   score: number;
@@ -380,7 +380,7 @@ export type Message = {
   kind: string | null;
   sqft: number | null;
   most: number | null; // the bigger end of "150,000 to 200,000 square feet"
-  wants: number | null;
+  wants: string | null;
   by: string | null;
   where: Place | null;
   also: Place[];
@@ -400,7 +400,7 @@ export type Compared = {
   lat: number;
   sqft: number;
   mw: number;
-  wants: number | null; // the amps a client asked for
+  wants: string | null; // the service a client asked for
   building: NonNullable<Site["building"]>;
   utility: string | null;
   owner: Owned | null;
@@ -433,8 +433,9 @@ type Answered = Omit<Compared, "ids" | "suite"> & {
 };
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
-// What a client wants to run, the month it has to be running, and the service they asked for in amps at 480 volts
-export type Client = { kind: string; by: string | null; wants: number | null };
+// What a client wants to run, the month it has to be running, and the service they asked for the way they said it:
+// "4,000 amps", which are at 480 volts, "1,200 amps at 208 volts", "3 MW" or "2,500 kVA"
+export type Client = { kind: string; by: string | null; wants: string | null };
 // The same for every building of a list, in so many square feet of each
 export type Asked = Client & { need: number | null };
 // What someone wants to build and where. `mw` is only set when they typed their own number.
@@ -464,7 +465,8 @@ export type Match = {
   use: string;
   height: number | null; // meters to the roof
   factory: boolean; // built as one, so it likely has more power than a warehouse its size
-  amps: number; // what the client likely gets of its service
+  amps: number; // what the client likely gets of its service, and `main` is all of it
+  main: number;
   by: Service["by"];
   day: Day | null;
   level: Level;
@@ -487,7 +489,7 @@ export type Matches = {
   does: number;
   just: number; // of those, how many only just
   lease: number; // how many more would with more than an even share of the building's service
-  split: { count: number; sqft: number; wants: number | null } | null;
+  split: { count: number; sqft: number; wants: string | null } | null;
   picks: Match[];
 };
 export type Spot = { id?: number | null; lon?: number; lat?: number };

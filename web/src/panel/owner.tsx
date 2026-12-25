@@ -83,7 +83,7 @@ export function OwnerPage(p: Props) {
                 {isAll(r.service.share) ? <br /> : <Reach service={r.service} />}
                 {tight(
                   held.wants
-                    ? `${holds(r.service)}.`
+                    ? `${holds(r.service, held.wants)}.`
                     : `${holds(r.service)}. ${r.space ? "That" : "The whole floor"} takes ${count(r.service.need_amps)} amps.`,
                 )}
                 {r.day && !isAll(r.day.own) && ` ${tight(r.day.says)}`}
@@ -132,7 +132,7 @@ function told({ count: n, sqft, names, mail, mailed, states, runs, need, wants, 
     ? ` ${n === 1 ? "Its" : `${mailed > 0.98 ? "Their" : mailed > 0.5 ? "Most of their" : "Many of their"}`} tax bills go to ${mail}.`
     : "";
   const under = many ? ` They are under ${count(names.length)} names.` : "";
-  const them = wants && `the ${count(wants)} amps they ask for`;
+  const them = wants && `the ${wants} they ask for`;
   const could = !runs
     ? `none likely has ${them || "the power to run its whole floor"}`
     : them

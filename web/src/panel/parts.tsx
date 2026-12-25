@@ -1,15 +1,18 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { Fit, Owned as Behind, Owner, Row, Service, Site, Start } from "../api";
 import {
+  ampsAt,
+  ampsIn,
+  asService,
   carries,
   count,
+  inFull,
   isAll,
   MONTHS,
   money,
   mw,
   percent,
   quarters,
-  serviceFor,
   spell,
   tight,
   typed,
@@ -466,7 +469,7 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
         It runs at about {mw(energy.mw)} in its busy hours
         {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest ones`}.{" "}
         {site.wants
-          ? `The ${count(site.wants)} amps they ask for carry that.`
+          ? "The service they ask for carries that."
           : `Asking the utility for ${mw(site.mw)} leaves room for motors starting up.`}
         {!site.building && ` Over a whole year, quiet hours included, it averages about ${mw(energy.used_mwh / 8760)}.`}
       </p>
@@ -553,8 +556,8 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
 }
 
 // What it has, and how sure that is
-export function holds({ amps, known, main, by }: Service) {
-  const all = `${count(amps)} amps`;
+export function holds({ amps, volts, known, main, by }: Service, wants: string | null = null) {
+  const all = ampsAt(amps, volts, wants);
   if (known) return `Has ${all}`;
   if (main) return `Gets ${all} as an even share`;
   if (by === "permit") return `Has ${all} on a city permit`;
@@ -666,21 +669,19 @@ export function By({ by, onBy }: { by: string | null; onBy: (by: string | null) 
 }
 
 // One box for a number someone types, wherever it is asked. What it can't take stays in the box, with the reason under it
-// `read` finds the number in what they typed, and `onClear` is for a box that may stay empty
-type BoxProps = {
+// `read` finds the answer in what they typed, if there is one, and `onClear` is for a box that may stay empty
+type BoxProps<T> = {
   label: string;
-  value: number | null;
-  says?: (n: number) => string;
-  read?: (text: string) => number;
-  least: number;
-  most: number;
+  value: T | null;
+  says: (value: T) => string;
+  read: (text: string) => T | null;
   needs: string; // what to type instead
   more?: string; // what there is to say about the number
   long?: boolean; // room for words like "2,000 amps at 208 volts"
-  onSet: (n: number) => void;
+  onSet: (value: T) => void;
   onClear?: () => void;
 };
-function Box({ label, value, says = count, read = typed, least, most, needs, more, long, onSet, onClear }: BoxProps) {
+function Box<T>({ label, value, says, read, needs, more, long, onSet, onClear }: BoxProps<T>) {
   const now = value ? says(value) : "",
     id = useId();
   const [text, setText] = useState(now);
@@ -689,11 +690,11 @@ function Box({ label, value, says = count, read = typed, least, most, needs, mor
   const set = () => {
     if (onClear && !text.trim()) return (setWrong(false), value !== null && onClear());
     if (text === now) return setWrong(false);
-    const n = Math.round(read(text)),
-      ok = n >= least && n <= most;
-    setWrong(!ok);
-    if (ok) setText(says(n));
-    if (ok && n !== value) onSet(n);
+    const got = read(text);
+    setWrong(got === null);
+    if (got === null) return;
+    setText(says(got));
+    if (got !== value) onSet(got);
   };
   return (
     <div className={long ? "ask long" : "ask"}>
@@ -720,26 +721,34 @@ function Box({ label, value, says = count, read = typed, least, most, needs, mor
   );
 }
 
-type SqftProps = Pick<BoxProps, "label" | "least" | "most" | "onSet" | "onClear"> & { sqft: number | null };
-export function Sqft({ sqft, ...box }: SqftProps) {
-  const needs = `Type a number of square feet, from ${count(box.least)} to ${count(box.most)}.`;
-  return <Box {...box} value={sqft} needs={needs} />;
+type SqftProps = Pick<BoxProps<number>, "label" | "onSet" | "onClear"> & {
+  sqft: number | null;
+  least: number;
+  most: number;
+};
+export function Sqft({ sqft, least, most, ...box }: SqftProps) {
+  const read = (text: string) => {
+    const n = Math.round(typed(text));
+    return n >= least && n <= most ? n : null;
+  };
+  const needs = `Type a number of square feet, from ${count(least)} to ${count(most)}.`;
+  return <Box {...box} value={sqft} says={count} read={read} needs={needs} />;
 }
 
 // The service a client asks for. Without one, what the floor takes goes by the automation and its size
-type WantsProps = { wants: number | null; onWants: (wants: number | null) => void };
+type WantsProps = { wants: string | null; onWants: (wants: string | null) => void };
 export function Wants({ wants, onWants }: WantsProps) {
+  const amps = wants ? ampsIn(wants) : 0,
+    same = wants && (inFull(wants) === wants ? `the same as ${count(amps)} amps at 480 volts` : "at 480 volts");
   return (
     <Box
       long
       label="Power they ask for"
       value={wants}
-      says={(n) => `${count(n)} amps`}
-      read={serviceFor}
-      least={50}
-      most={400_000}
+      says={(words) => words}
+      read={asService}
       needs="Type amps, like 4,000 amps or 2,000 amps at 208 volts. MW and kVA work too."
-      more={wants ? tight(`That is at 480 volts, and carries ${mw(carries(wants))} around the clock.`) : undefined}
+      more={wants ? tight(`That is ${same}, and carries ${mw(carries(amps))} around the clock.`) : undefined}
       onSet={onWants}
       onClear={() => onWants(null)}
     />

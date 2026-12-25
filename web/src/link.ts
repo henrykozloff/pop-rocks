@@ -1,3 +1,4 @@
+import { asService } from "./format";
 import type { Ask, Asked, Client, Fit, Need, Place, Site, Spot } from "./api";
 
 // Every screen has its own address, so a reload or a copied link opens the same one.
@@ -6,7 +7,7 @@ import type { Ask, Asked, Client, Fit, Need, Place, Site, Spot } from "./api";
 // or ?ranked&kind=robotics&need=150000, for the list this computer remembers, and ?saved&kind=robotics for the saved ones
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
 // or ?owner=1204&kind=robotics&need=200000, for everything one owner has with room for that
-// Any of those last ones can have a month it must be running by and the amps a client asked for, as &by=2027-10&wants=4000
+// Any of those last ones can have a month it must be running by and the service a client asked for, as &by=2027-10&wants=4,000+amps
 
 type Target =
   | { view: "list" | "site"; ask: Ask; spot: Spot }
@@ -22,7 +23,9 @@ const split = (s: string) => s.split(",").map(Number) as [number, number];
 
 export function toBuilding({ lon, lat }: { lon: number; lat: number }, { kind, ...rest }: Fit) {
   const set = Object.entries(rest).filter(([, v]) => v);
-  return `./?building=${pair(lon, lat)}&kind=${kind}${set.map(([k, v]) => `&${k}=${encodeURIComponent(v!)}`).join("")}`;
+  return `./?building=${pair(lon, lat)}&kind=${kind}&${new URLSearchParams(set.map(([k, v]) => [k, String(v)]))}`
+    .replaceAll("%2C", ",")
+    .replace(/&$/, "");
 }
 
 export function toLink(view: string, ask?: Ask | Need, site?: Site) {
@@ -32,7 +35,7 @@ export function toLink(view: string, ask?: Ask | Need, site?: Site) {
     q.set("sqft", String(ask.sqft));
     if ("mw" in ask && ask.mw) q.set("mw", String(ask.mw));
     if ("by" in ask && ask.by) q.set("by", ask.by);
-    if ("wants" in ask && ask.wants) q.set("wants", String(ask.wants));
+    if ("wants" in ask && ask.wants) q.set("wants", ask.wants);
     if (ask.where) {
       q.set("in", ask.where.label);
       if (ask.where.states) q.set("states", ask.where.states.join(","));
@@ -49,7 +52,7 @@ export function fromLink(search: string): Target | null {
   const q = new URLSearchParams(search);
   if (q.has("land")) return { view: "land" };
   const by = q.get("by")?.match(/^20\d\d-(0[1-9]|1[0-2])$/)?.[0] ?? null;
-  const client = { kind: q.get("kind") ?? "robotics", by, wants: Number(q.get("wants")) || null };
+  const client = { kind: q.get("kind") ?? "robotics", by, wants: asService(q.get("wants") ?? "") };
   const runs = { ...client, need: Number(q.get("need")) || null };
   if (q.has("saved")) return { view: "saved", ...client };
   if (q.has("ranked")) return { view: "ranked", ...runs };

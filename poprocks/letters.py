@@ -65,16 +65,17 @@ def to_owner(b: dict, by: str | None) -> str:
     """On paper, since a parcel map has an address for the owner and never a phone number. `b` is one building: its
     `owner`, its `place` to go after the word building, as in "at 12 Elm Street", its `sqft`, the `suite` and the `floor`
     the client wants when someone said, the `plant` for it, the `amps` and `volts` that takes and what to `ask`. It says
-    if the client `wants` those amps by name, takes a `part` of it, if it needs `more` power and if its amps are
-    `known`."""
+    what the client `wants` when they named the service, if they take a `part` of it, if it needs `more` power and if its
+    amps are `known`."""
     owner, floor = b["owner"], b["floor"]
     named = owner and owner["name"]
     here = unspotted(b["place"])
     its = in_yours(b["suite"]) if b["suite"] else "a part of your building" if b["part"] else "your building"
     size = "" if floor else f" of about {b['sqft']:,} square feet"
     suits = f"{client(b, floor)} {its}{size} {here}{on_paper(owner, owner['to'] if named else '')} could suit them."
-    amps = f"{b['amps']:,} amps at {b['volts']:,.0f} volts"
-    takes = f"they need {amps}" if b["wants"] else "" if b["part"] else f"the whole floor would take about {amps}"
+    takes = "" if b["part"] else f"the whole floor would take about {b['amps']:,} amps at {b['volts']:,.0f} volts"
+    if b["wants"]:
+        takes = f"they need {b['wants']}"
     if named and owner["title"]:  # it holds the title, and somebody else runs the building
         lease = "so could you tell me which company has the lease, and who to ask there?"
         if inside := HELD.fullmatch(owner["name"]):
@@ -140,8 +141,8 @@ def to_landlord(to: dict, its: list[dict], by: str | None) -> str:
     low, high = min(b["amps"] for b in its), max(b["amps"] for b in its)
     takes = f"about {low:,} amps" if low == high else f"{low:,} to {high:,} amps"
     weather = "" if low == high else ", depending on the weather there"
-    if first["wants"] and len(volts) == 1:
-        takes = f" They need {low:,} amps at {volts.pop():,.0f} volts."
+    if first["wants"]:
+        takes = f" They need {first['wants']}."
     else:
         takes = f" That takes {takes} at {volts.pop():,.0f} volts{weather}." if floor and len(volts) == 1 else ""
     unread = any(not b["known"] and not b["part"] for b in its)

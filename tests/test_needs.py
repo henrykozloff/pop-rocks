@@ -552,7 +552,8 @@ ASKING = MESSAGES + MORE + ROUGH
 def test_a_client_is_understood(places, text, want):
     r = needs.read(text, places, TODAY)
     named = [p["label"] for p in (r["where"], *r["also"]) if p]
-    assert (r["kind"], r["sqft"], r["most"], r["wants"], r["by"], *named) == want
+    amps = r["wants"] and round(r["wants"].amps)
+    assert (r["kind"], r["sqft"], r["most"], amps, r["by"], *named) == want
 
 
 @pytest.mark.parametrize("text", OTHERS + NOT_ASKING)
@@ -589,7 +590,7 @@ def test_land_and_other_countries(places, engine):
 
 def test_the_engine_hands_it_on(engine):
     read = engine.read(LETTER)
-    assert read["by"] == "need" and read["need"]["wants"] == 4000 and read["buildings"] == []
+    assert read["by"] == "need" and read["need"]["wants"] == "4,000 amps" and read["buildings"] == []
 
 
 @pytest.mark.parametrize(
@@ -599,3 +600,20 @@ def test_the_engine_hands_it_on(engine):
 def test_a_market_is_a_place(places, said, town):
     first = places.search(said)[0]
     assert first["label"].startswith(town) and first["sub"].startswith("The middle of")
+
+
+@pytest.mark.parametrize(
+    "text,kind",
+    [
+        ("My client Birch Foods needs 120,000 - 150,000 sf of cold storage near Dallas, TX", "coldstore"),
+        ("Birch Electronics needs a 150,000 sf distribution warehouse with robots in Reno, NV", "warehouse"),
+        ("Birch Metals needs 150,000 sf for a robotic warehouse in Reno, NV", "warehouse"),
+        ("Birch Auto Parts needs a 150,000 sf automated warehouse in Reno, NV", "warehouse"),
+        ("Birch Foods needs 150,000 sf in Reno, NV", "food"),
+        ("Birch Foods needs a 150,000 sf building in Reno, NV for production and warehouse", "food"),
+        ("A food manufacturer needs 150,000 sf in Reno, NV", "food"),
+        ("Client: Acorn Cold Storage\nSize: 150,000 SF\nUse: food processing plant\nWhere: Reno, NV", "food"),
+    ],
+)
+def test_a_companys_name_only_counts_when_nothing_else_says_it(places, text, kind):
+    assert needs.read(text, places, TODAY)["kind"] == kind

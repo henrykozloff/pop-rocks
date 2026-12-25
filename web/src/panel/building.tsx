@@ -188,7 +188,9 @@ export function BuildingReport({
         <p>
           With the amps {building.space ? "that space" : "the whole floor"} would need for each.
           {site.wants &&
-            ` The ${count(site.wants)} amps your client asks for are for the one picked here, and the others go by an estimate.`}
+            tight(
+              ` The ${site.wants} your client asks for only count for the one picked here, and the others go by an estimate.`,
+            )}
         </p>
         <ul className="bars pickable">
           {site.others!.map((o) => (
@@ -245,7 +247,7 @@ export function BuildingReport({
               `https://www.google.com/maps/@${site.lat},${site.lon},900m/data=!3m1!1e3`,
               `${building.space ? `${count(building.space)} of its ` : ""}${count(building.sqft)} square feet, checked for ${site.kind_name.toLowerCase()}`,
               "",
-              ...(service.by === "typed" ? [] : [`An estimate. ${unsure(service)}`]),
+              ...(service.by === "typed" ? [] : [unsure(service)]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...(site.day ? [`${site.day.says} ${site.day.ask}`.trim()] : []),
               ...(!site.wants && robots(site.kind) ? [robots(site.kind)!] : []),

@@ -40,7 +40,8 @@ What each part of the engine decides:
   from being suggested. They stay on the map.
 - `comps.py`: the real listings closest in size, shown beside the guess.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
-  A client's own number (`wants`, in amps at 480 volts) takes the place of what the floor would take, on every page and file.
+  A client's own service (`wants`, a `service.Asked`) takes the place of what the floor would take, on every page and file.
+  It keeps the words they used, like "1,200 amps at 208 volts" or "3 MW", and `web/src/format.ts` reads and writes the same.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
   and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
 - `records.py`: what is on file about one building's own power, by its spot on the map: city permits that name the service,

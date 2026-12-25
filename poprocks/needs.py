@@ -8,10 +8,11 @@ import re
 from collections import Counter
 from datetime import date
 
-from poprocks import service
 from poprocks.listing import FEET, STREET, WORDS, messages, number
 from poprocks.plants import BUILDING_SHARE, SQFT_PER_ACRE
 from poprocks.places import KNOWN_TOWN, REGIONS, Places, abroad, closest, plain
+from poprocks.service import VOLTS as USUAL
+from poprocks.service import Asked
 
 N = r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?"
 TO = r"\s*(?:-|–|—|to|and|or)\s*(?:up to\s*)?"
@@ -217,8 +218,11 @@ def _both(m: re.Match, least: float, most: float) -> tuple[float, float] | None:
     return low, high if low <= high <= most else low
 
 
-def powers_in(text: str) -> list[tuple[bool, int, int]]:
-    """Every service it asks for, in amps at 480 volts, with whether it isn't the total, and where it stands."""
+UNITS = {"m": "MW", "k": "kW", "kva": "kVA", "mva": "MVA"}
+
+
+def powers_in(text: str) -> list[tuple[bool, int, Asked]]:
+    """Every service it asks for, with whether it isn't the total, and where it stands."""
     found = []
     for m in POWER.finditer(text):
         before, got = (
@@ -239,13 +243,11 @@ def powers_in(text: str) -> list[tuple[bool, int, int]]:
         times = got.get("times", "1").lower()
         n *= int(times) if times.isdigit() else WORDS[times]
         if unit[0] == "a":
-            amps = n * volts_near(text, m) / service.VOLTS
-        elif unit in ("kva", "mva"):
-            amps = n * (1e3 if unit == "kva" else 1e6) / (service.VOLTS * 3**0.5)  # it is what a service is sold as
+            asked = Asked(n, volts=volts_near(text, m))
         else:
-            amps = service.amps_for(n / (1e3 if unit[0] == "k" else 1))
-        if 100 <= amps <= 400_000:
-            found.append((not (TOTAL.match(text, m.end()) or IN_ALL.search(before)), m.start(), round(amps)))
+            asked = Asked(n, UNITS.get(unit, UNITS[unit[0]]))
+        if 100 <= asked.amps <= 400_000:
+            found.append((not (TOTAL.match(text, m.end()) or IN_ALL.search(before)), m.start(), asked))
     return found
 
 
@@ -267,7 +269,7 @@ def volts_near(text: str, m: re.Match) -> float:
         return float(kv[1]) * 1000
     if v := near(VOLTS):
         return float(re.sub(r"[,.]", "", v[1]))
-    return service.VOLTS
+    return USUAL
 
 
 # ---------- by when ----------
@@ -485,6 +487,27 @@ NOT_WORK = re.compile(
     r"\b(?:(?:near|close to|previous\w*|former\w*|ex|charg\w*|swap\w*)\b[ -]+(?:\w+[ -]+)?|(?:no|not)\b[ -]+(?:\w+[ -]+){0,2})\Z",
     re.I,
 )
+
+
+# "Birch Foods needs cold storage" is about cold storage
+COMPANY = re.compile(
+    r"(?m)(?:\b(?:[A-Z][\w&'’-]*,?[ \t]+){1,4}?(?:LLC|Inc|Co|Corp)?\.?[ \t]*(?=(?:needs|wants|seeks|requires|has|would|is|are)\b)"
+    r"|^\W*(?:Client|Tenant|Company|User)[ \t]*:[ \t]*(?:[A-Z][\w&'’.-]*,?[ \t]*){1,5}$)"
+)
+ROLE = re.compile(
+    r"\b(?:client|tenant|user|operator|manufacturer|maker|company|distributor|processor|producer|provider|3pl|plant)s?\W*\Z",
+    re.I,
+)
+MADE_THERE = re.compile(r"\b(?:produc\w+|manufactur\w+|process\w+|assembl\w+|plant|factory)\b", re.I)
+
+
+def kind_for(text: str) -> str | None:
+    """The automation they ask for. What a company is called only counts when nothing else says it."""
+    said = COMPANY.sub(lambda m: m[0] if ROLE.search(m[0]) else " ", text)
+    kind = kind_in(said)
+    if kind and (kind != "warehouse" or not MADE_THERE.search(said)):
+        return kind
+    return kind_in(text)
 
 
 def kind_in(text: str) -> str | None:
@@ -852,7 +875,7 @@ def read(text: str, places: Places, today: date | None = None) -> dict | None:
         if land:  # the plant that fits on that much of it
             acres = number(land["n"])
             size = (int(round(acres * SQFT_PER_ACRE * BUILDING_SHARE, -4)),) * 2
-        kind = kind_in(said)
+        kind = kind_for(said)
         if (
             (size or power or land)
             and (where or near or size and power)
@@ -965,7 +988,9 @@ def _a_building(said: str, wanted: re.Match | None) -> bool:
     if not (streets := _streets(said)):
         return False
     start, end = streets[0].end(), len(said)
-    if wanted and wanted.start() > start and "?" in said[start : wanted.start()]:  # "Does it have enough? They need ..."
+    if (
+        wanted and wanted.start() > start and "?" in said[start : wanted.start()]
+    ):  # "Does it have enough? They need ..."
         return True
     if wanted and wanted.start() > start and SIZE.search(said, wanted.end()):
         end = wanted.start()
@@ -1009,7 +1034,7 @@ def _short(said: str, places: Places) -> bool:
 def _another(powers: list, end: int, size: bool, where: list) -> bool:
     """Whether the amps of a building are in it too: "It has 1,200 amps. My client needs 3,000 amps". A message that names
     no place either and has two numbers of amps is most likely about a building someone knows."""
-    before, after = {p[2] for p in powers if p[1] < end}, {p[2] for p in powers if p[1] >= end}
+    before, after = ({round(p[2].amps) for p in powers if (p[1] < end) == b} for b in (True, False))
     if not where:
         return len(before | after) > 1
     return bool(before and after and before != after) and not (size and after)

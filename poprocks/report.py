@@ -414,16 +414,17 @@ def amps(a: float, has: float = 0) -> str:
 
 def takes(plan: dict, volts: float) -> float:
     """The amps of the service the whole floor needs, which is the client's own number when they named one."""
-    return plan["wants"] * service.VOLTS / volts if plan.get("wants") else service.amps_for(plan["need_mw"], volts)
+    return plan["wants"].amps * service.VOLTS / volts if plan.get("wants") else service.amps_for(plan["need_mw"], volts)
 
 
 def needs(plan: dict, volts: float, has: float = 0) -> str:
-    """The same in words. Only a number somebody gave is never "about" that many, and it is at 480 volts."""
-    at = f"about {amps(takes(plan, volts), has)}"
-    if not plan.get("wants"):
-        return at
-    asked = count_amps(plan["wants"])
-    return asked if volts == service.VOLTS else f"{asked} at {service.VOLTS} volts, which is {at} at {volts:,.0f} volts"
+    """The same in words. What a client asked for stays the way they said it, with the amps of this building's voltage
+    behind it when they said it another way."""
+    a = takes(plan, volts)
+    if not (asked := plan.get("wants")):
+        return f"about {amps(a, has)}"
+    same = asked.unit == "amps" and asked.volts == volts
+    return asked.full if same else f"{asked.full}, which is {count_amps(a)} at {volts:,.0f} volts"
 
 
 def asks(facts: dict, plan: dict, has: dict, mw: float) -> dict:
@@ -528,7 +529,7 @@ def building(
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
     at_volts = f" at {volts:,.0f} volts" if has["known"] or volts == service.VOLTS else ""
     if plan["wants"]:
-        why = f"{known} Your client asks for {need}{f' at {service.VOLTS} volts' if volts == service.VOLTS else ''}."
+        why = f"{known} Your client asks for {need}."
         if share >= service.ALL and has["amps"] < takes(plan, volts) - 0.5:
             why += " That is a few amps short, and close enough to count as all of it."
     else:
@@ -601,7 +602,7 @@ def building(
             *([] if zoning["known"] else [{"what": "Zoning", "text": zoning["text"]}]),
             *([] if flood["known"] else [{"what": "Flood risk", "text": flood["text"]}]),
         ],
-        "energy": plan,
+        "energy": {k: v for k, v in plan.items() if k != "wants"},
         "mix": mix.at(facts["lon"], facts["lat"]),
         **drawing,
         "sources": [
@@ -690,9 +691,9 @@ def for_letter(
         "plant": plant,
         "asks": asks,
         "ask": next(a["ask"] for a in asks if a["who"] == "landlord"),
-        "wants": bool(plan["wants"]),
-        "amps": round(plan["wants"] or about(takes(plan, has["volts"]), has["amps"])),
-        "volts": service.VOLTS if plan["wants"] else has["volts"],
+        "wants": plan["wants"] and plan["wants"].full,
+        "amps": round(about(takes(plan, has["volts"]), has["amps"])),
+        "volts": has["volts"],
         "part": part,
         "more": more,
         "known": has["known"],
@@ -705,8 +706,9 @@ def ring(facts: dict, has: dict, told: dict, by: tuple | None) -> dict:
     where, plant, day = letters.alone(told["place"]), told["plant"], by and by[0]
     if told["suite"]:
         where = f"{told['suite']}, {where}"
-    amps_ = f"{count_amps(told['amps'])} at {told['volts']:,.0f} volts"
-    takes_ = f". They asked for a service of {amps_}" if told["wants"] else f", which takes about {amps_}"
+    takes_ = f", which takes about {count_amps(told['amps'])} at {told['volts']:,.0f} volts"
+    if told["wants"]:
+        takes_ = f". They asked for a service of {told['wants']}"
     asks = next(a["ask"] for a in told["asks"] if a["who"] == "utility")
     sent = {
         "landlord": letters.to_owner(told, day),
@@ -785,7 +787,7 @@ def usually(has: dict, row: dict, volts: float) -> str:
     amps_ = count_amps
     whole = main["amps"] if main else has["amps"]
     if has["known"]:
-        return f"{'Your space' if main else 'It'} has {amps_(has['amps'])}."
+        return f"{'Your space' if main else 'It'} has {amps_(has['amps'])} at {volts:,.0f} volts."
     if main and main["known"]:
         told = f"The building has {amps_(whole)}"
     elif has["by"] == "permit":
@@ -1041,7 +1043,9 @@ def bigger(has: dict, plan: dict) -> str:
     close = (
         f"{what} is only {short}, so ask what trimming the plan would save first. " if gap < 0.1 * has["amps"] else ""
     )
-    return f"{close}Ask for {grown(mw, service.VOLTS)} at 480 volts, in place of the {now}."
+    low = named and named.volts < service.VOLTS
+    down = f" A transformer inside brings that down to the {named.volts:,.0f} volts they use." if low else ""
+    return f"{close}Ask for {grown(mw, service.VOLTS)} at 480 volts, in place of the {now}.{down}"
 
 
 FIRM = ("permit", "listing", "contract")  # the records that name a service
