@@ -344,7 +344,7 @@ def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
     out = [
         {
             "what": "Who owns it",
-            "text": "Pop Rocks doesn't track owners or listings. The county assessor's map shows the parcel and its owner.",
+            "text": "Pop Rocks knows the owners of big buildings, but not of open land, and nothing here says if it is for sale. The county assessor's map shows the parcel and its owner.",
         }
     ]
     if not zoning["known"]:
