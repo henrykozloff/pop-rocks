@@ -117,10 +117,22 @@ def size(cell: str, name: str = "") -> int | None:
     return round(most) if most >= 1000 else None
 
 
+# "3 curb cuts on 74th Street", "1 Drive Bay" and "5 tenants in place" are about the building, whatever is capitalized
+A_FEATURE = re.compile(
+    rf"(?:\d{{1,2}}|\d[\d,]*(?=\s+(?-i:[a-z])))\s+(?:(?:(?!{listing.WAY}\b)[\w-]+\s+){{1,4}}?(?:on|off|along|near|from|at|to|with)\s|(?:[\w-]+\s+){{1,4}}?in\s+place\b"
+    rf"|{listing.WAY}\s+(?:bays?|access|frontage|points?|doors?|entr\w+|exits?|signage|visibility|exposure|parking)\b"
+    r"|(?:truck|trailer)\s+courts?\b|(?:access|entry|exit)\s+(?:points?|doors?)\b|(?:curb|bridge)\s+(?:cuts?|cranes?)\b"
+    r"|(?:entrances|exits|tenants|lanes?|rooftop|vpd|points)\b)",
+    re.I,
+)
+
+
 def is_street(words: str, after: str = "") -> bool:
     """Whether a number and some words can be an address, given what comes after them: "2 drive" isn't before "ins"."""
     if YEAR.match(words) or re.match(r"\d+\s+sq\w*\.?$", words, re.I) and re.match(r"\s*f(?:ee|oo)?t\b", after, re.I):
         return False  # "2005 construction" and the end of "100,000 Square Feet"
+    if A_FEATURE.match(words + after):
+        return False
     return not NOT_ONE.match(words + after) or bool(NAMED.match(words))
 
 
@@ -1072,6 +1084,65 @@ NAME_THEN_NUMBER = re.compile(
 SHORTHAND = re.compile(r"(?<= [-–|] )(\d{2,4})k(?=[ \t]*(?:[-–|]|$))", re.M | re.I)  # "Lenexa KS - 120k - 1600a"
 
 
+# "2,000 amps, 480V" and nothing else
+JUST_AMPS = re.compile(r"\W*[\d,]{3,6}\s*(?:a|amps?)\b[\s\d/,vol–-]*(?:ph\w*)?\W*", re.I)
+
+
+def side_by_side(text: str) -> str:
+    """A table that came out of a PDF one column at a time: the addresses, then as many sizes, then as many amps. Turned
+    back into a line for each building when every column counts the same."""
+    runs = []
+    for line in filter(str.strip, text.splitlines()):
+        kind = "size" if is_size(line) else "amps" if JUST_AMPS.fullmatch(line) else "at" if lead(line) else ""
+        kind = kind or ("at" if street(line, True) and around(line) else "")
+        runs.append([kind, []]) if not runs or runs[-1][0] != kind else None
+        runs[-1][1].append(line.strip())
+    columns = {kind: lines for kind, lines in runs if kind}
+    count = len(columns.get("at", ()))
+    if count < 2 or len(columns) < 2 or len(columns) != sum(bool(kind) for kind, _ in runs):
+        return text
+    if any(len(lines) != count for lines in columns.values()) or runs[0][0] and runs[0][0] != "at":
+        return text
+    said = [line for kind, lines in runs if not kind for line in lines if not PLAIN_NAME.fullmatch(line)]
+    bare = lambda kind, c: (
+        c if kind != "size" or listing.IN_FEET.search(c) or listing.IN_METERS.search(c) else f"{c} SF"
+    )
+    rows = [", ".join(bare(kind, lines[i]) for kind, lines in columns.items()) for i in range(count)]
+    return "\n".join([*said, *rows])
+
+
+def suite_rows(text: str) -> str:
+    """A table of suites under the address of their building, with what each number is written behind it, so that every
+    row reads by itself: "Suite 100 - 44,000 SF - 800 amps"."""
+    out, at = [], None
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.split("\t")]
+        if (
+            len(cells) > 1
+            and any(p.search(cells[0]) for p in NAMES["suite"])
+            and not any(street(c, True) for c in cells)
+        ):
+            find = lambda *ways: next((i for i, c in enumerate(cells) if any(p.search(c) for p in ways)), None)
+            feet = next(
+                (i for i, c in enumerate(cells) if AREA.search(c) and not NOT_AREA.search(c) and not PRICE.search(c)),
+                None,
+            )
+            amps = find(*NAMES["amps"][:1])
+            at = (feet, amps) if feet is not None else None
+        elif (
+            at
+            and len(cells) > max(i or 0 for i in at)
+            and re.fullmatch(r"(?:(?:suite|unit)\s*)?#?[\w-]{1,6}", cells[0], re.I)
+        ):
+            named = cells[0] if re.match(r"suite|unit", cells[0], re.I) else f"Suite {cells[0]}"
+            amps = f" - {cells[at[1]]} amps" if at[1] is not None and re.fullmatch(r"[\d,]+", cells[at[1]]) else ""
+            line = f"{named} - {cells[at[0]]}{'' if listing.IN_FEET.search(cells[at[0]]) else ' SF'}{amps}"
+        elif line.strip():
+            at = None
+        out.append(line)
+    return "\n".join(out)
+
+
 def tidy(text: str) -> str:
     """Cells copied without the row that names them: a bare "200,000" between tabs is a size, unless the only other cell
     says what it is: "Amps", then "2,000". The same goes for "Building SF" with "121,000" behind it or on the next line."""
@@ -1083,6 +1154,7 @@ def tidy(text: str) -> str:
             return f"{cells[0].strip(' :')}: {cells[1].strip()}"
         return ", ".join(map(bare, line.split("\t")))
 
+    text = suite_rows(side_by_side(text))
     text = "\n".join(joined_up(line) if "\t" in line else line for line in text.splitlines())
     named = lambda m: AREA.search(m[1]) or re.search(r"\bamp", m[1], re.I)
     plainly = lambda m: f"{m[1]}: {m[2]}" if PLAIN_NAME.fullmatch(m[1]) and named(m) else m[0]

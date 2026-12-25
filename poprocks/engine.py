@@ -260,11 +260,18 @@ class Engine:
         own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
         if not roster.is_one(text):
             nothing = dict.fromkeys(("amps", "main", "volts", "space"))
-            return {**nothing, "quote": "", "by": "list", "buildings": []}
-        told = listing.read(roster.tidy(text))
-        size, places = told["sqft"], [self.placing.where(" ".join(after)) for after in told["after"]]
+            return {**nothing, "quote": "", "also": [], "by": "list", "buildings": []}
+        text = roster.tidy(text)
+        told = listing.read(text)
+        named = dict(zip(told["streets"], told["after"]))
+        # The rules of a list know a few more streets, like "550 Broadway"
+        for line in text.splitlines():
+            if (street := roster.lead(line)) and street not in named:
+                named[street] = f"{line.partition(street)[2]} {text.partition(line)[2][:60]}".split()[:7]
+        streets = sorted(named, key=" ".join(text.split()).find)[:8]
+        size, places = told["sqft"], [self.placing.where(" ".join(named[street])) for street in streets]
         sure, maybe = {}, {}
-        for first, street, place in zip([True, *[False] * 9], told["streets"], places):
+        for first, street, place in zip([True, *[False] * 9], streets, places):
             for r, how in self._listed(street, place, size, text):
                 # A listing can be for a part of a roof, but not for twice of one. The broker's office comes later on
                 fits = not size or size <= 2 * r["sqft"] and (first or r["sqft"] <= 2 * size)
@@ -282,9 +289,9 @@ class Engine:
         own = part and told["own"]
         whole = part and told["space"] and not own
         return {
-            **{k: told[k] for k in ("volts", "quote")},
+            **{k: told[k] for k in ("volts", "quote", "also")},
             "amps": own or (None if whole else told["amps"]),
-            "main": told["amps"] if whole else None,
+            "main": told["amps"] if whole or own and told["amps"] > own else None,
             "space": space if part else None,
             "by": "address" if sure else "maybe" if maybe else "size",
             "buildings": [as_place(r) for r in [*found, *near][:5]],
