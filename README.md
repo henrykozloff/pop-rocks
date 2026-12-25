@@ -30,15 +30,15 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Works back from a date.** Say which month the client has to be running, and every answer says what to count on by then, and the last month it still makes sense to ask the utility for more. Searches, pasted lists and the saved comparison all rank by it.
 - **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 4,348 show what their meter counted in a year. Each one names the record and links to where the city or state publishes them.
 - **Says what the power is made from.** Gas, solar, water or the atom: each report shows what the power plants in that part of the grid ran on over the newest full year EPA has added up, and the blueprint says it on the line coming in from the street.
-- **Checks its guess in front of you.** Beside its own guess, each building shows up to four real listings closest in size, with the amps they state and a link to each page.
+- **Checks its guess in front of you.** Beside its own guess, each building shows up to four real listings closest in size, with the amps they state and a link to each page, though brokers take pages down once a building is leased.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
 - **Finds buildings for a need.** Type a town or a state instead of an address, then how many square feet your client wants to automate. It lists the 24 best fits, each with its roof height, its use and whether it likely runs all of the need, only just would, or would if the lease promises more than an even share of the power. The map rings say the same. When no single building could do it, it says how many smaller ones would. The list downloads as a spreadsheet.
 - **Ranks a broker's own list.** Paste the buildings that are available, straight out of a spreadsheet or an email, or open the Excel file. Pop Rocks finds each one on the map, uses the sizes and amps the list gives, and puts the easiest to automate first. Suites get their share of the building's amps, or their own when the list gives them. Every row says how it was found, and one that isn't on the map still gets an answer from its size and its town. It downloads as a spreadsheet with your own columns, the answers beside them and the easiest building on top.
-- **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. The text never leaves your computer.
+- **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. An email about several buildings, or a flyer with several suites, opens as a ranked list, so each one keeps its own numbers. The text never leaves your computer.
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Goes to a client.** The report prints as a clean document with the blueprint on top, and the blueprint saves as a picture with the answer written on it, ready for an email or a slide.
 - **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. The whole comparison copies out as text for an email.
-- **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text. In 21 states the name comes from the state's own map of who serves where.
+- **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text. In 21 states, except for NV Energy's part of Nevada, the name comes from the state's own map of who serves where.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
 
 ## How it works
@@ -118,18 +118,18 @@ A ranked list is only as good as the buildings behind it, and a wrong match is w
 | --- | --- | --- | --- |
 | Address, town and state | 400 | 0 | 0 |
 | The same, with a size up to 10% off | 400 | 0 | 0 |
-| Only a ZIP code | 377 | 0 | 0 |
-| Only a state | 398 | 0 | 2 |
+| Only a ZIP code | 376 | 0 | 0 |
+| Only a state | 399 | 0 | 1 |
 | A suite's size and nothing else | 400 | 0 | 0 |
-| A typo in Street, Road or Drive | 331 | 0 | 25 |
-| No Street, Road or Drive | 367 | 0 | 13 |
-| No North, South, East or West | 121 | 0 | 8 |
-| House number off by 2 to 10 | 389 | 3 | 8 |
-| Not on the map at all | 0 | 29 | 371 |
+| A typo in Street, Road or Drive | 325 | 0 | 24 |
+| No Street, Road or Drive | 370 | 0 | 10 |
+| No North, South, East or West | 130 | 0 | 8 |
+| House number off by 2 to 10 | 388 | 4 | 8 |
+| Not on the map at all | 0 | 35 | 365 |
 
 Some rows of the table have fewer than 400, because not every address has a street type, a direction or a ZIP code to leave out. A row that can't be placed says so and is answered from its size and its town. A match by street and size is marked as something to check, because that is where the wrong ones are. The last line is the hardest case: the building isn't on the map at all, and one next door is about the same size.
 
-An email has to be cut into its buildings first. `python scripts/benchmark_paste.py` writes 1,000 emails out of real addresses, four to an email in ten different layouts, and 995 come back whole, each building with its own size and its own amps.
+An email has to be cut into its buildings first. `python scripts/benchmark_paste.py` writes 1,000 emails out of real addresses, four to an email in ten different layouts, and 991 come back whole, each building with its own size and its own amps.
 
 ## Does the land ranking hold up?
 
@@ -229,6 +229,8 @@ python scripts/build_records.py           # city permits and meters, writes data
 python scripts/build_mix.py               # what each part of the grid makes its power from, writes data/app/mix.json
 python scripts/build_map.py               # packs the map for three.js
 ```
+
+`fetch.py` only downloads. Each file in `data/app/` is then made by the script in the "Built by" column of the manifest. `build_utilities.py`, `build_service_areas.py` and `build_serving.py` run in that order, before `build_sites.py --again`.
 
 The site model is trained in `training/`: `build_training.py` measures the real sites, `train.py --all` benchmarks and exports, and `backtest.py` runs the blind test.
 

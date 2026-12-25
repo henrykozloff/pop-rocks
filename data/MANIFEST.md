@@ -14,7 +14,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | --- | --- |
 | `eia860m`, `eia860`, `eia861` | Downloaded. EIA-861 2025 is the newest year |
 | `lbnl` | Downloaded, 38,201 queue entries through 2025 |
-| `queues` | CAISO, ERCOT, MISO, NYISO and SPP downloaded. **PJM needs a free PJM Data Miner API key** (`PJM_API_KEY`). **ISO-NE timed out** (`irtt.iso-ne.com` did not answer) |
+| `queues` | CAISO, ERCOT, MISO, NYISO and SPP answered. Their files stay in data/raw on your own computer, since SPP and NYISO don't let anyone pass them on. The app uses Berkeley Lab's list instead. **PJM needs a free PJM Data Miner API key** (`PJM_API_KEY`). **ISO-NE timed out** (`irtt.iso-ne.com` did not answer) |
 | `hifld` | **Failed.** NASA's HIFLD server only answers over IPv6, and this network has no IPv6 route. Utility territories come from PNNL's copy instead (`territories`) |
 | `territories` | Downloaded from PNNL, 2,863 utility service territories |
 | `substations` | **Gone.** NOAA took the 2017 HIFLD substation file down (404), and on the second run NOAA's map service fallback answered "Token Required", so it is not public either. OpenStreetMap replaces it |
@@ -39,7 +39,7 @@ same day. The section below lists what came down, what failed and what needs a f
 
 | Layer | Source | Built by | App file | Coverage |
 | --- | --- | --- | --- | --- |
-| Transmission lines | HIFLD lines (state extracts from a public mirror) | earlier build | `lines.json` | Lower 48. Should move to the NASA copy once it is reachable. HIFLD doesn't say which lines carry direct current, so `poprocks/atlas.py` lists the six long ones by hand (Pacific Intertie, Intermountain, Neptune, Quebec to New England, CU and Square Butte). They are drawn, but never count as supply |
+| Transmission lines | HIFLD lines (state extracts from a public mirror, whose address wasn't written down at the time) | earlier build | `lines.json` | Lower 48. Should move to the NASA copy once it is reachable. HIFLD doesn't say which lines carry direct current, so `poprocks/atlas.py` lists the six long ones by hand (Pacific Intertie, Intermountain, Neptune, Quebec to New England, CU and Square Butte). They are drawn, but never count as supply |
 | Substations | OpenStreetMap, plus estimates from HIFLD line ends where OSM has none within a mile | `scripts/build_substations.py` | `substations.json` | Lower 48. Estimated ones are marked and only kept at 69 kV and up. One estimate in Sayreville, NJ had taken its 500 kV from the Neptune line and was set to 230 by hand. A retired 1,100 kV test yard in Lyons, OR has its voltage left out. 18 whose own name says retired, abandoned, former or future are left out |
 | Power plants | EIA-860M, October 2026 | `scripts/build_plants.py` | `plants.json` | 14,499 operating plants and 1,573 planned |
 | Spare capacity | SCE ICA (June 2026), Con Edison EV load map | `scripts/build_capacity.py` | `capacity.json` | SCE area, New York City and Westchester. 108,561 points on 4,086 circuits. 103 raw points that claimed more than 1,200 amps at their line's voltage are left out. Each point keeps its utility's EIA number, and only that utility's own customers are shown it. Everywhere else the app says it is not published |
@@ -57,13 +57,15 @@ same day. The section below lists what came down, what failed and what needs a f
 | Closest big city | Natural Earth 1:10m populated places (public domain), https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/ | `scripts/build_data.py` | `places.json` | US cities. The report and the site model measure to the closest one of 100,000 people and up, counted by metro area |
 | Towns and ZIP codes | GeoNames (CC BY 4.0), checked against the Census Bureau's 2024 gazetteer | `scripts/build_towns.mjs`, then `scripts/check_towns.py` | `towns.json` (0.6 MB), `zips.json` (1.4 MB) | 16,156 towns of 1,000 people or more and 40,532 ZIP codes in the lower 48. GeoNames had 142 of them twice, once in the wrong place, and ten more only in the wrong place, like Jackson and Voorhees in New Jersey. Mail-only ZIP codes without a real location are left out |
 | Townships | The Census Bureau's 2024 outlines of county subdivisions, with the buildings in `buildings.db` | `scripts/build_townships.py` | `townships.json` (0.3 MB) | 5,670 townships in 13 states, and towns in New York, New England and Wisconsin, that have a big building in them and no town of the same name within 10 miles. Each stands at the middle of its buildings. In the Carolinas and Arkansas townships are only lines on a map, so those are left out |
-| Site model | Factories (EPA FRS) | `training/build_training.py`, `training/train.py` | `factory_model.json` | National, tested by holding out one Census division at a time. The data center and warehouse models are kept in `training/models/` |
+| Site model | Factories (EPA FRS) | `training/build_training.py`, `training/train.py` | `factory_model.json` | National, tested by holding out one Census division at a time. The data center and warehouse models are kept in `training/models/` and aren't in the app. The data centers they learned from are Ringmast4r's [Global Data Center Map](https://github.com/Ringmast4r/Global-Data-Center-Map), 1,492 of them, free to use and pass on with credit wherever they are shown: "Data centers (c) Ringmast4r - Global-Data-Center-Map" |
 | Land grid | ESA WorldCover 2021, Terrain Tiles, Overture Maps | `scripts/build_land.py` | `land.npz` (9 MB) | Lower 48, half mile cells: share that is open, slope class, and whether it is protected |
 | National sites | The land grid, plus every grid layer above | `scripts/build_sites.py` | `../sites.db` (33 MB) | 9,000 sites in 48 states, each with the land cover and height of the 3.2 mile square around it |
 | Sun and air | NASA POWER hourly climatology, and its daily record for the dull days | `scripts/build_climate.py` | `climate.json` (2.5 MB) | Lower 48, one point every degree or so, 12 months by 24 hours |
 | Big buildings | Overture Maps buildings, addresses and land use | `scripts/build_buildings.py` | `../buildings.db` (40 MB) | Lower 48, 219,145 buildings of 50,000 square feet and up that could hold automation, 29.5 billion square feet. Schools, stores, offices, homes and the like are left out where the map marks them. Arenas, outlets, offices, hotels, jails, self storage and senior homes go by their names, and so do reservoirs, dams and water works. A name the map puts on two or more shops or hotels, and hardly ever on a warehouse, counts as a chain. Its buildings are left out unless they are marked as a warehouse or far bigger than its usual shop. Anything over 20 m tall and under 200,000 square feet that nothing marks as industrial is left out too. 44% have a known use. Where an address gives a county or township for the town, as all of New Jersey does, the ZIP code's post office town stands in. A building with no address borrows the town of the closest one that has it, up to 3 km off, and past that the post office's town for the closest ZIP code. Tried on 20,000 buildings whose town is known, the first is right 94% of the time and the second 75%. 69% have a street address, 76% a height. One with no address or name is called by the closest street, which leaves 2% with nothing. It is the ground each one covers, so upper floors aren't counted |
 | Streets | Overture Maps streets | `scripts/build_streets.py` | `streets.npz` (11 MB) | Lower 48, 574,140 named streets: freeways, main roads and through streets, with the smallest ones only beside a big building. For drawing only, no number comes from them |
-| County outlines | Census Bureau county outlines at 1:500,000, 2021, https://www2.census.gov/geo/tiger/GENZ2021/shp/cb_2021_us_county_500k.zip (shapefile, the last one with Connecticut's eight counties) | `scripts/build_counties.py` | `counties.json` (4.1 MB) | Lower 48, 3,108 counties. Against the full outlines, 9 of 222,674 buildings fall in the wrong state and 113 in the wrong county |
+| County outlines | Census Bureau county outlines at 1:500,000, 2021, https://www2.census.gov/geo/tiger/GENZ2021/shp/cb_2021_us_county_500k.zip (shapefile, the last one with Connecticut's eight counties) | `scripts/build_counties.py` | `counties.json` (4.1 MB) | Lower 48, 3,108 counties. Against the full outlines, 9 of 219,145 buildings fall in the wrong state and 114 in the wrong county |
+| State borders | Census Bureau, through the `us-atlas` package (public domain) | `scripts/build_data.py` | `states.json` | Lower 48 |
+| Built up areas | Natural Earth 1:10m urban areas (public domain), https://www.naturalearthdata.com | `scripts/build_data.py` | `urban.json` | Lower 48 |
 | Clock hours | OpenStreetMap time zone borders | `scripts/build_zones.py` | `zones.json` (0.1 MB) | 3,108 counties. A county split between two zones gets one of them |
 | Map drawing | The layers above, in an equal area projection | `scripts/build_map.py` | `map/` (3.5 MB) | Lower 48 |
 
@@ -113,7 +115,7 @@ The national outlines name the right utility for 85% of the buildings in these s
 | Kentucky | [Public Service Commission](https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506) | December 2026 | CC0, with credit asked for |
 | Maine | [Public Utilities Commission](https://www.maine.gov/mpuc/regulated-utilities/electricity/map/index) | 2020 | "Public Access" |
 | Massachusetts | [MassGIS](https://www.mass.gov/info-details/massgis-data-public-utility-service-providers) | October 2025 | "May be used by anyone for their purposes" |
-| Minnesota | [Geospatial Information Office](https://gisdata.mn.gov/id/dataset/util-eusa) | January 2026 | "The right to use it for any purpose" |
+| Minnesota | [Geospatial Information Office](https://www.arcgis.com/home/item.html?id=f1b545bcc02f42fcb9b9eada85c32494) | January 2026 | "The right to use it for any purpose" |
 | Mississippi | [Public Service Commission](https://mpsc-mississippi.opendata.arcgis.com/datasets/5a08ea9c3f6140479260f1f15e115bd1/explore?layer=4) | November 2026 | A disclaimer. Cancelled areas are left out |
 | Nebraska | [State GIS Shared Services](https://gis.ne.gov/portal/home/item.html?id=10bcb44a24714a84acf47bb2a853f96f) | 2020 | A disclaimer |
 | Nevada | [Division of Minerals](https://www.arcgis.com/home/item.html?id=2c5aab18f94547609dc35c2a2d63a0be) | July 2025 | None stated. NV Energy's part comes from the national outlines, which know its two companies apart |
@@ -136,6 +138,18 @@ Looked at and left out:
 - Delaware's stands on a test server that the state hasn't opened. Maryland's guesses by census tract.
 - Georgia, Florida, Oklahoma, Missouri, North Dakota, Wyoming and Louisiana only publish pictures. Montana's and New Mexico's only draw the co-ops, over the cities too.
 - The other states had none that turned up.
+
+Six business parks and old bases run an electric grid of their own, which none of the maps show. `poprocks/serving.py` keeps a
+box around each. The app names the park's utility as the most likely one, and the utility around it as the other to try.
+
+| Place | Who runs the grid | Said by |
+| --- | --- | --- |
+| Devens, Massachusetts | Devens Utilities | https://devenscommunity.com/business-services/utilities |
+| The Navy Yard, Philadelphia | PIDC, which owns the site | https://navyyard.org/?p=3472 |
+| Mare Island, Vallejo, California | Island Energy, a part of Pittsburg Power Company | [Its own safety plan, 2021](https://pitsbuca.prod.govaccess.org/home/showpublisheddocument/16810/638641621175870000) |
+| Brunswick Landing, Maine | Midcoast Regional Redevelopment Authority | [Its 2025 report to the legislature](https://lldc.mainelegislature.org/Open/Rpts/hc107_m23m35_2025.pdf) |
+| MidAmerica Industrial Park, Oklahoma | Grand River Dam Authority | [The park's own sheet](https://maip.com/images/docs/MAIP-One-page-Updated-Sept-26-002.pdf) |
+| GlobalFoundries, Essex Junction, Vermont | GF Power | Its January 2025 talk to the Vermont legislature |
 
 ## Land, sun and factory energy (added December 24, 2026)
 
@@ -167,7 +181,7 @@ All of these can be reached from the cloud without an account.
 | EIA Manufacturing Energy Consumption Survey: electricity by industry and end use (table 5.3) floor space (table 9.1) and total use (table 11.1) | https://www.eia.gov/consumption/manufacturing/data/2022/ | Tables, typed into `poprocks/plants.py` | 2022 | Public domain |
 | BlueOval SK in Glendale, Kentucky: 260 MW from the state utility commission's order, and two buildings of 4.1 and 4.4 million square feet from the Department of Energy's environmental assessment | https://psc.ky.gov/PSCSCF/2023%20cases/2023-00123/20231218_PSC_ORDER.pdf and https://www.energy.gov/sites/default/files/2023-03/2023_03_02_LPO-BlueOvalSK_EAv6.0_signed.pdf | PDFs, typed into `poprocks/plants.py` | 2023 | Public record |
 | Panasonic Energy in De Soto, Kansas: 200 to 250 MW from Evergy's testimony, as the Kansas City Star reported it, 4.7 million square feet from Panasonic | https://www.yahoo.com/news/panasonic-plant-require-much-power-103000534.html and https://energy.na.panasonic.com/news/powering-progress-panasonics-new-ev-battery-facility | Web pages, typed into `poprocks/plants.py` | 2023 and 2025 | Quoted |
-| AEP Ohio's 500 MW for two Intel fabs, mentioned beside the chip plant estimate | https://www.aol.com/intel-aep-ohio-deal-reveals-100203213.html | Web page | | Quoted |
+| AEP Ohio's 500 MW for two Intel fabs, mentioned beside the chip plant estimate | https://www.wosu.org/politics-government/2024-08-02/electric-build-up-for-intel-will-cost-95-million-all-of-aep-ohios-customers-could-be-on-the-hook | Web page | | Quoted |
 | Energy by step in a battery cell line (Yuan and others, 2017), as tabled by Liu and others, 2021 | https://pmc.ncbi.nlm.nih.gov/articles/PMC8050716 | Table, typed into `poprocks/plants.py` | 2017 and 2021 | Open access, quoted |
 | Berkeley Lab, Speed to Power: how long utility studies and line extensions take (page 5, note 9) | https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf | PDF | June 2026 | Quoted |
 
@@ -185,7 +199,7 @@ What real buildings draw, to hold the app's estimates against. Script: `meters`,
 | Seattle, building energy benchmarking | https://cos-data.seattle.gov/resource/teqw-tu6e.csv | CSV. 82 kept | The newest year each building filed, 2022 on | Public domain |
 | New York City, Local Law 84 | https://data.cityofnewyork.us/resource/5zyy-y8am.csv | CSV. 572 kept | 2022 to 2025 | None stated |
 | Denver, building energy benchmarking | `https://www.arcgis.com/sharing/rest/content/items/<id>/data`, the ids are in the script | Excel, one file a year. 349 kept | 2023 to 2025 | As is |
-| Philadelphia, building energy benchmarking | https://hub.arcgis.com/api/v3/datasets/236455b7f9e94603a1e2466d4e5b82e3_0/downloads/data | CSV. 126 kept | 2024 | As is |
+| Philadelphia, building energy benchmarking | https://hub.arcgis.com/api/v3/datasets/236455b7f9e94603a1e2466d4e5b82e3_0/downloads/data | CSV. 126 kept | 2024 | As is. The city "reserves all rights in the database" and asks users to hold it harmless |
 | Department of Energy, Industrial Training and Assessment Centers database | https://itac.university/storage/ITAC_Database.zip | Excel. Visits by engineers to factories and warehouses, no names. 6,441 kept, 5,493 with the peak they are billed for | 2010 on | None stated |
 | EIA, Commercial Buildings Energy Consumption Survey, one row a building | https://www.eia.gov/consumption/commercial/data/2018/xls/cbecs2018_final_public.csv, and the 1986 to 1995 files listed in the script | CSV and text. 1,045 warehouses kept, no places. 452 say what the year's highest peak was | 2018, 1995, 1992, 1989 and 1986 | Public domain |
 | 17 warehouses known to run on robots, cranes or shuttles, and what each one's meter says | Each row of `data/truth/robot_warehouses.csv` names the page about its robots and the one with its power | Typed by hand, with the exact words kept. Most of the meters are in California's file, and the rest are from New York City, Massachusetts, Tallahassee's bond report and a newspaper's records request in Washington | 2025, and 2022 for Staten Island | Quoted |
@@ -286,6 +300,10 @@ are called are in `scripts/permit_cities.json`. Only permits whose words name 60
 | [Las Vegas](https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/BuildingPermits_MapData/FeatureServer/0) | 1 |
 | [Pittsburgh](https://data.wprdc.org/dataset/pli-permits) | 2 |
 | [Cook County](https://datacatalog.cookcountyil.gov/d/6yjf-dfxs) | 6 |
+
+Philadelphia "reserves all rights in the database" on the page of its permits and asks users to hold it harmless, without saying
+whether they may pass the records on. Ask the city before selling anything made with them. Los Angeles files its permits
+under CC BY 4.0, though the link beside the credit goes to the noncommercial version.
 
 Kept in `data/clean/service_permits.csv`: 706 permits at 523 buildings, with the city's own words. Every permit found at one of
 our buildings was read twice, each time without seeing the other reading, and only stays where both say that it is the

@@ -1,8 +1,9 @@
 """Builds the training table for the Pop Rocks site model.
 
 Positives, three sets that train three separate models:
-- data centers: real sites from a public GitHub data center list, kept only where
-  the coordinates are exact (not a city center)
+- data centers: real sites, kept only where the coordinates are exact (not a city center).
+  Data centers (c) Ringmast4r - Global-Data-Center-Map, a credit that has to go wherever they are shown:
+  https://github.com/Ringmast4r/Global-Data-Center-Map
 - warehouses and depots: EPA Facility Registry sites with warehousing (NAICS 493) or
   trucking (NAICS 484) codes, the best free national list of real logistics sites
 - factories: EPA Facility Registry sites with manufacturing codes (NAICS 31 to 33)
