@@ -71,6 +71,7 @@ export async function draw(stage: Stage | null, book: Book, paper: HTMLElement, 
   const most = wide < LEAST ? left() : wide,
     tight = wide < LEAST && most >= LEAST,
     map = most < LEAST ? 335 : Math.min(most, 420); // a long table goes on over the page anyway
+  cover.classList.remove("tight");
   const leaves = [];
   let i = 0;
   for (const leaf of book.leaves) {
@@ -84,7 +85,7 @@ export async function draw(stage: Stage | null, book: Book, paper: HTMLElement, 
     } else leaves.push(leaf);
   }
   const marks = leaves.flatMap(({ at, row }, i): Mark[] =>
-    at ? [{ ...at, no: i + 1, level: levelOf(row.service.share), town: row.place.split(",")[0] }] : [],
+    at ? [{ ...at, no: i + 1, level: levelOf(row.service.share), place: row.place }] : [],
   );
   return { ...book, tight, leaves, map: stage.atlas(marks, 1200, Math.round((1200 * map) / WIDE)) };
 }
@@ -120,29 +121,38 @@ type MakerProps = {
   count: number; // the buildings in it
   paged: number; // how many of them are on the map, so they can have a page
   aside?: string; // what is left out
+  busy: boolean; // while a new answer is on its way
   onMake: (line: string, onPage: OnPage) => Promise<void>;
 };
-export function BookMaker({ count: all, paged, aside, onMake }: MakerProps) {
+export function BookMaker({ count: all, paged, aside, busy, onMake }: MakerProps) {
   const [line, setLine] = useState(() => localStorage.getItem(LINE) ?? "");
   const [says, setSays] = useState("");
   const [wrong, setWrong] = useState("");
+  const [pressed, setPressed] = useState(false);
   const id = useId();
   const here = useRef(true);
   useEffect(() => ((here.current = true), () => void (here.current = false)), []);
-  if (!paged) return null;
-  const make = async () => {
+  const start = () => {
     localStorage.setItem(LINE, line);
     setWrong("");
     setSays("Reading the buildings");
+    setPressed(true);
+  };
+  const make = async () => {
     const page = (says: string) => {
       if (!here.current) throw new Error("They went to another page");
       setSays(says);
     };
-    await onMake(line.trim(), page).catch((e) => setWrong((e as Error).message));
+    if (paged) await onMake(line.trim(), page).catch((e) => setWrong((e as Error).message));
     setSays("");
   };
+  // Somebody who types a new date and presses right away wants the book for that date, so it waits for the answer
+  useEffect(() => {
+    if (pressed && !busy) (setPressed(false), void make());
+  }, [pressed, busy]);
+  if (!paged) return null;
   return (
-    <form className="maker" onSubmit={(e) => (e.preventDefault(), says || make())}>
+    <form className="maker" onSubmit={(e) => (e.preventDefault(), says || start())}>
       <h2>A book for your client</h2>
       <p>
         One PDF with a map, {all === 1 ? "the numbers" : "this ranking"} and a page with the blueprint for{" "}

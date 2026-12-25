@@ -57,7 +57,7 @@ const FOV = 30;
 const fade = (v: number, from: number, to: number) => clamp((v - from) / (to - from));
 
 // A numbered spot on a picture of the map, in the colors the rings have on the page
-export type Mark = Point & { no: number; level: Ring["level"]; town: string };
+export type Mark = Point & { no: number; level: Ring["level"]; place: string }; // "Ontario, CA"
 const MARK = 12, // how wide one is, from its middle, in pixels
   TOWN = 40, // the least a picture shows, in km
   COAST = 2800, // and from here on it shows all of the country
@@ -116,6 +116,11 @@ const SITES_VERTEX = /* glsl */ `
   }
 `;
 
+type Label = { el: HTMLElement; state: string; x: number; z: number; w: number; pop: number; at: THREE.Vector3 };
+// How far a number is from a line of text, in pixels
+const gap = (s: { x: number; y: number }, from: number, to: number, y: number) =>
+  Math.hypot(s.x - clamp(s.x, from, to), Math.max(0, Math.abs(s.y - y) - 8)) - MARK;
+
 export class MapView {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000);
@@ -143,7 +148,7 @@ export class MapView {
   private markers: Pins;
   private names: Pins;
   private streets: StreetNames;
-  private labels: { el: HTMLElement; x: number; z: number; w: number; pop: number; at: THREE.Vector3 }[] = [];
+  private labels: Label[] = [];
   private info: Info | null = null;
   private stateLines = new Map<string, THREE.LineSegments>();
   private size = { w: 1, h: 1, left: 0 };
@@ -536,11 +541,10 @@ export class MapView {
   }
 
   private addNames(info: Info) {
-    const add = (text: string, cls: string, x: number, y: number, pop: number, w: number) => {
-      const el = Object.assign(document.createElement("span"), { className: cls, textContent: text });
-      this.labels.push({ el, x, z: -y, w, pop, at: new THREE.Vector3(x, 0, -y) });
-    };
-    for (const [name, , x, y, pop] of info.towns) add(name, "town", x, y, pop, name.length * 6 + 14);
+    for (const [name, state, x, y, pop] of info.towns) {
+      const el = Object.assign(document.createElement("span"), { className: "town", textContent: name });
+      this.labels.push({ el, state, x, z: -y, w: name.length * 6 + 14, pop, at: new THREE.Vector3(x, 0, -y) });
+    }
   }
 
   // How many people a town needs for its name to be on the map, which is fewer the closer the view is
@@ -983,57 +987,78 @@ export class MapView {
     pen.textAlign = "start";
   }
 
-  // The towns the marks are in come first, then the big ones around them, each where there is room beside its dot
+  // The towns the marks are in come first, beside their dot or at the edge of their numbers, and then the big ones around
+  // them. A name never stands beside a number from another town, which would read as the town of that one
   private nameTowns(
     pen: CanvasRenderingContext2D,
     at: (x: number, z: number) => { x: number; y: number },
     spots: (Mark & { on: { x: number; y: number }; x: number; y: number })[],
   ) {
     const { w, h } = this.size,
-      text = (l: (typeof this.labels)[number]) => l.el.textContent!;
-    const theirs = spots.map(({ town, lon, lat, on }) => {
-      const here = project(lon, lat);
-      const known = this.labels.find((l) => text(l) === town && Math.hypot(l.x - here.x, l.z + here.y) < 40);
-      return known ? { name: town, ...at(known.x, known.z), dot: true } : { name: town, ...on, dot: false };
-    });
-    const big = this.labels.filter((l) => l.pop >= this.least());
-    const all = [...theirs, ...big.map((l) => ({ name: text(l), ...at(l.at.x, l.at.z), dot: true }))];
-    const boxes = spots.map((s) => [s.x - MARK - 3, s.y - MARK - 3, s.x + MARK + 3, s.y + MARK + 3]),
-      named = new Set<string>();
+      text = (l: Label) => l.el.textContent!;
+    type Town = { name: string; state: string; x: number; y: number; dot: boolean; own: { x: number; y: number }[] };
+    const towns = new Map<string, Town>();
+    for (const s of spots) {
+      const [name, state] = s.place.split(", "),
+        here = project(s.lon, s.lat);
+      if (!state) continue;
+      const known = this.labels.find((l) => text(l) === name && Math.hypot(l.x - here.x, l.z + here.y) < 40);
+      const town = towns.get(s.place) ?? {
+        ...{ name, state, own: [], dot: !!known },
+        ...(known ? at(known.x, known.z) : s.on),
+      };
+      town.own.push(s);
+      towns.set(s.place, town);
+    }
+    // A big one whose dot is under somebody's number would only get in the way
+    const least = this.least();
+    const big = this.labels
+      .filter((l) => l.pop >= least && !towns.has(`${text(l)}, ${l.state}`))
+      .map((l): Town => ({ name: text(l), state: l.state, ...at(l.at.x, l.at.z), dot: true, own: [] }))
+      .filter(({ x, y }) => x > 0 && x < w && y > 0 && y < h && !spots.some((s) => gap(s, x, x, y) < 8));
+    const theirs = [...towns.values()],
+      all = [...theirs, ...big];
+    const boxes = spots.map((s) => [s.x - MARK - 3, s.y - MARK - 3, s.x + MARK + 3, s.y + MARK + 3]);
+    for (const { x, y, dot } of theirs) if (dot) boxes.push([x - 3, y - 3, x + 3, y + 3]);
     pen.lineJoin = "round";
     pen.textBaseline = "middle";
     pen.font = "500 13px 'Geist Variable', sans-serif";
-    for (const { name, x, y, dot } of all) {
-      if (named.size >= 24) break;
-      if (!name || named.has(name) || x < 0 || x > w || y < 0 || y > h) continue;
-      const long = pen.measureText(name).width;
-      // To the right of its dot, or the left, above or below, and then the same a little farther out
-      const spot = [7, MARK + 7]
-        .flatMap((off) => [
-          [x + off, y],
-          [x - off - long, y],
-          [x - long / 2, y - off - 7],
-          [x - long / 2, y + off + 7],
-        ])
-        .find(
-          ([a, b]) =>
-            a > 6 &&
-            a + long < w - 6 &&
-            b > 12 &&
-            b < h - 12 &&
-            !boxes.some(([l, t, r, u]) => a < r && a + long > l && b - 8 < u && b + 8 > t),
+    let named = 0;
+    for (const { name, state, x, y, dot, own } of all) {
+      if (!own.length && named >= 24) break;
+      const words = all.some((t) => t.name === name && t.state !== state) ? `${name}, ${state}` : name,
+        long = pen.measureText(words).width;
+      // To the right of a dot or a number, or the left, above or below
+      const around = (x: number, y: number, off: number) => [
+        { a: x + off, b: y },
+        { a: x - off - long, b: y },
+        { a: x - long / 2, b: y - off - 7 },
+        { a: x - long / 2, b: y + off + 7 },
+      ];
+      const away = ({ a, b }: { a: number; b: number }) => gap({ x, y }, a, a + long, b);
+      const edge = own.flatMap((s) => around(s.x, s.y, MARK + 5)).sort((p, q) => away(p) - away(q));
+      const spot = [...around(x, y, 7), ...edge].find(({ a, b }) => {
+        const near = Math.min(...own.map((s) => gap(s, a, a + long, b)), away({ a, b }) + MARK);
+        return (
+          a > 6 &&
+          a + long < w - 6 &&
+          b > 12 &&
+          b < h - 12 &&
+          !boxes.some(([l, t, r, u]) => a < r && a + long > l && b - 8 < u && b + 8 > t) &&
+          !spots.some((s) => s.place !== `${name}, ${state}` && gap(s, a, a + long, b) < near + 5)
         );
+      });
       if (!spot) continue;
-      const [a, b] = spot;
-      named.add(name);
-      boxes.push([a - 10, b - 9, a + long + 10, b + 9]);
+      const { a, b } = spot;
+      named++;
+      boxes.push([a - 10, b - 9, a + long + 10, b + 9], [x - 3, y - 3, x + 3, y + 3]);
       pen.fillStyle = "#3d554a";
       if (dot) pen.fillRect(x - 1.5, y - 1.5, 3, 3);
       pen.strokeStyle = "rgb(255 255 255 / 0.92)";
       pen.lineWidth = 3.5;
-      pen.strokeText(name, a, b);
+      pen.strokeText(words, a, b);
       pen.fillStyle = "#20382e";
-      pen.fillText(name, a, b);
+      pen.fillText(words, a, b);
     }
   }
 

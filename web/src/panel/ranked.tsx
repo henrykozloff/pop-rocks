@@ -167,6 +167,7 @@ function Ranking({
   runs: { kind, by, need },
   asked,
   found,
+  busy,
   problem,
   onAsk,
   onOpen,
@@ -291,6 +292,7 @@ function Ranking({
       <BookMaker
         count={leaves.length}
         paged={leaves.filter((r) => r.how === "address").length}
+        busy={busy}
         aside={
           out
             ? `${said(out)} more ${out === 1 ? "is" : "are"} left out, too small or only the closest match on the map.`

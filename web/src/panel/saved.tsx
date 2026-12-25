@@ -34,12 +34,13 @@ export function SavedSites(props: Props) {
   const found = all.filter((b): b is Compared => !("gone" in b)),
     gone = all.filter((b) => "gone" in b);
   const [problem, setProblem] = useState("");
+  const [answered, setAnswered] = useState(""); // what the comparison on the screen goes by
   const buildings = rows.length - land.length;
   useEffect(() => {
     let live = true;
     if (buildings)
       api.compare(kind, by).then(
-        (f) => live && (setProblem(""), onFound(f)),
+        (f) => live && (setProblem(""), setAnswered(`${kind} ${by}`), onFound(f)),
         (e) => live && (setProblem(e.message), onFound([])),
       );
     return () => void (live = false);
@@ -139,6 +140,7 @@ export function SavedSites(props: Props) {
               <BookMaker
                 count={found.length}
                 paged={found.length}
+                busy={answered !== `${kind} ${by}`}
                 onMake={(line, onPage) =>
                   onBook(
                     found.map((b) => {
