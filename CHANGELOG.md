@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0 (December 2026)
+
+- Open a broker's PDF flyer, or drop it anywhere on the window. Pop Rocks finds the building in it and starts from the amps it states. The broker's own office on the flyer isn't taken for the building
+- Drop a stack of flyers, and they become one ranked list, next to whatever was in the list already
+- Brochures and availability reports with many buildings open as a list too, also when the table goes on for pages, a cell takes several lines, or one column holds several numbers over each other the way listing services print them
+- A flyer that only has a picture of its words says so, and so does one with a password on it. Nothing is guessed from it, and no file is kept
+- Pasted listings gain from it as well. Addresses like "1490 N. 2200 W." and "1376 OH 598" are read, a sub-panel isn't taken for the main service, "2 MW to 10 MW" counts as the 2 that are there, and the size a building could grow to isn't taken for its size
+
 ## 2.5.0 (December 2026)
 
 - Paste the email where a client says what they need, or type it in one line like "200k SF near Phoenix, 4,000 amps". Pop Rocks reads the size, the power, the month, the place and what they would run, fills in the search and says what the message left out

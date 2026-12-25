@@ -88,6 +88,10 @@ What each part of the engine decides:
   `report.on_the_day` says what to count on then. Each wait has a `window`: too late before the first month, likely in time
   only from the second, which is the long end times `SPARE` (1.5, about four jobs in five in SCE's own filing). A median is
   never likely, and neither is anything where the grid outside may have to grow. `ask_by` turns it into the last month to ask.
+- `flyers.py`: the words in a broker's PDF, so it can be read like a pasted listing (`Engine.flyer`). It puts wrapped lines back
+  together, says what is on every page only once, and leaves out the address that looks like the broker's office (`whose`).
+  `columns.py` puts the tables in one back together from where each word stands on the page. Real flyers carry brokers' names
+  and phone numbers, so none of them goes in the repo: the tests make their own PDFs with invented ones.
 - `needs.py`: reads what a client wrote they are looking for: the kind, the size, the amps, the month and the places. It only
   runs on text that asks for something and names no building, and leaves empty what the message doesn't say. The other places
   a message names come along as links. What brokers call a market is in `MARKETS` in `places.py`.

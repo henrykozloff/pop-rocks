@@ -6,9 +6,9 @@
 
 **How much automation can this building power?**
 
-<a href="https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="docs/download-mac.svg" alt="Download now for Mac"></a>&nbsp;&nbsp;<picture><img src="docs/windows-soon.svg" alt="Windows is coming soon"></picture>
+<a href="https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="docs/download-mac.svg" alt="Download now for Mac"></a>&nbsp;&nbsp;<picture><img src="docs/windows-soon.svg" alt="Windows is coming soon"></picture>
 
-The Mac button is for Apple chips, M1 or newer. An older Mac with an Intel chip needs [this one](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg).
+The Mac button is for Apple chips, M1 or newer. An older Mac with an Intel chip needs [this one](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg).
 
 </div>
 
@@ -26,8 +26,8 @@ It is a personal project, built to show how far public data, Python and three.js
 
 | Your computer | Download |
 | --- | --- |
-| Mac with an Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
-| Mac with an Intel chip | [PopRocks-mac-x64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
+| Mac with an Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
+| Mac with an Intel chip | [PopRocks-mac-x64.dmg](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
 | Windows 10 or 11 | PopRocks-windows-x64.exe, which comes with the next release |
 
 **On a Mac,** open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
@@ -60,6 +60,7 @@ Everything stays on your computer. There is no account and no API key, and it wo
 - **Goes by the power they ask for.** Many clients name a number, like 4,000 amps or 3 MW. Type it in and every answer is about that number and not an estimate from the floor: which buildings likely have it, how far short the others fall and what to ask the utility for. The letters say it the way the client did, like 1,200 amps at 208 volts.
 - **Ranks a broker's own list.** Paste the buildings that are available, straight out of a spreadsheet or an email, or open the Excel file. Pop Rocks finds each one on the map, uses the amps the list gives, says when the list and the roof disagree on the size, and puts the easiest to automate first. Suites get their share of the building's amps, or their own when the list gives them. Say how many square feet the client needs, and every bigger building is asked for just that part. Buildings without an address can go by their name or the one Pop Rocks gives them, and its own spreadsheets open here too, so you can cut rows from one and bring it back. Every row says how it was found, and one that isn't on the map still gets an answer from its size and its town. It downloads as a spreadsheet with your own columns, the answers beside them and the easiest building on top.
 - **Reads a listing.** Paste a broker's listing into the address box. It picks out the address and the electrical service, opens that building and uses its real amps in place of the guess. If the map has no address for it, it offers the buildings in that town that match the listed size. An email about several buildings, or a flyer with several suites, opens as a ranked list, so each one keeps its own numbers. The text never leaves your computer.
+- **Opens a broker's flyer.** Drop the PDF anywhere on the window, or open it from the first page. Pop Rocks finds the building in it, leaves out the broker's own office, and starts from the amps the flyer states. Drop a stack of flyers and they become one ranked list, and so does a brochure or an availability report with a whole table of buildings. It reads the words in a file and not the pictures, so a scan says that it is one. The file is read on your computer and kept nowhere.
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Goes to a client.** The report prints as a clean document with the blueprint on top, and the blueprint saves as a picture with the answer written on it, ready for an email or a slide.
 - **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. Write down what the owner or the broker said about each one, and it stays with the building. The whole comparison copies out as text for an email, and downloads as a spreadsheet with your notes and the owners in it.
@@ -167,6 +168,8 @@ An email has to be cut into its buildings first. `python scripts/benchmark_paste
 
 We also checked it blind. We wrote 302 made-up listings and lists the way brokers write them, put down the right answer for each one first, and only then let Pop Rocks read them. It got 186 of 202 listings and 90 of 100 lists right in every detail, and the amps right in 136 of the 137 listings that name them. Most misses left something empty. We have fixed those causes since, so the next check needs new texts.
 
+The PDF reader got the same kind of test, on 47 real flyers it had never seen, from the websites of brokers, cities and development agencies. In the 36 about a single building it named the right one 30 times. It gave the right amps in 14 of the 23 that state any, and it never made up amps for one that doesn't. In the 11 that list several buildings it found 79 of the 91 we wrote down. The causes of many of the misses are fixed since. What it still gets wrong are mostly flyers whose address is only in a picture, or that name several switchboards. So look at what it filled in before you rely on it: the page shows the words the amps came from.
+
 ## Does the land ranking hold up?
 
 The "looks like factory land" part is a model trained on where 2,400 real American factories stand (EPA's facility list) against land they passed over. Three kinds of model were tested the hard way, by hiding one region of the country at a time and scoring it blind.
@@ -187,7 +190,7 @@ This says the model knows what factory land looks like. It doesn't say a given s
 You need Python 3.11 or newer and Node 22.12 or newer.
 
 ```bash
-git clone https://github.com/hkozloff4/pop-rocks.git
+git clone https://github.com/henrykozloff/pop-rocks.git
 cd pop-rocks
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
