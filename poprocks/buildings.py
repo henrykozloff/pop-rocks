@@ -158,6 +158,12 @@ class Buildings:
         by_id = {r["id"]: r for r in self._rows(select(buildings).where(buildings.c.id.in_(ids)))}
         return [by_id[i] for i in ids]
 
+    @staticmethod
+    def corners(row: dict) -> np.ndarray:
+        """A building's walls in degrees."""
+        off = unpack(row["shape"]) / M_PER_DEG
+        return np.column_stack([row["lon"] + off[:, 0] / math.cos(math.radians(row["lat"])), row["lat"] - off[:, 1]])
+
     def outline(self, row: dict, lon: float, lat: float) -> shapely.Polygon:
         """A building's walls in meters east and south of any spot."""
         x = (row["lon"] - lon) * M_PER_DEG * math.cos(math.radians(lat))
@@ -191,8 +197,6 @@ class Buildings:
         ids = np.nonzero((self.lon > west) & (self.lon < east) & (self.lat > south) & (self.lat < north))[0]
         out = []
         for r in self.get(ids[self.sqft[ids].argsort()[::-1][:limit]]):
-            corners = unpack(r["shape"]) / M_PER_DEG
-            lon, lat = r["lon"] + corners[:, 0] / math.cos(math.radians(r["lat"])), r["lat"] - corners[:, 1]
             out.append(
                 {
                     "id": r["id"],
@@ -201,7 +205,7 @@ class Buildings:
                     "height": r["height"],
                     "lon": r["lon"],
                     "lat": r["lat"],
-                    "at": np.round(np.column_stack([lon, lat]), 6).ravel().tolist(),
+                    "at": np.round(self.corners(r), 6).ravel().tolist(),
                 }
             )
         return out

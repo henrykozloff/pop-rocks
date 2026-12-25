@@ -2,7 +2,7 @@ import { Fragment, useId, useRef } from "react";
 import * as api from "../api";
 import type { Match, Matches, Message, Need, Place, Start } from "../api";
 import { ampsAt, count, isAll, miles, mw, spell, tight } from "../format";
-import { By, Kinds, landlord, Letters, robots, Sqft, Waiting, Wants, type Heard } from "./parts";
+import { By, EARTH, Kinds, landlord, Letters, robots, Sqft, Waiting, Wants, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -122,6 +122,9 @@ export function Finder(p: Props) {
           </p>
           <a className="text" href={`api/find.csv?${api.needQuery(asked)}`} download>
             Download as a spreadsheet
+          </a>
+          <a className="text" href={`api/find.kml?${api.needQuery(asked)}`} download>
+            {EARTH}
           </a>
           <Letters owners={found.picks.map((b) => b.owner)} href={`api/find/letters.docx?${api.needQuery(asked)}`} />
         </>

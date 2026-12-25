@@ -4,6 +4,7 @@
 
 - A sheet for the tour, from the saved buildings: one PDF with the stops in driving order on a map, a link that opens the drive in Google Maps, and half a page for each building with room to write. Buildings too far apart for one day become several drives
 - The sheet says what each plate on site would mean. Read 1,600 amps off the main breaker, or 1,000 kVA off the transformer outside, and it tells how much of that floor it runs
+- Every list of buildings also downloads as a map for Google Earth or Google My Maps: a search, a pasted list, the saved buildings and everything a landlord has. Each building is there in its own outline, colored by its answer, without the owners and your notes
 
 ## 2.6.0 (December 2026)
 

@@ -3,7 +3,7 @@ import * as api from "../api";
 import type { Asked, Client, Ranked, Roster, Start } from "../api";
 import { ampsAt, count, isAll, percent, spell, tight } from "../format";
 import { BookMaker, type Leaf, type OnBook } from "./book";
-import { By, holds, Kinds, landlord, Letters, Reach, robots, Sqft, Wants } from "./parts";
+import { By, EARTH, holds, Kinds, landlord, Letters, Reach, robots, Sqft, Wants } from "./parts";
 
 // The last list they ranked stays on this computer, so a reload or tomorrow morning finds it again, and so do lines
 // they typed since and haven't ranked yet
@@ -204,9 +204,10 @@ function Ranking({
     aside = found.aside?.length ?? 0;
   // The others could have somebody else's owner, or no room for the client
   const sure = answered.filter((r) => r.how === "address" && !r.small);
+  const onMap = answered.filter((r) => r.how === "address").length;
   const leaves = answered.filter((r) => r.how !== "street" && !r.small),
     out = answered.length - leaves.length;
-  const save = async (file: "list.csv" | "list/letters.docx", name: string) => {
+  const save = async (file: Parameters<typeof api.rankFile>[0], name: string) => {
     setMaking(true);
     setWrong("");
     try {
@@ -303,6 +304,15 @@ function Ranking({
         The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
         {!wants && robots(kind) && ` ${robots(kind)}`}
       </p>
+      {onMap > 0 && (
+        <button
+          className="text"
+          onClick={() => save("list.kml", `pop-rocks-ranked-${asked.kind}.kml`)}
+          disabled={making}
+        >
+          {onMap < answered.length ? `Download the ${count(onMap)} on the map for Google Earth` : EARTH}
+        </button>
+      )}
       <Letters
         owners={sure.map((r) => r.owner)}
         unsure={answered.filter((r) => r.how === "street" && r.owner && !r.small).length}

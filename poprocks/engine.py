@@ -769,7 +769,7 @@ class Engine:
         plan["wants"] = wants
         return {"facts": facts, "plant": want, "has": has, "ifs": ifs, "plan": plan, "running": running, "need": need}
 
-    @lru_cache(maxsize=512)
+    @lru_cache(maxsize=2048)  # the biggest landlords have more than a thousand
     def _facts(self, lon: float, lat: float, town: str = "") -> dict:
         return self.atlas.facts(lon, lat, True, town)
 

@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
 from sqlalchemy.exc import DatabaseError
 
-from poprocks import comps, db, flyers, plants, roster, rules, service, waits, word
+from poprocks import comps, db, earth, flyers, plants, roster, rules, service, waits, word
 from poprocks.atlas import APP_DATA
 from poprocks.buildings import BUILDINGS_DB
 from poprocks.engine import LISTING, Engine, NotCovered
@@ -235,6 +235,8 @@ SAYS = {
     "some": "Not all of it",
 }
 
+LEVEL = {"runs": "yes", "just": "half", "lease": "half", "some": "short"}  # its color on a map
+
 
 HOW = {
     "address": "On the map",
@@ -271,6 +273,33 @@ def download(text: str, name: str) -> Response:
     """The mark that utf-8-sig puts in front is how Excel knows an ñ from two odd letters."""
     headers = {"Content-Disposition": f'attachment; filename="{name}"'}
     return Response(text.encode("utf-8-sig"), media_type="text/csv", headers=headers)
+
+
+def mapped(title: str, rows: list[dict], buildings, name: str) -> Response:
+    """Those buildings for Google Earth. Each row has its spot, `called`, `level` and what to say about it, `told`."""
+    spots = []
+    for r in rows:
+        at = buildings.at(r["lon"], r["lat"])
+        spots.append({**r, "name": r["called"], "height": at["height"], "outline": buildings.corners(at).tolist()})
+    headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+    return Response(earth.kml(title, spots), media_type=earth.MIME, headers=headers)
+
+
+def answered(rows: list[dict], kind: str) -> list[dict]:
+    """The rows of a list with an answer for every building, for a map file. It says what the spreadsheet says, but not
+    the owner, the notes or anything else somebody typed. `shown` is the name without that, where the list has one."""
+    level = lambda share: "yes" if share >= service.ALL else "half" if share >= 0.5 else "short"
+    says = lambda r: {"Town": r["place"], **{k: v for k, v in numbers(r, kind).items() if k != "Map"}}
+    return [
+        {
+            "lon": r["lon"],
+            "lat": r["lat"],
+            "called": r.get("shown") or r["name"],
+            "level": level(r["service"]["share"]),
+            "told": says(r),
+        }
+        for r in rows
+    ]
 
 
 def posted(letters: list[str]) -> Response:
@@ -382,19 +411,16 @@ def as_csv(found: dict) -> str:
     return to_csv(out)
 
 
-def found_csv(found: dict) -> str:
-    """The buildings for a client's need, the best first."""
-    need, name = found["need"], plants.KINDS[found["kind"]]["name"]
-    then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
-    want = {WORDS: wanted(found).full, ASKS_480: round(wanted(found).amps)} if found["wants"] else {}
-    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *want]]
+def picked(found: dict) -> list[dict]:
+    """What to say about each building for a client's need, the best first, by the name of its column."""
+    out = []
     for i, p in enumerate(found["picks"], 1):
         all_of_it = p["says"] in ("runs", "just")
         shown = {
             **p,
             "rank": i,
             # All of it is all of it, and a part is never rounded up to more than there is
-            "runs": min(need, p["sqft"]) if all_of_it else int(p["runs"] // 1000 * 1000),
+            "runs": min(found["need"], p["sqft"]) if all_of_it else int(p["runs"] // 1000 * 1000),
             "map": aerial(p),
             "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
             "marked": p["use"] or "Not marked",
@@ -403,11 +429,18 @@ def found_csv(found: dict) -> str:
             "spare": "Not in our data" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
+        out.append({column: shown[k] for column, k in FOUND_CSV.items()})
+    return out
+
+
+def found_csv(found: dict) -> str:
+    then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
+    want = {WORDS: wanted(found).full, ASKS_480: round(wanted(found).amps)} if found["wants"] else {}
+    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *want]]
+    asked = plants.KINDS[found["kind"]]["name"], found["need"], plants.tidy(found["mw"]), *want.values()
+    for p, told in zip(found["picks"], picked(found)):
         day = [by_then(p["day"])] if p["day"] else []
-        who = owned(p["owner"]).values()
-        out.append(
-            [*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"]), *want.values()]
-        )
+        out.append([*told.values(), *owned(p["owner"]).values(), *day, *asked])
     return to_csv(out)
 
 
@@ -602,6 +635,17 @@ def create(web: Path = WEB) -> FastAPI:
     def find_csv(where: WhereQ, client: ClientQ, need: Sqft):
         return download(found_csv(find(where, client, need)), f"pop-rocks-buildings-{client.kind}-{need}.csv")
 
+    @app.get("/api/find.kml")
+    def find_kml(where: WhereQ, client: ClientQ, need: Sqft):
+        found = find(where, client, need)
+        skip = {"Rank", "Building", "Map", "Latitude", "Longitude"}
+        rows = [
+            {**p, "called": p["name"], "level": LEVEL[p["says"]], "told": {k: v for k, v in t.items() if k not in skip}}
+            for p, t in zip(found["picks"], picked(found))
+        ]
+        name = f"pop-rocks-buildings-{client.kind}-{need}.kml"
+        return mapped(f"Buildings for {need:,} square feet", rows, engine.buildings, name)
+
     @app.get("/api/find/letters.docx")
     def find_letters(where: WhereQ, client: ClientQ, need: Sqft):
         """A letter to the landlord of every building on that list. The amps in it are Pop Rocks' own, so it asks."""
@@ -617,6 +661,12 @@ def create(web: Path = WEB) -> FastAPI:
     def owner_csv(owner: Id, client: ClientQ, need: Space | None = None):
         held = engine.holds(owner, client.kind, client.by, need, client.wants, None)
         return download(held_csv(held), f"pop-rocks-owner-{owner}-{client.kind}.csv")
+
+    @app.get("/api/owner/{owner}/list.kml")
+    def owner_kml(owner: Id, client: ClientQ, need: Space | None = None):
+        held = engine.holds(owner, client.kind, client.by, need, client.wants, None)
+        rows, name = answered(held["rows"], client.kind), f"pop-rocks-owner-{owner}-{client.kind}.kml"
+        return mapped(held["name"], rows, engine.buildings, name)
 
     @app.get("/api/owner/{owner}/letter.docx")
     def owner_letter(owner: Id, client: ClientQ, need: Space | None = None, also: Id | None = None):
@@ -679,6 +729,13 @@ def create(web: Path = WEB) -> FastAPI:
         found = engine.roster(*pasted.ask)
         return download(roster_csv(found), f"pop-rocks-ranked-{pasted.kind}.csv")
 
+    @app.post("/api/list.kml")
+    def ranked_kml(pasted: Pasted):
+        """Only the ones that are surely on the map."""
+        rows = [r for r in engine.roster(*pasted.ask)["rows"] if r["how"] == "address"]
+        name = f"pop-rocks-ranked-{pasted.kind}.kml"
+        return mapped("A list of buildings", answered(rows, pasted.kind), engine.buildings, name)
+
     @app.post("/api/list/letters.docx")
     def ranked_letters(pasted: Pasted):
         rows = engine.roster(*pasted.ask)["rows"]
@@ -726,6 +783,11 @@ def create(web: Path = WEB) -> FastAPI:
             if s["id"] in lost or not s["building"]
         ]
         return download(saved_csv([r for r in rows if "gone" not in r], others, kind), f"pop-rocks-saved-{kind}.csv")
+
+    @app.get("/api/compare.kml")
+    def compare_kml(client: ClientQ):
+        rows, name = [r for r in compare(client) if "gone" not in r], f"pop-rocks-saved-{client.kind}.kml"
+        return mapped("Saved buildings", answered(rows, client.kind), engine.buildings, name)
 
     @app.get("/api/compare/letters.docx")
     def compare_letters(client: ClientQ):

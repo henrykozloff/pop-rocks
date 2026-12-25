@@ -573,7 +573,7 @@ export const flyer = (file: File) =>
   get<Flyer>(`api/flyer?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
 export const rank = (text: string, a: Asked) => get<Roster>("api/list", post({ text, ...a }));
 // The same list as a spreadsheet, or as letters to its owners
-export const rankFile = async (file: "list.csv" | "list/letters.docx", text: string, a: Asked) => {
+export const rankFile = async (file: "list.csv" | "list.kml" | "list/letters.docx", text: string, a: Asked) => {
   const r = await fetch(`api/${file}`, post({ text, ...a })).catch(() => null);
   if (!r?.ok) throw new Error("The file couldn't be made. Try again in a moment.");
   return r.blob();
@@ -606,11 +606,13 @@ export const rowsOf = async (file: File) => {
 };
 export const saved = () => get<Saved[]>("api/saved");
 export const holds = (owner: number, a: Asked) => get<Held>(`api/owner/${owner}?${query(a)}`);
-export const holdsCsv = (owner: number, a: Asked) => `api/owner/${owner}/list.csv?${query(a)}`;
+export const holdsFile = (owner: number, file: "list.csv" | "list.kml", a: Asked) =>
+  `api/owner/${owner}/${file}?${query(a)}`;
 // `also` is the building someone came from, which the letter is about too
 export const holdsLetter = (owner: number, a: Asked, also: number | null) =>
   `api/owner/${owner}/letter.docx?${query({ ...a, also })}`;
-export const savedFile = (file: "compare.csv" | "compare/letters.docx", c: Client) => `api/${file}?${query(c)}`;
+export const savedFile = (file: "compare.csv" | "compare.kml" | "compare/letters.docx", c: Client) =>
+  `api/${file}?${query(c)}`;
 export const compare = (c: Client) => get<(Compared | Gone)[]>(`api/compare?${query(c)}`);
 export const tour = (c: Client) => get<Drive[]>(`api/tour?${query(c)}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));

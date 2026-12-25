@@ -341,6 +341,9 @@ export function Letters({ owners, unsure = 0, href, onMake, busy }: LettersProps
   );
 }
 
+// A map file with every outline on it. The owners and the notes stay out, since a map gets passed on
+export const EARTH = "Download for Google Earth";
+
 // Something to remember about a building they saved. It is kept when they stop typing, leave the box or close the page,
 // so nothing typed gets lost, and when it can't be kept the box stays open with the words in it. `onKeep` says whether
 // it was

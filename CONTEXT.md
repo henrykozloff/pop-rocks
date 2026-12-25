@@ -80,6 +80,8 @@ What each part of the engine decides:
   has at most ten, which is what a Google Maps link takes. `table` picks the sizes of switchgear and transformers worth
   printing for a building. `web/src/panel/tour.tsx` lays it out on the same paper as the book. It has owners and notes in
   it, so it is the broker's own and never the client's.
+- `earth.py`: any list as a KML file for Google Earth, with the outlines from `Buildings.corners`. `answered` and `mapped` in
+  `api.py` fill it. It gets passed on, so it never has an owner, a note or anything somebody typed.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.

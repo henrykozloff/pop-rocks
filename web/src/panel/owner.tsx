@@ -2,7 +2,7 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Asked, Held, Start } from "../api";
 import { count, isAll, tight } from "../format";
-import { By, holds, Kinds, Reach, robots, signed, Sqft, Waiting, Wants, type Heard } from "./parts";
+import { By, EARTH, holds, Kinds, Reach, robots, signed, Sqft, Waiting, Wants, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
@@ -102,8 +102,11 @@ export function OwnerPage(p: Props) {
       </p>
       {held.rows.length > 0 && (
         <>
-          <a className="text" href={api.holdsCsv(held.id, asked)} download>
+          <a className="text" href={api.holdsFile(held.id, "list.csv", asked)} download>
             {held.fit === 1 ? "Download as a spreadsheet" : `Download all ${count(held.fit)} as a spreadsheet`}
+          </a>
+          <a className="text" href={api.holdsFile(held.id, "list.kml", asked)} download>
+            {EARTH}
           </a>
           <a className="text" href={api.holdsLetter(held.id, asked, also?.id ?? null)} download>
             {also

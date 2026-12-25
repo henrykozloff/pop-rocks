@@ -4,7 +4,7 @@ import type { Client, Compared, Fit, Gone, Saved, Start } from "../api";
 import { askedOf, count, isAll, miles, mw, percent, spell, tight } from "../format";
 import { BookMaker, type OnBook } from "./book";
 import { TourMaker, type OnTour } from "./tour";
-import { By, Copy, holds, IT, Kinds, landlord, Letters, Note, part, Reach, Wants } from "./parts";
+import { By, Copy, EARTH, holds, IT, Kinds, landlord, Letters, Note, part, Reach, Wants } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -136,6 +136,9 @@ export function SavedSites(props: Props) {
             <>
               <a className="text" href={api.savedFile("compare.csv", client)} download>
                 Download as a spreadsheet
+              </a>
+              <a className="text" href={api.savedFile("compare.kml", client)} download>
+                {EARTH}
               </a>
               <Letters owners={found.map((b) => b.owner)} href={api.savedFile("compare/letters.docx", client)} />
               <p className="fine">Your notes go in the spreadsheet, and stay out of the letters and the copied text.</p>
