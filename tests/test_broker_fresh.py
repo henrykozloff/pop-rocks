@@ -138,3 +138,108 @@ def test_a_list_in_small_letters_keeps_its_farm_roads():
     for street in ("2116 gulf to bay blvd", "5020 glades cut off rd", "332 lane avenue"):
         assert roster.is_street(street)
     assert not roster.is_street("4 lane road", " frontage")
+
+
+@pytest.mark.parametrize(
+    "words, amps",
+    [
+        ("175,700 SF warehouse space for lease. 2,000 amps, 480V.", 2000),
+        ("175,700 SF space for lease with 2,000 amps", 2000),
+        ("175,700 SF (expandable to 250,000 SF), 2,000 amps, 480V", 2000),
+        ("175,700 SF | Clear Heights Up To 32' | 2,500 Amps | 24 Docks", 2500),
+        ("28' clear | additional trailer parking | 2,500 amps 480V", 2500),
+        ("Landlord will provide new LED lighting. 2,500 amps/480V in place.", 2500),
+        ("up to 24 docks, 28' clear, 2,500 amps", 2500),
+        ("with expansion potential, 2,500 amps", 2500),
+        ("1,200A, exp. to 4,000A", 1200),
+        ("Up to 4,000 amps", None),
+        ("Power can be upgraded to 4,000 amps", None),
+        ("Proposed - 4,000 amps", None),
+        ("Future power, 4,000 amps", None),
+        ("Room for 4,000 amps", None),
+        ("Additional service available, 4,000 amps", None),
+    ],
+)
+def test_words_about_the_future_only_reach_the_power_they_are_about(words, amps):
+    assert listing.newest(words)["amps"] == amps
+
+
+@pytest.mark.parametrize(
+    "words, amps",
+    [
+        ("Dual feed 4,000 amps, 480V", 4000),
+        ("2 services - 4,000 amps total, 480V", 4000),
+        ("Two 2,000 amp services totaling 4,000 amps", 4000),
+        ("Dual feeds, 2,000 amps each", 4000),
+        ("Two (2) separate 2,000 amp services", 4000),
+        ("2 meters - 1,600 amps each, 277/480V", 3200),
+        ("Two 480-volt, 2,000-amp services", 4000),
+        ("2 services - 1,200A & 2,000A, 480V", 3200),
+        ("(2) 2,000A + 1,200A", 5200),
+        ("4,000A main switchgear, 480/277V\n(3) 1,600A bus ducts throughout plant", 4000),
+    ],
+)
+def test_several_services_add_up_and_a_total_is_not_counted_twice(words, amps):
+    assert listing.newest(words)["amps"] == amps
+
+
+@pytest.mark.parametrize(
+    "words, amps, each",
+    [
+        ("Each suite has 400 amps of 277/480V 3-phase power.", None, 400),
+        ("600 amps per suite, 277/480V", None, 600),
+        ("Power: 400 amps/unit", None, 400),
+        ("200 amps, 3-phase per unit", None, 200),
+        ("4 units, 400 amps per unit, 480V", 1600, None),
+        ("4 suites with 600 amps each", 2400, None),
+        ("2,500 amps; each suite has 400 amps", 2500, None),
+    ],
+)
+def test_the_amps_of_one_suite_are_never_the_whole_building(words, amps, each):
+    told = listing.newest(words)  # `each` is there when one suite's is all it says
+    assert (told["amps"], told["each"]) == (amps, each)
+
+
+@pytest.mark.parametrize(
+    "words, amps, volts",
+    [
+        ("800 amps, 120/208V (480V available from utility)", 800, 208),
+        ("1,600 amps 208V 3 phase. 480V possible", 1600, 208),
+        ("2,000 amps 240V 3-phase (no 480V)", 2000, 240),
+        ("3,000 amps at 208V w/ step-up transformer to 480V", 3000, 208),
+        ("Power: 1,200A 277/480V & 2,000A 120/208V", 1200, 480),
+        ("2,000A @ 120/208V, 1,200A @ 277/480V", 1200, 480),
+        ("2,000 amps, 480V available", 2000, 480),
+    ],
+)
+def test_amps_keep_their_own_volts(words, amps, volts):
+    told = listing.newest(words)
+    assert (told["amps"], told["volts"]) == (amps, volts)
+
+
+@pytest.mark.parametrize(
+    "words, amps",
+    [
+        ("Does this one have 3,000 amps?\n\nFrom: Dana Smith <d@example.com>\n\n175,700 SF, 1,200 amps 480V", 1200),
+        ("They're running about 1,800 amps today in their current building.\n\nFrom: Dana\n\n2,500 amps 480V", 2500),
+        ("Is 1,200 amps enough for robots?", 1200),
+        ("175,700 SF. Peak demand 850 kW", None),
+        ("Average usage 400 kW", None),
+    ],
+)
+def test_what_somebody_asks_or_uses_is_not_what_the_building_has(words, amps):
+    assert listing.newest(words)["amps"] == amps
+
+
+@pytest.mark.parametrize(
+    "words, sqft",
+    [
+        ("175,700-square-foot warehouse", 175_700),
+        ("175,700-SF distribution center", 175_700),
+        ("175,700 sq/ft", 175_700),
+        ("175,700 GSF", 175_700),
+        ("90,000 SF available in a 175,700 SF building", 175_700),
+    ],
+)
+def test_a_size_reads_in_every_common_spelling(words, sqft):
+    assert said(f"{AT}{words}. 2,000 amps 480V.")["sqft"] == sqft

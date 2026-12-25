@@ -1252,6 +1252,9 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
             f"Your list says {whole:,} sq ft, but this roof covers {roof:,}. The rest may be next door or upstairs."
         )
     if space:
+        if not amps and r.get("each"):  # "400 amps per suite", and this is one
+            amps = fit["amps"] = r["each"]
+            r = {**r, "own": True}
         fit["space"] = space
         part = round(amps * space / whole, -1) if amps else 0
         if amps and (alone or r["own"]):

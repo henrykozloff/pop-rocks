@@ -286,12 +286,12 @@ class Engine:
         # listing says how big the whole building is as well, they are the building's, unless it calls them the suite's
         space = told["space"] or size
         part = len(sure) == 1 and space and 5000 <= space < roster.WHOLE * found[0]["sqft"]
-        own = part and told["own"]
+        own = part and (told["own"] or told["each"])
         whole = part and told["space"] and not own
         return {
             **{k: told[k] for k in ("volts", "quote", "also")},
             "amps": own or (None if whole else told["amps"]),
-            "main": told["amps"] if whole or own and told["amps"] > own else None,
+            "main": told["amps"] if whole or own and (told["amps"] or 0) > own else None,
             "space": space if part else None,
             "by": "address" if sure else "maybe" if maybe else "size",
             "buildings": [as_place(r) for r in [*found, *near][:5]],
@@ -757,8 +757,10 @@ class Engine:
                 continue
             if how == "town" and by and got["day"]["needs"] == "service":
                 got["day"]["says"] += " The grid outside wasn't checked."
-            if r["unread"]:
-                more.insert(0, f'"{r["unread"]}" doesn\'t say how many amps there are now, so these are a guess.')
+            if r["unread"] and not fit["amps"]:
+                more.insert(
+                    0, f'"{r["unread"]}" doesn\'t say how many amps the building has now, so these are a guess.'
+                )
             rows.append({**line, "how": how, "notes": notes + more, "share_of": share_of, **got, **fit})
         found = sorted((r for r in rows if r["how"] != "lost"), key=easiest)
         return {
