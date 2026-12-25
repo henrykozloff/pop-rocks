@@ -153,3 +153,12 @@ def test_a_site_measured_to_its_limit_stays_for_a_bigger_plant(engine):
     site = engine.site("cells", 5_000_000, None, site_id=found["picks"][0]["id"])
     land = next(r for g in site["groups"] for r in g["rows"] if r["label"] == "Open land in one piece")
     assert land["value"].startswith("At least") and "No land past that was measured" in str(land)
+
+
+@pytest.mark.parametrize("need, near", [(150_000, (-119.8138, 39.5296)), (200_000, (-96.797, 32.7767))])
+def test_a_date_keeps_the_ones_a_better_lease_would_do(engine, need, near):
+    """A lease takes nothing to build, so those come before the ones that would need a bigger service."""
+    ever, then = (engine.find("robotics", need, None, near, by) for by in (None, DAY))
+    leased = lambda found: sum(p["says"] == "lease" for p in found["picks"])
+    assert leased(ever) and leased(then) >= 0.7 * leased(ever)
+    assert ever["lease"] >= leased(ever)  # and the count is never less than the list shows

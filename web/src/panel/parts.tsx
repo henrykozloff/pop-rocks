@@ -300,7 +300,7 @@ export const robots = (kind: string) =>
     warehouse:
       "This is planned for robots on one level. Six real robot warehouses set the number, so ask the robot supplier for theirs.",
     fulfillment:
-      "This is planned for robots on several levels, from the meters of nine real ones. They run from about half of it to a third more, so ask the robot supplier for theirs.",
+      "This is planned for robots on several levels, from the meters of nine real ones. They run from about half of it to two and a half times as much, so ask the robot supplier for theirs.",
   })[kind];
 
 const ofIt = (share: number) => percent(share) + (isAll(share) || share < 0.005 ? " of it" : "");

@@ -91,20 +91,22 @@ def pick(b, ids: np.ndarray, share, strain, filed, need: float, mw: float, grid_
         "does": int(((says < 2) & ~poor).sum()),
         "filed": int(((says < 2) & ~poor & filed).sum()),
         "just": int(((says == 1) & ~poor).sum()),
-        "lease": int(((says == 2) & ~poor).sum()),
+        "lease": int((says == 2).sum()),
         "poor": int(((says < 2) & poor).sum()),  # these run it too, but come last or not at all
         "picks": rated,
     }
 
 
 def dated(picks: list[dict], days: dict[int, dict], need: float) -> list[dict]:
-    """The same buildings for a client with a date. The ones that run it today stay on top, and the rest go by the square
-    feet that would be running then. A poor fit still comes after the others."""
+    """The same buildings for a client with a date. The ones that run it today stay on top, then the ones that would by
+    then, then the ones that only need a better lease. The rest go by the square feet that would be running. A poor fit
+    still comes after the others."""
 
     def order(p: dict) -> tuple:
         if p["says"] in (RUNS, JUST):
             return (0,)
         floor, day = min(p["sqft"], need), days[p["id"]]
-        return (1, p["poor"], -round(day["share"] * floor, -4), -round(day["maybe"] * floor, -4))
+        then = 0 if day["share"] >= service.ALL else 1 if day["needs"] == "lease" and day["maybe"] >= service.ALL else 2
+        return (1, p["poor"], then, -round(day["share"] * floor, -4), -round(day["maybe"] * floor, -4))
 
     return sorted(picks, key=order)  # which leaves a tie in the order it came

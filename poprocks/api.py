@@ -292,7 +292,7 @@ def as_csv(found: dict) -> str:
                 *(q["value"] for q in p["parts"]),
                 plants.KINDS[found["kind"]]["name"],
                 found["sqft"],
-                found["mw"],
+                plants.tidy(found["mw"]),
             ]
         )
     return to_csv(out)
@@ -319,7 +319,7 @@ def found_csv(found: dict) -> str:
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
         day = [by_then(p["day"])] if p["day"] else []
-        out.append([*(shown[k] for k in FOUND_CSV.values()), *day, name, need, found["mw"]])
+        out.append([*(shown[k] for k in FOUND_CSV.values()), *day, name, need, plants.tidy(found["mw"])])
     return to_csv(out)
 
 

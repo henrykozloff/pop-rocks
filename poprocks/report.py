@@ -192,7 +192,7 @@ def price_note(util: dict) -> str:
         return "State average. A plant this size would get its own rate."
     whose = f"{util['name']}{chr(39) if util['name'].endswith('s') else chr(39) + 's'} average"
     if odd_price(util):
-        return f"{whose}. That is far from the state's {util['state_cents']:.1f}¢ and may come from a few odd accounts, so ask for the real rate."
+        return f"{whose}. That is far from the state's {util['state_cents']:.1f}¢, so ask for the real rate."
     return whose
 
 
@@ -370,7 +370,9 @@ def count_amps(a: float) -> str:
 def amps(a: float, has: float = 0) -> str:
     """The way people say it, but never on the other side of the amps there are."""
     steps = (100 if a >= 1000 else 10 if a >= 100 else 1, 10, 1)
-    near = next((r for s in steps if (r := round(a / s) * s) > 0 and (r > has) == (a > has)), math.ceil(a))
+    sets = lambda x: math.ceil(x / service.SIZES[-1])  # 4,007 amps take two services, so they aren't "about 4,000"
+    fits = lambda r: r > 0 and (r > has) == (a > has) and sets(r) == sets(a)
+    near = next((r for s in steps if fits(r := round(a / s) * s)), math.ceil(a))
     return count_amps(near)
 
 

@@ -250,3 +250,8 @@ def test_sentences_read_well():
         "an 18 MWh",
     ]
     assert report.of_it(0) == "none of it" and report.of_it(1) == "all of it" and report.of_it(0.24) == "24%"
+
+
+def test_amps_that_take_two_services_are_never_said_as_one():
+    """4,007 amps take two services of 4,000, so "about 4,000" would read as asking for double."""
+    assert report.amps(4007) == "4,010 amps" and report.amps(3960) == "4,000 amps" and report.amps(8020) == "8,020 amps"

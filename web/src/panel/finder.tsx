@@ -116,7 +116,8 @@ export function Finder(p: Props) {
 }
 
 const place = ({ where }: Need) => (where!.kind === "region" ? `the ${where!.label}` : where!.label);
-const about = (sqft: number) => (sqft < 500 ? "none of it" : `about ${count(Math.round(sqft / 1000) * 1000)}`);
+// Rounded down like in the spreadsheet, so it never says more than there is
+const about = (sqft: number) => (sqft < 1000 ? "none of it" : `about ${count(Math.floor(sqft / 1000) * 1000)}`);
 
 const GOING: Partial<Record<Match["by"], string>> = { permit: "city permit", listing: "listing", meter: "meter" };
 const LEVEL = { runs: "yes", just: "maybe", lease: "maybe", some: "no" };
