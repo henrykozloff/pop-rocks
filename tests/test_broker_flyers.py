@@ -318,3 +318,89 @@ def test_a_building_number_isnt_put_before_a_street_that_has_its_own():
 def test_the_floor_before_the_suite():
     text = "2200 Harbor Blvd, Costa Mesa, CA\nFloor\tSuite\tRSF\tTenant\n1\tSuite 100\t8,200\tVacant\n2\tSuite 200\t14,000\tVacant"
     assert [r[1:3] for r in rows(text)] == [("Suite 100", 8_200), ("Suite 200", 14_000)]
+
+
+@pytest.mark.parametrize(
+    "words, size, space",
+    [
+        ("100,000 SF building within Middle River Business Center, a 1.2 million SF campus", 100_000, None),
+        ("47,900 SF in a 200 acre master planned park with over 3 million SF of industrial space", 47_900, None),
+        ("125,000 SF building. Average unit size is 11,300 SF.", 125_000, None),
+        ("125,000 SF building. Avg. unit size: 11,300 SF", 125_000, None),
+        ("57,000 SF building. 20,000 SF is leased to a cabinet company through 2029.", 57_000, None),
+        ("The seller occupies 30,000 SF of the 50,000 SF building", 50_000, None),
+        ("Building totals 58,900 SF with 11,400 SF remaining", 58_900, 11_400),
+        ("We have 48,500 SF here. The building is 153,000 SF total.", 153_000, 48_500),
+        ("±10,000 SF of ±30,000 SF", 30_000, 10_000),
+        ("Total Building SF: ±22,700", 22_700, None),
+        ("Sq Footage: 212,400", 212_400, None),
+        ("Building size.....44,700 SF\nLot size.....90,000 SF", 44_700, None),
+        ("600,000 SF available in the park", 600_000, None),
+    ],
+)
+def test_parks_averages_and_what_is_left(words, size, space):
+    told = listing.read(f"{AT}{words}")
+    assert (told["sqft"], told["space"]) == (size, space)
+
+
+def test_dots_between_a_label_and_its_amps():
+    assert listing.read(f"{AT}Building size.....44,700 SF\nElectrical........1,600 amps, 480 volts")["amps"] == 1600
+
+
+@pytest.mark.parametrize("street", ["4801 Interstate 35", "9200 US-290", "990 Avenida Acaso", "5247 Camino Ruiz"])
+def test_interstates_and_spanish_names(street):
+    assert listing.read(f"{street}, Laredo, TX. 88,000 SF, 400 amps")["streets"] == [street]
+    assert listing.read(f"{street}\nLaredo, TX\n88,000 SF, 400 amps")["streets"] == [street]
+
+
+UNDER_IT = [("Suite 100", 6_250, 200), ("Suite 110", 4_800, 400)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Suite\tSF\tPower\n7801 Northcourt Rd, Houston, TX 77040\n100\t6,250\t200A\n110\t4,800\t400A",
+        "7801 Northcourt Rd, Houston, TX 77040\nUnit  SF  Amps\n100  6,250  200\n110  4,800  400",
+        "7801 Northcourt Rd, Houston, TX 77040\nUnit  SF  Monthly  Amps\n100  6,250  $5,100  200\n110  4,800  $4,000  400",
+    ],
+)
+def test_suites_under_their_building(text):
+    assert [r[1:3] + r[4:] for r in rows(text)] == UNDER_IT
+
+
+def test_suites_behind_the_street():
+    text = "Property SF Rate\n1000 Oakmead Pkwy, Suite 104 5,200 $2.15 NNN\n920 Stewart Dr, Suite 200 26,000 $2.35 NNN"
+    assert [r[:3] for r in rows(text)] == [
+        ("1000 Oakmead Pkwy", "Suite 104", 5_200),
+        ("920 Stewart Dr", "Suite 200", 26_000),
+    ]
+    text = "Two left:\n- 1801 W 4th St #101 - 3,200 SF\n- 400 S Juniper St #3 - 5,100 SF"
+    assert [r[:3] for r in rows(text)] == [("1801 W 4th St", "#101", 3_200), ("400 S Juniper St", "#3", 5_100)]
+
+
+def test_a_pdf_with_every_cell_on_its_own_line():
+    text = (
+        "ADDRESS\nCITY\nSF\nPOWER\n2850 W Horizon Ridge Pkwy\nHenderson\n34,000\n800A\n"
+        "4650 E Cheyenne Ave\nLas Vegas\n120,500\n2000A"
+    )
+    want = [("2850 W Horizon Ridge Pkwy", 34_000, 800), ("4650 E Cheyenne Ave", 120_500, 2000)]
+    assert [(r[0], r[2], r[4]) for r in rows(text)] == want
+
+
+def test_a_long_address_that_ran_into_its_size_and_a_footer():
+    text = (
+        "Address                  Total SF    Available\n"
+        "12 Santa Fe Way          410,000     205,000\n"
+        "300 Middlesex Center Blvd 185,000    46,000\n"
+        "Information deemed reliable but not guaranteed.    Page 1 of 3"
+    )
+    want = [("12 Santa Fe Way", "", 410_000, 205_000, None), ("300 Middlesex Center Blvd", "", 185_000, 46_000, None)]
+    assert rows(text) == want
+
+
+def test_buildings_numbered_by_the_hundred():
+    text = (
+        "Bldg # Address Total SF Available SF\n"
+        "100 5000 Hollins Ferry Rd 128,000 64,000\n200 5010 Hollins Ferry Rd 96,000 32,000"
+    )
+    assert [r[0] for r in rows(text)] == ["5000 Hollins Ferry Rd", "5010 Hollins Ferry Rd"]

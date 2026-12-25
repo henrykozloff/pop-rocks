@@ -50,8 +50,8 @@ YEAR = re.compile(
 SIZE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*([km]\b)?", re.I)
 DAY = re.compile(r"\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
 SUITE = re.compile(
-    r"\b((?:suites?|ste|units?|bldg|building|bay)\.?\s*#?\s*(?=[\w-]*\d|(?-i:[A-Z])\b)"
-    r"(?![\w-]*(?:[.,]\d|\s*(?:amps?|sf|sq|volts?|kva|mw|k|x)\b))[\w-]+|#\s*[\w-]+)",
+    r"((?:\b(?:suites?|ste|units?|bldg|building|bay)\.?\s*#?\s*(?=[\w-]*\d|(?-i:[A-Z])\b)"
+    r"(?![\w-]*(?:[.,]\d|\s*(?:amps?|sf|sq|volts?|kva|mw|k|x)\b))[\w-]+)|(?<!\w)#\s*[\w-]+)",
     re.I,
 )
 # "Thanks!", "Best," and "Thank you - Jane Doe", but not "Best option"
@@ -103,7 +103,7 @@ def uncounted(lines: list[str]) -> list[str]:
     """The lines without their row numbers, when those count up down the list."""
     at = {i: int(m[1]) for i, line in enumerate(lines) if (m := NUMBERED.match(line)) and lead(line[m.end() :])}
     counts = [*at.values()]
-    if len(counts) < 2 or not all(0 < b - a <= 3 for a, b in zip(counts, counts[1:])):
+    if len(counts) < 2 or not all(0 < b - a <= 3 or b - a == 100 == counts[0] for a, b in zip(counts, counts[1:])):
         return lines
     return [NUMBERED.sub("", line) if i in at else line for i, line in enumerate(lines)]
 
@@ -417,9 +417,24 @@ HOUSE_NUMBER = re.compile(r"\W*(?:street|st|house|building|bldg|address|addr)\W*
 OF_STREET = re.compile(r"\W*(?:(?:pre|post|street|st|road)\W*)?(?:dir|direction|name|suffix|type|street|road)\W*", re.I)
 
 
+def one_cell_a_line(text: str) -> str:
+    """A table out of a PDF that has every cell on a line of its own, "Address", "City", "SF" and then "2850 Main St",
+    "Reno", "34,000", with its rows put back on one line. Empty when a text is something else."""
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    wide = next((i for i, x in enumerate(lines) if not PLAIN_NAME.fullmatch(x)), 0)
+    if wide < 3 or len(lines) % wide or len(lines) < 3 * wide or not _names_columns(lines[:wide]):
+        return ""
+    rows = [lines[i : i + wide] for i in range(0, len(lines), wide)]
+    at = next((k for k, c in enumerate(rows[1]) if street(c, True)), None)
+    alike = at is not None and all(street(row[at], True) for row in rows[1:])
+    return "\n".join(map("\t".join, rows)) if alike else ""
+
+
 def upright(text: str) -> str:
     """A sheet that compares buildings side by side, with the names down its first column and a building in each of the
     others, turned so that every building has a line of its own. Any other text stays as it is."""
+    if cells := one_cell_a_line(text):
+        return cells
     pdf = "" if "\t" in text else re.sub(r" {2,}", "\t", text)
     for mark, whole in [*((mark, text) for mark in "\t|;,"), ("\t", pdf)]:
         rows = [r for r in cut(whole, mark) if sum(map(bool, r)) > 1] if mark in whole else []
@@ -451,7 +466,7 @@ def spaced(text: str) -> str:
             for i, (cell, after) in enumerate(
                 zip(cells, cells[1:])
             ):  # "Grand Prairie 72,250", where the town ran into it
-                if not after and (ran := re.fullmatch(r"(\D+?) (\d{1,3}(?:,\d{3})+)", cell)):
+                if not after and (ran := re.fullmatch(r"(.*[A-Za-z]\.?) (\d{1,3}(?:,\d{3})+(?: ?SF)?)", cell)):
                     cells[i : i + 2] = ran.groups()
         out.append("\t".join(cells))
     return "\n".join(out) if head else ""
@@ -688,6 +703,7 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
             or (WANTED_ROW.fullmatch(full[0]) and not street(line, True))
             or (re.match(r"\W*notes?\b\W", line, re.I) and not street(line, True))
             or (SUM.search(line) and not street(line, True))
+            or not (sqft or space or whole_cell(line) or street(line, True) or listing.amps_in(line))
             or len(full) == 1
             and not street(line, True)
         ):
@@ -1216,11 +1232,16 @@ SUITE_ROW = re.compile(
 )
 
 
+A_SUITE_LINE = re.compile(r"[ ]*(?:suite|ste|unit|space|bay)?[^\w\t]*[\w-]{0,6} {2,}\S[^\t]*\Z", re.I)
+
+
 def suite_rows(text: str) -> str:
     """A table of suites under the address of their building, with what each number is written behind it, so that every
     row reads by itself: "Suite 100 - 44,000 SF - 800 amps"."""
     out, at, spaced_out, floors = [], None, False, False
     for line in text.splitlines():
+        if A_SUITE_LINE.match(line) and "|" not in line:
+            line = re.sub(r" {2,}", "\t", line.strip())
         cells = [c.strip() for c in (line if "\t" in line else line.strip(" |").replace("|", "\t")).split("\t")]
         if (
             len(cells) > 2
@@ -1256,7 +1277,7 @@ def suite_rows(text: str) -> str:
             line = f"{named} - {size}{says(at[1], ' amps')}{says(at[2], ' volts')}"
         elif spaced_out and (m := SUITE_ROW.match(line)):
             line = f"Suite {m[1]} - {m[2]} SF{line[m.end() :]}"
-        elif line.strip():
+        elif line.strip() and not (at and street(line) and not tells([line])):  # the address can stand under the names
             at, spaced_out = None, bool(SUITE_NAMES.fullmatch(line) and AREA.search(line))
         out.append(line)
     return "\n".join(out)
@@ -1304,7 +1325,7 @@ COLUMN = (
 )
 COLUMNS = [re.compile(COLUMN % more, re.I) for more in (r"(?:\s+avail(?:able)?\b(?!\s+(?:s|area)))?", "")]
 IN_WORDS = re.compile(
-    r"(?:address|street|property|building|bldg|site|location|name|city|town|state|(?:sub)?market|county|no\.?|#|id)\W*",
+    r"(?:address|street|property|building|bldg|site|location|name|city|town|state|(?:sub)?market|county|no\.?|#|id|suite|unit|/)\W*",
     re.I,
 )
 A_SIZE = re.compile(r"\bsq|\br?s\.?f\b|\bsize\b|\brba\b|\bgla\b|^avail\w*\W*$", re.I)
@@ -1319,6 +1340,7 @@ def _run(line: str, zips: bool) -> list[tuple[int, int]]:
     """Where the numbers behind an address stand, as long as nothing comes in between."""
     street, out = lead(line) or (m := listing.STREET.search(line)) and m[0] or "", []
     behind = street and re.search(r"\s+".join(map(re.escape, street.split())), line)
+    behind = behind and (re.compile(r"\W*" + SUITE.pattern, re.I).match(line, behind.end()) or behind)
     after = TO_NUMBERS.match(line, behind.end()) if behind else None
     at = after.end() if after else len(line)
     while m := A_NUMBER.match(line, at):
