@@ -201,6 +201,7 @@ def test_no_amps_are_read_where_none_are_in_place(said):
         ("1.2 million square feet", 1_200_000),
         ("210,000 SF\n11.87 ACRES (517,057 SF)", 210_000),
         ("63,000 SF building on a plot of ±128,000 SF\n63,000 SF\n128,000 SF\n17.5'", 63_000),
+        ("Total Building SF:\nTotal Available SF:\nTotal Site Size:\n292,190± SF\n164,730± SF\n21± Acres", 292_190),
         ("100,000 SF on a lot of 100,000 SF, with 8,000 SF of cooler", 100_000),
     ],
 )

@@ -779,7 +779,7 @@ def to_type(has: dict, factory: bool, silent: str = "") -> str:
     if silent:
         return f"{silent} say what the whole building has. The real number {nameplate}."
     if factory:
-        return f"This is an average, and factories vary a lot. We found no public record of the real number, but it {nameplate}."
+        return f"Factories vary a lot. We found no public record of the real number, but it {nameplate}."
     return f"We found no public record of this one. The real number {nameplate}."
 
 
@@ -842,7 +842,7 @@ def usually(has: dict, row: dict, volts: float, named: bool = False) -> str:
     elif volts != service.VOLTS:
         told = f"A building this size would need about {count_amps(whole)} at {volts:,.0f} volts to match the power it usually has"
     elif plant:
-        told = f"Pop Rocks guesses a factory this size has about {amps_(whole)}, from 2.4 times the average use in EIA's survey"
+        told = f"Pop Rocks guesses a factory this size has about {amps_(whole)}, from what {comps.tested(True)['of']} real ones are listed with"
         if whole > 3 * service.SIZES[-1]:
             told += ". That is counted at 480 volts, and one this big likely gets its power at a higher voltage"
     elif row["sqft"] > 1_000_000:

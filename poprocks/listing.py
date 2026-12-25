@@ -368,7 +368,7 @@ LABEL_UNDER = re.compile(rf"[^\w\n]*\n\W*({LABEL})[^\w\n]*(?=\n|\Z)", re.I)
 LAST_WORD = re.compile(rf"[ \t]*\n\W*{LAND}[^\w\n]*(?=\n|\Z)", re.I)
 SIZED = re.compile(r"(?:size|area|building|warehouse|s\.?f|feet|footage)\Z", re.I)
 # "Parking area: 210,000 SF" and "130,000 SF of paved outside storage"
-OUTSIDE = r"(?:(?:paved|fenced|secured?|gravel|concrete|lit)[ \t]+){0,2}(?:outdoor|outside|exterior)[ \t]+(?:storage|space|area|yard)"
+OUTSIDE = r"(?:(?:paved|fenced|secured?|gravel|concrete|lit)[ \t]+){0,2}(?:outdoor|outside|exterior)[ \t]+(?:storage|space|area|yard|parking)"
 OUTSIDE_BEFORE = re.compile(rf"\b(?:parking[ \t]+(?:area|lot|field)|{OUTSIDE})[ \t]*[:=–-][ \t]*\Z", re.I)
 OUTSIDE_AFTER = re.compile(rf"[ \t]*(?:of[ \t]+)?{OUTSIDE}\b", re.I)
 # "Proposed building: 150,000 SF" beside one that stands
@@ -500,7 +500,7 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
         acres = acres or IN_ACRES.search(text, start, m.start()) and re.match(r"[ \t]*\)", text[m.end() :])
         park = PART_OF.search(text, max(0, m.start() - 60), m.start()) and A_PARK.match(text, m.end())
         if land or after or lot or acres or park or NOT_BUILT.search(text, max(0, m.start() - 60), m.start()):
-            lots += [round(n)] if land or after or lot or acres else []
+            lots += [(round(n), m.start("n"))] if land or after or lot or acres else []
             continue
         if NEEDED.search(text[max(0, m.start() - 60) : m.start()]) and not SUITED.search(text[: m.start()][-120:]):
             continue
@@ -529,8 +529,8 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
         office = n < SMALL and OFFICE_AFTER.match(text, m.end())
         (offices if office else meters if m["m"] else feet).append((round(n), m))
     # "On a plot of 128,000 SF", and then once more in a column that lost its words
-    others = [(n, m) for n, m in feet if n not in lots]
-    feet = others if max((n for n, _ in others), default=0) > max(lots, default=0) / 4 else feet
+    others = [(n, m) for n, m in feet if all(n != lot or m.start("n") == at for lot, at in lots)]
+    feet = others if max((n for n, _ in others), default=0) > max(lots, default=(0, 0))[0] / 4 else feet
     plain = [
         (round(number(m["n"]) * (1000 if m["k"] else 1)), m)
         for m in PLAIN_FEET.finditer(text)
