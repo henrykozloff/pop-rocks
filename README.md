@@ -22,6 +22,25 @@ Pop Rocks gives a first answer in seconds. Type an address or click a building o
 
 It is a personal project, built to show how far public data, Python and three.js can go on a real problem in real estate and robotics.
 
+## Get it
+
+| Your computer | Download |
+| --- | --- |
+| Mac with an Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
+| Mac with an Intel chip | [PopRocks-mac-x64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
+| Windows 10 or 11 | PopRocks-windows-x64.exe, which comes with the next release |
+
+**On a Mac,** open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
+
+**On Windows,** open the file and it installs itself, without questions or an administrator, and puts Pop Rocks in the Start menu and on the desktop. This one isn't signed, so Windows warns about it:
+
+1. Your browser may say it isn't commonly downloaded. Choose **Keep**, and **Keep anyway** if it asks again.
+2. Windows then says it protected your PC. Press **More info**, then **Run anyway**. You only do this once.
+
+A PC with Smart App Control turned on blocks every app it doesn't know and has no button to open it anyway. There, [run it from the code](#run-it-from-the-code) instead.
+
+Everything stays on your computer. There is no account and no API key, and it works offline.
+
 ## What it does
 
 <p align="center"><img src="docs/map.jpg" alt="A map of the United States with a column for every square of big-building floor, green for the share that could run robots as it stands"></p>
@@ -151,25 +170,6 @@ The "looks like factory land" part is a model trained on where 2,400 real Americ
 Asked for its ten best spots in each hidden region, 85 of 90 were real factories. Chance would get 22. What it leans on most is the distance to freight rail (44%), then the distance to a substation (28%). The rest is spread over ten smaller inputs, listed in `training/models/benchmark.json`.
 
 This says the model knows what factory land looks like. It doesn't say a given site is for sale or can be powered, which is why it is only 10 points of the score.
-
-## Get it
-
-| Your computer | Download |
-| --- | --- |
-| Mac with an Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
-| Mac with an Intel chip | [PopRocks-mac-x64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
-| Windows 10 or 11 | [PopRocks-windows-x64.exe](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-windows-x64.exe) |
-
-**On a Mac,** open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
-
-**On Windows,** open the file and it installs itself, without questions or an administrator, and puts Pop Rocks in the Start menu and on the desktop. This one isn't signed, so Windows warns about it:
-
-1. Your browser may say it isn't commonly downloaded. Choose **Keep**, and **Keep anyway** if it asks again.
-2. Windows then says it protected your PC. Press **More info**, then **Run anyway**. You only do this once.
-
-A PC with Smart App Control turned on blocks every app it doesn't know and has no button to open it anyway. There, [run it from the code](#run-it-from-the-code) instead.
-
-Everything stays on your computer. There is no account and no API key, and it works offline.
 
 ## Run it from the code
 
