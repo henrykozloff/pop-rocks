@@ -22,6 +22,8 @@ class Safe extends Component<{ children: ReactNode }, { broke: boolean }> {
   }
 }
 
+if (navigator.userAgent.includes("Windows")) document.documentElement.classList.add("windows");
+
 createRoot(document.getElementById("root")!).render(
   <Safe>
     <App />

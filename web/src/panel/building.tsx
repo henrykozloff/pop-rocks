@@ -401,6 +401,8 @@ const FROM = {
   permit: ", from a city permit",
   part: ", from a city permit for some of it",
   listing: ", from its listing",
+  contract: ", from its power contract",
+  least: ", the least its power deal takes",
   meter: ", from what its meter shows",
 };
 
@@ -418,6 +420,8 @@ const unsure = ({ by, ifs: [half, twice] }: Service) => {
   if (by === "part")
     return "This rests on a city permit that may be for only a part of the building, so it could have more.";
   if (by === "listing") return "This rests on the amps its own listing gives.";
+  if (by === "contract") return "This rests on a real number, the power its utility agreed to keep ready.";
+  if (by === "least") return "This rests on the power someone agreed to bring here, so it could have more.";
   if (by === "meter")
     return "This rests on what its meter points to, a yearly total, and the real number may be a little lower or higher.";
   return isAll(half.share)
@@ -430,6 +434,8 @@ const CAME = {
   permit: "the city permit",
   part: "a city permit",
   listing: "its listing",
+  contract: "its power contract",
+  least: "its power deal",
   meter: "what its meter shows",
   size: "our guess",
 };

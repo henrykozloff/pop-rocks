@@ -359,6 +359,8 @@ export function holds({ amps, known, main, by }: Service) {
   if (by === "permit") return `Has ${all} on a city permit`;
   if (by === "part") return `Likely has ${all} or more, going by a city permit`;
   if (by === "listing") return `Has ${all}, going by its listing`;
+  if (by === "contract") return `Has ${all}, going by its power contract`;
+  if (by === "least") return `Likely has ${all} or more, going by its power deal`;
   return by === "meter" ? `Likely has ${all}, going by its meter` : `Likely has ${all}`;
 }
 

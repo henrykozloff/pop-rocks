@@ -416,6 +416,7 @@ a,
 /* ---------- the panel ---------- */
 
 .panel {
+  --right: 22px;
   position: absolute;
   left: 16px;
   top: 16px;
@@ -425,7 +426,7 @@ a,
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--hair) transparent;
-  padding: 22px;
+  padding: 22px var(--right) 22px 22px;
   border-radius: 26px;
   background: #fff;
   box-shadow:
@@ -434,6 +435,25 @@ a,
 }
 .app:is([data-view="site"], [data-view="building"]) .panel {
   background: var(--page);
+}
+/* A Mac lays its scroll bar over the panel. Windows gives it room of its own and puts arrows on the round corners, so
+   there it is drawn here, in the room the padding leaves */
+.windows .panel {
+  --right: 14px;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  scrollbar-gutter: stable;
+}
+.windows .panel::-webkit-scrollbar {
+  width: 8px;
+}
+.windows .panel::-webkit-scrollbar-track {
+  margin: 26px 0;
+}
+.windows .panel::-webkit-scrollbar-thumb {
+  border-right: 2px solid transparent;
+  border-radius: 4px;
+  background: var(--hair) padding-box;
 }
 .top {
   display: flex;
@@ -691,8 +711,8 @@ summary:hover {
 .go {
   position: sticky;
   bottom: -22px;
-  margin: 0 -22px -22px;
-  padding: 12px 22px 22px;
+  margin: 0 calc(-1 * var(--right)) -22px -22px;
+  padding: 12px var(--right) 22px 22px;
   background: linear-gradient(transparent, #fff 14px);
 }
 .go .solid {
@@ -1243,8 +1263,8 @@ blockquote {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin: 4px -22px -22px;
-  padding: 18px 22px 20px;
+  margin: 4px calc(-1 * var(--right)) -22px -22px;
+  padding: 18px var(--right) 20px 22px;
   background: linear-gradient(transparent, var(--page) 16px);
 }
 /* A row reached with the Tab key stops above the buttons, not under them */

@@ -585,6 +585,7 @@ def building(
 NAMEPLATE = {
     "permit": "A permit says what the city approved, and service can change after it. The main breaker or the switchgear nameplate says what is there today.",
     "listing": "A listing says what the broker was told. The main breaker or the switchgear nameplate says what is there today.",
+    "contract": "A contract says how much power the utility keeps ready. The main breaker or the switchgear nameplate says what the building can take.",
     "": "No public map lists a building's amps. The main breaker or the switchgear nameplate says it, and so does the landlord's electrician.",
 }
 
@@ -601,6 +602,8 @@ def rests_on(has: dict, row: dict) -> str:
         return f"{has['record']['city']} permit {has['record']['number']}, which may be for only a part of it"
     if has["by"] == "listing":
         return "Its own listing"
+    if has["by"] in ("contract", "least"):
+        return f"{promised(has['record'])}{'' if has['by'] == 'contract' else ', the least it likely has'}"
     if has["by"] == "meter":
         return f"What its meter showed in {has['record']['year']}, reported to {has['record']['to']['name']}"
     return MAKERS if buildings.is_factory(row) else HOSTS if row["sqft"] >= 200_000 else SCALED
@@ -617,6 +620,10 @@ def to_type(has: dict, factory: bool, silent: str = "") -> str:
         return f"From its own listing. What is there today {nameplate}."
     if has["by"] == "permit":
         return f"From {rests_on(has, {})}. What is there today {nameplate}."
+    if has["by"] == "contract":
+        return f"From its {has['record']['year']} contract with the utility. What is there today {nameplate}."
+    if has["by"] == "least":
+        return f"The least it likely has, going by {promised(has['record'])}. The real number {nameplate}."
     if has["by"] == "part":
         return f"The least it has if {has['record']['city']} permit {has['record']['number']} was built. The real number {nameplate}."
     if has["by"] == "meter":
@@ -652,6 +659,8 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = (
             f"{year} was for {amps_(whole)}, maybe for only a part of the building, so it likely has that many or more"
         )
+    elif has["by"] in ("contract", "least"):
+        told = on_contract(has["record"], has["by"], whole)
     elif has["by"] == "listing":
         told = on_listing(has["record"], whole, volts)
     elif has["by"] == "meter":
@@ -685,6 +694,20 @@ def on_listing(said: dict, whole: float, volts: float) -> str:
     return told
 
 
+def promised(deal: dict) -> str:
+    """A power contract in a few words."""
+    if deal["is"] == "share":
+        return "the power New York State set aside for it"
+    return f"its {deal['year']} contract with the utility"
+
+
+def on_contract(deal: dict, by: str, whole: float) -> str:
+    """What someone promised to bring here, and the service that takes."""
+    much, who = f"{deal['power']:,} {deal['unit']}", promised(deal)
+    told = f"{who[0].upper()}{who[1:]} {'comes to' if deal['is'] == 'share' else 'is for'} {much}. That takes about {count_amps(whole)}"
+    return told if by == "contract" else f"{told}, so it likely has that many or more"
+
+
 def on_permit(p: dict, whole: float, volts: float) -> str:
     """What the city approved, in its own amps and volts, and what that comes to at the volts on the page."""
     when = f"A {p['year']} {p['city']}" if p["year"] else f"{'An' if p['city'][0] in 'AEIO' else 'A'} {p['city']}"
@@ -716,8 +739,15 @@ COVERS = {
 # What is on record but says nothing of how big the service is
 SILENT = {
     "permits": "The permits further down don't",
+    "contract": "The power deal further down doesn't",
     "meter": "Its meter doesn't",
     "solar": "The solar record further down doesn't",
+}
+# What a power contract promises
+PROMISES = {
+    "all": "The most the utility agreed to keep ready here for {who}.",
+    "least": "What the utility agreed to keep ready here for {who}. More may come on top of it, like power it can cut off when the grid is short.",
+    "share": "Set aside for {who} by the New York Power Authority at a low price. It is only a part of what a plant like this draws, and the state says not every one is in use yet.",
 }
 # Whose power the solar on a roof is
 FEEDS = {
@@ -730,7 +760,7 @@ FEEDS = {
 def recorded(on_file: dict, r: dict, kind: str) -> list[dict]:
     """What is on record about this one building's electricity: city permits, its own listing, its own meter and the
     solar on its roof."""
-    listing, meter, solar = (on_file[k] for k in ("listing", "meter", "solar"))
+    listing, meter, solar, deal = (on_file[k] for k in ("listing", "meter", "solar", "contract"))
     rows = [
         row(
             f"Permit {p['number']}",
@@ -741,6 +771,17 @@ def recorded(on_file: dict, r: dict, kind: str) -> list[dict]:
         )
         for p in on_file["permits"][:3]
     ]
+    if deal:
+        rows.append(
+            row(
+                "Power from New York State" if deal["is"] == "share" else f"Power contract, {deal['year']}",
+                f"{deal['power']:,} {deal['unit']}",
+                PROMISES[deal["is"]].format(who=deal["who"])
+                + ("" if deal["here"] else " That is too much for this roof alone, so it is for the whole site."),
+                deal["to"]["name"],
+                url=deal["url"],
+            )
+        )
     if listing:
         at_480 = f"{count_amps(listing['amps'])} at {service.VOLTS} volts"
         rows.append(
@@ -782,7 +823,7 @@ def recorded(on_file: dict, r: dict, kind: str) -> list[dict]:
 
 def filed(on_file: dict) -> list[dict]:
     """The same records as sources, each city once."""
-    listing, meter, solar = (on_file[k] for k in ("listing", "meter", "solar"))
+    listing, meter, solar, deal = (on_file[k] for k in ("listing", "meter", "solar", "contract"))
     cities = {
         p["city"]: {
             "short": f"{p['city']} permits",
@@ -794,9 +835,10 @@ def filed(on_file: dict) -> list[dict]:
     }
     page = {"short": "Its listing", "as_of": "2026", "name": "The broker's page for this building"}
     said = [*cities.values(), *([{**page, "url": listing["url"]}] if listing else [])]
+    if deal:
+        said.append({k: deal["to"][k] for k in ("short", "as_of", "name")} | {"url": deal["url"]})
     if solar:
-        to = solar["to"]
-        said.append({"short": to["short"], "as_of": to["as_of"], "name": to["name"], "url": to["url"]})
+        said.append({k: solar["to"][k] for k in ("short", "as_of", "name", "url")})
     if not meter:
         return said
     to, name = meter["to"], meter["to"]["name"].removeprefix("the ")
@@ -828,7 +870,9 @@ def holds(has: dict) -> str:
         return "has"
     if has.get("main"):
         return "likely has"
-    return {"permit": "has by its permit", "listing": "has by its listing"}.get(has["by"], "likely has")
+    return {"permit": "has by its permit", "listing": "has by its listing", "contract": "has by its contract"}.get(
+        has["by"], "likely has"
+    )
 
 
 def stated(has: dict) -> float:
@@ -855,7 +899,7 @@ def bigger(has: dict, mw: float) -> str:
 
 def firm(has: dict) -> bool:
     """Whether the amps are somebody's own number, and not a guess."""
-    return has["known"] or has["by"] in ("permit", "listing")
+    return has["known"] or has["by"] in ("permit", "listing", "contract")
 
 
 def snug(plan: dict, has: dict) -> bool:

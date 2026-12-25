@@ -173,6 +173,8 @@ FROM = {
     "permit": "A city permit",
     "part": "A city permit, maybe for a part of it",
     "listing": "Its own listing",
+    "contract": "Its power contract",
+    "least": "Its power deal, the least it has",
     "meter": "What its meter points to",
     "size": "Guessed from its size",
 }
@@ -182,6 +184,8 @@ PART = {
     "permit": "the amps on a city permit",
     "part": "the amps on a city permit",
     "listing": "the amps on its listing",
+    "contract": "the amps its power contract takes",
+    "least": "the amps its power deal takes",
     "meter": "the amps its meter points to",
 }
 

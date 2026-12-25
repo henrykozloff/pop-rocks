@@ -16,6 +16,10 @@ from poprocks.plants import SWING
 
 FILE = APP_DATA / "records.json"
 HOURS = 8760
+ROUGH = ("contract", "least", "meter")  # these name power and not amps, so the amps are rounded up to the next hundred
+# Watts for each square foot of roof. Only 1 in 100 plants the Department of Energy visited draws more, so a contract for
+# more than this is for a site with other buildings on it too
+DENSE = 50
 APART = re.compile(r"\b(?:EV charg|PV\b|PDU)|design phase", re.I)  # chargers and panels stand on their own service
 
 
@@ -35,11 +39,16 @@ def average_mw(meter: dict, row: dict) -> float:
     return meter["kwh"] / HOURS / 1000 * min(1, row["sqft"] / meter["sqft"])
 
 
+def deal_mw(deal: dict) -> float:
+    """What a power contract is for, in MW. Some count in kVA, which is a little more than the work it does."""
+    return deal["power"] / 1000 * (service.FACTOR if deal["unit"] == "kVA" else 1)
+
+
 class Records:
     def __init__(self, path: Path = FILE):
         told = json.loads(path.read_bytes())
         self._permits, self._meters, self._reports = told["permits"], told["meters"], told["reports"]
-        self._listings, self._solar = told["listings"], told["solar"]
+        self._listings, self._solar, self._deals = told["listings"], told["solar"], told["contracts"]
 
     def permits(self, row: dict) -> list[dict]:
         """Every permit that names this building's main service, the newest first."""
@@ -54,6 +63,11 @@ class Records:
         """The service a broker's page says the whole building has, in amps at 480 volts."""
         return self._listings.get(spot(row["lon"], row["lat"]))
 
+    def contract(self, row: dict) -> dict | None:
+        """The power someone was promised here, and who published it. `here` says if this roof can be all it is for."""
+        d = self._deals.get(spot(row["lon"], row["lat"]))
+        return d and {**d, "to": self._reports[d["source"]], "here": deal_mw(d) * 1e6 <= DENSE * row["sqft"]}
+
     def solar(self, row: dict) -> dict | None:
         """The solar panels that are already on its roof, and who counted them. They say nothing of its amps."""
         s = self._solar.get(spot(row["lon"], row["lat"]))
@@ -61,24 +75,39 @@ class Records:
 
     def at(self, row: dict) -> dict:
         """Everything on record for one building."""
-        return {k: getattr(self, k)(row) for k in ("permits", "meter", "listing", "solar")}
+        return {k: getattr(self, k)(row) for k in ("permits", "contract", "meter", "listing", "solar")}
 
     def service(self, row: dict, guess: float) -> tuple[float, dict | None]:
         """The amps at 480 volts to start from, and the record behind them. The newest permit for the whole building beats
-        what its listing says, and either beats the `guess` from its size. A meter only counts when it shows them to
-        be too small: a service has to carry the busy hours, which usually stand half again over the yearly average."""
-        permit = next((p for p in self.permits(row) if p["covers"] == "building"), None)
-        said = None if permit else self.listing(row)
-        amps = at_480(permit) if permit else said["amps"] if said else guess
-        # A new service for some part of the building is the least there is. One that leaves the volts out could be 208
-        real = lambda p: 208 <= (p["volts"] or 0) <= 600 and not APART.search(p["words"])
-        parts = [] if permit or said else [p for p in self.permits(row) if real(p) and at_480(p) > guess]
-        if parts:
-            permit = {"by": "part", **max(parts, key=at_480)}
-            amps = at_480(permit)
-        if (meter := self.meter(row)) and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:
-            return math.ceil(least / 100) * 100.0, {"by": "meter", **meter}
-        return amps, (permit and {"by": "permit", **permit}) or (said and {"by": "listing", **said})
+        what its listing says, which beats its contract with the utility, and any of them beats the `guess` from its size.
+
+        The rest only counts when it shows those amps to be too small: a permit for a part of the building, a contract that
+        isn't for all it draws, and its meter. A service has to carry the busy hours, which usually stand half again over
+        the yearly average."""
+        permits, deal, meter = self.permits(row), self.contract(row), self.meter(row)
+        whole = next((p for p in permits if p["covers"] == "building"), None)
+        said = self.listing(row)
+        promised = service.amps_for(deal_mw(deal)) if deal and deal["here"] else 0
+        if whole:
+            amps, record = at_480(whole), {"by": "permit", **whole}
+        elif said:
+            amps, record = said["amps"], {"by": "listing", **said}
+        elif promised and deal["is"] == "all":
+            amps, record = promised, {"by": "contract", **deal}
+        else:
+            amps, record = guess, None
+            # A new service for some part of the building is the least there is. One that leaves the volts out could be 208
+            real = lambda p: 208 <= (p["volts"] or 0) <= 600 and not APART.search(p["words"])
+            if parts := [p for p in permits if real(p) and at_480(p) > amps]:
+                part = max(parts, key=at_480)
+                amps, record = at_480(part), {"by": "part", **part}
+            if promised > amps:
+                amps, record = promised, {"by": "least", **deal}
+        if meter and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:
+            amps, record = least, {"by": "meter", **meter}
+        return (math.ceil(amps / 100) * 100.0 if record and record["by"] in ROUGH else amps), record
 
     def spots(self) -> set[tuple[float, float]]:
-        return {tuple(map(float, s.split(","))) for s in {*self._permits, *self._meters, *self._listings}}
+        """The buildings whose records can say something about their amps."""
+        told = {*self._permits, *self._meters, *self._listings, *self._deals}
+        return {tuple(map(float, s.split(","))) for s in told}

@@ -129,6 +129,8 @@ const GOING: Partial<Record<Match["by"], string>> = {
   permit: "city permit",
   part: "city permit",
   listing: "listing",
+  contract: "power contract",
+  least: "power deal",
   meter: "meter",
 };
 const LEVEL = { runs: "yes", just: "maybe", lease: "maybe", some: "no" };

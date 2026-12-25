@@ -3,6 +3,7 @@
   permits   the city permits that name a building's main service, from data/clean/service_permits.csv
   meters    the electricity its owner reported for a year, from data/clean/metered_buildings.csv
   listings  the service a broker's page says it has, from the rows of data/truth/services.csv that name a building
+  contracts the power a utility or New York State promised someone there, from data/truth/contracts.csv
   solar     the panels already on its roof, from data/clean/roof_solar.csv
 
 All are kept by the spot of the building's middle, the way a link to its page says it.
@@ -41,6 +42,18 @@ REPORTS = {
         "the City of Philadelphia",
         "https://opendataphilly.org/datasets/large-building-energy-benchmarking-data/",
     ),
+}
+DEALS = {
+    "KY": {
+        "name": "Kentucky Public Service Commission, special contracts between utilities and big customers",
+        "short": "Kentucky contracts",
+        "as_of": "Dec 2026",
+    },
+    "NY": {
+        "name": "New York Power Authority, power set aside for businesses",
+        "short": "New York Power Authority",
+        "as_of": "Dec 2026",
+    },
 }
 SOLAR = {
     "New Jersey": {
@@ -130,19 +143,26 @@ def main():
         for r in comps.listings()
         if r["building"] and here(r)
     }
+    contracts = {}
+    with (ROOT / "data" / "truth" / "contracts.csv").open(encoding="utf-8") as f:
+        for r in filter(here, csv.DictReader(f)):
+            told = {k: r[k] for k in ("who", "unit", "is", "url")}
+            contracts[r["building"]] = told | {"power": int(r["power"]), "year": int(r["year"]), "source": r["state"]}
     solar = {
         r["building"]: {"kw": int(r["kw"]), "year": int(r["year"] or 0), "feeds": r["feeds"], "source": r["source"]}
         for r in filter(here, read("roof_solar"))
     }
-    told = {"permits": permits, "meters": meters, "listings": listings, "solar": solar, "reports": reports | SOLAR}
+    told = {"permits": permits, "contracts": contracts, "meters": meters, "listings": listings, "solar": solar}
+    told["reports"] = reports | DEALS | SOLAR
     OUT.write_text(json.dumps(told, separators=(",", ":")))
     whole = sum(any(p["covers"] == "building" for p in its) for its in permits.values())
     print(f"{len(permits):,} buildings with a permit, {whole:,} of them for the whole building's service")
     print(f"{len(listings):,} buildings whose listing says what they have")
+    print(f"{len(contracts):,} buildings with a power contract")
     print(f"{len(meters):,} buildings with a metered year")
     print(f"{len(solar):,} buildings with solar on the roof")
     print(
-        f"{len({*permits, *meters, *listings, *solar}):,} buildings with any of these. {OUT.stat().st_size / 1e6:.1f} MB"
+        f"{len({*permits, *contracts, *meters, *listings, *solar}):,} buildings with any of these. {OUT.stat().st_size / 1e6:.1f} MB"
     )
 
 

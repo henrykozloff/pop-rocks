@@ -36,6 +36,9 @@ def test_every_record_is_whole():
             assert p["covers"] in ("building", "part", "") and p["number"] and p["words"]
     for m in SHOWN["meters"].values():
         assert m["kwh"] > 0 and m["sqft"] > 0 and m["source"] in SHOWN["reports"]
+    for d in SHOWN["contracts"].values():
+        assert 10 <= d["power"] < 100_000 and d["unit"] in ("kW", "kVA") and d["is"] in report.PROMISES
+        assert 2000 < d["year"] < 2027 and d["who"] and d["url"].startswith("https://")
     for s in SHOWN["solar"].values():
         assert s["kw"] > 400 and (s["year"] == 0 or 2002 <= s["year"] < 2027)
         assert s["feeds"] in report.FEEDS and s["source"] in SHOWN["reports"]
@@ -60,6 +63,7 @@ def test_a_permit_beats_the_guess_and_a_meter_beats_a_small_one(filed, tmp_path)
         },
         "listings": {"-97.00000,33.00000": {"amps": 9000}, "-98.00000,33.00000": {"amps": 4000}},
         "solar": {},
+        "contracts": {},
         "reports": {"Denver": {"name": "the City of Denver", "url": "https://denvergov.org"}},
     }
     (tmp_path / "records.json").write_text(json.dumps(told))
@@ -87,7 +91,7 @@ def test_a_permit_for_some_of_it_is_the_least_there_is(tmp_path):
         "-96.00000,33.00000": [{**permit, "volts": 13200, "words": "13.2 kV, 3000 amps"}],
     }
     (tmp_path / "records.json").write_text(
-        json.dumps({"permits": its, "meters": {}, "listings": {}, "solar": {}, "reports": {}})
+        json.dumps({"permits": its} | {k: {} for k in ("contracts", "meters", "listings", "solar", "reports")})
     )
     r = records.Records(tmp_path / "records.json")
     row = lambda lon: {"lon": lon, "lat": 33.0, "sqft": 100_000}
@@ -95,6 +99,49 @@ def test_a_permit_for_some_of_it_is_the_least_there_is(tmp_path):
     assert (amps, said["by"]) == (3000, "part")
     assert r.service(row(-97.0), 5000) == (5000, None)  # it says nothing about the rest
     assert {r.service(row(lon), 1400) for lon in (-98.0, -99.0, -96.0)} == {(1400, None)}
+
+
+def test_a_contract_is_the_number_or_the_least_there_is(tmp_path):
+    deal = {"who": "Someone", "power": 3000, "unit": "kVA", "is": "all", "url": "https://psc.ky.gov", "year": 2020}
+    told = {k: {} for k in ("permits", "meters", "listings", "solar")}
+    told["reports"] = {"KY": {"name": "Kentucky"}}
+    told["contracts"] = {
+        f"-8{i}.00000,38.00000": deal | {"is": what, "source": "KY"} for i, what in enumerate(("all", "least", "share"))
+    }
+    (tmp_path / "records.json").write_text(json.dumps(told))
+    r = records.Records(tmp_path / "records.json")
+    here = lambda i, sqft=100_000: {"lon": -80 - i, "lat": 38, "sqft": sqft}
+    takes = 1e6 * 3 * 0.9 / (480 * 3**0.5 * 0.8 * 0.9)  # 3,000 kVA at 80% of a service of 480 volts
+    # All the utility keeps ready is the number, also when the guess is higher
+    for guess in (1000.0, 9000.0):
+        amps, record = r.service(here(0), guess)
+        assert takes <= amps < takes + 100 and record["by"] == "contract"
+    # A part of what it draws only helps when the guess is lower
+    for i in (1, 2):
+        assert r.service(here(i), 1000.0)[1]["by"] == "least"
+        assert r.service(here(i), 9000.0) == (9000.0, None)
+    # That much power isn't all for a small roof, so there it says nothing of the amps
+    for i in range(3):
+        assert r.service(here(i, sqft=50_000), 1000.0) == (1000.0, None)
+        assert not r.contract(here(i, sqft=50_000))["here"]
+
+
+def test_a_contract_shows_up_on_the_page(web, filed):  # noqa: F811
+    for what, by in (("all", "contract"), ("least", "least"), ("share", "least")):
+        spots = [k for k, d in SHOWN["contracts"].items() if d["is"] == what and not filed.permits(at(k))]
+        for spot in spots:
+            page = web.get("/api/building", params={**at(spot), "kind": "robotics"}).json()
+            if page["service"]["by"] == by:
+                break
+        else:
+            raise AssertionError(f"no page starts from one that is {what}")
+        deal = SHOWN["contracts"][spot]
+        much = f"{deal['power']:,} {deal['unit']}"
+        assert much in page["answer"]["why"] and f"{page['service']['amps']:,.0f} amps" in page["answer"]["why"]
+        told = next(r for r in page["record"]["rows"] if r["value"] == much)
+        assert deal["who"] in told["detail"] and told["url"] == deal["url"]
+        assert deal["url"] in [s["url"] for s in page["sources"]]
+        assert "no public record" not in page["service"]["note"]
 
 
 def test_a_page_says_when_its_permit_may_be_for_some_of_it(web, engine):  # noqa: F811

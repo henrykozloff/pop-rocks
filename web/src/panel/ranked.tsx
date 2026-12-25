@@ -322,7 +322,7 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
   const all = answered.filter(runsAll).length,
     helped = answered.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
     guessed = answered.filter((r) => r.service.by === "size").length,
-    filed = answered.filter((r) => ["permit", "part", "listing", "meter"].includes(r.service.by)).length,
+    filed = answered.filter((r) => !["typed", "share", "size"].includes(r.service.by)).length,
     off = answered.filter((r) => r.how === "town").length;
   const n = rows.length,
     each = (k: number, one: string, more: string) => (k === 1 ? one : more);

@@ -171,6 +171,8 @@ const IT = {
   permit: "A city permit gives it",
   part: "A city permit gives it at least",
   listing: "Its listing gives it",
+  contract: "Its power contract gives it",
+  least: "Its power deal gives it at least",
   meter: "Its meter points to",
   size: "It likely has",
 };
