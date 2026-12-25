@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0 (December 2026)
+
+- Paste the email where a client says what they need, or type it in one line like "200k SF near Phoenix, 4,000 amps". Pop Rocks reads the size, the power, the month, the place and what they would run, fills in the search and says what the message left out
+- Name the power a client asks for, in amps or megawatts, and everything answers that instead of an estimate from the floor: the search, a pasted list, a landlord's page, the saved buildings, the client's book, the letters and the spreadsheets
+- The search knows what brokers call their markets, like the Inland Empire, DFW, NoVA or the Lehigh Valley
+- The spreadsheets tell the amps each building would likely get for the space, all at 480 volts, so rows with other voltages compare
+
 ## 2.4.0 (December 2026)
 
 - A book for your client, from a pasted list or the saved buildings: one PDF with a map, the ranking and a page with the blueprint for each building on the map, up to 20. The owners and your notes stay out of it

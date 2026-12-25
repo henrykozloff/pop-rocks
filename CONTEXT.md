@@ -40,6 +40,7 @@ What each part of the engine decides:
   from being suggested. They stay on the map.
 - `comps.py`: the real listings closest in size, shown beside the guess.
 - `service.py`: what a building's electrical service likely is (from its size) and the biggest share of the floor it can run.
+  A client's own number (`wants`, in amps at 480 volts) takes the place of what the floor would take, on every page and file.
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
   and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
 - `records.py`: what is on file about one building's own power, by its spot on the map: city permits that name the service,
@@ -86,6 +87,9 @@ What each part of the engine decides:
   `report.on_the_day` says what to count on then. Each wait has a `window`: too late before the first month, likely in time
   only from the second, which is the long end times `SPARE` (1.5, about four jobs in five in SCE's own filing). A median is
   never likely, and neither is anything where the grid outside may have to grow. `ask_by` turns it into the last month to ask.
+- `needs.py`: reads what a client wrote they are looking for: the kind, the size, the amps, the month and the places. It only
+  runs on text that asks for something and names no building, and leaves empty what the message doesn't say. The other places
+  a message names come along as links. What brokers call a market is in `MARKETS` in `places.py`.
 - `roster.py`: reads a broker's own list, as pasted rows, an email or an Excel file, and says what each row asks of its
   building. A column is told by its name and by what is in its cells, and no row is dropped without a word. `placing.py`
   finds the building: by its address in the town, ZIP code or state that was typed, never in another state, or by its street
