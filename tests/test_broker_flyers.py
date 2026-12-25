@@ -1,0 +1,229 @@
+"""Whole flyers and tables as brokers make them, with the highway, the neighbors and the broker's own office in between.
+Every one of these was once read wrong by somebody who had never seen the app."""
+
+import pytest
+
+from poprocks import listing, roster
+
+AT = "5858 W 73rd Street, Bedford Park, IL 60638\n"
+
+
+def one(text: str) -> tuple:
+    assert roster.is_one(text)
+    told = listing.read(roster.tidy(text))
+    return told["sqft"], told["space"], told["amps"], told["volts"]
+
+
+def rows(text: str) -> list[tuple]:
+    return [(r["street"], r["suite"], r["sqft"], r["space"], r["amps"]) for r in roster.read(text)["rows"]]
+
+
+@pytest.mark.parametrize(
+    "near",
+    [
+        "Near Interstate 55 and Cicero Avenue",
+        "Minutes from Highway 290 and Jones Road",
+        "Close to US 41 and Beach Boulevard",
+        "Access to Interstates 71 and 480 via Grayton Road",
+        "Loop 303 and Northern Parkway",
+        "Off Hwy 99 & 7th Standard Road",
+        "Easy access to the 405 Freeway",
+        "Close to the 22 and 405 Freeways",
+    ],
+)
+def test_a_highway_is_what_a_building_is_near(near):
+    text = f"{AT}• 158,000 SF industrial building\n• {near}\n• 6,000 amps at 480V\n• 22' clear and 4 docks"
+    assert one(text) == (158_000, None, 6000, 480)
+
+
+@pytest.mark.parametrize(
+    "words, space",
+    [
+        ("118,000 square feet of manufacturing space, 30,000 square feet of warehouse space", None),
+        ("128,000 SF of warehouse space and 30,000 SF of office space", None),
+        ("45,000 SF of high-bay warehouse space", None),
+        ("60,000 SF of warehouse space available", 60_000),
+        ("60,000 SF industrial space for lease", 60_000),
+    ],
+)
+def test_the_parts_of_a_floor_are_not_suites(words, space):
+    assert one(f"{AT}158,000 SF industrial building with {words}. 6,000 amps, 480V") == (158_000, space, 6000, 480)
+
+
+@pytest.mark.parametrize(
+    "words, volts",
+    [
+        ("2,000 amps, 480/277/208/120V", 480),
+        ("2,000 amps, 480, 240 and 120 volt", 480),
+        ("2,000 amps, 120/208, 3 phase", 208),
+        ("2,000 amps, 120/240, 1 phase", 240),
+    ],
+)
+def test_a_list_of_voltages(words, volts):
+    assert one(f"{AT}150,600 SF. {words}")[2:] == (2000, volts)
+
+
+@pytest.mark.parametrize(
+    "words, amps",
+    [
+        ("2,000 amp main switchgear at 480V plus 75 kVA and 112.5 kVA step down transformers for 120/208V", 2000),
+        ("2,000 amps 277/480 volt 3ph4w\n(with a 3,000 amp transformer)", 2000),
+        ("2,000 amps, 277/480V, 3-phase, 4,000 amp UGPS", 2000),
+        ("2,000 amp service and 1,600 amp service, 480V", 3600),
+        ("7000 & 3,000 amps | 3 Phase | 480/277V", 10_000),
+        ("Two (2) main services: 2,000 amps each, 277/480V", 4000),
+        ("UP TO 5,600 AMPS: TWO 2,000-AMP PANELS;\nONE 1,600-AMP PANEL; 3-PHASE", 5600),
+        ("1,200 AMPS; Expandable to\n4,000 AMPS", 1200),
+        ("(2) 2,000 amp services\nSpecifications\nPower: (2) 2,000 amp services, 277/480V", 4000),
+        ("1600 amps at 277/480V for\n1690-A&B combined", 1600),
+        ("Suite 200A", None),
+        ("Off Exit 175A", None),
+    ],
+)
+def test_what_the_service_adds_up_to(words, amps):
+    assert one(f"{AT}150,600 SF\n{words}")[2] == amps
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Neighbors include Amazon (855,000 SF) and FedEx Ground (302,000 SF).",
+        "Neighboring users: Home Depot, Atlanta, GA - 1,000,000 SF",
+        "Expansion potential: 100,000 SF, for a total of 250,600 SF",
+        "One of three buildings totaling 610,000 square feet",
+        "Lot Size (Sq. Ft.): 217,800 SF",
+        "Land SF: 217,800 SF",
+        "Clear height: 24 FT\n2 drive-in doors",
+    ],
+)
+def test_only_the_building_is_the_buildings_size(words):
+    assert one(f"{AT}150,600 SF\n{words}\n2,000 amps, 480V")[:3] == (150_600, None, 2000)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "161,700 SF\nBUILDING SIZE\n3,000\nAMPS\n28'\nCLEAR HEIGHT",
+        "161,700\nSQUARE FEET\n3,000\nAMPS\n480\nVOLTS",
+        "Total SF\n161,700\nAmps\n3,000\nVolts\n277/480",
+        "Building Size\n161,700\nAmps\n3,000\nClear Height\n28'",
+    ],
+)
+def test_big_numbers_over_and_under_their_words(text):
+    assert one(AT + text) == (161_700, None, 3000, 480)
+    assert one("Year Built\n1984\nAmps\nCall for info\n" + AT)[2] is None
+
+
+def test_an_address_said_twice_is_one_building_and_a_number_shared_by_two_streets_is_not():
+    again = "5858 W 73rd St is a 158,000 square foot building with 6,000 amps of 480V power, 22' clear and 4 docks."
+    assert one(f"{AT}\n158,000 SF manufacturing building for sale\n\n{again}") == (158_000, None, 6000, 480)
+    two = (
+        "4100 Mountain Creek Pkwy, Dallas, TX 75211\n250,000 SF\n4,000 amps\n4100 Heritage Pkwy, Fort Worth, TX 76177\n"
+    )
+    assert not roster.is_one(f"{two}350,000 SF\n5,000 amps")
+
+
+def test_the_brokers_office_never_takes_the_power():
+    office = "For more information:\nJohn Smith, SIOR\n+1 937 555 0100\n\nSmith Realty | 100 E. Main Street, Suite 550"
+    facts = "120,000 SF warehouse with 4,500 SF office\n2,000 amps, 277/480V\n28' clear"
+    text = f"FOR LEASE\n1200 Commerce Dr, Dayton, OH 45402\n\nPROPERTY HIGHLIGHTS\n{facts}\n\n{office}, Cincinnati, OH 45202"
+    assert one(text)[2] == 2000
+    table = "Address\tRBA\tPower\n3650 Hickory Hill Rd, Memphis TN\t94,000\t1,200A\n4100 Knight Arnold Rd, Memphis TN\t140,000\t2,000A"
+    signed = "\n\nThanks,\nDave Smith\nLee & Associates\n13181 Crossroads Pkwy N, Suite 300, City of Industry, CA 91746"
+    assert len(rows(table + signed)) == 2
+
+
+def test_blank_lines_never_move_the_power_to_the_next_building():
+    part = "{}, York, PA\n\n{:,} SF\n\n3,800 SF spec office\n\nPower\n{:,} AMP 480/277 V 3-Phase\n\n"
+    flyer = part.format("675 Locust Point Road", 422_865, 3000) + part.format("645 Locust Point Road", 285_010, 2000)
+    assert rows(flyer) == [
+        ("675 Locust Point Road", "", 422_865, None, 3000),
+        ("645 Locust Point Road", "", 285_010, None, 2000),
+    ]
+    above = "{:,} SF for lease\n\n{}\n\n{:,} amps available\n\n"
+    text = above.format(830_750, "6207 Cajon Blvd, San Bernardino, CA", 4000) + above.format(
+        119_800, "10202 Miller Road, Dallas, TX", 2500
+    )
+    assert [r[2:] for r in rows(text)] == [(830_750, None, 4000), (119_800, None, 2500)]
+
+
+SUITES = [
+    ("1450 Greenbriar Pkwy", "Suite 100", 14_400, None, 400),
+    ("1450 Greenbriar Pkwy", "Suite 200", 28_800, None, 800),
+]
+
+
+@pytest.mark.parametrize("gap", [" ", "\t", " | ", "    "])
+def test_a_table_of_suites_keeps_its_building(gap):
+    table = ["Suite Size Office Loading Power Rate".split(" ")]
+    table += [["100", "14,400 SF", "2,100 SF", "2 docks", "400 amps", "$9.25"]]
+    table += [["200", "28,800 SF", "3,000 SF", "4 docks", "800 amps", "$8.95"]]
+    assert rows("1450 Greenbriar Pkwy, Norcross, GA 30093\n" + "\n".join(map(gap.join, table))) == SUITES
+
+
+def test_a_suites_own_amps_come_before_the_buildings():
+    text = (
+        "2200 Gateway Blvd, Charlotte, NC\nBuilding Size: 180,000 SF\nPower: 3,000 amps, 277/480V\nSuite\tSF\tPower\n"
+    )
+    assert [r[2:] for r in rows(text + "A\t45,000\t600 amps\nC\t36,000\t400 amps")] == [
+        (180_000, 45_000, 600),
+        (180_000, 36_000, 400),
+    ]
+
+
+BOTH = [("8500 Mercury Ln", "", 71_000, 35_000, 1600), ("3100 Fujita St", "", 44_200, 20_000, 800)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\tAvailable\tBuilding\t\nAddress\tSF\tSF\tAmps\n{}\t35,000\t71,000\t1,600\n{}\t20,000\t44,200\t800",
+        "Address\tBuilding\tAvailable\tPower\n\tSF\tSF\tAmps\n{}\t71,000\t35,000\t1,600\n{}\t44,200\t20,000\t800",
+        "Address\tAvail SF / Bldg SF\tPower\n{}\t35,000 / 71,000\t1,600A\n{}\t20,000 / 44,200\t800A",
+    ],
+)
+def test_names_over_two_rows_and_two_sizes_in_a_cell(text):
+    assert rows(text.format("8500 Mercury Ln, Pico Rivera, CA", "3100 Fujita St, Torrance, CA")) == BOTH
+
+
+def test_volts_and_amps_in_one_column():
+    head = "Address\tSize\tVolts/Amps\n"
+    told = roster.read(f"{head}8500 Mercury Ln\t71,000\t480/1600\n3100 Fujita St\t44,200\t240/800")["rows"]
+    assert [(r["amps"], r["volts"]) for r in told] == [(1600, 480), (800, 240)]
+    head = "Address\tSF\tPower\tAmps\n"
+    told = roster.read(f"{head}8500 Mercury Ln\t71,000\t480V 3Ph\t1,600\n3100 Fujita St\t44,200\t240V 3Ph\t800")["rows"]
+    assert [(r["amps"], r["volts"]) for r in told] == [(1600, 480), (800, 240)]
+
+
+def test_a_table_out_of_a_pdf_reads_its_bare_numbers_by_the_names_above():
+    text = (
+        "AVAILABLE BUILDINGS\nAddress City SF Clear Docks Amps Rate\n"
+        "8500 Mercury Ln Pico Rivera 71,000 24 8 1,600 $1.35\n3100 Fujita St Torrance 44,200 22 4 800 $1.79"
+    )
+    assert [r[2:] for r in rows(text)] == [(71_000, None, 1600), (44_200, None, 800)]
+    text = (
+        "Address City Building SF Land Acres Year Built\n"
+        "4550 Industrial Pkwy Fort Worth 250,000 12.4 1998\n1200 Commerce Dr Dallas 120,000 6 2004"
+    )
+    assert [r[2:] for r in rows(text)] == [(250_000, None, None), (120_000, None, None)]
+
+
+def test_a_dash_ends_the_street():
+    text = (
+        "2300 Raymer - 38,000 SF - 600 amps\n1500 E Walnut - 45,000 SF - 1,200 amps\n8333 Rex (110,000 SF, 3,000 amps)"
+    )
+    assert [(r[0], r[2], r[4]) for r in rows(text)] == [
+        ("2300 Raymer", 38_000, 600),
+        ("1500 E Walnut", 45_000, 1200),
+        ("8333 Rex", 110_000, 3000),
+    ]
+
+
+def test_a_portfolios_size_doesnt_hide_the_building(engine):
+    flyer = "101 East Crossroads Parkway, Bolingbrook, IL\n283,630 SF building\n4,000 amps, 480V\n28' clear\n4 docks\n"
+    ours = "The same owner has 1,400,000 SF for lease in Londonderry"
+    got = engine.read(flyer.replace("283,630 SF building", "283,630 SF available") + ours)
+    assert (got["by"], got["amps"], got["space"]) == ("address", 4000, None)
+    row = {"sqft": 1_400_000, "space": 283_630, "amps": 4000.0, "volts": 480, "own": False}
+    fit, notes = roster.terms(row, {"sqft": 284_900}, "address")
+    assert (fit["amps"], fit["space"], notes) == (4000, None, [])

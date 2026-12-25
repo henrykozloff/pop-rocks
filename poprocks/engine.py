@@ -269,7 +269,32 @@ class Engine:
             if (street := roster.lead(line)) and street not in named:
                 named[street] = f"{line.partition(street)[2]} {text.partition(line)[2][:60]}".split()[:7]
         streets = sorted(named, key=" ".join(text.split()).find)[:8]
-        size, places = told["sqft"], [self.placing.where(" ".join(named[street])) for street in streets]
+        size, part_of = told["sqft"], told["space"]
+        places = [self.placing.where(" ".join(named[street])) for street in streets]
+        sure, maybe = self._meant_by(streets, places, size, text)
+        if part_of and not sure and (again := self._meant_by(streets, places, part_of, text))[0]:
+            # A long brochure names a park or a portfolio too, and that isn't the size of this building
+            (sure, maybe), size, part_of = again, part_of, None
+        apart = lambda r: abs(math.log(r["sqft"] / size)) if size else 0
+        found = sorted((sure or maybe).values(), key=apart)
+        near = [] if sure else [r for r in self._by_size(size, places) if r["id"] not in maybe]
+        # Smaller than the roof is a suite, and its amps are the suite's own, the way a list reads them too. When the
+        # listing says how big the whole building is as well, they are the building's, unless it calls them the suite's
+        space = part_of or size
+        part = len(sure) == 1 and space and 5000 <= space < roster.WHOLE * found[0]["sqft"]
+        own = part and (told["own"] or told["each"])
+        whole = part and part_of and not own
+        return {
+            **{k: told[k] for k in ("volts", "quote", "also")},
+            "amps": own or (None if whole else told["amps"]),
+            "main": told["amps"] if whole or own and (told["amps"] or 0) > own else None,
+            "space": space if part else None,
+            "by": "address" if sure else "maybe" if maybe else "size",
+            "buildings": [as_place(r) for r in [*found, *near][:5]],
+        }
+
+    def _meant_by(self, streets: list, places: list, size: int | None, text: str) -> tuple[dict, dict]:
+        """The buildings at a listing's addresses, the ones that are surely meant and the ones that may be."""
         sure, maybe = {}, {}
         for first, street, place in zip([True, *[False] * 9], streets, places):
             for r, how in self._listed(street, place, size, text):
@@ -279,23 +304,7 @@ class Engine:
                     sure[r["id"]] = r
                 elif how and (fits or first):
                     maybe[r["id"]] = r
-        apart = lambda r: abs(math.log(r["sqft"] / size)) if size else 0
-        found = sorted((sure or maybe).values(), key=apart)
-        near = [] if sure else [r for r in self._by_size(size, places) if r["id"] not in maybe]
-        # Smaller than the roof is a suite, and its amps are the suite's own, the way a list reads them too. When the
-        # listing says how big the whole building is as well, they are the building's, unless it calls them the suite's
-        space = told["space"] or size
-        part = len(sure) == 1 and space and 5000 <= space < roster.WHOLE * found[0]["sqft"]
-        own = part and (told["own"] or told["each"])
-        whole = part and told["space"] and not own
-        return {
-            **{k: told[k] for k in ("volts", "quote", "also")},
-            "amps": own or (None if whole else told["amps"]),
-            "main": told["amps"] if whole or own and (told["amps"] or 0) > own else None,
-            "space": space if part else None,
-            "by": "address" if sure else "maybe" if maybe else "size",
-            "buildings": [as_place(r) for r in [*found, *near][:5]],
-        }
+        return sure, maybe
 
     def _listed(self, street: str, place: dict | None, size: int | None, text: str) -> list[tuple[dict, str]]:
         """The buildings at an address in a listing, and how sure that is. Without a town after the street, the text has
