@@ -6,6 +6,10 @@ have holes too, so the utilities listed for the closest ZIP code get to say who 
 
 A city that runs its own utility rarely owns the big substations around it, so proof alone would always hand it to the
 neighbor. Where its territory is drawn along its city limits, the city wins inside them.
+
+Where the state publishes its own map of who serves what (service_areas.npz), all of that only fills its gaps. Held
+against those maps at 7,900 buildings, the rest names the right utility five times in six, and 94 times in 100 where it
+says it is sure (scripts/check_serving.py).
 """
 
 from __future__ import annotations
@@ -24,11 +28,14 @@ BEYOND_MI = 5.0  # a utility drawn too small serves this far around a substation
 ZIP_MI = 8.0  # how far away the buildings of a ZIP code can be to speak for a spot
 SURE = 0.8  # share of the vote that makes the pick a safe one
 OWNED = {"City owned", "Public power district"}
+RIVALS = {"Co-op", "Investor owned"}  # one more of these around the spot, and the pick is wrong one time in four
+EDGE_DEG = 0.002  # about 200 meters: this close to a border on a state's map it could be either side
 BESIDE_DEG = 0.1  # how far past its city limits a town's own utility could still be the one
 # What is left of "City of Batavia" and "Rochelle Municipal Utilities" without these is the town
 NOT_A_TOWN = re.compile(
-    r"\(\w+\)|\b(?:(?:city|town|village|borough) of|municipal\w*|electric\w*|light\w*|power|util\w*|water|sewer|gas"
-    r"|public|works|dep\w*|board|system|services?|plant|commission\w*|authority|and|of)\b|[^a-z ]"
+    r"\(\w+\)|\b(?:(?:city|town|village|borough) (?:utilities )?of|mun|municipal\w*|elec\w*|light\w*|lgt|power|pwr"
+    r"|energy|util\w*|water|wtr|sewer|gas|public|works|wks|cpw|dep\w*|board|combined|regional|system|sys|services?|serv"
+    r"|plant|comm|commission\w*|communications|corporation|authority|and|of)\b|[^a-z ]"
 )
 # Where industry picks its own supplier. The price a utility reports there covers only the small customers
 # who never picked one, so the state average is closer to what a factory would pay.
@@ -62,28 +69,70 @@ class Serving:
         self.zip_u = z["u"]
         self.prices, self.averages = s["prices"], s["averages"]
         self.cities = set(s["cities"])  # the city utilities drawn along their city limits (scripts/build_serving.py)
+        self._read_states(d / "service_areas.npz")
+        # A utility is drawn once for every state it is in. The few without a number get one of their own, below zero
+        self.ids = np.array([p["id"] or -i for i, p in enumerate(self.props, 1)])
         self.towns: dict[tuple, list[int]] = {}
         for i, p in enumerate(self.props):
             if p["type"] in OWNED:
                 self.towns.setdefault((town_of(p["name"]), p["state"]), []).append(i)
 
-    def territories(self, lon: float, lat: float) -> list[int]:
+    def _read_states(self, path: Path) -> None:
+        """The states' own maps: the outlines, and who serves inside each one."""
+        import shapely
+
+        f = np.load(path)
+        about = json.loads(str(f["about"]))
+        self.states = about["states"]
+        corners = np.cumsum(f["step"], axis=0) / about["scale"]
+        outlines = shapely.from_ragged_array(shapely.GeometryType.POLYGON, corners, (f["rings"], f["polygons"]))
+        self.drawn, self.drawn_u, self.drawn_state = shapely.STRtree(outlines), f["u"], f["state"]
+        self.props += about["more"]  # the ones only a state's map knows
+        self.on_map = {(self.props[u]["id"], s) for u, s in zip(self.drawn_u.tolist(), self.drawn_state.tolist())}
+
+    def by_state(self, lon: float, lat: float, state: str | None = None) -> tuple[list[int], list[int]]:
+        """Who serves the spot on its state's own map, and who serves close enough to be the one too."""
+        spot = self._Point(lon, lat)
+        around = self.drawn.query(spot, predicate="dwithin", distance=EDGE_DEG)
+        inside = self.drawn.query(spot, predicate="within")
+        here, close = (
+            [self.drawn_u[i].item() for i in at if state in (None, self.drawn_state[i])] for at in (inside, around)
+        )
+        here = list(dict.fromkeys(here))
+        return here, [u for u in dict.fromkeys(close) if u not in here] if here else []
+
+    def _sells(self, i: int, state: str | None) -> bool:
+        """Whether a utility sells power in a state. City limits near a river are drawn into the next one."""
+        return state in (None, *self.props[i].get("states", [state]))
+
+    def territories(self, lon: float, lat: float, state: str | None = None) -> list[int]:
         """Everyone whose territory covers the spot."""
-        return [int(i) for i in self.tree.query(self._Point(lon, lat), predicate="within")]
+        cover = self.tree.query(self._Point(lon, lat), predicate="within").tolist()
+        return [i for i in cover if self._sells(i, state)]
 
     @staticmethod
     def _miles(lon: float, lat: float, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         return np.hypot((x - lon) * math.cos(math.radians(lat)) * 69, (y - lat) * 69)
 
-    def who_at(self, lon: float, lat: float, skip_mi: float = 0.0) -> tuple:
+    def who_at(self, lon: float, lat: float, state: str | None = None, skip_mi: float = 0.0) -> tuple:
         """Who most likely serves the spot, whether that is a safe call, everyone's share of the proof, and the
-        utilities listed for its ZIP code. A territory that covers the spot wins, unless the ZIP code doesn't have it."""
+        utilities listed for its ZIP code. A territory that covers the spot wins, unless the ZIP code doesn't have it.
+        Before all that comes the state's own map, where it has one."""
+        here, near = self.by_state(lon, lat, state)
+        if here:
+            best, _, votes = self.pick(lon, lat, here, skip_mi)
+            if (city := self._unmapped_city(lon, lat, state)) is not None:
+                return city, False, {city: 0.0, **votes}, [city, *here]
+            if len(here) > 1 and (own := [i for i in here if self.props[i]["type"] == "City owned"]):
+                best = own[0]  # drawn over the big utility around it
+            return best, len(here) == 1 and not near, votes | dict.fromkeys(near, 0.0), here
         mi = self._miles(lon, lat, self.x, self.y)
         beyond = self.u[self.beyond & (mi <= BEYOND_MI) & (mi >= skip_mi)].tolist()
         mi = self._miles(lon, lat, self.zip_x, self.zip_y)
         listed = self.zip_u[at] if mi[at := int(mi.argmin())] < ZIP_MI else []
+        beyond, listed = ([i for i in found if self._sells(i, state)] for found in (beyond, listed))
 
-        cover = self.territories(lon, lat)
+        cover = self.territories(lon, lat, state)
         best = self.pick(lon, lat, cover, skip_mi)[0]
         leader, sure, votes = self.pick(lon, lat, list(dict.fromkeys([*cover, *beyond])), skip_mi)
         if city := self.cities.intersection(cover):
@@ -95,6 +144,16 @@ class Serving:
             best = leader
         return best, sure and (best == leader or best in listed), votes, listed
 
+    def _unmapped_city(self, lon: float, lat: float, state: str | None) -> int | None:
+        """A city's own utility, inside its limits, when the state's map leaves it out. Ohio's draws none of them."""
+        missing = [i for i in self.cities.intersection(self.territories(lon, lat, state)) if not self._mapped(i, state)]
+        return min(missing, key=lambda i: self.props[i]["area"], default=None)
+
+    def _mapped(self, i: int, state: str | None) -> bool:
+        """Whether a utility is on the state's own map."""
+        p = self.props[i]
+        return (p["id"], state or p["state"]) in self.on_map
+
     def pick(
         self, lon: float, lat: float, here: list[int], skip_mi: float = 0.0
     ) -> tuple[int | None, bool, dict[int, float]]:
@@ -104,23 +163,22 @@ class Serving:
         mi = self._miles(lon, lat, self.x, self.y)
         close = np.nonzero((mi <= REACH_MI) & (mi >= skip_mi))[0]
         weight, owner = 1 / (mi[close] + 0.5) ** 2, self.u[close]
-        votes = {i: float(weight[owner == i].sum()) for i in here}
+        votes = {i: float(weight[self.ids[owner] == self.ids[i]].sum()) for i in here}
         total = sum(votes.values())
         # No proof nearby: the big investor owned utility first, then the smallest territory
-        order = sorted(
-            here, key=lambda i: (-votes[i], self.props[i]["type"] != "Investor owned", self.props[i]["area"])
-        )
+        kind, area = lambda i: self.props[i]["type"] != "Investor owned", lambda i: self.props[i].get("area", 0)
+        order = sorted(here, key=lambda i: (-votes[i], kind(i), area(i)))
         best = order[0]
         return best, bool(len(here) == 1 or (total > 0 and votes[best] / total >= SURE)), votes
 
-    def who(self, lon: float, lat: float) -> int | None:
+    def who(self, lon: float, lat: float, state: str | None = None) -> int | None:
         """The EIA number of the utility that most likely serves a spot."""
-        best = self.who_at(lon, lat)[0]
+        best = self.who_at(lon, lat, state)[0]
         return None if best is None else self.props[best]["id"]
 
     def price(self, lon: float, lat: float, state: str | None) -> float | None:
         """Industrial price in cents per kWh."""
-        return self.cents(self.who_at(lon, lat)[0], state)[0]
+        return self.cents(self.who_at(lon, lat, state)[0], state)[0]
 
     def cents(self, i: int | None, state: str | None) -> tuple[float | None, bool]:
         """The utility's own price in this state, or the state average, and which of the two it is."""
@@ -130,9 +188,10 @@ class Serving:
         return (own, True) if own is not None else (self.averages.get(state), False)
 
     def describe(self, lon: float, lat: float, state: str | None, town: str = "") -> dict | None:
-        """The utility's everyday name, its price, and who else it could be. The name is None where no retail utility is
-        mapped. When the building's `town` runs a utility of its own, that one is always named."""
-        best, _, votes, listed = self.who_at(lon, lat)
+        """The utility's everyday name, its price, and who else it could be when that isn't sure. The name is None where no
+        retail utility is mapped. When the building's `town` runs a utility of its own, that one is always named."""
+        best, _, votes, listed = self.who_at(lon, lat, state)
+        mapped = bool(self.by_state(lon, lat, state)[0])
         if best is None:
             return {
                 "name": None,
@@ -142,25 +201,31 @@ class Serving:
                 "cents": self.averages.get(state),
                 "state_cents": self.averages.get(state),
                 "own_price": False,
+                "map": None,
             }
         p = self.props[best]
         state = state or p["state"]
         name_of = lambda i: names.utility(self.props[i]["id"], self.props[i]["name"], state)
         name = name_of(best)  # sister companies under one name count as one utility
-        others = list(dict.fromkeys(n for n in map(name_of, sorted(votes, key=lambda i: -votes[i])) if n != name))
-        total, same = sum(votes.values()), sum(v for i, v in votes.items() if name_of(i) == name)
-        alone = not others or total > 0 and same / total >= SURE
+        rest = [i for i in sorted(votes, key=lambda i: -votes[i]) if name_of(i) != name]
+        others = list(dict.fromkeys(map(name_of, rest)))
+        total = sum(votes.values())
+        proven = total > 0 and 1 - sum(votes[i] for i in rest) / total >= SURE
+        alone = not others or not mapped and proven and not any(self.props[i]["type"] in RIVALS for i in rest)
         spot, own = self._Point(lon, lat), self.towns.get((town_of(town), state), ())
+        own = [i for i in own if not (mapped and self._mapped(i, state))]  # that map would have said so
         beside = [name_of(i) for i in own if i in listed or self.geoms[i].distance(spot) < BESIDE_DEG]
         if beside and name not in beside:
             others, alone = [beside[0], *(o for o in others if o != beside[0])], False
+        sure = bool(alone and (not listed or name in map(name_of, listed)))
         cents, own = self.cents(best, state)
         return {
             "name": name,
             "type": p["type"],
-            "sure": bool(alone and (not listed or name in map(name_of, listed))),
-            "others": others[:2],
+            "sure": sure,
+            "others": [] if sure else others[:2],
             "cents": cents,
             "state_cents": self.averages.get(state),
             "own_price": own,
+            "map": self.states[state] if mapped else None,  # whose map says so
         }

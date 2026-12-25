@@ -459,7 +459,7 @@ NOBODY = "4392 Blanke Court, Plymouth, WI"  # the map doesn't know who serves it
 @pytest.mark.parametrize("by", [None, "2028-04"])
 def test_a_building_no_utility_is_mapped_for_still_gets_an_answer(web, by):
     date = {"by": by} if by else {}
-    page = web.get("/api/building", params={"lon": -87.9251, "lat": 43.73407, "kind": "robotics", **date})
+    page = web.get("/api/building", params={"lon": -90.12993, "lat": 29.91528, "kind": "robotics", **date})
     assert page.status_code == 200 and page.json()["call"]["utility"] is None
     text = f"3800 E Philadelphia St, Ontario, CA\n{NOBODY}"
     rows = web.post("/api/list", json={"text": text, "kind": "robotics", **date}).json()["rows"]

@@ -1,5 +1,8 @@
 """Who serves a spot, and what they charge."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 CHICAGO, PHOENIX = (-87.9, 41.98), (-112.07, 33.45)
@@ -30,7 +33,7 @@ def test_states_with_a_choice_of_supplier_use_the_average(engine, spot, state, o
             "WA",
             "Snohomish County PUD",
         ),  # Everett, drawn as Puget Sound Energy, which sells gas there
-        ((-122.96, 46.64), "WA", "Pud No 1 of Lewis County"),  # Chehalis
+        ((-122.96, 46.64), "WA", "Lewis County PUD No. 1"),  # Chehalis
         ((-123.0, 44.93), "OR", "Portland General Electric"),  # Salem, drawn as the city's small co-op
         ((-122.2, 47.61), "WA", "Puget Sound Energy"),  # Bellevue
     ],
@@ -77,3 +80,86 @@ def test_a_towns_own_utility_is_never_left_out(engine, spot, state, town, utilit
 def test_a_city_utility_that_serves_no_factories_is_not_named(engine, spot, state, town, utility):
     found = engine.atlas.serving.describe(*spot, state, town)
     assert found["name"] == utility and found["sure"]
+
+
+@pytest.mark.parametrize(
+    "spot, state, name",
+    [
+        ((-86.34436, 39.68731), "IN", "Hendricks County REMC"),  # 2801 Reeves Road, Plainfield, was Duke Energy
+        ((-86.37966, 39.97967), "IN", "Boone County REMC"),  # 4255 Anson Boulevard, Whitestown, was Duke Energy
+        ((-122.56615, 45.56343), "OR", "Pacific Power"),  # 5850 NE 92nd Drive, Portland, was Portland General
+        ((-88.57679, 30.35102), "MS", "Mississippi Power"),  # Pascagoula, was the co-op around it
+        ((-91.04129, 41.43758), "IA", "Muscatine Power and Water"),  # was MidAmerican Energy
+        ((-92.41888, 35.07254), "AR", "Conway Corporation"),  # was Entergy, and Conway's own never came up
+        ((-85.87584, 37.58692), "KY", "Kentucky Utilities"),  # the battery plant at Glendale
+    ],
+)
+def test_the_states_own_map_decides(engine, spot, state, name):
+    found = engine.atlas.serving.describe(*spot, state)
+    assert found["name"] == name and found["sure"] and not found["others"]
+    assert found["map"]["by"] and found["map"]["page"].startswith("https://")
+
+
+def test_close_to_a_border_on_a_states_map_nobody_is_a_safe_call(engine):
+    """Two utilities meet along the edge of Plainfield, and a building there could be either one's."""
+    serving = engine.atlas.serving
+    spots = [(-86.40 + step / 1000, 39.70) for step in range(100)]
+    close = [spot for spot in spots if serving.by_state(*spot, "IN")[1]]
+    assert close and len(close) < len(spots)
+    for spot in close:
+        found = serving.describe(*spot, "IN")
+        assert not found["sure"] and found["others"]
+
+
+@pytest.mark.parametrize(
+    "spot, state, name",
+    [
+        ((-94.46385, 37.0623), "MO", "Liberty"),  # Joplin
+        ((-86.46578, 42.11526), "MI", "Indiana Michigan Power"),  # Benton Harbor
+        ((-87.75674, 43.72675), "WI", "Alliant Energy"),  # Sheboygan
+    ],
+)
+def test_holes_in_the_national_map_are_filled(engine, spot, state, name):
+    """The map leaves these towns to a co-op or to the next town's own utility."""
+    assert engine.atlas.serving.describe(*spot, state)["name"] == name
+
+
+def test_with_a_second_co_op_or_big_utility_around_nobody_is_a_safe_call(engine):
+    """Held against the states' own maps, the pick is wrong one time in four there."""
+    serving = engine.atlas.serving
+    found = serving.describe(-86.46578, 42.11526, "MI", "Benton Harbor")
+    assert not found["map"] and not found["sure"] and "Midwest Energy Cooperative" in found["others"]
+
+
+@pytest.mark.parametrize(
+    "spot, state, town, name",
+    [
+        ((-74.22522, 40.59557), "NJ", "Carteret", "PSE&G (Public Service Electric & Gas)"),  # not Con Edison
+        ((-86.39921, 35.82565), "TN", "Murfreesboro", "Middle Tennessee EMC"),  # the city sold its own in 2020
+    ],
+)
+def test_only_who_sells_power_in_the_state_is_named(engine, spot, state, town, name):
+    found = engine.atlas.serving.describe(*spot, state, town)
+    assert found["name"] == name and found["sure"]
+    for props in engine.atlas.serving.props:
+        assert props.get("states") != []
+
+
+def test_a_town_with_its_own_utility_hears_about_it_however_it_is_spelled(engine):
+    """EIA writes them "Orlando Utilities Comm" and "Newnan Wtr, Sewer & Light Comm"."""
+    serving = engine.atlas.serving
+    for spot, state, town, name in [
+        ((-81.28233, 28.45519), "FL", "Orlando", "Orlando Utilities Commission"),
+        ((-84.75989, 33.33953), "GA", "Newnan", "Newnan Water, Sewer & Light Commission"),
+    ]:
+        found = serving.describe(*spot, state, town)
+        assert name in [found["name"], *found["others"]] and not found["sure"]
+
+
+def test_every_map_is_named_and_every_outline_has_its_utility(engine):
+    config = json.loads((Path(__file__).parents[1] / "scripts" / "service_areas.json").read_text())
+    serving = engine.atlas.serving
+    assert set(serving.states) == set(config) and len(config) == 21
+    assert {s for _, s in serving.on_map} == set(config)
+    assert serving.drawn_u.max() < len(serving.props)
+    assert all(serving.props[i]["name"] and serving.props[i]["type"] for i in set(serving.drawn_u.tolist()))

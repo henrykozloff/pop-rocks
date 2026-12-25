@@ -256,6 +256,19 @@ def territories():
     )
 
 
+def service_areas():
+    """Who serves where, from the 21 states that publish their own map of it (scripts/service_areas.json says where)."""
+    for state, how in json.loads((ROOT / "scripts" / "service_areas.json").read_text()).items():
+        for n, url in enumerate(how["layers"]):
+            arcgis_layer(
+                url,
+                RAW / "service_areas" / f"{state}-{n}.geojson",
+                where=how.get("where", "1=1"),
+                page=100,
+                extra={"geometryPrecision": 6, "maxAllowableOffset": 0.0003},
+            )
+
+
 def substations():
     """Substations: the last HIFLD substation file (2017), as published by NOAA's Marine Cadastre."""
     # The zip answered 404 in December 2026; osm_substations is the substation source the app uses.
@@ -900,6 +913,7 @@ SOURCES = {
     "queues": queues,
     "hifld": hifld,
     "territories": territories,
+    "service_areas": service_areas,
     "substations": substations,
     "osm_substations": osm_substations,
     "osm_industrial": osm_industrial,

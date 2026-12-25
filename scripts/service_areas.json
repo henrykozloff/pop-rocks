@@ -1,0 +1,468 @@
+{
+  "AR": {
+    "by": "Arkansas GIS Office",
+    "as_of": "2009",
+    "page": "https://gis.arkansas.gov/metadata/HTML/asdi.utilities.ELECTRIC_UTILITY_TERRITORY_export.html",
+    "layers": [
+      "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Utilities/FeatureServer/12"
+    ],
+    "name": "name",
+    "as": {
+      "Entergy": 814,
+      "American Electric Provider": 17698,
+      "Ashely Chicot Electric Cooperative": 925,
+      "CL Electric Cooperative": 2678,
+      "City Water and Light (Jonesboro)": 9879,
+      "City of Hot Springs": 814,
+      "City of Pine Bluff": 814,
+      "Paragould Light Water and Cable": 14446,
+      "South Central Arkansas Electric Cooperative": 17540,
+      "Incomplete": null
+    }
+  },
+  "AZ": {
+    "by": "Arizona Corporation Commission",
+    "as_of": "Dec 2026",
+    "page": "https://www.arcgis.com/home/item.html?id=ac81d4945b744e598fa922d8f3a13024",
+    "layers": [
+      "https://services5.arcgis.com/jndQRfmJYjnGvNge/arcgis/rest/services/Arizona_Electric_Providers/FeatureServer/0"
+    ],
+    "name": "CompanyName",
+    "as": {
+      "Electrical District 3": 30518
+    }
+  },
+  "IA": {
+    "by": "Iowa Utilities Commission",
+    "as_of": "Nov 2026",
+    "page": "https://iuc.iowa.gov/regulated-industries/electric/electric-service-area-boundary-map",
+    "layers": [
+      "https://services.arcgis.com/vPD5PVLI6sfkZ5E4/arcgis/rest/services/Electrical_Service_Boundaries/FeatureServer/14"
+    ],
+    "name": "Owner",
+    "as": {
+      "Muscatine Municipal": 13143,
+      "Mount Pleasant Municipal": 13038,
+      "Carlisle Municipal": 3029
+    }
+  },
+  "ID": {
+    "by": "State of Idaho",
+    "as_of": "Oct 2024",
+    "page": "https://www.arcgis.com/home/item.html?id=88b876b91ca14dc6b94d7794522c7373",
+    "layers": [
+      "https://services6.arcgis.com/uYwdclOm9zYuuxho/arcgis/rest/services/Electricity_Providers_Symbolized/FeatureServer/0"
+    ],
+    "name": "Name",
+    "as": {
+      "Rocky Mountain Power": 14354,
+      "City of Dubois": null
+    }
+  },
+  "IN": {
+    "by": "Indiana Utility Regulatory Commission",
+    "as_of": "Dec 2026",
+    "page": "https://www.arcgis.com/home/item.html?id=9573d22f7d544b6d82e4c4c483868d52",
+    "layers": [
+      "https://gisdata.in.gov/server/rest/services/Hosted/IURC_Prod_Boundaries_View/FeatureServer/0"
+    ],
+    "name": "utilityname",
+    "as": {
+      "INDIANAPOLIS POWER & LIGHT COMPANY": 9273,
+      "VECTREN ENERGY DELIVERY OF INDIANA, INC": 17633,
+      "WIN ENERGY REMC": 25295,
+      "UDWI REMC": 19667,
+      "PAULDING-PUTNAM": 14599,
+      "SOUTH WHITELY MUNICIPAL ELECTRIC UTILITY": 17589,
+      "TOWN OF COATSVILLE": 3815,
+      "TOWN OF WILLAMSPORT": 20730,
+      "DUKE ENERGY": 15470,
+      "JASPER MUNICIPAL ELECTRIC UTILITIES": 9667,
+      "JASPER COUNTY REMC": 9665,
+      "TOWN OF WARREN": 20122,
+      "WARREN COUNTY REMC": 20111,
+      "GREENFIELD MILLS": null,
+      "": null
+    }
+  },
+  "KS": {
+    "by": "Kansas Corporation Commission",
+    "as_of": "May 2025",
+    "page": "https://www.arcgis.com/home/item.html?id=ae6d07b64df14fd3874d8823afbcfde2",
+    "layers": [
+      "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/2025_Electric/FeatureServer/0"
+    ],
+    "name": "Company_Na",
+    "town": "MUN_NAME",
+    "as": {
+      "4 RIVERS ELECTRIC COOPERATIVE, INC.": 64196,
+      "ARC VALLEY ELECTRIC COOPERATIVE ASSN., INC.": 40208,
+      "MUNICIPAL Oxford": 14276,
+      "MCCOOK PUBLIC POWER DISTRICT": null,
+      "MUNICIPAL": null,
+      "MUNICIPAL Coats": null,
+      "MUNICIPAL Mahaska": null,
+      "MUNICIPAL Purcell": null,
+      "MUNICIPAL Savenburg": null,
+      "MUNICIPAL Severance": null,
+      "MUNICIPAL Seward": null
+    }
+  },
+  "KY": {
+    "by": "Kentucky Public Service Commission",
+    "as_of": "Dec 2026",
+    "page": "https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506",
+    "layers": [
+      "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_PSC_Electric_Service_Area_Boundaries_WM/FeatureServer/0"
+    ],
+    "name": "COMPANY_NA",
+    "as": {
+      "Kentucky Utilities Company": 10171,
+      "Kentucky Power Company": 22053,
+      "Murray Electric and Natural Gas Syst": 13138,
+      "Bardstown Municipal Electric Light &": 690,
+      "Olive Hill Municipal Lighting and Ga": 14103,
+      "Tri-County REMC": 19162
+    }
+  },
+  "MA": {
+    "by": "MassGIS",
+    "as_of": "Oct 2025",
+    "page": "https://www.mass.gov/info-details/massgis-data-public-utility-service-providers",
+    "layers": [
+      "https://arcgisserver.digital.mass.gov/arcgisserver/rest/services/AGOL/ElectricityProviders/MapServer/0"
+    ],
+    "name": "ELEC",
+    "as": {
+      "National Grid (Massachusetts Electric)": 11804,
+      "Eversource Energy (NSTAR Electric)": 54913,
+      "Eversource Energy (NSTAR Electric), National Grid (Massachusetts Electric)": [
+        54913,
+        11804
+      ],
+      "National Grid (Nantucket Electric)": 13206,
+      "Unitil (Fitchburg Gas & Electric)": 6374,
+      "Gosnold Electric Light": null,
+      "Chester Municipal Electric Light Department, Eversource Energy (NSTAR Electric)": [
+        3447,
+        54913
+      ],
+      "Chicopee Municipal Lighting Plant, Eversource Energy (NSTAR Electric)": [
+        3477,
+        54913
+      ],
+      "Groton Electric Light Department, National Grid (Massachusetts Electric)": [
+        7715,
+        11804
+      ],
+      "Hingham Municipal Light Plant, National Grid (Massachusetts Electric)": [
+        8796,
+        11804
+      ],
+      "Middleborough Gas and Electric Department, Eversource Energy (NSTAR Electric)": [
+        12473,
+        54913
+      ],
+      "Peabody Municipal Light Plant, Reading Municipal Light Department": [
+        14605,
+        15748
+      ],
+      "Russell Municipal Lighting Company, Eversource Energy (NSTAR Electric)": [
+        16438,
+        54913
+      ],
+      "Taunton Municipal Lighting Plant, National Grid (Massachusetts Electric)": [
+        18488,
+        11804
+      ],
+      "Westfield Gas and Electric Light Department, Eversource Energy (NSTAR Electric)": [
+        20481,
+        54913
+      ]
+    }
+  },
+  "ME": {
+    "by": "Maine Public Utilities Commission",
+    "as_of": "2020",
+    "page": "https://www.maine.gov/mpuc/regulated-utilities/electricity/map/index",
+    "layers": [
+      "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/2020_Electric_Service_Area_web/FeatureServer/0"
+    ],
+    "name": "UTIL_NAME",
+    "as": {
+      "Bangor Hydro": 1179,
+      "Maine Public Service": 1179,
+      "Isle Au Hault Electric": null,
+      "Monhegan Plantation Power District": null
+    }
+  },
+  "MN": {
+    "by": "Minnesota Geospatial Information Office",
+    "as_of": "Jan 2026",
+    "page": "https://gisdata.mn.gov/id/dataset/util-eusa",
+    "layers": [
+      "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/util_eusa/FeatureServer/0"
+    ],
+    "name": "full_name",
+    "as": {
+      "Xcel Energy": 13781,
+      "Minnesota Power": 12647,
+      "PKM Electric Cooperative": 14178,
+      "Sioux Valley Southwestern Electric": 17267,
+      "Spring Valley Public Utilities": 17824,
+      "Cooperative Light and Power Association of Lake County": 4346,
+      "Redwood Falls Public Utilities": 15793,
+      "Iowa Lakes Electric Cooperative": 9425,
+      "City of Bigelow": null,
+      "City of Dundee": null,
+      "Joint Service Area": null
+    }
+  },
+  "MS": {
+    "by": "Mississippi Public Service Commission",
+    "as_of": "Nov 2026",
+    "page": "https://mpsc-mississippi.opendata.arcgis.com/datasets/5a08ea9c3f6140479260f1f15e115bd1/explore?layer=4",
+    "layers": [
+      "https://services2.arcgis.com/tONuKShmVp7yWQJL/ArcGIS/rest/services/PSC_CurrentCAs/FeatureServer/4"
+    ],
+    "name": "UTILITY_NA",
+    "without": {
+      "MAP_CODE": "CANC"
+    },
+    "as": {
+      "Northeast Mississippi EPA": 40302,
+      "Bolivar, City of": 1936,
+      "Chickasaw Electric Cooperative": 40166,
+      "Washington-St. Tammany Elec. Coop., Inc.": 21567,
+      "Mississippi Power & Light Company": 12685,
+      "South Mississippi EPA": null,
+      "": null
+    }
+  },
+  "NE": {
+    "by": "State of Nebraska GIS Shared Services",
+    "as_of": "2020",
+    "page": "https://gis.ne.gov/portal/home/item.html?id=10bcb44a24714a84acf47bb2a853f96f",
+    "layers": [
+      "https://gis.ne.gov/Enterprise/rest/services/Power_Districts/FeatureServer/0"
+    ],
+    "name": "DISTRICT",
+    "owner": {
+      "NPPD": 13337,
+      "Loup": 11251,
+      "NE City": 13334,
+      "Auburn": 993,
+      "Southern PPD": 17642,
+      "Pierce": 15039
+    },
+    "as": {
+      "OPPD": 14127,
+      "LES": 11018,
+      "NPPD": 13337,
+      "Polk Co. Rural PPD": 15188,
+      "Polk": 15346,
+      "Nebraska City": 13334,
+      "La Creek Electric": 10558,
+      "Loup River PPD": 11251,
+      "Holdredge": 8717,
+      "Panhandle Rural Electric Membership Assoc.": 14426,
+      "Dakota City": null,
+      "Belvidere": null,
+      "Boys Town": null,
+      "Burchard": null,
+      "Burr": null,
+      "Cotesfield": null,
+      "DeWitt": null,
+      "Edgar": null,
+      "Friend": null,
+      "Gilead": null,
+      "Hebron": null,
+      "Hickman": null,
+      "Holbrook": null,
+      "Leigh": null,
+      "Lodgepole": null,
+      "Magnet": null,
+      "McLean": null,
+      "Northport": null,
+      "Paxton": null,
+      "Plainview": null,
+      "Rolling Hills Electric": null,
+      "Scottsbluff": null,
+      "Shubert": null,
+      "Sutherland": null,
+      "Valparaiso": null,
+      "Weston": null
+    }
+  },
+  "NV": {
+    "by": "Nevada Division of Minerals",
+    "as_of": "Jul 2025",
+    "page": "https://www.arcgis.com/home/item.html?id=2c5aab18f94547609dc35c2a2d63a0be",
+    "layers": [
+      "https://services.arcgis.com/CXYUMoYknZtf5Qr3/arcgis/rest/services/NevadaElectricityServiceAreas/FeatureServer/3"
+    ],
+    "name": "Name",
+    "without": {
+      "Name": "NV Energy"
+    },
+    "as": {
+      "Suprise Valley Electrification Corporation": 18260
+    }
+  },
+  "OH": {
+    "by": "Public Utilities Commission of Ohio",
+    "as_of": "2025",
+    "page": "https://tims.dot.state.oh.us/ags/rest/services/Boundaries/PUCO_Electric_Service_Areas/MapServer",
+    "layers": [
+      "https://tims.dot.state.oh.us/ags/rest/services/Boundaries/PUCO_Electric_Service_Areas/MapServer/0"
+    ],
+    "name": "COMPANY_NAME",
+    "as": {
+      "AES Ohio": 4922,
+      "AEP Ohio": 14006,
+      "The Illuminating Company": 3755,
+      "Paulding-Putnam Electric": 14599
+    }
+  },
+  "OR": {
+    "by": "Oregon Department of Energy",
+    "as_of": "Aug 2025",
+    "page": "https://www.arcgis.com/home/item.html?id=2102826e218c4d36a24583613df76f0c",
+    "layers": [
+      "https://services.arcgis.com/uUvqNMGPm7axC2dD/arcgis/rest/services/Oregon_Natural_Gas_and_Electric_Utility_Incentive_Layer_Update_13Dec2024_v01/FeatureServer/0"
+    ],
+    "where": "NG_or_Electric='Electric'",
+    "name": "Utility_Name",
+    "as": {
+      "CEC or PAC": [
+        3240,
+        14354
+      ],
+      "Pacific Power (PacifiCorp)": 14354,
+      "Columbia Power Cooperative": 4008,
+      "Columbia Rural Electric (WA)": 4041
+    }
+  },
+  "SC": {
+    "by": "South Carolina Emergency Management Division",
+    "as_of": "Feb 2026",
+    "page": "https://www.arcgis.com/home/item.html?id=58ae1e0050784ac38ad160d3f8d74934",
+    "layers": [
+      "https://services1.arcgis.com/TXIoeSnCA2m7KVZj/arcgis/rest/services/SC_utilityserviceareas/FeatureServer/0",
+      "https://services1.arcgis.com/TXIoeSnCA2m7KVZj/arcgis/rest/services/SC_utilityserviceareas/FeatureServer/1"
+    ],
+    "name": [
+      "Name",
+      "Provider"
+    ],
+    "as": {
+      "Santee Cooper": 17543,
+      "Pee Dee": 66073,
+      "Marlboro": 66073
+    }
+  },
+  "SD": {
+    "by": "South Dakota Public Utilities Commission",
+    "as_of": "Nov 2026",
+    "page": "https://puc.sd.gov/energy/electricmaps/",
+    "layers": [
+      "https://services1.arcgis.com/PwrabBhZHUggYYSp/arcgis/rest/services/ElectricServiceTerritories_updated2_view/FeatureServer/4"
+    ],
+    "name": "COOP_AREA",
+    "as": {
+      "Xcel Energy": 13781,
+      "Pukwana Municipal": null
+    }
+  },
+  "UT": {
+    "by": "Utah Geospatial Resource Center",
+    "as_of": "Jan 2024",
+    "page": "https://www.arcgis.com/home/item.html?id=92916071272248d48dcd546dd2ec72ec",
+    "layers": [
+      "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/ElectricalService/FeatureServer/0"
+    ],
+    "name": "PROVIDER",
+    "as": {
+      "Rocky Mountain Power": 14354,
+      "Eagle Mountain City": 14354,
+      "South Valley Electric Service District": 18206,
+      "Mount Pleasant Power": 13037
+    }
+  },
+  "VA": {
+    "by": "Virginia Department of Energy",
+    "as_of": "2022",
+    "page": "https://www.arcgis.com/home/item.html?id=f00fa3b9523945eea63e5fa17a0826ac",
+    "layers": [
+      "https://services1.arcgis.com/svR4Fvpv5xPThQN4/arcgis/rest/services/Utility_Service_Territories_in_Virginia_2022/FeatureServer/0"
+    ],
+    "name": "Provider",
+    "as": {
+      "ANEC": 84,
+      "APC": 733,
+      "BARC": 1062,
+      "BristolPowerBoard": 2248,
+      "CBEC": 4471,
+      "CEC": 4117,
+      "CityOfBedford": 1456,
+      "CityOfDanville": 4794,
+      "CityOfManassas": 11560,
+      "CityOfMartinsville": 11770,
+      "CityOfRadford": 15619,
+      "CityOfSalem": 16558,
+      "CVEC": 3291,
+      "Franklin": 6715,
+      "HarrisonburgElecCom": 8198,
+      "MEC": 12260,
+      "NNEC": 13762,
+      "NOVEC": 13640,
+      "ODPC": 10171,
+      "PGEC": 15410,
+      "PVEC": 15293,
+      "REC": 40228,
+      "Richlands": 15982,
+      "SSEC": 21244,
+      "SVEC": 17066,
+      "TownOfBlackstone": 1795,
+      "TownofCulpeper": 4619,
+      "TownOfCulpeper": 4619,
+      "TownOfElkton": 5794,
+      "TownOfFrontRoyal": 6803,
+      "TownofWakefield": 19978,
+      "VEPCO": 19876,
+      "VPI&SU": 19882
+    }
+  },
+  "VT": {
+    "by": "Vermont Department of Public Service",
+    "as_of": "2020",
+    "page": "https://www.arcgis.com/home/item.html?id=3c32cb858027401a8505fc4b04848544",
+    "layers": [
+      "https://maps.vcgi.vermont.gov/arcgis/rest/services/PSD_services/OPENDATA_PSD_LAYERS_SP_NOCACHE_v1/MapServer/40"
+    ],
+    "name": "COMPANYNAM",
+    "as": {
+      "Village of Lyndonville Electric Department": 11359
+    }
+  },
+  "WA": {
+    "by": "Washington Utilities and Transportation Commission",
+    "as_of": "Sep 2021",
+    "page": "https://www.arcgis.com/home/item.html?id=33b52fe491e349f096df494bcb73c328",
+    "layers": [
+      "https://services2.arcgis.com/lXwA5ckdH5etcXUm/arcgis/rest/services/WA_Electric_Utilities/FeatureServer/0"
+    ],
+    "name": "FULLNAME",
+    "as": {
+      "Benton Rural Electric Association": 1625,
+      "Benton County Public Utility District": 1579,
+      "Okanogan County PUD No. 1": 14055,
+      "Okanogan County Electric Cooperative, Inc.": 14074,
+      "Yakima Power": 56621,
+      "City of Cascade Locks": 3136,
+      "U.S. Naval Submarine Base, Bangor": null,
+      "Puget Sound Naval Shipyard": null,
+      "Alder Mutual Light Company": null
+    }
+  }
+}

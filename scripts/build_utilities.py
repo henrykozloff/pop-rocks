@@ -3,6 +3,7 @@
 Inputs (from `python3 scripts/data/fetch.py territories eia861`):
   data/raw/territories/retail_service_territories.geojson   HIFLD retail service territories (via PNNL)
   data/raw/eia861/<year>/Sales_Ult_Cust_<year>.xlsx          EIA-861 sales to ultimate customers
+  data/raw/eia861/<year>/Service_Territory_<year>.xlsx       the counties each utility sells power in
 
 Industrial price is industrial revenue divided by industrial MWh, in cents per kWh, for the
 utility in that state. In states with retail choice (Texas, New York, Pennsylvania and others)
@@ -10,21 +11,23 @@ the wires utility only bills delivery, so its own price leaves out energy. There
 is the state's average industrial price across all sellers, and the file says so.
 
 Only utilities a building can call are kept. `sells` leaves out the ones that sell to other utilities, and
-`elsewhere` the city outlines that carry another city's number.
+`elsewhere` the city outlines that carry another city's number. The outlines are from 2022 and spill over state lines,
+so `trim` holds them against EIA's list of where each one sold power this year.
 
 Writes data/clean/eia861_industrial_price.csv too (small, kept in git).
 
 Usage (from the repo root):
   python3 scripts/build_utilities.py
-  python3 scripts/build_utilities.py --redraw    only puts right what this script knows to be wrong, in the file that is here
+Then run build_service_areas.py and build_serving.py, whose files point into this one by number.
 """
 
-import csv, json, sys
+import csv, json
 from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
 from shapely.geometry import mapping, shape
+from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
@@ -49,6 +52,15 @@ TYPES = {
     "TRANSMISSION": "Transmission",
 }
 NEVER = {"FEDERAL", "WHOLESALE POWER MARKETER", "RETAIL ENERGY MARKETER", "COMMUNITY CHOICE AGGREGATOR"}
+# Holes: counties where EIA-861 lists these utilities, and no outline of theirs comes near. Joplin and Benton Harbor were
+# left to the co-ops around them, and Sheboygan to the next town's own utility
+HOLES = [
+    # Liberty, which was Empire District
+    (5860, "MO", "Barry, Barton, Cedar, Christian, Dade, Dallas, Greene, Hickory, Jasper, Lawrence, McDonald"),
+    (5860, "MO", "Newton, Polk, Taney"),
+    (9324, "MI", "Allegan, Berrien, Cass, Kalamazoo, St. Joseph, Van Buren"),  # Indiana Michigan Power
+    (20856, "WI", "Crawford, Grant, Sheboygan"),  # Alliant
+]
 # Outlines that a utility's own page contradicts: (utility, county, whether it is the one there)
 REDRAWN = [
     # Puget Sound Energy lists both counties as "natural gas": https://www.pse.com/Customer-Service/pse-locations
@@ -58,11 +70,27 @@ REDRAWN = [
     (17470, "Snohomish|WA", True),
     # Salem is its territory, with parts left to the city's co-op: https://portlandgeneral.com/about/info/service-area
     (15248, "Marion|OR", True),
+    *((uid, f"{county}|{state}", True) for uid, state, counties in HOLES for county in counties.split(", ")),
 ]
 MBTA = 49848  # Boston's transit agency, which powers its own trains
 # The city sold its wires in December 2018:
 # https://newsroom.fpl.com/2018-06-05-FPL-receives-final-approval-to-purchase-the-City-of-Vero-Beach-electric-system-and-welcome-35-000-new-customers-this-fall
 VERO_BEACH = 19804
+
+
+# Utilities that joined another one since the outlines were drawn, and the number EIA lists them under now. Pennsylvania's
+# four FirstEnergy companies still go by their old names
+JOINED = {
+    12390: 66101,  # Met-Ed
+    14711: 66101,  # Penelec
+    14716: 66101,  # Penn Power
+    20387: 66101,  # West Penn Power
+    7801: 6452,  # Gulf Power is Florida Power & Light
+    20455: 54913,  # Western Massachusetts Electric is Eversource
+    55936: 11241,  # Entergy Gulf States is Entergy Louisiana
+}
+MPD = {11693, 14557}  # Marlboro and Pee Dee, which became one co-op
+FOUR_RIVERS = {11334, 15621}  # Lyon-Coffey and Radiant, inside the outline of the co-op they became
 
 
 def sells(p):
@@ -92,6 +120,43 @@ def redraw(features):
             g = g.union(c) if there else g.difference(c.buffer(0.005))  # the two maps differ a little at the border
             f["geometry"] = json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 3))
             f["properties"]["area"] = round(g.area, 5)
+
+
+def selling():
+    """The states each utility sells power in, by its number."""
+    path = max((RAW / "eia861").glob("*/Service_Territory_*.xlsx"))
+    df, found = pd.read_excel(path, sheet_name=0, dtype=str), defaultdict(set)
+    for uid, state in zip(df["Utility Number"], df["State"]):
+        found[int(uid)].add(state)
+    return found
+
+
+def trim(features, states):
+    """Cuts each outline off where its utility sells nothing. PSE&G was drawn into Pennsylvania and Con Edison into New
+    Jersey. A city utility that EIA no longer lists is gone, like Murfreesboro's, which joined a co-op in 2020."""
+    listed, near, out = selling(), {s: g.buffer(0.01) for s, g in states.items()}, []
+    for f in features:
+        p = f["properties"]
+        if p["id"] in FOUR_RIVERS:
+            continue
+        if p["id"] in MPD:
+            p |= {"id": 66073, "name": "MPD Electric Cooperative", "holding": "MPD Electric Cooperative"}
+        there = listed.get(JOINED.get(p["id"], p["id"]))
+        if not there and p["type"] == "City owned":
+            print(f"left out {p['name']}, not in EIA-861 any more")
+            continue
+        g = shape(f["geometry"]).buffer(0)
+        outside = [s for s in near if there and s not in there and near[s].intersects(g)]
+        cut = g.intersection(unary_union([near[s] for s in there if s in near])) if outside else g
+        if cut.is_empty:
+            print(f"left out {p['name']}, drawn where it sells nothing")
+            continue
+        if cut.area < 0.999 * g.area:
+            f["geometry"] = json.loads(json.dumps(mapping(cut)), parse_float=lambda x: round(float(x), 3))
+            p["area"] = round(cut.area, 5)
+        p["states"] = sorted(there or {p["state"]})
+        out.append(f)
+    return out
 
 
 def eia861():
@@ -183,16 +248,11 @@ def main():
         geom = json.loads(json.dumps(mapping(g)), parse_float=lambda x: round(float(x), 3))
         out.append({"type": "Feature", "properties": props, "geometry": geom})
     redraw(out)
+    out = trim(out, states)
     meta = {"source": f"HIFLD retail service territories (via PNNL) and EIA-861 {year}", "priceYear": year}
     OUT.write_text(json.dumps({"type": "FeatureCollection", "meta": meta, "features": out}, separators=(",", ":")))
     print(f"utilities.json: {len(out)} territories, {OUT.stat().st_size / 1e6:.1f} MB, price basis {dict(basis_count)}")
 
 
 if __name__ == "__main__":
-    if "--redraw" in sys.argv:
-        whole = json.loads(OUT.read_text())
-        whole["features"] = [f for f in whole["features"] if f["properties"]["id"] != VERO_BEACH]
-        redraw(whole["features"])
-        OUT.write_text(json.dumps(whole, separators=(",", ":")))
-    else:
-        main()
+    main()

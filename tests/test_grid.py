@@ -118,7 +118,7 @@ def test_no_line_has_more_room_than_its_voltage_can_carry(engine):
     "spot, state, name",
     [
         ((-122.99127, 44.06098), "OR", "Springfield Utility Board"),  # was Truth or Consequences, New Mexico
-        ((-85.87584, 37.58692), "KY", "Nolin Rural Electric Cooperative"),  # was the co-op that sells to it
+        ((-85.87584, 37.58692), "KY", "Kentucky Utilities"),  # was the co-op that sells to the co-ops
     ],
 )
 def test_the_utility_to_call_is_one_that_serves_buildings(engine, spot, state, name):
