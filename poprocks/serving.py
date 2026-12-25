@@ -47,6 +47,18 @@ def town_of(name: str) -> str:
     return "".join(NOT_A_TOWN.sub(" ", name.lower().replace("saint ", "st ")).split())
 
 
+# Business parks and old bases that run an electric grid of their own, as west, south, east and north. No map of who serves
+# where has them right. The page behind each one is in data/MANIFEST.md
+OWN_GRID = {
+    "Devens Utilities": (-71.632, 42.525, -71.5855, 42.5495),
+    "The Navy Yard's own utility (PIDC)": (-75.205, 39.884, -75.16, 39.8985),
+    "Island Energy (Pittsburg Power Company)": (-122.295, 38.07, -122.2585, 38.1135),
+    "Brunswick Landing Electric Utility": (-69.95, 43.88, -69.918, 43.908),
+    "Grand River Dam Authority": (-95.34, 36.205, -95.27, 36.248),  # MidAmerica Industrial Park, Oklahoma
+    "GF Power (GlobalFoundries)": (-73.105, 44.476, -73.096, 44.4815),
+}
+
+
 class Serving:
     def __init__(self, data_dir: str | Path):
         from shapely.geometry import Point, shape
@@ -171,13 +183,22 @@ class Serving:
         best = order[0]
         return best, bool(len(here) == 1 or (total > 0 and votes[best] / total >= SURE)), votes
 
+    @staticmethod
+    def own_grid(lon: float, lat: float) -> str | None:
+        """The utility of a business park that runs its own, when the spot is inside one."""
+        return next((name for name, (w, s, e, n) in OWN_GRID.items() if w <= lon <= e and s <= lat <= n), None)
+
     def who(self, lon: float, lat: float, state: str | None = None) -> int | None:
-        """The EIA number of the utility that most likely serves a spot."""
+        """The EIA number of the utility that most likely serves a spot. None in a park with a grid of its own."""
+        if self.own_grid(lon, lat):
+            return None
         best = self.who_at(lon, lat, state)[0]
         return None if best is None else self.props[best]["id"]
 
     def price(self, lon: float, lat: float, state: str | None) -> float | None:
         """Industrial price in cents per kWh."""
+        if self.own_grid(lon, lat):
+            return self.averages.get(state)
         return self.cents(self.who_at(lon, lat, state)[0], state)[0]
 
     def cents(self, i: int | None, state: str | None) -> tuple[float | None, bool]:
@@ -189,7 +210,19 @@ class Serving:
 
     def describe(self, lon: float, lat: float, state: str | None, town: str = "") -> dict | None:
         """The utility's everyday name, its price, and who else it could be when that isn't sure. The name is None where no
-        retail utility is mapped. When the building's `town` runs a utility of its own, that one is always named."""
+        retail utility is mapped. When the building's `town` runs a utility of its own, that one is always named. A park
+        with its own grid comes first of all, with the utility around it as the other one to try."""
+        told, park = self._describe(lon, lat, state, town), self.own_grid(lon, lat)
+        if not park or told["name"] == park:
+            return told
+        average = self.averages.get(state)
+        others = [told["name"]] if told["name"] else []
+        return {**told, "name": park, "type": "", "sure": False, "others": others, "map": None} | {
+            "cents": average,
+            "own_price": False,
+        }
+
+    def _describe(self, lon: float, lat: float, state: str | None, town: str = "") -> dict:
         best, _, votes, listed = self.who_at(lon, lat, state)
         mapped = bool(self.by_state(lon, lat, state)[0])
         if best is None:

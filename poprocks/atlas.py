@@ -389,7 +389,8 @@ class Atlas:
         away = np.hypot((c["x"][band] - lon) * math.cos(math.radians(lat)), c["y"][band] - lat)
         near = band.start + np.nonzero(away <= half)[0]
         if len(near):
-            near = near[c["eia"][near] == self.serving.who(lon, lat)]
+            county = self.county(lon, lat)
+            near = near[c["eia"][near] == self.serving.who(lon, lat, county[-2:] if county else None)]
         if not len(near):
             return None
         k = near[c["mw"][near].argmax()]

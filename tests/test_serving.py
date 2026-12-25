@@ -163,3 +163,38 @@ def test_every_map_is_named_and_every_outline_has_its_utility(engine):
     assert {s for _, s in serving.on_map} == set(config)
     assert serving.drawn_u.max() < len(serving.props)
     assert all(serving.props[i]["name"] and serving.props[i]["type"] for i in set(serving.drawn_u.tolist()))
+
+
+@pytest.mark.parametrize(
+    "spot, state, name, around",
+    [
+        ((-71.62528, 42.53519), "MA", "Devens Utilities", "National Grid"),
+        ((-75.19397, 39.89748), "PA", "The Navy Yard's own utility (PIDC)", "PECO"),
+        ((-122.26496, 38.09284), "CA", "Island Energy (Pittsburg Power Company)", "PG&E (Pacific Gas & Electric)"),
+        ((-69.92944, 43.89845), "ME", "Brunswick Landing Electric Utility", "Central Maine Power"),
+        ((-95.28133, 36.23696), "OK", "Grand River Dam Authority", "PSO (Public Service Company of Oklahoma)"),
+    ],
+)
+def test_a_park_with_its_own_grid_is_named_before_the_utility_around_it(engine, spot, state, name, around):
+    serving = engine.atlas.serving
+    found = serving.describe(*spot, state)
+    assert (found["name"], found["others"], found["sure"], found["map"]) == (name, [around], False, None)
+    assert not found["own_price"] and found["cents"] == serving.averages[state] == serving.price(*spot, state)
+    assert engine.atlas.spare(*spot) is None  # the room on the big utility's lines isn't the park's to give
+
+
+def test_a_park_only_covers_itself(engine):
+    describe = engine.atlas.serving.describe
+    assert describe(-75.19, 39.9, "PA")["name"] == "PECO"  # across the street from the Navy Yard
+    assert describe(-122.25, 38.1, "CA")["name"].startswith("PG&E")  # the rest of Vallejo
+
+
+@pytest.mark.parametrize("spot", [(-74.12485, 40.64768), (-74.12465, 40.64623), (-73.7214, 41.09882)])
+def test_a_line_across_the_state_border_has_no_room_to_give(engine, spot):
+    """Con Edison publishes its room right up to Bayonne and Greenwich, and serves neither."""
+    assert engine.atlas.spare(*spot) is None
+
+
+def test_every_state_map_has_a_page_and_a_date(engine):
+    states = engine.atlas.serving.states
+    assert len(states) == 21 and all(s["page"].startswith("https://") and s["as_of"] for s in states.values())

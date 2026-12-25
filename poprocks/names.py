@@ -38,6 +38,7 @@ KNOWN_AS = {
     4110: "ComEd",
     4176: "Eversource",
     15472: "Eversource",
+    8571: "City of High Point",
     20455: "Eversource",
     54913: "Eversource",
     4226: "Con Edison",
