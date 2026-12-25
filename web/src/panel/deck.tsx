@@ -24,7 +24,7 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
   }
   if (site.building) {
     const { cases } = site.energy,
-      [own, sun, both] = [cases.grid.share, cases.solar.share, cases.both.share].map(percent);
+      [own, sun, stored, both] = [cases.grid, cases.solar, cases.battery, cases.both].map((c) => percent(c.share));
     if (site.energy.starved && !cases[name].share)
       return "This service looks too small even for plain storage, so the chart stops at the most it can bring in.";
     const lost = cases[name].wasted_mwh;
@@ -44,6 +44,7 @@ function story(site: Site, name: ReturnType<typeof caseOf>) {
       return sun === own
         ? "The roof can't light any more of the floor by itself, because the robots work all night."
         : `With the roof, ${sun} of the floor runs instead of ${own}.`;
+    if (name === "battery" && stored !== own) return `With the battery, ${stored} of the floor runs instead of ${own}.`;
     if (both === own)
       return "The rest of the building already takes all this service can bring, so the roof and a battery can't light more.";
     if (name === "battery") return "A battery alone only moves power around the day, and this load hardly rests.";
