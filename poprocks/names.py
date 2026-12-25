@@ -136,6 +136,15 @@ KNOWN_AS = {
     9996: "Kansas City Board of Public Utilities",
     9096: "Lafayette Utilities System",
     8774: "Holyoke Gas & Electric",
+    17543: "Santee Cooper",
+    17267: "Sioux Valley Energy",
+    19157: "MiEnergy Cooperative",
+    13143: "Muscatine Power and Water",
+    66073: "MPD Electric Cooperative",
+    12642: "Maquoketa Valley Electric Cooperative",
+    13485: "New Smyrna Beach Utilities",
+    10226: "Keys Energy Services",
+    19667: "UDWI REMC",
 }
 
 # Some go by different names in different states
@@ -151,20 +160,55 @@ BY_STATE = {
     19876: {"VA": "Dominion Energy Virginia", "NC": "Dominion Energy North Carolina"},
 }
 
+# What EIA's lists shorten, written out. The order matters: the longer ones come first
 SPELLED_OUT = [
-    (r"'S\b", "'s"),
-    (r"\bE M C\b", "EMC"),
-    (r"\bUt Dt\b", "Utility District"),
-    (r"\bUtils\b", "Utilities"),
-    (r"\bUtil\b", "Utility"),
-    (r"\bDist\b", "District"),
-    (r"\bCoop\b", "Cooperative"),
-    (r"\bElec\b", "Electric"),
+    (r"\s*(?:-\s*)?\([A-Za-z]{2}\)$|\s+-\s+[A-Z][A-Za-z]$", ""),  # which state it is in
+    (r",\s*[A-Z]$|,?\s+(?:Inc\.?|LLC|Ltd\.?)$", ""),
+    (r"\s+Co-(?!op$)[A-Za-z]{2}$", ""),
+    (r"\bRural (?:El Member Corp|E M C|Emc)$|\bR E M C$|\bRemc$", "REMC"),
+    (r"\b(?:El|Elec|Electric) Member(?:s|ship)?(?: Corp\.?| Corporation)?$|\bE M C$|\bEmc$", "EMC"),
+    (r"\s+(?:Co\.?|Company|Corp\.?)$", ""),
+    (r"^P[Uu][Dd] No (\d) [Oo]f (.+)", r"\2 PUD No. \1"),
+    (r"\bRural E C C\b", "RECC"),
+    (r"\bR E C\b|\bRec$", "REC"),
+    (r"\bE C A\b", "ECA"),
+    (r"\bR E A\b", "REA"),
+    (r"\bP P D\b", "PPD"),
+    (r"\bP ?U ?D\b|\bPud\b", "PUD"),
+    (r"\bE P A\b|\bEpa\b", "Electric Power Association"),
+    (r"\bE C(?: C)?$", "Electric Cooperative"),
+    (r"\bCo-?[Oo]p\b", "Cooperative"),
+    (r"\bElec\b|\b(?:El|E)(?= (?:Cooperative|Assn|Member|Pwr|Cons)\b)", "Electric"),
+    (r"\bMember Assn\b", "Membership Association"),
+    (r"\bL&P\b", "Light & Power"),
+    (r"\bCpw\b", "CPW"),
+    (r"\bUt D(?:t|ist)\b", "Utility District"),
     (r"\bAssn\b", "Association"),
+    (r"\bComm\b", "Commission"),
+    (r"\bCons\b", "Consumers"),
+    (r"\bDept\b", "Department"),
+    (r"\bDist\b", "District"),
+    (r"\bIrr\b", "Irrigation"),
+    (r"\bLgt\b", "Light"),
+    (r"\bMun\b", "Municipal"),
+    (r"\bPub\b", "Public"),
+    (r"\bPwr\b", "Power"),
+    (r"\bRrl\b", "Rural"),
+    (r"\bServ\b", "Service"),
+    (r"\bSys\b", "System"),
+    (r"\bUtil\b", "Utility"),
+    (r"\bUtils\b", "Utilities"),
+    (r"\bWks\b", "Works"),
+    (r"\bWtr\b", "Water"),
+    (r"'S\b", "'s"),
+    (r"\bMc([a-z])", lambda m: "Mc" + m[1].upper()),
     (r"\bAep\b", "AEP"),
     (r"\bDte\b", "DTE"),
+    (r"\bEnergyunited\b", "EnergyUnited"),
     (r"\bMidamerican\b", "MidAmerican"),
     (r"\bNorthwestern Energy\b", "NorthWestern Energy"),
+    (r" (?:Of|And|The|For)\b", lambda m: m[0].lower()),
+    (r" +", " "),
 ]
 
 # Reporting marks of the railroads that own the most track. Others show their mark.
@@ -239,14 +283,9 @@ def county(key: str | None) -> str | None:
 
 def tidy(name: str) -> str:
     """ "City Of Garland - (Tx)" to "City of Garland"."""
-    n = re.sub(r"\s+-\s+\([A-Za-z]{2}\)$", "", name)
-    n = re.sub(r",?\s+(Inc\.?|LLC)$", "", n, flags=re.I)
-    n = re.sub(r"\s+Co-(?!op$)[A-Za-z]{2}$", "", n, flags=re.I)
-    n = re.sub(r"\s+(Co\.?|Company|Corp\.?)$", "", n, flags=re.I)
-    n = re.sub(r" (Of|And|The|For) ", lambda m: m.group().lower(), n)
     for pattern, to in SPELLED_OUT:
-        n = re.sub(pattern, to, n)
-    return n
+        name = re.sub(pattern, to, name)
+    return name.strip(" ,")
 
 
 def utility(eia_id: int | None, legal: str, state: str | None) -> str:
