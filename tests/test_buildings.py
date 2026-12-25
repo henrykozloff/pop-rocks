@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from poprocks import energy, report, service
-from poprocks.buildings import Buildings, buildings, clash, is_factory, key, matches, spelled
+from poprocks.buildings import Buildings, buildings, clash, is_factory, key, matches
 from poprocks.db import ROOT
 from poprocks.plants import KINDS, STORAGE_WATTS, ask_mw
 from poprocks.service import FACTOR, STEADY
@@ -201,14 +201,14 @@ def test_every_address_starts_with_a_number_and_every_town_has_a_name(engine):
     assert towns >= {"Baton Rouge", "Leesburg", "Salt Lake City", "Culver City", "Kansas City"}
 
 
-@pytest.mark.parametrize(
-    "city, said",
-    [
-        ("Winston-salem", "Winston-Salem"),
-        ("Fuquay-varina", "Fuquay-Varina"),
-        ("Croton-on-hudson", "Croton-on-Hudson"),
-        ("Mckinney", "McKinney"),
-    ],
-)
-def test_a_town_is_spelled_the_way_its_people_do(city, said):
-    assert spelled(city) == said
+def test_names_are_spelled_the_way_people_there_do(known):
+    with known.engine.connect() as conn:
+        rows = [(r.address or "", f"{r.city}, {r.state}") for r in conn.execute(select(buildings))]
+    towns = {t for _, t in rows}
+    assert towns >= {"Winston-Salem, NC", "McKinney, TX", "St. Louis, MO", "O'Fallon, MO", "Lee's Summit, MO"}
+    assert towns >= {"Croton-on-Hudson, NY", "DFW Airport, TX", "Fair Lawn, NJ", "St. George, LA", "McLean, VA"}
+    assert not [t for t in towns if re.search(r"\bMc [A-Z]|\bMc[a-z]{3}|\bO (?!Lakes)|O'[a-z]| City City", t)]
+    assert not towns & {"Sarpy, NE", "Natrona, WY", "North Metro, GA", "Wmat, AZ", "Elizabethport, NJ"}
+    streets = {a.partition(" ")[2] for a, _ in rows}
+    assert streets >= {"West McDowell Road", "McCart Avenue", "Mark IV Parkway"}
+    assert ("17-01 Pollitt Drive", "Fair Lawn, NJ") in rows

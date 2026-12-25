@@ -89,7 +89,7 @@ buildings = Table(
 def key(text: str) -> str:
     """ "1200 North Main Street, Suite 4" and "1200 n main st" read the same."""
     words = re.sub(r"[^a-z0-9 ]+", " ", re.sub(r"[.'’]", "", text.lower())).split()
-    return " ".join(SHORT.get(w, w) for w in words)
+    return re.sub(r"\bmc (?=[a-z])", "mc", " ".join(SHORT.get(w, w) for w in words))  # "Mc Dowell" is McDowell
 
 
 def sides(words: list[str]) -> tuple[set, set]:
@@ -138,11 +138,7 @@ class Buildings:
         if not self.engine:
             return []
         with self.engine.connect() as conn:
-            rows = [dict(r) for r in conn.execute(query).mappings()]
-        for r in rows:
-            if r.get("city"):
-                r["city"] = spelled(r["city"])
-        return rows
+            return [dict(r) for r in conn.execute(query).mappings()]
 
     def near(self, lon: float, lat: float, meters: float) -> np.ndarray:
         """The ids of the buildings whose middles are in the square around a spot, closest first."""
@@ -276,14 +272,6 @@ class Buildings:
         found = [(abs(int(m[0]) - number), r) for r in street if (m := re.match(r"\d+", r["number"] or ""))]
         found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
         return [as_place(r, "Closest number, ") | {"maybe": True} for _, r in found[:3]]
-
-
-def spelled(city: str) -> str:
-    """The map writes Mckinney, Dfw Airport, Nellis Afb and Winston-salem."""
-    city = re.sub(r"-(?!(?:on|the|of|by)\b)[a-z]", lambda m: m[0].upper(), city)
-    return re.sub(
-        r"\b(?:Dfw|Afb)\b", lambda m: m[0].upper(), re.sub(r"\bMc[a-z]", lambda m: "Mc" + m[0][2].upper(), city)
-    )
 
 
 def is_factory(row: dict) -> bool:

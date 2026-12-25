@@ -141,7 +141,11 @@ USES = {
     "service": "Service building",
 }
 LOWER = {"Of", "The", "And", "At"}
-COUNTY = re.compile(r"\b(county|township|twp|parish|borough)$", re.I)
+COUNTY = re.compile(
+    r"\b(county|co|township|twp|parish|borough|indian res)$|^(?:sarpy|natrona|yazoo|wmat|elizabethport)$", re.I
+)
+# The post office's names for a mail center or a siding, which nobody says a building is in
+MAIL_ONLY = {"North Metro, GA", "Red Oak, GA", "Nazareth, MI", "Lehigh Valley, PA", "Una, SC", "Cade, LA"}
 
 
 def known(text: str | None) -> str:
@@ -201,16 +205,59 @@ def known_towns() -> frozenset[str]:
     return frozenset(f"{name}, {t['states'][s]}" for name, s in zip(t["names"], t["st"])) | set(zip_towns().values())
 
 
+def plainly(name: str) -> str:
+    """ "St Petersburg" and "Saint Petersburg" read the same, and so do "Mc Lean" and "McLean"."""
+    words = [
+        {"saint": "st", "mount": "mt", "fort": "ft", "twp": "township"}.get(w, w)
+        for w in re.findall(r"[a-z]+", name.lower())
+    ]
+    return "".join(words)
+
+
+@lru_cache
+def spellings() -> dict[tuple[str, str], str]:
+    """How the place search spells each town, the biggest one where two sound the same."""
+    t = json.loads((APP_DATA / "towns.json").read_text())
+    return {(plainly(n), t["states"][s]): n for n, s in reversed(list(zip(t["names"], t["st"])))}
+
+
+COUNTED = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth"
+IRISH = "Bannon|Brien|Connell|Connor|Day|Donnell|Fallon|Hara|Hare|Keefe|Malley|Neal|Neil"
+
+
+SHORT_NAMES = (
+    r"\b(?:Afb|Csx|Dfw|Ibm|Ii|Iii|Iv|Jfk|Lbj|Mlk|Nasa|Pga|Ups|Usa|Vfw|Ymca|(?:Cth|Ih|Ky|Nc|Sc|Sh|Sth)(?= \d))\b"
+)
+
+
+def capitals(text: str) -> str:
+    """ "Mcdowell" and "Mc Dowell" are McDowell, "O'connor" is O'Connor and "Winston-salem" is Winston-Salem."""
+    small = f"and|by|de|du|in|of|on|the|to|{COUNTED}"  # "Croton-on-Hudson" and "Thirty-second Street"
+    text = re.sub(rf"(?<=[A-Za-z]{{2}}-)(?!(?:{small})\b)[a-z]", lambda m: m[0].upper(), text)
+    text = re.sub(rf"\bO (?=(?:{IRISH})\b)", "O'", text)
+    text = re.sub(SHORT_NAMES, lambda m: m[0].upper(), text)
+    return re.sub(r"\b(Mc|[OD]') ?([a-z]|(?<=Mc )[A-Z])(?=[a-zA-Z]{2})", lambda m: m[1] + m[2].upper(), text)
+
+
+def spelled(city: str, state: str) -> str:
+    """The town the way the place search spells it, so one town doesn't show up as two."""
+    found = spellings().get((plainly(city), state), "")
+    apart = min(map(len, city.split()), default=0) > 3  # Long View isn't Longview, but Mc Lean is McLean
+    return found if found and not (apart and found.isalpha()) else capitals(city)
+
+
 def town(city: str, state: str, zip_: str, towns: dict[str, str]) -> str:
     """The town as people write it. New Jersey's files give the county, and others say "Loudoun County"."""
     code = len(city) < 4 and f"{city}, {state}" not in known_towns()  # "Gol" for Goleta
     if not city or code or NO_TOWN.search(city) or state == "NJ" or COUNTY.search(city):
         name, _, where = towns.get(zip_, "").partition(", ")
-        return name if where == state else ""
+        return ("Elizabeth" if name == "Elizabethport" else name) if where == state else ""
     city = re.sub(r"^(?:city|village|town) of ", "", city, flags=re.I)
     city = re.sub(r" \(.+\)$", "", city)  # "Draper City (sl Co)"
     # "Baton Rouge City" and "Leesburg Town", but not "Culver City" or "Salt Lake City"
     short, known = re.sub(r" (?:City|Town|Unincorporated)$", "", city), known_towns()
+    if re.match(r"St\.? George City$", city):  # a new city in Louisiana, and an old one in Utah
+        return "St. George"
     return short if f"{short}, {state}" in known and f"{city}, {state}" not in known else city
 
 
@@ -224,7 +271,7 @@ def borrowed(lon, lat, state, city) -> np.ndarray:
     xy, out = np.column_stack(project(lon, lat)), np.array(city, object)
     for one in np.unique(state[state != ""]):
         blank, told = (np.nonzero((state == one) & on)[0] for on in (out == "", out != ""))
-        post = np.nonzero([o.endswith(f", {one}") for o in offices])[0]
+        post = np.nonzero([o.endswith(f", {one}") and o not in MAIL_ONLY for o in offices])[0]
         if not len(blank) or not len(post):
             continue
         out[blank] = [offices[i][:-4] for i in post[cKDTree(spots[post]).query(xy[blank])[1]]]
@@ -239,12 +286,13 @@ def street(number: str, name: str) -> str:
     text = " ".join(f"{number} {name}".split())
     text = re.sub(r"^[NSEW] (\d+ .+? (\w+)) \2$", r"\1", text, flags=re.I)  # "N 1120 N. Florida Ave Ave"
     text = re.sub(r"^(\d+\S*) 0+ ", r"\1 ", text)  # "750 0 Industrial Ave"
+    text = re.sub(r"^(\d+-0)-(\d )", r"\1\2", text)  # "17-0-1 Pollitt Drive" is number 17-01
     if not re.match(r"[NSEW]?\d", text, re.I):
         return ""
     words = [w if re.search(r"\d", w) and not w[0].isalpha() else w.capitalize() for w in text.split()]
     keep = {"Ne", "Nw", "Se", "Sw", "Us", "Cr", "Fm", "Sr"}
     text = " ".join(w.upper() if w in keep else w for w in words)
-    return re.sub(r"(\d)(st|nd|rd|th)\b", lambda m: m[0].lower(), text, flags=re.I)  # "209th", not "209TH"
+    return capitals(re.sub(r"(\d)(st|nd|rd|th)\b", lambda m: m[0].lower(), text, flags=re.I))  # "209th", not "209TH"
 
 
 def main():
@@ -375,7 +423,7 @@ def main():
     given = [town(city, state[j], zip_, post_towns) for j, (_, _, city, zip_, _, _) in enumerate(rows)]
     cities, out = borrowed(lon[keep], lat[keep], state, given), []
     for j, (i, line, _, zip_, label, use_) in enumerate(rows):
-        city = str(cities[j])
+        city = spelled(str(cities[j]), state[j])
         out.append(
             {
                 "id": j,
