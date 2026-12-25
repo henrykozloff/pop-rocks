@@ -63,7 +63,10 @@ What each part of the engine decides:
   building only gets `person` and its parcel number. `scripts/landlords.py` puts the names together. Tax advisers and
   registered agents share one address among many landlords, so there the name has to match too (`ADVISER`, `SHARED`), and
   `scripts/landlords.json` holds the big landlords that were checked by hand, with their addresses.
-- `letters.py`: the letter to the owner and the email to the utility, filled in from the report.
+- `letters.py`: the letter to the owner and the email to the utility, filled in from the report. A list becomes one letter per
+  landlord (`Engine.letters`, grouped by the owner's `one`, the address and the landlord it goes to), and `word.py` puts them
+  in a Word file. When no map has a full address the letter leaves a blank and never guesses one. A pasted row that was only matched
+  by its street, or whose address belongs to several landlords, gets none, because it could be somebody else's building.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
