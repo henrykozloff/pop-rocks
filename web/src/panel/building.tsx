@@ -480,7 +480,7 @@ function Amps({ service, read, onFit }: AmpsProps) {
       )}
       {read && (read.quote || read.also.length > 0) && (
         <small>
-          {read.quote && `Read from your listing: ${read.quote}. `}
+          {read.quote && `Read from your listing: ${read.quote.replace(/\.$/, "")}. `}
           {read.also.length > 0 && "Use "}
           {read.also.map((n, i) => (
             <Fragment key={n}>
