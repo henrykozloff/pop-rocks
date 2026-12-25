@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import type {
   Ask,
+  Asked,
   Check,
   Compared,
   Fit,
   Found,
+  Gone,
   Held,
   Match,
   Matches,
@@ -33,6 +35,7 @@ import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
 import { StartPanel } from "./panel/start";
 import type { Heard } from "./panel/parts";
+import { released } from "./press";
 import type { Moment } from "./three/blueprint";
 import type { Near } from "./three/map";
 import { Stage } from "./three/stage";
@@ -44,11 +47,12 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "saved"; kind: string; by: string | null }
   | { view: "list"; ask: Ask; found: Found }
   | { view: "find"; need: Need; matches: Matches }
-  | { view: "ranked"; kind: string; by: string | null; text: string; roster: Roster | null }
-  | { view: "owner"; kind: string; by: string | null; held: Held }
+  | ({ view: "ranked"; text: string; roster: Roster | null } & Asked)
+  | { view: "owner"; kind: string; by: string | null; held: Held; came: At | null } // from the page of one of theirs
   | { view: "site"; ask: Ask; site: Site }
   | { view: "building"; fit: Fit; site: Site; dated?: boolean; read?: Read | null } // `read` is what a listing says of its amps
 );
+type At = { lon: number; lat: number };
 type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
 
@@ -96,7 +100,8 @@ export function App() {
   const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
-  const [beside, setBeside] = useState<Compared[]>([]); // the saved buildings, all running the same thing
+  const [beside, setBeside] = useState<(Compared | Gone)[]>([]); // the saved buildings, all running the same thing
+  const [dropped, setDropped] = useState<Saved[]>([]); // what they just took off the saved list
   const [saving, setSaving] = useState(false);
   const [clicked, setClicked] = useState<Clicked | null>(null);
   const [busy, setBusy] = useState("");
@@ -112,15 +117,26 @@ export function App() {
   const trail = useRef(new Map<string, Page>()), // every screen so far, by the key its history entry carries
     here = useRef(page);
   const turn = useRef(0); // the newest request wins
-  // What the open building or search was last asked, even while the answer is still loading
-  const want = useRef<Fit>({ kind, by, ...USUAL }),
-    needed = useRef<Need | null>(null);
+  // What the open page was last asked, even while the answer is still loading. A change starts from there, so two of
+  // them right after each other both count
+  const want = useRef<Fit>({ kind, by, ...USUAL }), // a building
+    needed = useRef<Need | null>(null), // a search
+    asked = useRef<Asked>({ kind, by, need: null }); // an owner or a pasted list
   const switches = useRef<Switches>(moment);
   switches.current = moment;
   const stays = useRef<Page | null>(null); // the newest page, when it is the same screen with other numbers
 
   // ---------- moving between screens ----------
 
+  const settle = useCallback((p: Page) => {
+    if (p.view === "building") want.current = p.fit;
+    if (p.view === "find") needed.current = p.need;
+    if (p.view === "ranked") asked.current = { kind: p.kind, by: p.by, need: p.need };
+    if (p.view === "owner") asked.current = { kind: p.kind, by: p.by, need: p.held.need };
+    const runs = p.view === "building" ? p.fit : p.view === "find" ? p.need : p;
+    if ("kind" in runs) setKind(runs.kind);
+    if ("by" in runs) setBy(runs.by);
+  }, []);
   const land = useCallback((next: Page) => {
     turn.current++; // whatever was still loading is no longer wanted
     here.current.scroll = panel.current?.scrollTop;
@@ -130,14 +146,11 @@ export function App() {
     here.current = next;
     stays.current = null;
     setMoment((m) => ({ ...m, ...(next.on ?? usual(next.view)) }));
-    if (next.view === "building") want.current = next.fit;
-    if (next.view === "find") needed.current = next.need;
-    const runs = next.view === "building" ? next.fit : next.view === "find" ? next.need : next;
-    if ("kind" in runs) setKind(runs.kind);
-    if ("by" in runs) setBy(runs.by);
+    settle(next);
     setBusy("");
     setProblem("");
     setClicked(null);
+    setDropped([]);
     setPage(next);
     if (next.view === "list") setAsk(next.ask);
   }, []);
@@ -145,9 +158,9 @@ export function App() {
     p.view === "building"
       ? toBuilding(p.site, p.fit)
       : p.view === "ranked" || p.view === "saved"
-        ? `./?${p.view}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
+        ? `./?${p.view}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}${"need" in p && p.need ? `&need=${p.need}` : ""}`
         : p.view === "owner"
-          ? `./?owner=${p.held.id}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}`
+          ? `./?owner=${p.held.id}&kind=${p.kind}${p.by ? `&by=${p.by}` : ""}${p.held.need ? `&need=${p.held.need}` : ""}`
           : toLink(p.view, "ask" in p ? p.ask : "need" in p ? p.need : undefined, "site" in p ? p.site : undefined);
   const show = useCallback(
     (next: Page) => {
@@ -165,9 +178,11 @@ export function App() {
     setProblem("");
     try {
       const got = await work();
+      await released();
       if (mine === turn.current) then(got);
     } catch (e) {
       if (mine !== turn.current) return;
+      settle(here.current); // the page still answers what it was asked before
       setBusy("");
       setProblem((e as Error).message);
     }
@@ -195,21 +210,22 @@ export function App() {
         (site) => put({ view: "building", fit: to.fit, site }),
       );
     if (to.view === "owner") {
-      const { owner, kind, by } = to;
+      const { owner, kind, by, need } = to;
       return run(
         READING.owner,
-        () => api.holds(owner, kind, by),
-        (held) => put({ view: "owner", kind, by, held }),
+        () => api.holds(owner, { kind, by, need }),
+        (held) => put({ view: "owner", kind, by, held, came: null }),
       );
     }
     if (to.view === "ranked") {
-      const text = remembered();
-      put({ view: "ranked", kind: to.kind, by: to.by, text, roster: null });
+      const text = remembered(),
+        { kind, by, need } = to;
+      put({ view: "ranked", kind, by, need, text, roster: null });
       if (!text) return;
       return run(
         READING.ranked,
-        () => api.rank(text, to.kind, to.by),
-        (roster) => put({ view: "ranked", kind: to.kind, by: to.by, text, roster }),
+        () => api.rank(text, { kind, by, need }),
+        (roster) => put({ view: "ranked", kind, by, need, text, roster }),
       );
     }
     if (to.view === "find")
@@ -260,12 +276,16 @@ export function App() {
     );
   };
   // A client's need comes along to the building, so the list and the page answer the same question
-  const openMatch = (b: Match) => {
-    if (page.view !== "find") return;
-    const { kind, sqft, by } = page.need,
-      space = b.sqft > sqft * 1.02 ? sqft : null,
+  const openFor = (at: At, whole: number, { kind, sqft, by }: Pick<Need, "kind" | "sqft" | "by">) => {
+    const space = whole > sqft * 1.02 ? sqft : null,
       told = heard && (space ? { volts: heard.volts, main: heard.amps } : heard); // a listing names the whole service
-    openBuilding(b, { kind, by, ...USUAL, space, ...told });
+    openBuilding(at, { kind, by, ...USUAL, space, ...told });
+  };
+  const openMatch = (b: Match) => page.view === "find" && openFor(b, b.sqft, page.need);
+  const openOwn = (b: Held["all"][number]) => {
+    if (page.view !== "owner") return;
+    const { kind, by, held } = page;
+    openFor(b, b.sqft, { kind, by, sqft: held.need ?? Infinity });
   };
   // The same screen with other numbers on it
   const swap = (changed: Page, stay = true) => {
@@ -285,11 +305,7 @@ export function App() {
     setBy(next.by);
     run(
       READING.building,
-      () =>
-        api.building(page.site, next).catch((e) => {
-          if (want.current === next) want.current = page.fit;
-          throw e;
-        }),
+      () => api.building(page.site, next),
       (site) =>
         swap({
           ...page,
@@ -309,40 +325,47 @@ export function App() {
     setFloor(need.sqft);
     run(
       READING.find,
-      () =>
-        api.find(need).catch((e) => {
-          if (was && needed.current === need) needed.current = was.need;
-          throw e;
-        }),
+      () => api.find(need),
       (matches) => (was ? swap({ ...was, need, matches }) : show({ view: "find", need, matches })),
     );
   };
   // A broker's own list. It opens empty, or with the last one still typed in, and ranks on the same page
-  const rank = (text: string, kind: string, by: string | null) => {
+  // `stay` is for a change to the ranking in front of them
+  const rank = (text: string, change: Partial<Asked> = {}, stay = false) => {
     const was = page.view === "ranked" ? page : null;
-    setKind(kind);
-    setBy(by);
-    remember(text);
+    const runs = (asked.current = { ...(was ? asked.current : { kind, by, need: null }), ...change });
+    setKind(runs.kind);
+    setBy(runs.by);
+    if (!stay) remember(text);
     run(
       READING.ranked,
-      () => api.rank(text, kind, by),
+      () => api.rank(text, runs),
       (roster) => {
-        const next: Page = { view: "ranked", from: was?.from, kind, by, text, roster };
-        if (was) swap(next, !!was.roster && was.text === text);
+        const next: Page = { view: "ranked", from: was?.from, ...runs, text, roster };
+        if (was) swap(next, stay);
         else show(next);
       },
     );
   };
-  // Everything one owner has. Other automation or another month keeps the page
-  const openOwner = (id: number, change: Partial<Pick<Fit, "kind" | "by">> = {}) => {
+  // Everything one owner has. Other automation, another month or more floor keeps the page
+  const openOwner = (id: number, change: Partial<Asked> = {}) => {
     const was = page.view === "owner" ? page : null,
-      runs = { kind: was?.kind ?? kind, by: was?.by ?? by, ...change };
+      from = page.view === "building" ? page : null,
+      searched = from?.from === "find" ? (needed.current?.sqft ?? null) : null;
+    const runs = (asked.current = {
+      ...(was ? asked.current : { kind, by, need: from?.fit.space ?? searched }),
+      ...change,
+    });
     setKind(runs.kind);
     setBy(runs.by);
+    const under = { kind: runs.kind, by: runs.by };
     run(
       READING.owner,
-      () => api.holds(id, runs.kind, runs.by),
-      (held) => (was ? swap({ ...was, ...runs, held }) : show({ view: "owner", ...runs, held })),
+      () => api.holds(id, runs),
+      (held) =>
+        was
+          ? swap({ ...was, ...under, held })
+          : show({ view: "owner", ...under, held, came: from && { lon: from.site.lon, lat: from.site.lat } }),
     );
   };
   const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, "kind" | "by" | "suite">) =>
@@ -391,7 +414,7 @@ export function App() {
     carry.current = null;
     if (!said || !("by" in page || "need" in page)) return;
     if (page.view === "find" && page.need.by !== said.by) find({ ...page.need, ...said });
-    if (page.view === "ranked" && page.by !== said.by) rank(page.text, page.kind, said.by);
+    if (page.view === "ranked" && page.by !== said.by) rank(page.text, said, true);
     if (page.view === "saved") line(said);
     if (page.view === "owner" && page.by !== said.by) openOwner(page.held.id, said);
   }, [page]);
@@ -410,7 +433,7 @@ export function App() {
       const line = page.view === "ranked" && page.roster?.rows.find((r) => r.at === id);
       if (line && line.how !== "lost") return openLine(line);
       const own = page.view === "owner" && page.held.all.find((b) => b.id === id);
-      if (own) return openBuilding(own);
+      if (own) return openOwn(own);
       const row = page.view === "saved" && saved.find((s) => s.id === id);
       if (row) openSaved(row);
       else open({ id });
@@ -544,7 +567,7 @@ export function App() {
               : page.view === "saved"
                 ? saved.map((s) => {
                     const b = beside.find((b) => b.ids.includes(s.id));
-                    return b ? { ...s, level: ringOf(b.service.share) } : s;
+                    return b && !("gone" in b) ? { ...s, level: ringOf(b.service.share) } : s;
                   })
                 : [];
     s.map.setRings(rings);
@@ -621,9 +644,31 @@ export function App() {
       ),
     [saved, site, suite],
   );
-  const change = (work: Promise<Saved[]>) => {
+  // Whether it worked. When it didn't, the page says why
+  const change = async (work: Promise<Saved[]>) => {
     setSaving(true);
-    work.then(setSaved, (e) => setProblem(e.message)).finally(() => setSaving(false));
+    try {
+      setSaved(await work);
+      return true;
+    } catch (e) {
+      setProblem((e as Error).message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  // One taken out by mistake can come back with its note
+  const drop = async (ids: number[]) => {
+    const was = await api.saved().catch(() => saved); // with a note that was still being typed a moment ago
+    if (await change(forget(ids))) setDropped(was.filter((s) => ids.includes(s.id)));
+  };
+  const putBack = async () => {
+    const again = async () => {
+      let now = saved;
+      for (const { id, saved_at, ...s } of [...dropped].reverse()) now = await api.save(s);
+      return now;
+    };
+    if (await change(again())) setDropped([]);
   };
   // The page a client gets: the blueprint as a picture, then the whole report
   const toPaper = async () => {
@@ -649,16 +694,23 @@ export function App() {
   };
   const keep = () => {
     if (!site) return;
-    if (kept) return change(api.forget(kept.id));
+    if (kept) return drop([kept.id]);
     // Someone can press Save while the number they just typed is still loading, and that number is the one they mean
     const late = page.view === "building" && page.fit !== want.current;
     const now = late ? api.building(site, want.current) : Promise.resolve(site);
     // The same space saved before with other amps gives way to this one
-    const older = (s: Site) =>
-      saved.filter((o) => o.building && s.building && same(o, s) && o.sqft === s.sqft && (o.suite ?? null) === suite);
-    change(now.then(async (s) => (older(s).length ? (await put(s), forget(older(s).map((o) => o.id))) : put(s))));
+    const older = (rows: Saved[], s: Site) =>
+      rows.filter((o) => o.building && s.building && same(o, s) && o.sqft === s.sqft && (o.suite ?? null) === suite);
+    change(
+      now.then(async (s) => {
+        const was = older(saved, s),
+          note = [...was, ...older(dropped, s)].find((o) => o.note)?.note ?? null;
+        const all = await put(s, note);
+        return was.length ? forget(was.map((o) => o.id)) : all;
+      }),
+    ).then((ok) => ok && setDropped([]));
   };
-  const put = ({ service, building, place, answer, ...s }: Site) =>
+  const put = ({ service, building, place, answer, ...s }: Site, note: string | null = null) =>
     api.save({
       name: [s.name, suite, place?.replace(/ \d{5}$/, "")].filter(Boolean).join(", "),
       ...{ lon: s.lon, lat: s.lat, site: s.id, kind: s.kind, sqft: s.sqft, mw: s.mw, own_mw: s.own_mw, score: s.score },
@@ -669,6 +721,7 @@ export function App() {
       space: building?.space ?? null,
       main: service?.main?.known ? service.main.amps : null,
       suite,
+      note,
     });
 
   return (
@@ -721,7 +774,7 @@ export function App() {
             onOwner={openOwner}
             onLand={() => goTo("land")}
             onList={(text) =>
-              text ? rank(text, kind, by) : show({ view: "ranked", kind, by, text: remembered(), roster: null })
+              text ? rank(text) : show({ view: "ranked", kind, by, need: null, text: remembered(), roster: null })
             }
           />
         )}
@@ -729,12 +782,13 @@ export function App() {
           <RankedList
             facts={facts}
             text={page.text}
-            kind={page.kind}
-            by={page.by}
+            runs={{ kind: page.kind, by: page.by, need: page.need }}
+            asked={asked.current}
             found={page.roster}
             busy={busy === READING.ranked}
             problem={problem}
             onRank={rank}
+            onAsk={(change) => rank(page.text, change, true)}
             onOpen={openLine}
             onLight={(id) => stage.current?.map.light(id)}
             onBack={() => goTo("start")}
@@ -767,6 +821,7 @@ export function App() {
           <Finder
             facts={facts}
             need={page.need}
+            asked={needed.current!}
             found={page.matches}
             heard={heard}
             onHeard={setHeard}
@@ -782,13 +837,12 @@ export function App() {
           <OwnerPage
             facts={facts}
             held={page.held}
-            kind={page.kind}
-            by={page.by}
+            asked={asked.current}
             heard={heard}
             onHeard={setHeard}
-            onKind={(kind) => openOwner(page.held.id, { kind })}
-            onBy={(by) => openOwner(page.held.id, { by })}
-            onOpen={(at) => openBuilding(at)}
+            onAsk={(change) => openOwner(page.held.id, change)}
+            onOpen={(id) => openOwn(page.held.all.find((b) => b.id === id)!)}
+            came={(page.came && page.held.all.find((b) => same(b, page.came!))) || null}
             onLight={(id) => stage.current?.map.light(id)}
             backTo={page.from === "building" ? "Back to the building" : "Start over"}
             onBack={() => (page.from === "building" ? back() : goTo("start"))}
@@ -804,8 +858,12 @@ export function App() {
             onBy={(by) => line({ by })}
             onOpen={openSaved}
             onBuilding={openBuilding}
-            onForget={(ids) => change(forget(ids))}
+            onForget={drop}
+            dropped={dropped}
+            onPutBack={putBack}
+            onNote={(ids, words) => change(api.note(ids, words))}
             onLight={(id) => stage.current?.map.light(id)}
+            found={beside}
             onFound={setBeside}
           />
         )}
@@ -816,7 +874,7 @@ export function App() {
             onFind={() => find({ kind: page.site.kind, by: page.fit.by, sqft: page.site.sqft, where: near(page.site) })}
             site={page.site}
             suite={suite}
-            by={page.fit.by}
+            asked={want.current}
             read={page.read ?? null}
             facts={facts}
             moment={shown}
@@ -825,6 +883,9 @@ export function App() {
             backTo={BACK[page.from ?? "start"]}
             onBack={back}
             onKeep={keep}
+            note={kept?.note ?? ""}
+            noteOf={kept?.id ?? null}
+            onNote={(words) => change(api.note([kept!.id], words))}
             onFocus={(s) => stage.current?.plan.focus(s)}
             onMoment={setMoment}
             onFit={refit}

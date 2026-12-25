@@ -2,11 +2,12 @@ import { useId } from "react";
 import * as api from "../api";
 import type { Match, Matches, Need, Start } from "../api";
 import { count, isAll, miles, mw, spell, tight } from "../format";
-import { By, Kinds, landlord, robots, Sqft, Waiting, type Heard } from "./parts";
+import { By, Kinds, landlord, Letters, robots, Sqft, Waiting, type Heard } from "./parts";
 
 type Props = {
   facts: Start;
-  need: Need;
+  need: Need; // what the list in front of them answers
+  asked: Need; // and what was last asked, which may still be loading
   found: Matches;
   heard: Heard | null;
   onHeard: (h: null) => void;
@@ -20,7 +21,7 @@ type Props = {
 
 // For a client with a need and no building yet: the buildings in one place whose power likely covers it
 export function Finder(p: Props) {
-  const { facts, need, found, heard, onHeard, onNeed, onOpen, onLight, backTo, onBack, onLand } = p;
+  const { facts, need, asked, found, heard, onHeard, onNeed, onOpen, onLight, backTo, onBack, onLand } = p;
   const kind = useId();
   const where = need.where,
     inside = !!where?.states;
@@ -51,7 +52,7 @@ export function Finder(p: Props) {
       <form className="card need" onSubmit={(e) => e.preventDefault()}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>
-          <Kinds id={kind} facts={facts} kind={need.kind} onKind={(kind) => onNeed({ kind })} />
+          <Kinds id={kind} facts={facts} kind={asked.kind} onKind={(kind) => onNeed({ kind })} />
           <small>{facts.plants.find((p) => p.id === need.kind)?.about}</small>
         </div>
         <Sqft
@@ -61,7 +62,7 @@ export function Finder(p: Props) {
           most={facts.max_sqft}
           onSet={(sqft) => onNeed({ sqft })}
         />
-        <By by={need.by} onBy={(by) => onNeed({ by })} />
+        <By by={asked.by} onBy={(by) => onNeed({ by })} />
         <p role="status">{told(found, need)}</p>
         {found.split && (
           <p>
@@ -108,9 +109,10 @@ export function Finder(p: Props) {
             Sizes are measured from the roof, and some roofs cover more than one building. Pop Rocks can't tell which
             ones are for lease or sale.
           </p>
-          <a className="text" href={`api/find.csv?${api.needQuery(need)}`} download>
+          <a className="text" href={`api/find.csv?${api.needQuery(asked)}`} download>
             Download as a spreadsheet
           </a>
+          <Letters owners={found.picks.map((b) => b.owner)} href={`api/find/letters.docx?${api.needQuery(asked)}`} />
         </>
       ) : (
         <button className="text" onClick={onLand}>
@@ -173,10 +175,10 @@ function told(f: Matches, need: Need) {
     sure = f.does - f.just;
   // A low roof, a shop floor or a company's plant is a poor fit however good its power is, so those are counted apart
   const POOR = "a low roof, shops in it or a company's name on it",
-    last = f.poor === 1 ? "so it comes last" : "so they come last";
+    last = after(f);
   const runs = !f.does
     ? f.poor
-      ? `On ${usual}, ${count(f.poor)} likely run${f.poor === 1 ? "s" : ""} it, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}, ${last}.`
+      ? `On ${usual}, ${count(f.poor)} likely run${f.poor === 1 ? "s" : ""} it, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}${last}.`
       : `None likely has the ${mw(f.mw)} it takes on ${usual}.`
     : `On ${usual}, ${sure ? `${all(sure, f.fit)} likely run${sure === 1 || sure === f.fit ? "s" : ""} it` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
   const filed = f.filed
@@ -184,12 +186,21 @@ function told(f: Matches, need: Need) {
     : "";
   const others =
     f.does && f.poor
-      ? ` ${f.poor === 1 ? "One more has" : `Another ${count(f.poor)} have`} the power but also ${POOR}, ${last}.`
+      ? ` ${f.poor === 1 ? "One more has" : `Another ${count(f.poor)} have`} the power but also ${POOR}${last}.`
       : "";
   const lease = f.lease
     ? ` ${f.does || f.poor ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
     : "";
-  return tight(`${start}. ${runs}${filed}${others}${lease}${byThen(f.picks, need.by)}`);
+  const best = f.does + f.poor + f.lease > f.picks.length ? ` The ${count(f.picks.length)} best are below.` : "";
+  return tight(`${start}. ${runs}${filed}${others}${lease}${best}${byThen(f.picks, need.by)}`);
+}
+// Where the ones that run it but are a poor fit ended up in the list
+function after({ picks, poor }: Matches) {
+  const theirs = (p: Match) => p.poor && (p.says === "runs" || p.says === "just"),
+    first = picks.findIndex(theirs);
+  if (first < 0) return poor === 1 ? ", so it isn't below" : ", so they aren't below";
+  if (picks.slice(first).every((p) => p.poor)) return poor === 1 ? ", so it comes last" : ", so they come last";
+  return "";
 }
 // How many of the ones in the list make a date, and what the others are waiting on
 function byThen(picks: Match[], by: string | null) {

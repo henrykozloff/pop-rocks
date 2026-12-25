@@ -639,7 +639,8 @@ summary:hover {
 .under {
   grid-column: 1 / -1;
 }
-.field textarea {
+.field textarea,
+textarea.noted {
   width: 100%;
   margin-top: 6px;
   padding: 12px 14px;
@@ -653,13 +654,34 @@ summary:hover {
   tab-size: 6;
   resize: vertical;
 }
-.field textarea::placeholder {
+.field textarea::placeholder,
+textarea.noted::placeholder {
   color: #4b6057;
 }
 .under {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
   margin-top: 4px;
+}
+/* What someone wrote down about a saved building */
+.noted {
+  flex: 1 0 100%;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.writing {
+  display: contents;
+}
+.results li > .under {
+  margin: 0 0 9px;
+}
+.results > .fine + .text,
+.results > .text + .text {
+  display: block;
+  width: max-content;
+  margin-top: 6px;
 }
 .field select {
   appearance: none;

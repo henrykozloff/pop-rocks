@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useId, useState } from "react";
-import type { Fit, Owner, Row, Service, Site, Start } from "../api";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
+import type { Fit, Owned as Behind, Owner, Row, Service, Site, Start } from "../api";
 import { count, isAll, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
+import { released } from "../press";
 import { caseOf, type Moment } from "../three/blueprint";
 
 // The pieces both reports are made of: the one about open land and the one about a building.
@@ -274,6 +275,129 @@ export function Acts({ kept, saving, what, onKeep, text }: ActsProps) {
   );
 }
 
+// What is left to do on the letters to these owners
+export function signed(owners: (Behind | null)[]) {
+  const has = owners.filter((o) => o !== null),
+    all = new Set(has.map((o) => o.one)).size,
+    blank = all - new Set(has.filter((o) => o.post).map((o) => o.one)).size,
+    names = `${all === 1 ? "It leaves" : "Each letter leaves"} a blank for your name and number`;
+  const mail =
+    !blank || all === 1
+      ? blank && " and for their address, which no parcel map has"
+      : `, and ${count(blank)} of them ${blank === 1 ? "leaves" : "leave"} one for an address that no parcel map has`;
+  return `A Word file. ${names}${mail || ""}.`;
+}
+
+// The way to write to every owner on a list at once: a link when the file has an address, or else a button that makes
+// it. `unsure` is how many more have an owner who may be somebody else's
+type LettersProps = {
+  owners: (Behind | null)[];
+  unsure?: number;
+  href?: string;
+  onMake?: () => void;
+  busy?: boolean;
+};
+export function Letters({ owners, unsure = 0, href, onMake, busy }: LettersProps) {
+  const has = owners.filter((o) => o !== null),
+    many = new Set(has.map((o) => o.one)).size,
+    none = owners.length - has.length;
+  if (!many) return null;
+  const says = many === 1 ? "Download a letter to the owner" : `Download letters to the ${count(many)} owners`;
+  return (
+    <>
+      {href ? (
+        <a className="text" href={href} download>
+          {says}
+        </a>
+      ) : (
+        <button className="text" onClick={onMake} disabled={busy}>
+          {says}
+        </button>
+      )}
+      <p className="fine">
+        {signed(owners)}
+        {many < has.length && " An owner with more than one of these gets one letter about all of them."}
+        {none > 0 && ` ${count(none)}\u00a0of these ${none === 1 ? "has" : "have"} no company on file.`}
+        {unsure > 0 &&
+          ` ${count(unsure)}\u00a0more ${unsure === 1 ? "is only the closest match, so check it" : "are only the closest match, so check them"} on the map before you write.`}
+      </p>
+    </>
+  );
+}
+
+// Something to remember about a building they saved. It is kept when they stop typing, leave the box or close the page,
+// so nothing typed gets lost, and when it can't be kept the box stays open with the words in it. `onKeep` says whether
+// it was
+type NoteProps = { words: string; about: string; onKeep: (words: string) => Promise<boolean> };
+export function Note({ words, about, onKeep }: NoteProps) {
+  const [typed, setTyped] = useState<string | null>(null); // nothing while the box is closed
+  const open = useRef<HTMLButtonElement>(null),
+    back = useRef(false); // whether closing the box puts the focus on the button that opened it
+  const keep = useRef(async () => true);
+  keep.current = async () => typed === null || typed.trim() === words || onKeep(typed.trim());
+  useEffect(() => {
+    const wait = setTimeout(() => keep.current(), 1000);
+    return () => clearTimeout(wait);
+  }, [typed]);
+  useEffect(() => {
+    const leave = () => void keep.current();
+    window.addEventListener("pagehide", leave);
+    return () => (window.removeEventListener("pagehide", leave), leave());
+  }, []);
+  useEffect(() => {
+    if (typed === null && back.current) open.current?.focus();
+    back.current = false;
+  }, [typed === null]);
+  // Everything under the box moves up when it closes, so a press on something there is let through first
+  const close = async (stay: boolean) => {
+    if (!(await keep.current())) return;
+    await released();
+    back.current = stay;
+    setTyped(null);
+  };
+  if (typed === null)
+    return (
+      <>
+        {words && <p className="noted">{words}</p>}
+        <button
+          ref={open}
+          className="text"
+          onClick={() => setTyped(words)}
+          aria-label={`${words ? "Change the" : "Add a"} note about ${about}`}
+        >
+          {words ? "Change the note" : "Add a note"}
+        </button>
+      </>
+    );
+  return (
+    <div
+      className="writing"
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        if (document.hasFocus()) close(false);
+        else keep.current(); // they went to another window, and may come back to it
+      }}
+    >
+      <textarea
+        className="noted"
+        rows={3}
+        maxLength={2000}
+        autoFocus
+        aria-label={`Your note about ${about}`}
+        placeholder="What the owner said, or when it comes free"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) close(true);
+        }}
+      />
+      <button className="text" onClick={() => close(true)}>
+        Keep it
+      </button>
+    </div>
+  );
+}
+
 type CopyProps = { text: () => string; says?: string; plain?: boolean };
 export function Copy({ text, says = "Copy as text", plain }: CopyProps) {
   const [copied, setCopied] = useState(false);
@@ -533,14 +657,23 @@ export function By({ by, onBy }: { by: string | null; onBy: (by: string | null) 
 }
 
 // One box for square feet, wherever they are asked. What it can't take stays in the box, with the reason under it
-type SqftProps = { label: string; sqft: number; least: number; most: number; onSet: (sqft: number) => void };
-export function Sqft({ label, sqft, least, most, onSet }: SqftProps) {
-  const now = count(sqft),
+// `onClear` is for a box that may stay empty
+type SqftProps = {
+  label: string;
+  sqft: number | null;
+  least: number;
+  most: number;
+  onSet: (sqft: number) => void;
+  onClear?: () => void;
+};
+export function Sqft({ label, sqft, least, most, onSet, onClear }: SqftProps) {
+  const now = sqft ? count(sqft) : "",
     id = useId();
   const [text, setText] = useState(now);
   const [wrong, setWrong] = useState(false);
   useEffect(() => (setText(now), setWrong(false)), [now]);
   const set = () => {
+    if (onClear && !text.trim()) return (setWrong(false), sqft !== null && onClear());
     const wants = Math.round(typed(text)),
       ok = wants >= least && wants <= most;
     setWrong(!ok);
@@ -555,6 +688,7 @@ export function Sqft({ label, sqft, least, most, onSet }: SqftProps) {
         type="text"
         inputMode="numeric"
         value={text}
+        placeholder={onClear && "Not said"}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && set()}
         onBlur={set}
@@ -562,8 +696,7 @@ export function Sqft({ label, sqft, least, most, onSet }: SqftProps) {
       />
       {wrong && (
         <small className="lost" role="alert">
-          Type a number of square feet, {most === Infinity ? "at least" : `from ${count(least)} to`}{" "}
-          {count(most === Infinity ? least : most)}.
+          Type a number of square feet, from {count(least)} to {count(most)}.
         </small>
       )}
     </div>

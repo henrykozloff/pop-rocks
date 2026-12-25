@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, spell, tight } from "../format";
-import { By, Copy, holds, Kinds, landlord, Reach } from "./parts";
+import { By, Copy, holds, Kinds, landlord, Letters, Note, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -16,14 +16,19 @@ type Props = {
   onOpen: (s: Saved) => void;
   onBuilding: (at: { lon: number; lat: number }, fit: Fit) => void;
   onForget: (ids: number[]) => void;
+  dropped: Saved[]; // the ones they just removed
+  onPutBack: () => void;
+  onNote: (ids: number[], words: string) => Promise<boolean>;
   onLight: (id: number | null) => void;
-  onFound: (found: Compared[]) => void; // for their rings on the map
+  found: (Compared | Gone)[]; // the last answer about them, so coming back finds the page the way it was
+  onFound: (found: (Compared | Gone)[]) => void;
 };
 
 export function SavedSites(props: Props) {
-  const { facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onLight, onFound } = props;
+  const { facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onNote, onLight, onFound } = props;
+  const { dropped, onPutBack } = props;
   const land = rows.filter((s) => !s.building);
-  const [all, setAll] = useState<(Compared | Gone)[]>([]);
+  const all = props.found.filter((b) => rows.some((s) => b.ids.includes(s.id)));
   const found = all.filter((b): b is Compared => !("gone" in b)),
     gone = all.filter((b) => "gone" in b);
   const [problem, setProblem] = useState("");
@@ -32,8 +37,8 @@ export function SavedSites(props: Props) {
     let live = true;
     if (buildings)
       api.compare(kind, by).then(
-        (f) => live && (setAll(f), setProblem(""), onFound(f.filter((b): b is Compared => !("gone" in b)))),
-        (e) => live && (setAll([]), setProblem(e.message)),
+        (f) => live && (setProblem(""), onFound(f)),
+        (e) => live && (setProblem(e.message), onFound([])),
       );
     return () => void (live = false);
   }, [kind, by, buildings]);
@@ -45,10 +50,18 @@ export function SavedSites(props: Props) {
     onFocus: () => onLight(id),
     onBlur: () => onLight(null),
   });
-  const remove = (ids: number[], name: string) => (
-    <button className="text" onClick={() => (top.current?.focus(), onForget(ids))} aria-label={`Remove ${name}`}>
-      Remove
-    </button>
+  // What they wrote down about it, and the way out of the list
+  const under = (ids: number[], name: string) => (
+    <div className="under">
+      <Note
+        words={rows.find((s) => s.note && ids.includes(s.id))?.note ?? ""}
+        about={name}
+        onKeep={(words) => onNote(ids, words)}
+      />
+      <button className="text" onClick={() => (top.current?.focus(), onForget(ids))} aria-label={`Remove ${name}`}>
+        Remove
+      </button>
+    </div>
   );
   return (
     <section className="results saved">
@@ -56,6 +69,14 @@ export function SavedSites(props: Props) {
         {buildings > 1 ? "Saved, side by side" : "Saved"}
       </h1>
       {facts.trouble && <p className="problem">{facts.trouble}</p>}
+      {dropped.length > 0 && (
+        <p role="status">
+          Removed {dropped[0].name}.{" "}
+          <button className="link" onClick={() => (top.current?.focus(), onPutBack())}>
+            Put it back
+          </button>
+        </p>
+      )}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
         <Versus
@@ -97,7 +118,7 @@ export function SavedSites(props: Props) {
                     </span>
                   </span>
                 </button>
-                {remove(b.ids, called(b))}
+                {under(b.ids, called(b))}
               </li>
             ))}
             {gone.map((b) => (
@@ -108,10 +129,19 @@ export function SavedSites(props: Props) {
                     Pop Rocks has no answer for this one any more. The newest map may have lost it.
                   </span>
                 </div>
-                {remove(b.ids, b.name)}
+                {under(b.ids, b.name)}
               </li>
             ))}
           </ol>
+          {found.length > 0 && (
+            <>
+              <a className="text" href={api.savedFile("compare.csv", kind, by)} download>
+                Download as a spreadsheet
+              </a>
+              <Letters owners={found.map((b) => b.owner)} href={api.savedFile("compare/letters.docx", kind, by)} />
+              <p className="fine">Your notes go in the spreadsheet, and stay out of the letters and the copied text.</p>
+            </>
+          )}
         </Versus>
       )}
       {land.length > 0 && (
@@ -128,7 +158,7 @@ export function SavedSites(props: Props) {
                     {facts.plants.find((p) => p.id === s.kind)?.name ?? s.kind}, {count(s.sqft)} sq ft, {mw(s.mw)}
                   </span>
                 </button>
-                {remove([s.id], s.name)}
+                {under([s.id], s.name)}
               </li>
             ))}
           </ol>
@@ -185,8 +215,8 @@ const pairs = ({ service: s, building: b, outside, supply, owner, day }: Compare
         `By ${spell(day.by)}`,
         `${percent(day.share)}${day.maybe > day.share + 0.005 ? `, or ${percent(day.maybe).toLowerCase()} at best` : ""}`,
       ],
-    [IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
-    ["The whole floor takes", `${amps(s.need_amps)} amps`],
+    [s.main && !s.known ? IT.share : IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
+    [b.space ? "That space takes" : "The whole floor takes", `${amps(s.need_amps)} amps`],
     s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
     s.short_amps > 0 && ["Which usually takes", outside.wait],

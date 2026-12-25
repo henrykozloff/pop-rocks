@@ -192,8 +192,18 @@ export type Owner = {
   more: number; // other buildings of the same landlord
   names: number;
 };
-// The same in a list
-export type Owned = { id: number; name: string; known: string; mail: string; parcel: string; county: string };
+// The same in a list. Two with the same `one` get one letter between them, at `post`, which is empty when no map has a
+// whole address
+export type Owned = {
+  id: number;
+  name: string;
+  known: string;
+  mail: string;
+  parcel: string;
+  county: string;
+  one: string;
+  post: string;
+};
 // Everything one owner has. `rows` are the easiest to power, with their numbers, and `all` is every one for the map
 export type Held = {
   id: number;
@@ -204,10 +214,12 @@ export type Held = {
   names: { name: string; count: number }[];
   count: number;
   sqft: number;
+  need: number | null; // the square feet a client needs, when someone said
+  fit: number; // how many have room for that. `runs`, `rows` and `all` are only about those
   runs: number;
   states: string[];
   rows: (Omit<Compared, "ids" | "suite"> & { id: number })[];
-  all: { id: number; name: string; lon: number; lat: number; share: number }[];
+  all: { id: number; name: string; lon: number; lat: number; sqft: number; share: number }[];
 };
 
 export type Site = {
@@ -344,6 +356,7 @@ export type Saved = {
   space: number | null;
   main: number | null;
   suite: string | null;
+  note: string | null; // whatever they wrote down about it
 };
 
 // What a pasted listing says: its power, the words that came from, and the buildings it could mean
@@ -388,15 +401,18 @@ export type Gone = { ids: number[]; name: string; gone: true };
 
 // One building of a broker's list: the address and suite the way they typed them, and what Pop Rocks made of it.
 // `line` is the whole row, and `notes` what to know before trusting the answer.
-// `share_of` is the amps in the list when this building or suite only gets a part of them
+// `share_of` is the amps in the list when this building or suite only gets a part of them, and `small` is one without room
+// for what the client needs
 export type Ranked = { line: string; street: string; suite: string; at: number; notes: string[] } & (
   | { how: "lost" }
   | ({ how: "address" | "street" } & Answered)
   | ({ how: "town" } & Omit<Answered, "outside"> & { outside: null })
 );
-type Answered = Omit<Compared, "ids" | "suite"> & { share_of: number | null };
+type Answered = Omit<Compared, "ids" | "suite"> & { share_of: number | null; small: boolean };
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
+// What to run in every building of a list, the month it has to be running and the square feet a client needs
+export type Asked = { kind: string; by: string | null; need: number | null };
 // What someone wants to build and where. `mw` is only set when they typed their own number.
 export type Ask = { kind: string; sqft: number; mw: number | null; where: Place | null };
 // The automation to try in a building, and its service when someone knows it
@@ -420,6 +436,7 @@ export type Match = {
   lon: number;
   lat: number;
   runs: number; // square feet of the need it likely powers
+  poor: boolean; // a low roof, a shop floor or a company's plant
   says: "runs" | "just" | "lease" | "some"; // all of it, only just, with more than an even share, or part of it
   known_as: string; // the name on the map, when the address is the title
   use: string;
@@ -443,7 +460,7 @@ export type Matches = {
   checked: number;
   fit: number;
   filed: number; // of the ones that do it, how many go by a permit or a meter
-  poor: number; // how many more do it with a low roof, a shop floor or a company's plant, which come last
+  poor: number; // how many more do it with a low roof, a shop floor or a company's plant
   does: number;
   just: number; // of those, how many only just
   lease: number; // how many more would with more than an even share of the building's service
@@ -484,7 +501,7 @@ export const place = (lon: number, lat: number) => get<{ name: string | null }>(
 export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
-  get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f, suite: null })}`);
+  get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
 export const needQuery = (n: Need) => query({ kind: n.kind, need: n.sqft, by: n.by, ...whereQuery(n.where) });
 export const find = (n: Need) => get<Matches>(`api/find?${needQuery(n)}`);
 // Asks with everything someone typed on the building's page, so the two agree on how much of its floor runs
@@ -515,11 +532,11 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 export const read = (text: string) => get<Listing>("api/read", post({ text: text.slice(0, 40_000) }));
-export const rank = (text: string, kind: string, by: string | null) =>
-  get<Roster>("api/list", post({ text, kind, by }));
-export const rankCsv = async (text: string, kind: string, by: string | null) => {
-  const r = await fetch("api/list.csv", post({ text, kind, by })).catch(() => null);
-  if (!r?.ok) throw new Error("The spreadsheet couldn't be made. Try again in a moment.");
+export const rank = (text: string, a: Asked) => get<Roster>("api/list", post({ text, ...a }));
+// The same list as a spreadsheet, or as letters to its owners
+export const rankFile = async (file: "list.csv" | "list/letters.docx", text: string, a: Asked) => {
+  const r = await fetch(`api/${file}`, post({ text, ...a })).catch(() => null);
+  if (!r?.ok) throw new Error("The file couldn't be made. Try again in a moment.");
   return r.blob();
 };
 export const exampleList = () => get<{ text: string }>("api/list/example");
@@ -543,11 +560,17 @@ export const rowsOf = async (file: File) => {
   return { text, sheet: "" };
 };
 export const saved = () => get<Saved[]>("api/saved");
-export const holds = (owner: number, kind: string, by: string | null) =>
-  get<Held>(`api/owner/${owner}?${query({ kind, by })}`);
-export const holdsCsv = (owner: number, kind: string, by: string | null) =>
-  `api/owner/${owner}/list.csv?${query({ kind, by })}`;
+export const holds = (owner: number, a: Asked) => get<Held>(`api/owner/${owner}?${query(a)}`);
+export const holdsCsv = (owner: number, a: Asked) => `api/owner/${owner}/list.csv?${query(a)}`;
+// `also` is the building someone came from, which the letter is about too
+export const holdsLetter = (owner: number, a: Asked, also: number | null) =>
+  `api/owner/${owner}/letter.docx?${query({ ...a, also })}`;
+export const savedFile = (file: "compare.csv" | "compare/letters.docx", kind: string, by: string | null) =>
+  `api/${file}?${query({ kind, by })}`;
 export const compare = (kind: string, by: string | null) =>
   get<(Compared | Gone)[]>(`api/compare?${query({ kind, by })}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));
+// It still goes out when the page is just being closed
+export const note = (ids: number[], words: string) =>
+  get<Saved[]>("api/saved/note", { ...post({ ids, note: words }), keepalive: true });
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });

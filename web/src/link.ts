@@ -1,20 +1,20 @@
-import type { Ask, Fit, Need, Place, Site, Spot } from "./api";
+import type { Ask, Asked, Fit, Need, Place, Site, Spot } from "./api";
 
 // Every screen has its own address, so a reload or a copied link opens the same one.
 // ?list&kind=cells&sqft=2000000&in=Ohio&states=OH&as=state or ?site=451234&kind=cells&sqft=2000000
 // or ?find&kind=robotics&sqft=200000&in=Ontario, CA&near=-117.65,34.06&as=town
-// or ?ranked&kind=robotics, for the list this computer remembers, and ?saved&kind=robotics for the saved ones
+// or ?ranked&kind=robotics&need=150000, for the list this computer remembers, and ?saved&kind=robotics for the saved ones
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
-// or ?owner=1204&kind=robotics, for everything one owner has
+// or ?owner=1204&kind=robotics&need=200000, for everything one owner has with room for that
 // Any of those last ones can have a month it must be running by, as &by=2027-10
 
 type Target =
   | { view: "list" | "site"; ask: Ask; spot: Spot }
   | { view: "find"; need: Need }
   | { view: "building"; fit: Fit; at: { lon: number; lat: number } }
-  | { view: "ranked"; kind: string; by: string | null }
+  | ({ view: "ranked" } & Asked)
   | { view: "saved"; kind: string; by: string | null }
-  | { view: "owner"; owner: number; kind: string; by: string | null }
+  | ({ view: "owner"; owner: number } & Asked)
   | { view: "land" };
 
 const pair = (lon: number, lat: number) => `${lon},${lat}`;
@@ -48,10 +48,10 @@ export function fromLink(search: string): Target | null {
   const q = new URLSearchParams(search);
   if (q.has("land")) return { view: "land" };
   const by = q.get("by")?.match(/^20\d\d-(0[1-9]|1[0-2])$/)?.[0] ?? null;
-  if (q.has("ranked") || q.has("saved"))
-    return { view: q.has("saved") ? "saved" : "ranked", kind: q.get("kind") ?? "robotics", by };
-  if (Number(q.get("owner")))
-    return { view: "owner", owner: Number(q.get("owner")), kind: q.get("kind") ?? "robotics", by };
+  const runs = { kind: q.get("kind") ?? "robotics", by, need: Number(q.get("need")) || null };
+  if (q.has("saved")) return { view: "saved", kind: runs.kind, by };
+  if (q.has("ranked")) return { view: "ranked", ...runs };
+  if (Number(q.get("owner"))) return { view: "owner", owner: Number(q.get("owner")), ...runs };
   const kind = q.get("kind"),
     building = q.get("building"),
     sqft = Number(q.get("sqft"));

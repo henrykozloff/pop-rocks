@@ -1,29 +1,33 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Ranked, Roster, Start } from "../api";
+import type { Asked, Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, spell, tight } from "../format";
-import { By, holds, Kinds, landlord, Reach, robots } from "./parts";
+import { By, holds, Kinds, landlord, Letters, Reach, robots, Sqft } from "./parts";
 
-// The last list stays on this computer, so a reload or tomorrow morning finds it again
-const KEEP = "pop-rocks-list";
-export const kept = () => localStorage.getItem(KEEP) ?? "";
-export const keep = (text: string) => {
+// The last list they ranked stays on this computer, so a reload or tomorrow morning finds it again, and so do lines
+// they typed since and haven't ranked yet
+const LIST = "pop-rocks-list",
+  DRAFT = "pop-rocks-draft";
+const store = (key: string, text: string) => {
   try {
-    localStorage.setItem(KEEP, text);
+    localStorage.setItem(key, text);
   } catch {
     // Too big to remember. It still works until the app closes
   }
 };
+export const kept = () => localStorage.getItem(LIST) ?? "";
+export const keep = (text: string) => (store(LIST, text), localStorage.removeItem(DRAFT));
 
 type Props = {
   facts: Start;
   text: string;
-  kind: string;
-  by: string | null;
+  runs: Asked; // what the ranking in front of them answers
+  asked: Asked; // and what was last asked, which may still be loading
   found: Roster | null; // nothing until there is a list to rank
   busy: boolean;
   problem: string;
-  onRank: (text: string, kind: string, by: string | null) => void;
+  onRank: (text: string, change: Partial<Asked>) => void;
+  onAsk: (change: Partial<Asked>) => void;
   onOpen: (r: Answered) => void;
   onLight: (id: number | null) => void;
   onBack: () => void;
@@ -39,12 +43,12 @@ export function RankedList(p: Props) {
     moved = useRef(false);
   const ready = !!p.found?.rows.some(isAnswered);
   const typing = editing || !ready;
-  useEffect(() => setEditing(false), [p.found]); // the form stays until the new ranking is here
   useEffect(() => {
     if (moved.current) top.current?.querySelector<HTMLElement>(typing ? "textarea" : "h1")?.focus();
     moved.current = false;
   }, [typing]);
   const turn = (to: boolean) => ((moved.current = true), setEditing(to));
+  useEffect(() => void (editing && turn(false)), [p.found]); // the form stays until the new ranking is here
   // Escape closes the form first, before the app takes it as a step back
   useEffect(() => {
     if (!editing || !ready) return;
@@ -62,16 +66,16 @@ export function RankedList(p: Props) {
   );
 }
 
-function Paste({ facts, text: was, kind, by, found, busy, problem: failed, onRank }: Props) {
-  const [text, setText] = useState(() => kept() || was);
-  const [want, setWant] = useState(kind);
+function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }: Props) {
+  const [text, setText] = useState(() => localStorage.getItem(DRAFT) || was || kept());
+  const [want, setWant] = useState(runs.kind);
   const [said, setSaid] = useState(""); // which sheet of a workbook this came from
   const [wrong, setWrong] = useState("");
   const [fresh, setFresh] = useState(false); // typed since the last answer
   const file = useRef<HTMLInputElement>(null);
   const box = useId(),
     pick = useId();
-  const put = (t: string, from = "") => (keep(t), setText(t), setSaid(from), setWrong(""), setFresh(true));
+  const put = (t: string, from = "") => (store(DRAFT, t), setText(t), setSaid(from), setWrong(""), setFresh(true));
   const open = (f?: File) => {
     if (f)
       api.rowsOf(f).then(
@@ -84,7 +88,8 @@ function Paste({ facts, text: was, kind, by, found, busy, problem: failed, onRan
       (e) => put(e.text),
       (e) => setWrong(e.message),
     );
-  const go = () => (text.trim() ? (setFresh(false), onRank(text, want, by)) : setWrong("Paste some addresses first."));
+  const go = () =>
+    text.trim() ? (setFresh(false), onRank(text, { kind: want })) : setWrong("Paste some addresses first.");
   const problem = wrong || failed || (found && !busy && !fresh && !found.rows.some(isAnswered) && none(found));
   return (
     <form
@@ -157,11 +162,11 @@ function Paste({ facts, text: was, kind, by, found, busy, problem: failed, onRan
 function Ranking({
   facts,
   text,
-  kind,
-  by,
+  runs: { kind, by, need },
+  asked,
   found,
   problem,
-  onRank,
+  onAsk,
   onOpen,
   onLight,
   onChange,
@@ -174,13 +179,15 @@ function Ranking({
     lost = found.rows.filter((r) => r.how === "lost");
   const one = found.rows.length === 1,
     aside = found.aside?.length ?? 0;
-  const save = async () => {
+  // The others could have somebody else's owner, or no room for the client
+  const sure = answered.filter((r) => r.how === "address" && !r.small);
+  const save = async (file: "list.csv" | "list/letters.docx", name: string) => {
     setMaking(true);
     setWrong("");
     try {
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(await api.rankCsv(text, kind, by));
-      link.download = `pop-rocks-ranked-${kind}.csv`;
+      link.href = URL.createObjectURL(await api.rankFile(file, text, asked));
+      link.download = name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     } catch (e) {
@@ -200,7 +207,7 @@ function Ranking({
         {one ? called(answered[0]) : `Your list, ${by ? `by what runs in ${spell(by)}` : "the easiest to power first"}`}
       </h1>
       <p className="lead" role="status">
-        {told(answered, found)}
+        {told(answered, found, need)}
         {lost.length > 0 && (
           <>
             {" "}
@@ -216,9 +223,17 @@ function Ranking({
       </p>
       <div className="ask">
         <label htmlFor={id}>Automation to run</label>
-        <Kinds id={id} facts={facts} kind={kind} onKind={(k) => onRank(text, k, by)} />
+        <Kinds id={id} facts={facts} kind={asked.kind} onKind={(kind) => onAsk({ kind })} />
       </div>
-      <By by={by} onBy={(b) => onRank(text, kind, b)} />
+      <Sqft
+        label="Square feet they need"
+        sqft={need}
+        least={5000}
+        most={facts.max_sqft}
+        onSet={(need) => onAsk({ need })}
+        onClear={() => onAsk({ need: null })}
+      />
+      <By by={asked.by} onBy={(by) => onAsk({ by })} />
       {(problem || wrong) && (
         <p className="problem" role="alert">
           {problem || wrong}
@@ -262,8 +277,18 @@ function Ranking({
         The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
         {robots(kind) && ` ${robots(kind)}`}
       </p>
+      <Letters
+        owners={sure.map((r) => r.owner)}
+        unsure={answered.filter((r) => r.how === "street" && r.owner && !r.small).length}
+        onMake={() => save("list/letters.docx", "pop-rocks-letters.docx")}
+        busy={making}
+      />
       <div className="acts">
-        <button className="solid" onClick={save} disabled={making}>
+        <button
+          className="solid"
+          onClick={() => save("list.csv", `pop-rocks-ranked-${asked.kind}.csv`)}
+          disabled={making}
+        >
           {making ? "Making the file" : "Download"}
         </button>
         <button className="line" onClick={onChange}>
@@ -304,11 +329,12 @@ function Row({ row: r }: { row: Answered }) {
 function power(r: Answered) {
   const { service: s } = r,
     whole = r.share_of ?? (s.main?.known ? s.main.amps : null),
-    times = s.amps / Math.max(s.need_amps, 1);
+    times = s.amps / Math.max(s.need_amps, 1),
+    part = !!r.building.space;
   const has = whole ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}` : holds(s);
   return runsAll(r) && times >= 1.05
-    ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what the whole floor takes.`
-    : `${has}. The whole floor takes ${amps(s.need_amps)}.`;
+    ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what ${part ? "that" : "the whole floor"} takes.`
+    : `${has}. ${part ? "That" : "The whole floor"} takes ${amps(s.need_amps)}.`;
 }
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);
@@ -319,9 +345,11 @@ const BRINGS = {
 };
 
 // The whole list in a few sentences: how many do it, how sure that is, and what is missing
-function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
-  const all = answered.filter(runsAll).length,
-    helped = answered.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
+function told(answered: Answered[], { rows, left, guessed: names }: Roster, need: number | null) {
+  const roomy = answered.filter((r) => !r.small),
+    small = answered.length - roomy.length,
+    all = roomy.filter(runsAll).length,
+    helped = roomy.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
     guessed = answered.filter((r) => r.service.by === "size").length,
     filed = answered.filter((r) => !["typed", "share", "size"].includes(r.service.by)).length,
     off = answered.filter((r) => r.how === "town").length;
@@ -330,9 +358,10 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster) {
   const out = [
     n === 1
       ? `Its own power runs ${percent(answered[0].service.share).toLowerCase()} of the floor.`
-      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} can run the whole floor on ${each(all, "its", "their")} own power.`,
+      : `${all === n ? `All ${said(n).toLowerCase()}` : all ? `${said(all)} of your ${said(n).toLowerCase()}` : "None of them"} can run ${need ? `all ${count(need)} square feet` : "the whole floor"} on ${each(all, "its", "their")} own power.`,
   ];
   if (n > 1 && helped) out.push(`${said(helped)} ${all ? "more " : ""}could with roof solar and a battery.`);
+  if (small) out.push(`${said(small)} ${each(small, "is", "are")} too small for that.`);
   if (guessed)
     out.push(
       guessed === answered.length

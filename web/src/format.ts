@@ -2,16 +2,22 @@ import type { Plant } from "./api";
 
 export const count = (n: number) => Math.round(n).toLocaleString("en-US");
 
+// Thousandths the way people say them: 640, 87 or "under 1". poprocks/power.py has the same steps
+const small = (v: number) => {
+  const n = Math.round(v * 1000);
+  return n >= 100 ? count(Math.round(n / 10) * 10) : n || !v ? count(n) : "under 1";
+};
+
 // \u00a0 is a space that keeps a number and its unit on one line
 export function mw(v: number) {
   const a = Math.abs(v);
   if (a >= 1000) return `${(v / 1000).toFixed(1)}\u00a0GW`;
-  if (a < 0.995) return `${count(Math.round(v * 100) * 10)}\u00a0kW`;
+  if (a < 0.995) return `${small(a)}\u00a0kW`;
   return `${a >= 20 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}\u00a0MW`;
 }
 
 export const mwh = (v: number) =>
-  v < 0.995 ? `${count(Math.round(v * 100) * 10)}\u00a0kWh` : `${v < 10 ? +v.toFixed(1) : Math.round(v)}\u00a0MWh`;
+  v < 0.995 ? `${small(v)}\u00a0kWh` : `${v < 10 ? +v.toFixed(1) : Math.round(v)}\u00a0MWh`;
 
 export function money(d: number) {
   if (d >= 1e6) return `$${(d / 1e6).toFixed(1)}\u00a0million`;

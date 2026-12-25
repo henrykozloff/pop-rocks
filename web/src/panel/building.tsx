@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Day, Easier, Fit, Fix, Read, Service, Site, Start } from "../api";
 import { count, isAll, mw, percent, spell, tight } from "../format";
@@ -14,6 +14,7 @@ import {
   Gaps,
   Mix,
   Kinds,
+  Note,
   part,
   Power,
   Reach,
@@ -31,7 +32,7 @@ const MADE = "Made with Pop Rocks from public building and grid data. Estimates,
 type Props = {
   site: Site;
   suite: string | null;
-  by: string | null; // the month it has to be running
+  asked: Fit; // the newest question, which may still be loading
   read: Read | null; // what a pasted listing says of its amps
   facts: Start;
   moment: Moment;
@@ -40,6 +41,9 @@ type Props = {
   backTo: string;
   onBack: () => void;
   onKeep: () => void;
+  note: string;
+  noteOf: number | null; // which saved building that is about
+  onNote: (words: string) => Promise<boolean>;
   onFocus: (system: string | null) => void;
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
   onFit: (change: Partial<Fit>) => void;
@@ -54,7 +58,7 @@ type Props = {
 export function BuildingReport({
   site,
   suite,
-  by,
+  asked,
   read,
   facts,
   moment,
@@ -63,6 +67,9 @@ export function BuildingReport({
   backTo,
   onBack,
   onKeep,
+  note,
+  noteOf,
+  onNote,
   onFocus,
   onMoment,
   onFit,
@@ -118,10 +125,10 @@ export function BuildingReport({
       <section className={`card answer ${site.answer.level}`}>
         <div className="ask">
           <label htmlFor={kind}>Automation</label>
-          <Kinds id={kind} facts={facts} kind={site.kind} onKind={(kind) => onFit({ kind })} />
+          <Kinds id={kind} facts={facts} kind={asked.kind} onKind={(kind) => onFit({ kind })} />
         </div>
         <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
-        <By by={by} onBy={(by) => onFit({ by })} />
+        <By by={asked.by} onBy={(by) => onFit({ by })} />
         <h2>
           How much of {building.space ? "that space" : "the floor"}{" "}
           {on ? `it could run with ${on}` : "its power can run"}
@@ -196,6 +203,11 @@ export function BuildingReport({
 
       {service.short_amps > 0 && <Nearby site={site} onOpen={onOpen} onFind={onFind} />}
       <Call call={site.call} onOwner={onOwner} />
+      {kept && (
+        <div className="under offpaper">
+          <Note key={noteOf} words={note} about={title} onKeep={onNote} />
+        </div>
+      )}
       <Power site={site} moment={moment} onFocus={onFocus} />
       <Mix mix={site.mix} />
       {site.groups.map((g) => (
@@ -386,13 +398,13 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
 type SpaceProps = { whole: number; space: number | null; service: Service; onFit: (change: Partial<Fit>) => void };
 function Space({ whole, space: taken, service, onFit }: SpaceProps) {
   const set = (sqft: number) => {
-    const space = sqft >= whole ? null : sqft;
+    const space = sqft === whole ? null : sqft;
     if (space === taken) return;
     // What is known about the whole building stays true, and amps typed for one space say nothing about another
     const real = taken ? service.main?.known && service.main.amps : service.known && service.amps;
     onFit({ space, amps: space ? null : real || null, main: space ? real || null : null });
   };
-  return <Sqft label="Square feet to use" sqft={taken ?? whole} least={5000} most={Infinity} onSet={set} />;
+  return <Sqft label="Square feet to use" sqft={taken ?? whole} least={5000} most={whole} onSet={set} />;
 }
 
 // Where the amps on a saved picture come from
@@ -447,6 +459,7 @@ const CAME = {
 type AmpsProps = { service: Service; read: Read | null; onFit: (change: Partial<Fit>) => void };
 function Amps({ service, read, onFit }: AmpsProps) {
   const { main, known, usual, usual_by, amps, volts } = service;
+  const box = useRef<HTMLInputElement>(null);
   return (
     <div className="amps">
       {main && (
@@ -466,6 +479,7 @@ function Amps({ service, read, onFit }: AmpsProps) {
         known={known}
         volts={volts}
         onSet={(amps) => onFit({ amps })}
+        box={box}
       >
         amps at
         <select
@@ -482,7 +496,7 @@ function Amps({ service, read, onFit }: AmpsProps) {
         volts
       </Typed>
       {known && amps !== usual && (
-        <button type="button" className="text" onClick={() => onFit({ amps: null })}>
+        <button type="button" className="text" onClick={() => (box.current!.focus(), onFit({ amps: null }))}>
           Go back to {main ? CAME.share : CAME[usual_by]}, {count(usual)} amps
         </button>
       )}
@@ -516,9 +530,10 @@ type TypedProps = {
   known: boolean;
   volts: number;
   onSet: (amps: number) => void;
+  box?: React.Ref<HTMLInputElement>;
   children: React.ReactNode;
 };
-function Typed({ label, amps, known, volts, onSet, children }: TypedProps) {
+function Typed({ label, amps, known, volts, onSet, box, children }: TypedProps) {
   const now = String(Math.round(amps)),
     least = Math.ceil(Math.min(50, (50 * 480) / volts)); // the same power at any voltage
   const [text, setText] = useState(now);
@@ -538,6 +553,7 @@ function Typed({ label, amps, known, volts, onSet, children }: TypedProps) {
       <span>
         <input
           id={id}
+          ref={box}
           type="text"
           inputMode="numeric"
           value={text}
