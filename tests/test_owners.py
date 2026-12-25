@@ -5,10 +5,11 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from poprocks import api, letters
 from poprocks.api import create
-from poprocks.owners import TITLE, Owners, plain
+from poprocks.owners import TITLE, Owners, owners, plain, whole as whole_mail
 from scripts import build_owners as made, landlords, owner_names as written
 
 COMPANIES = (
@@ -228,6 +229,58 @@ def test_an_address_keeps_the_street_and_drops_the_person(lines, shown):
     assert written.address([*lines, "DALLAS", "TX", "75201"])[0] == f"{shown}, Dallas, TX 75201"
 
 
+TOWNS = {"45402": "Dayton, OH", "10019": "New York, NY", "19428": "Conshohocken, PA", "11211": "Brooklyn, NY"}
+
+
+@pytest.mark.parametrize(
+    "said, whole",
+    [
+        ("12 Elm St, Dayton, 45402", "12 Elm St, Dayton, OH 45402"),
+        ("12 Elm St Ste 4 Dayton, OH 45402", "12 Elm St Ste 4, Dayton, OH 45402"),
+        ("PO Box 744 Dayton, OH 45402", "PO Box 744, Dayton, OH 45402"),
+        ("12 Elm St, Dayton, OK 45402", "12 Elm St, Dayton, OH 45402"),
+        ("12 Elm St, 45402", "12 Elm St, Dayton, OH 45402"),
+        ("9 W 57 St 33 Flr, NY 10019", "9 W 57 St 33 Flr, New York, NY 10019"),
+        ("100 Front St Ste 350, Pennslyvania, 19428", "100 Front St Ste 350, Conshohocken, PA 19428"),
+    ],
+)
+def test_the_zip_code_fills_in_the_town_and_the_state(said, whole):
+    assert written.completed(said, TOWNS) == whole
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "PO Box 45402",  # the number of the box
+        "PO Box 145402",
+        "12 Elm St, Reno, NV 45402",  # nobody knows which of the two is wrong
+        "1 Gran Tower, South Korea, 45402",
+        "12 Elm St Oakwood, OH 45402",  # a suburb with a name of its own
+        "267 Broadway, New York, NY 11211",
+    ],
+)
+def test_nothing_is_filled_in_where_it_could_be_wrong(said):
+    assert written.completed(said, TOWNS) == said
+
+
+def test_a_name_that_runs_on_into_the_address_is_whole_again():
+    tail = "1 Elm St, Dayton, OH 45402"
+    whole = lambda name, line: written.spilled(name, f"{line}, {tail}")
+    assert whole("Acorn Automotive Service", "Solutions LLC") == ("Acorn Automotive Service Solutions LLC", tail)
+    assert whole("Acorn Medical Management", "Of Batesville LLC")[0] == "Acorn Medical Management of Batesville LLC"
+    assert written.spilled("Acorn, LLC", f"LLC {tail}") == ("Acorn, LLC", tail)
+    for name, line in (
+        ("Acorn LP", "Holdings LLC"),
+        ("Acorn Partners", "C/O Holdings LLC"),
+        ("Acorn Group", "Birch LLC"),
+    ):
+        assert whole(name, line) == (name, f"{line}, {tail}")
+
+
+def test_a_box_number_is_no_zip_code():
+    assert whole_mail("PO Box 14627") == "" and whole_mail("PO Box 14627, Dayton, OH") and whole_mail("1 Elm St, 45402")
+
+
 def test_a_town_alone_is_no_address():
     assert written.address(["JANE DOE", "MILWAUKEE", "WI", "53219"])[0] == ""
 
@@ -407,6 +460,20 @@ def test_an_authority_that_holds_the_title_for_someone(name, title):
     assert bool(TITLE.search(name)) == title
 
 
+def test_an_authority_gets_its_own_mail(book):
+    """The Atlanta Development Authority shares a tower with Georgia-Pacific, and pays the taxes on seven buildings from
+    there. The one of Fulton County sits on Pryor Street, whatever tenant its other tax bills go to."""
+    rows = book._rows(select(owners).where(owners.c.name.contains("Development Authority")))
+    post = lambda name, mail: book.post(next(r for r in rows if r["name"] == name and r["mail"].startswith(mail)))
+    assert post("The Atlanta Development Authority", "133 Peachtree")["to"] == "The Atlanta Development Authority"
+    fulton = [
+        post("Development Authority of Fulton County", at) for at in ("141 Pryor", "7250 Graham", "3520 Piedmont")
+    ]
+    assert len({p["one"] for p in fulton}) == 1 and all(p["post"].startswith("141 Pryor St") for p in fulton)
+    west = post("West Virginia Economic Development Authority", "% Northgate")
+    assert west["to"].startswith("West Virginia") and "180 Association Dr" in west["post"]
+
+
 def test_a_landlord_is_found_by_the_name_people_know(web, book):
     hit = web.get("/api/search?q=link logistics").json()[0]
     assert hit["kind"] == "owner" and hit["label"] == "Link Logistics" and int(hit["sub"].split()[0]) > 300
@@ -535,19 +602,21 @@ def test_a_letter_about_a_building_without_an_address(web):
     )
     assert "Power for a building 0.4 miles west of" in sent["utility"]
     known = letters_for(web, lon=-121.19078, lat=37.91416)
-    assert "your building known as Gatorade Distribution Center, Stockton, CA" in known["landlord"]
+    assert "square feet known as Gatorade Distribution Center, Stockton, CA" in known["landlord"]
     assert "Subject: Power for Gatorade Distribution Center, Stockton, CA" in known["utility"]
-    # A development authority holds the title of the first one, and somebody else has the lease
-    assert "which company has the lease" in sent["landlord"] and "which company" not in known["landlord"]
+    # A development authority holds the title of the first one, and Prologis gets its tax bill
+    assert sent["landlord"].startswith("Prologis\n1800 Wazee St")
+    assert "under the name Development Authority of Fulton County" in sent["landlord"]
 
 
 def test_a_letter_to_someone_who_isnt_named():
     person = {"who": "person", "name": "", "mail": "", "parcel": "88", "aside": ""}
-    plant = {"kind": "warehouse", "sqft": 80_000}
-    letter = letters.to_owner(person, "at 12 Elm St, Dallas, TX", plant, ["How many amps is it rated for?"], None)
+    its = {"owner": person, "place": "at 12 Elm St, Dallas, TX", "sqft": 80_000, "suite": "", "floor": None}
+    its |= {"plant": {"kind": "warehouse", "sqft": 80_000}, "part": False, "amps": 200, "volts": 480}
+    letter = letters.to_owner({**its, "ask": ["How many amps is it rated for?"]}, None)
     assert letter.startswith("[The owner's name and address]") and "(parcel 88)" in letter
-    assert "your building at 12 Elm St" in letter and "A photo of the label" in letter
-    assert "A photo" not in letters.to_owner(person, "at 12 Elm St", plant, ["How many can the lease promise?"], None)
+    assert "80,000 square feet at 12 Elm St" in letter and "A photo of the label" in letter
+    assert "A photo" not in letters.to_owner({**its, "ask": ["How many can the lease promise?"]}, None)
 
 
 def test_no_comma_is_left_on_its_own():

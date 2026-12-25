@@ -39,8 +39,21 @@ from poprocks.buildings import M_PER_DEG, Buildings, unpack  # noqa: E402
 from poprocks.db import open_db  # noqa: E402
 from poprocks.names import county  # noqa: E402
 from poprocks.owners import OWNERS_DB, lots as its_lots, owners, plain, sources, tables  # noqa: E402
+from poprocks.places import Places  # noqa: E402
 from scripts.landlords import EVERYWHERE, LANDLORDS, known_as, landlords_of  # noqa: E402
-from scripts.owner_names import NOBODY, address, firm_only, is_firm, nice, squeeze  # noqa: E402
+from scripts.owner_names import (  # noqa: E402
+    NOBODY,
+    address,
+    city_first,
+    completed,
+    firm_only,
+    forms,
+    is_firm,
+    nice,
+    spilled,
+    squeeze,
+    tidy,
+)
 
 RAW = ROOT / "data" / "raw" / "owners"
 SOURCES = json.loads((ROOT / "scripts" / "owner_sources.json").read_text())
@@ -250,14 +263,16 @@ def build() -> None:
             if r["who"] != "nothing" and (r["id"] not in best or worth(r) < worth(best[r["id"]])):
                 best[r["id"]] = r
     ids = sorted(best)
-    names, held = {}, []
+    names, held, towns = {}, [], {code: label for code, (label, *_) in Places().zips.items()}
     for i, its in zip(ids, keepers(b, ids)):
         r, state, owner = best[i], str(b.state[i]), None
         # Where towns keep the parcels, it is the town
         county = nice(r.get("town") or r.get("county", ""), name=True) if "town" in SOURCES[r["source"]] else its
         if r["who"] == "firm":
-            name = nice(squeeze(r["owner"]), name=True)
+            name = nice(tidy(city_first(squeeze(r["owner"]))), name=True)
             mail, at = address(r["mail"])
+            name, mail = map(forms, spilled(name, mail))
+            mail = completed(mail, towns)
             key = plain(name)
             who = f"{key}, {its.lower()}" if EVERYWHERE.fullmatch(key) else key, at, state
             owner = names.setdefault(who, {"id": len(names) + 1, "name": name, "mail": mail, "key": key})["id"]
@@ -275,13 +290,20 @@ def build() -> None:
     has = Counter(h["owner"] for h in held)
     group = landlords_of(names, has)
     known = known_as([(group[who], o["name"], o["mail"], 1) for who, o in names.items()])
-    known |= {its["at"][0]: name for name, its in LANDLORDS.items()}
+    sure = {its["at"][0]: name for name, its in LANDLORDS.items()}
+    known |= sure
     OWNERS_DB.unlink(missing_ok=True)
     with open_db(OWNERS_DB, tables).begin() as conn:
         conn.execute(
             insert(owners),
             [
-                {**o, "desk": group[who], "state": who[2], "known": known.get(group[who], "")}
+                {
+                    **o,
+                    "desk": group[who],
+                    "state": who[2],
+                    "known": known.get(group[who], ""),
+                    "sure": int(group[who] in sure),
+                }
                 for who, o in names.items()
             ],
         )

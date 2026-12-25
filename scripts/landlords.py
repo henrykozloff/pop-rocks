@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from poprocks.owners import TITLE, plain  # noqa: E402
+from poprocks.owners import PUBLIC, TITLE, plain  # noqa: E402
 from scripts.owner_names import JOB, CARE_OF, FIRST, is_firm, nice, ordinary  # noqa: E402
 
 # Many companies have their tax bills sent to an adviser, or to the agent they are registered with. General Electric and
@@ -62,6 +62,9 @@ SHARED = {
     ("92108", "box", "78709"),
     ("460169", "box", "77056"),
     ("460189", "box", "77056"),
+    ("13925", "box", "39236"),
+    ("54467", "box", "40555"),
+    ("54788", "box", "40555"),
 }
 
 
@@ -70,11 +73,11 @@ def meet(owners: list[tuple[str, tuple, str]]) -> dict[tuple, str]:
     address without its suite goes with the one suite there is, or with the one where somebody's name starts the same,
     and a PO box with two ZIP codes in one town is one box if the names say so too."""
     first = lambda name: name.split()[0] if name else ""
-    zips, rooms = defaultdict(set), defaultdict(lambda: defaultdict(Counter))
+    zips, rooms = defaultdict(Counter), defaultdict(lambda: defaultdict(Counter))
     boxes = defaultdict(lambda: defaultdict(set))
     for name, at, _ in owners:
         if at and at[3]:
-            zips[at[:2]].add(at[3:])
+            zips[at[:2]][at[3:]] += 1
             if at[1] == "box" and at[4]:
                 boxes[at[0], at[4]][at[3]].add(first(name))
     whole = {}
@@ -83,9 +86,9 @@ def meet(owners: list[tuple[str, tuple, str]]) -> dict[tuple, str]:
             continue
         number, street, room, code, town = at
         if not code:
-            known = zips[at[:2]]
+            known = [at for at, _ in sorted(zips[at[:2]].items(), key=lambda x: (-x[1], x[0]))]  # the most common first
             code = next((z for z, t in known if t == town), "") or (
-                next(iter(known))[0] if len({z for z, _ in known}) == 1 and not town else ""
+                known[0][0] if len({z for z, _ in known}) == 1 and not town else ""
             )
         if street == "box" and (codes := boxes.get((number, town))):
             main = max(codes, key=lambda z: (len(codes[z]), z))
@@ -112,12 +115,6 @@ def meet(owners: list[tuple[str, tuple, str]]) -> dict[tuple, str]:
             room = mine if mine and there[mine][first(name)] else main
         keys[name, at] = " ".join(filter(None, (number, street, room, place)))
     return keys
-
-
-PUBLIC = re.compile(
-    r"\b(?:city|county|town|township|village|state|board|schools?|isd|district|university|college|church|parish|"
-    r"authority|commission|united states|u ?s ?a?|postal|housing|development|trustees)\b"
-)
 
 
 def moved(rows: list[tuple[str, str, int]]) -> dict[str, str]:

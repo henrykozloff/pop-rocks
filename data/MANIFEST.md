@@ -400,8 +400,8 @@ Read them with these in mind:
 
 ## Who owns each building (added December 25, 2026)
 
-`data/owners.db` (17 MB): for 89,144 buildings, what a parcel map says of the lot under the middle of the building. 80,928 name
-a company or a public body, 6,933 belong to a private person and 1,238 are split between several owners. For the last 45 the
+`data/owners.db` (17 MB): for 89,144 buildings, what a parcel map says of the lot under the middle of the building. 80,930 name
+a company or a public body, 6,931 belong to a private person and 1,238 are split between several owners. For the last 45 the
 county gives only a stand-in, such as "property owner". Built by `scripts/build_owners.py` from the 91 maps below, whose columns
 are in `scripts/owner_sources.json`. All of them answer over the web through Esri's map service, as JSON.
 
@@ -414,6 +414,8 @@ Read them with these in mind:
 - Which names are one landlord is worked out here, not published. It goes by the same mailing address, the same name in one
   state, and a hand-checked list of 108 big landlords with their addresses (`scripts/landlords.json`). At the addresses of tax
   advisers and registered agents the name has to match too.
+- About 3,100 addresses came with the town or the state cut off, run together or wrong. Those are completed from their ZIP code
+  with the GeoNames list above, and a line that still isn't a whole address is shown the way the county has it.
 - "None stated" means that no terms were found with the map or with its publisher. That is not a permission. Each one was
   read twice, and a map came out when its publisher forbids copying, wants to be covered against claims, sells the same
   file, or has terms that nobody could open.

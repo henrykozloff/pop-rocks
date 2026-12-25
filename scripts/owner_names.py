@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import sys
+from difflib import SequenceMatcher
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,8 @@ from poprocks.names import STATES  # noqa: E402
 # Words that say a company, a trust with a purpose or a public body owns it
 SURE = re.compile(
     r"\b(?:\w*llc|l\.? ?l\.? ?c|l\.? ?l\.? ?l?\.? ?p|l\.? ?p|inc|incorporated|corp|corporation|company|companies|cos|ltd|limited|plc|"
-    r"pllc|gmbh|reit|dst|county|cnty|city of|town of|village of|state of|board of|university|authority)\b",
+    r"pllc|gmbh|reit|dst|county|cnty|city of|town of|village of|state of|board of|university|authority|"
+    r"(?:baptist|lutheran|methodist) church)\b",
     re.I,
 )
 LIKELY = re.compile(
@@ -95,8 +97,8 @@ ALONE = re.compile(  # "JOHN P BANKS", "DOE JOHN & JANE PARK"
     rf"[a-z'-]+ (?:{FIRST})(?: [a-z]\.?)? & (?!sons?\b|bro|assoc|co\b|comp|part|daught)(?:{FIRST})? ?[a-z]*",
     re.I,
 )
-CARE_OF = r"^\s*(?:c/?o\b(?![ -]?op)|c o\b|%|attn\b|attention\b)[:. ]*"
-CARE = re.compile(r"\s*(?:(?:\b|(?<=\d))c/o\b|\bc o\b|%|\battn\b|\battention\b|\bdba\b).*$", re.I)
+CARE_OF = r"^\s*(?:c/?[o0]\b(?![ -]?op)|c o\b|%|attn\b|attention\b)[:. ]*"
+CARE = re.compile(r"\s*(?:(?:\b|(?<=\d))c/[o0]\b|\bc o\b|%|\battn\b|\battention\b|\bdba\b).*$", re.I)
 
 
 def bare(owner: str) -> str:
@@ -169,6 +171,11 @@ def nice(text: str, name: bool = False) -> str:
     return re.sub(r"[A-Z0-9]+(?:['`][A-Z]+)?", one, text)
 
 
+def forms(text: str) -> str:
+    """Acorn Llc on 12 Nw Elm Street is Acorn LLC on 12 NW Elm Street, for the counties that write it like that."""
+    return re.sub(r"\b(?:Llc|Llp|Lp|Nw|Ne|Sw|Se)\b", lambda m: m[0].upper(), text)
+
+
 ZIP = r"(\d{5})(?:-?\d{4})?"
 STREET = re.compile(r"\d|\bbox\b", re.I)
 EAST = {"CT", "MA", "ME", "NH", "NJ", "RI", "VT"}  # their ZIP codes start with a zero, which some files drop
@@ -214,6 +221,65 @@ AND_LAST = re.compile(
 BISHOP = re.compile(r".*\b(?:bishop|most rev\w*)\b.*?((?:roman )?(?:catholic )?diocese of .*)", re.I)
 
 
+# A city can hold the title for a company, and the map says so beside its name: "BLYTHEVILLE CITY OF (NUCOR CORP)". It
+# says "(AIRPORT)" and "- SCHOOL" there too, which are the city's own.
+TURNED_NOTE = re.compile(
+    r"((?:(?!\b(?:the|of|and|for)\b)[a-z.' ])+?),? (city|town|county|state) of\b(?! the\b)\W*(\w.*)", re.I
+)
+BESIDE = re.compile(
+    r"((?:city|town|village|county|state) of [a-z][a-z.' ]*?|[a-z][a-z.' -]*? county)"
+    r"(?: ?\(|(?<! \w)/| -|-(?=.*\b(?:works|dept|jail|court|bova|board|street|tax|odot))| (?=c-?\d|parcel\b))\W*(\w.*)",
+    re.I,
+)
+IDA = re.compile(r"(town of [a-z]+ ida)(?! ?of\b)[ -]*([a-z\d].+)", re.I)  # "TOWN OF BROOKHAVEN IDAACORN FOODS CORP"
+OFFICE = re.compile(
+    r"\b(?:airport|schools?|port|dep(?:t|artment)|dpw|water\w*|sewer|sewage|wpca|health|hosp\w*|jail|sheriff|tax|land|vacant|"
+    r"education|educatio|bd|board|foreclosure|parks?|works|service|lessor|parcel|c-?\d+|street|field|mpu|ffh|haven|lec|"
+    r"annex|hwy|highway|stadium|prop|pky|court|system|commission|bldgs?|goaa|csd|bova|farm|county|authority|energy plant)\b",
+    re.I,
+)
+SPELL_OUT = {"BLY": "BLYTHEVILLE", "INDPLS": "INDIANAPOLIS", "MILW": "MILWAUKEE"}
+
+
+def city_first(name: str) -> str:
+    """A city without what the county wrote beside its name, unless that is a company it holds the title for."""
+    if m := IDA.fullmatch(name):
+        return f"{m[1]} ({m[2].split('/')[0]})"
+    if (m := TURNED_NOTE.fullmatch(name)) and not is_firm(m[1]):
+        kind, at, note = m[2], SPELL_OUT.get(m[1].upper(), m[1]), m[3]
+        if kind.lower() == "state":
+            if m[1].upper() not in BY_NAME:
+                return name
+            at = STATES.get(BY_NAME[m[1].upper()], at)
+        at = f"{kind} {'OF' if name.isupper() else 'of'} {at.upper() if name.isupper() else at}"
+    elif m := BESIDE.fullmatch(name):
+        at, note = m[1], m[2]
+    else:
+        return name
+    beside = r"\W*\bact ?9\b\W*|\W*\(.*|^lease[ds]?\b\W*(?:(?:with|to)\b\W*)?|\W*\bleasee$"
+    note = re.sub(beside, " ", note.rstrip(") "), flags=re.I).strip(" -/")
+    its_own = len(note) < 3 or OFFICE.search(note) or CALLED.search(note) or at.lower().startswith("state")
+    return at if its_own else f"{at} ({note})"
+
+
+def tidy(name: str) -> str:
+    """The name in the order people write it: "THE TIMKEN COMPANY", not "TIMKEN COMPANY, THE". Some counties cut a
+    name off where their column ends."""
+    name = re.sub(r"\s*\*\*.+\*\*$|[\s*]+$", "", name)
+    if " " in name and is_firm(
+        last := re.split(r"\s*(?<!\*)\*(?!\*)\s*", name)[-1]
+    ):  # "ACORN HOLD * ACORN HOLDINGS LLC"
+        name = last
+    name = re.sub(r"\bIN$", "INC", re.sub(r"\bL ?L$", "LLC", name))
+    name = re.sub(r"\bIn$", "Inc", name)
+    name = re.sub(r"[\s,-]+(?:of|for|and|&|at|care of)(?: the)?$", "", name, flags=re.I)
+    if m := re.fullmatch(r"([^;]+?)(?:,? |/)\(?the\)?", name, re.I):
+        name = f"{'THE' if name.isupper() else 'The'} {m[1]}"
+    if m := re.fullmatch(r"(.+ (?:co|inc|corp|company)), ((?!L P|N A)[a-z](?: [a-z])+)", name, re.I):
+        name = f"{m[2]} {m[1]}"
+    return name
+
+
 def own_words(said: str) -> list[str]:
     """The words of a company's name that only it has."""
     small = {"the", "of", "and", "at", "in"}
@@ -231,8 +297,8 @@ NOBODY = re.compile(
 )
 BY_AGENT = re.compile(rf"(.+?)[\s,&/-]+(?:c/?o?/? )?{AGENT}", re.I)
 TURNED = re.compile(
-    r"((?:(?!board|inc\b|co\b|and\b)[a-z.' ])+?),? (city (?:&|and) county|city|county|town|village|state|township|borough|"
-    r"commonwealth) of(?: the)?",
+    r"((?:(?!\b(?:board|inc|co|and)\b)[a-z.' ])+?)[,/ -]+(city (?:&|and) county|city|county|town|village|state|township|borough|"
+    r"commonwealth) of(?: the)?(?:\W*%.*|,)?",
     re.I,
 )
 AGAIN = re.compile(r"([a-z'-]+), [a-z]+(?: [a-z]\.?)? (\1 .*)", re.I)  # "DOE, JOHN H. DOE CONTAINERS INC"
@@ -319,9 +385,23 @@ PLACE = re.compile(
 NO_STATE = re.compile(r"\b(?:CT|LA|MT|DE|ST|RD|PK|DR|BL|BV|LN|RT|WY|PL|LK|CV|VL|ML|TH|AL|RM|FL)\b")
 
 
+def mended(line: str) -> str:
+    """The line without the slips of whoever typed it: "40 PO Box", "PO BOX4900" and "Ste 400 Ste 400"."""
+    line = re.sub(r"^b'(.*)'$", r"\1", squeeze(line))
+    line = line.replace('" "', ",")  # 'PO BOX 1104" "ASHEBORO" "27204'
+    line = re.sub(r"^(\d+) (p\.? ?o\.? ?box)$", r"\2 \1", line, flags=re.I)
+    line = re.sub(r"(?<=[a-z]{3})(p\.? ?o\.? ?box)\b", r", \1", line, flags=re.I)  # "COOKED PRODUCTSP O BOX 2020"
+    line = re.sub(r"\b(?:p\.? ?o\.? ?(?:box|bx)|pob) ?(?=\d)", "PO BOX ", line, flags=re.I)
+    return re.sub(rf"({ROOM} ?#?\w+)[ ,]+\1\b", r"\1", line, flags=re.I)
+
+
 def pieces(parts: list[str]) -> list[str]:
     """An address line by line, without the county's notes and the people it is for."""
-    lines = [re.sub(r"^b'(.*)'$", r"\1", squeeze(p)) for p in parts]
+    if len(parts) == 4 and re.fullmatch(
+        r"\d{4}-", parts[3]
+    ):  # "ROCKY MOUNT NC 27804-", and then its last letters again
+        parts = [parts[0], parts[1].rstrip("-")]
+    lines = [mended(p) for p in parts]
     lines = [re.sub(r"parcels?#.*|\*[^*]+\*", "", squeeze(p), flags=re.I) for line in lines for p in SPLIT.split(line)]
     return [p for p in (squeeze(unnamed(p)) for p in lines if not NOTES.fullmatch(p)) if p.strip("0-. ")]
 
@@ -329,7 +409,8 @@ def pieces(parts: list[str]) -> list[str]:
 def is_street(line: str) -> bool:
     if re.match(rf"(?:{'|'.join(SPELLED)}) .*\b{KIND}\b", line, re.I):  # One Federal Street
         return True
-    return bool(STREET.search(line) and re.search("[a-z]{2}", line, re.I) and not re.fullmatch(rf"\D*{ZIP}", line))
+    town = re.fullmatch(rf"\D*{ZIP}", line) and not re.match("PO BOX", line)
+    return bool(STREET.search(line) and re.search("[a-z]{2}", line, re.I) and not town)
 
 
 def its_line(line: str) -> str:
@@ -373,7 +454,7 @@ def address(parts: list[str]) -> tuple[str, tuple]:
         first = first[care.end() :]
     if rest and rest[-1].isdigit() and len(rest[-1]) == 4 and rest[-2:-1] and BY_NAME.get(rest[-2].upper()) in EAST:
         rest[-1] = f"0{rest[-1]}"
-    code = next((z[1] for p in reversed([first, *rest]) if (z := re.search(rf"\b{ZIP}$", p))), "")
+    code = next((z[1] for p in reversed([first, *rest]) if (z := re.search(rf"\b(?<!box ){ZIP}$", p, re.I))), "")
     if code:  # some counties say the ZIP code twice, and some run it into its last four digits
         cut = lambda p: re.sub(rf"[\s,]*\b{code}(?:-?\d{{4}})?$", "", p)
         first, rest = cut(first) if "box" not in cut(first).lower()[-4:] else first, [cut(p) for p in rest]
@@ -405,6 +486,53 @@ def address(parts: list[str]) -> tuple[str, tuple]:
     if re.match(ROOM, first, re.I) and rest:
         first, rest = f"{rest[0]} {first}", rest[1:]
     return shown, desk(first, rest[-1] if rest else "", code)
+
+
+def spilled(name: str, mail: str) -> tuple[str, str]:
+    """A name that didn't fit its column goes on in the first line of the address: "ACORN AUTOMOTIVE SERVICE" and then
+    "SOLUTIONS LLC, 1 ELM ST". Nothing in that line names a company of its own."""
+    mail = re.sub(rf"^{FORM} (?=\d)", "", mail, flags=re.I)  # "ACORN, LLC" and "LLC 12 ELM ST"
+    first, _, rest = mail.partition(", ")
+    if (
+        not rest
+        or re.search(rf"\d|{CARE_OF}", first, re.I)
+        or re.search(rf"\b(?:{FORM}|co|company|trust)$", name, re.I)
+    ):
+        return name, mail
+    goes_on = re.fullmatch(rf"(?:.* )?(?:{FORM}|company)", first, re.I) and not own_words(first)
+    if not goes_on and not re.match("of ", first, re.I):
+        return name, mail
+    *words, last = name.split()
+    cut = first.lower().startswith(last.lower())  # "ACORN CONTR SUPP" and "SUPPLY CO INC"
+    return f"{' '.join(words) if cut else name} {re.sub('^Of ', 'of ', first)}", rest
+
+
+def alike(a: str, b: str) -> bool:
+    """Whether two towns are one: "N Billerica" and North Billerica, "Hunt Valley" and "Huntvalley"."""
+    low = lambda t: re.sub(r"[^a-z]", "", t.lower())
+    return SequenceMatcher(None, low(a), low(b)).ratio() > 0.75
+
+
+def completed(mail: str, towns: dict[str, str]) -> str:
+    """The address with the town and the state that its ZIP code belongs to, where the county left them out, ran them
+    into the street or took another state's letters. `towns` has the one of each ZIP code, as "Dayton, OH"."""
+    m = re.fullmatch(r"(.*?)(?:[ ,]+([A-Z]{2})\.?)?,? ?(?<!\d)(\d{5})", mail)
+    if not m or m[3] not in towns or re.search(r"\bbox$", m[1], re.I):
+        return mail
+    said, state, code = m[1], m[2], m[3]
+    town, its = towns[code].rsplit(", ", 1)
+    *street, last = said.split(", ")
+    if ran := re.fullmatch(rf"(.*\d.*?) ({re.escape(town)})", last, re.I):  # "PO Box 744 Bloomington, IN 47402"
+        street, last = [*street, ran[1]], ran[2]
+    if alike(last, town) and street:
+        return f"{', '.join(street)}, {last}, {its} {code}"
+    if state in STATES and state != its:
+        return mail  # the state or the ZIP code is a slip, and nobody knows which
+    if not state and alike(last, STATES[its]) and street:  # "100 Front St, Pennsylvania, 19428"
+        last = street.pop()
+    if re.search(rf"\d\w*$|\b(?:{KIND}|{FLOOR}|broadway|americas|plaza)\.?$", last, re.I):  # no town after the street
+        return f"{', '.join([*street, last])}, {town}, {its} {code}"
+    return mail
 
 
 def desk(street: str, town: str, code: str) -> tuple:
