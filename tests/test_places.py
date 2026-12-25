@@ -285,3 +285,11 @@ def test_a_place_still_comes_before_a_company(engine, typed, label):
 def test_a_company_nobody_mapped_leads_to_its_town(engine):
     found = engine.search("Acme Savannah GA")
     assert (found[0]["label"], found[0]["sub"]) == ("Savannah, GA", "Name not mapped")
+
+
+@pytest.mark.parametrize("typed, label", [("atlanta, ga", "Atlanta, GA"), ("fort gibson, ok", "Fort Gibson, OK")])
+def test_a_town_with_its_state_is_the_town(engine, typed, label):
+    """A few buildings on the map are called "Atlanta, GA", and somebody who types that wants the city."""
+    found = engine.search(typed)
+    assert (found[0]["kind"], found[0]["label"]) == ("town", label)
+    assert not [r for r in found if r["kind"] == "building"]

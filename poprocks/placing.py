@@ -202,6 +202,38 @@ class Placing:
         )
         return (found, "street") if found else None
 
+    def titled(self, name: str, place: dict | None, sqft: int | None) -> tuple[dict, str] | str | None:
+        """The building with this name on the map, or the one that Pop Rocks calls "Building on Kennedy Road" because it
+        has none, and how sure that is. When the size can't tell which one of several it is, it says so instead."""
+        if not place or not (start := key(name)):
+            return None
+        c, on = buildings.c, re.match(r"Building (?:on )?(.+)", name)
+        rows = self.b._rows(select(buildings).where(c.name_key >= start, c.name_key < start + "~"))
+        same = [r for r in rows if key(r["name"]) == start]
+        rows = same or [r for r in rows if key(r["name"]).startswith(f"{start} ")]
+        if not rows and on:
+            nameless = and_(c.street == on[1], c.address == "", c.name == "")
+            numbered = c.name_key == key(on[1])  # "Building 689" is only 689 on the map
+            it = numbered if re.fullmatch(r"\d+[a-z]?", on[1], re.I) else nameless
+            rows = same = self.b._rows(select(buildings).where(it))
+        fits = [(self.stands(r, place), r) for r in rows]
+        best = max((n for n, _ in fits), default=0)
+        rows = [r for n, r in fits if n and n == best]
+        if len(rows) > 1 and sqft:
+            apart = lambda r: off(r["sqft"], sqft)
+            rows.sort(key=apart)
+            if apart(rows[0]) <= SAME and (apart(rows[1]) > SAME or apart(rows[0]) <= 0.005 < apart(rows[1])):
+                rows = rows[:1]
+        if len(rows) > 1:
+            there = f"The map has {len(rows)} buildings like that there"
+            if not sqft:
+                return f"{there}. Add a size to the line to tell which one it is."
+            if close := sum(apart(r) <= SAME for r in rows):
+                return f"{there}, and {close} of them are about {sqft:,} sq ft. Its street number would tell which one it is."
+            low, high = min(r["sqft"] for r in rows), max(r["sqft"] for r in rows)
+            return f"{there}, from {low:,} to {high:,} sq ft, but none is close to {sqft:,}."
+        return (rows[0], "address" if same else "street") if rows else None
+
     def _next_door(self, number: str, name: str, state: str, place: dict, sqft: int) -> dict | None:
         """The one building of about that size a few numbers down the same street: 830 Westwood is on the map as 900."""
         city = place["city"]
@@ -288,7 +320,8 @@ class Placing:
         town that was typed has none."""
         number, name = halves(street)
         place = place or {"state": "", "zip": "", "city": ""}
-        rows = self._numbered(number, name, town["label"][-2:] if town else place["state"], place, town)
+        state = town["label"][-2:] if town and "label" in town else place["state"]
+        rows = self._numbered(number, name, state, place, town)
         return [r for r in rows if self.home(r, place)] or rows
 
     def _numbered(self, number: str, name: str, state: str, place: dict, town: dict | None) -> list[dict]:

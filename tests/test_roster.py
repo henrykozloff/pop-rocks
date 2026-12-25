@@ -380,18 +380,22 @@ def test_one_bad_row_never_costs_the_others(engine):
 
 
 @pytest.mark.parametrize(
-    "row, place",
+    "row, place, how",
     [
-        ("100 Passaic Ave\tFairfield\tNJ\t07004\t", "Fairfield, NJ"),  # Kearny has one too
-        ("30 Commerce Way\tTewksbury\tMA\t01876\t59,484", "Tewksbury, MA"),  # and Woburn
-        ("4400 North Sam Houston Pkwy W\tHouston\tTX\t77086\t95,000", "Houston, TX"),
-        ("12540 Taylor Road\tHouston\tTX\t\t55,600", "Houston, TX"),  # 20 miles from downtown
-        ("6207 Cajon Raod\tSan Bernardino\tCA\t\t830,750", "San Bernardino, CA"),
+        ("100 Passaic Ave\tFairfield\tNJ\t07004\t", "Fairfield, NJ", "address"),  # Kearny has one too
+        (
+            "30 Commerce Way\tTewksbury\tMA\t01876\t59,484",
+            "Tewksbury, MA",
+            "street",
+        ),  # and Woburn, and it has two owners
+        ("4400 North Sam Houston Pkwy W\tHouston\tTX\t77086\t95,000", "Houston, TX", "address"),
+        ("12540 Taylor Road\tHouston\tTX\t\t55,600", "Houston, TX", "address"),  # 20 miles from downtown
+        ("6207 Cajon Raod\tSan Bernardino\tCA\t\t830,750", "San Bernardino, CA", "address"),
     ],
 )
-def test_the_right_one_of_two(engine, row, place):
+def test_the_right_one_of_two(engine, row, place, how):
     (r,) = engine.roster("Address\tCity\tState\tZip\tBuilding SF\n" + row, "robotics")["rows"]
-    assert (r["how"], r["place"]) == ("address", place) and r["name"].split()[0] == row.split()[0]
+    assert (r["how"], r["place"]) == (how, place) and r["name"].split()[0] == row.split()[0]
 
 
 def test_a_town_without_its_state_is_the_one_near_the_others(engine):
@@ -446,7 +450,7 @@ def test_a_town_on_its_own_line_is_for_everything_under_it():
     4650 Quality Dr - 367,800 SF - 3,000 amps"""
     assert [r[1] for r in seen(text)] == [["Dallas, TX"], ["Dallas, TX"], ["Memphis, TN"]]
     text = "Hi\n\nDallas:\n1 Oak Rd - 90,000 SF\n\nMemphis:\n2 Elm Rd - 90,000 SF"
-    assert [g["under"][0] for g in roster.groups(text)[0]] == ["Dallas", "Memphis"]
+    assert [g["under"][0] for g in roster.groups(text, roster.nobody)[0]] == ["Dallas", "Memphis"]
     rows = (
         "Address\tBuilding SF\nONTARIO, CA\t\n1383 S Cucamonga Ave\t93,000\nTOLEDO, OH\t\n830 N Westwood Ave\t150,000"
     )
@@ -1161,3 +1165,193 @@ def test_the_amps_a_client_requires_are_not_the_buildings():
         ["6207 Cajon Blvd", "San Bernardino", "CA", "830,750", "5,000", "4,000"],
     ]
     assert rows_of(*("\t".join(r) for r in rows)) == [ONTARIO, SAN_BERNARDINO]
+
+
+# ---------- buildings that go by a name ----------
+
+NAMED = ["Building on Kennedy Road, Forest Park, GA", "Victory Packaging, Austell, GA"]
+PLAIN = [
+    "3710 Atlanta Industrial Parkway NW, Suite 200, Atlanta, GA, 150,000 SF",
+    "3370 Panthersville Road, Decatur, GA",
+]
+
+
+@pytest.mark.parametrize("gap", ["\n", "\n\n"])
+def test_a_line_can_name_its_building(engine, gap):
+    """The app calls a third of the buildings by a name or a street, so a list copied out of it is full of those."""
+    text = gap.join([PLAIN[0], f"{NAMED[0]}, 322,300 SF", NAMED[1], PLAIN[1]])
+    assert not roster.is_one(text)
+    rows = sorted(engine.roster(text, "robotics")["rows"], key=lambda r: r["at"])
+    assert [r["how"] for r in rows] == ["address"] * 4
+    assert [r["name"] for r in rows[1:3]] == ["Building on Kennedy Road", "Victory Packaging"]
+    assert rows[1]["building"]["sqft"] == 322_300 and rows[1]["street"] == "Building on Kennedy Road"
+
+
+def test_names_alone_are_a_list_too(engine):
+    text = "\n".join(NAMED)
+    assert not roster.is_one(text) and not roster.is_one(
+        f"{NAMED[0]}\nBuilding on Zip Industrial Boulevard, Atlanta, GA"
+    )
+    found, lost = engine.roster(text, "robotics")["rows"]
+    assert found["name"] == "Victory Packaging"
+    assert lost["how"] == "lost" and "Add a size" in lost["notes"][0]  # that road has more than one
+
+
+def test_a_table_can_name_its_buildings(engine):
+    rows = [
+        "Property\tCity\tState\tSF",
+        "Victory Packaging\tAustell\tGA\t",
+        "Building on Kennedy Road\tForest Park\tGA\t322,300",
+    ]
+    got = engine.roster("\n".join(rows), "robotics")["rows"]
+    assert {r["name"] for r in got if r["how"] == "address"} == {"Victory Packaging", "Building on Kennedy Road"}
+
+
+@pytest.mark.parametrize("step", [0, 1])
+def test_a_name_beside_every_address_is_about_it(step):
+    pairs = [
+        ("Gateway Center, Fontana, CA", "14970 Jurupa Ave, Fontana, CA"),
+        ("Harbor Center, Carson, CA", "2000 E Carson St"),
+    ]
+    lines = [line for pair in pairs for line in (pair[::-1] if step else pair)]
+    assert [r[0] for r in rows_of(*lines)] == ["14970 Jurupa Ave", "2000 E Carson St"]
+
+
+def test_an_address_with_two_landlords_says_so(engine):
+    """Their buildings share one address, and a letter to the wrong one of them is worse than none."""
+    one = lambda line: engine.roster(line, "robotics")["rows"][0]
+    either, big = one("4810 Eisenhauer Road, San Antonio, TX"), one("4810 Eisenhauer Road, San Antonio, TX, 198,900 SF")
+    assert either["how"] == "street" and "different owners" in either["notes"][0]
+    assert big["how"] == "address" and not big["notes"]
+
+
+# ---------- for a client who needs so many square feet ----------
+
+
+def test_a_list_can_be_asked_for_the_size_a_client_needs(engine):
+    """Every bigger building is asked for a part of it, with an even share of its amps, and one that is too small for
+    the client goes to the bottom however good its power is."""
+    lines = [
+        "6207 Cajon Blvd, San Bernardino, CA, 830,750 SF, 4,000 amps",
+        "3800 E Philadelphia St, Ontario, CA, 248,738 SF",
+        "3370 Panthersville Road, Decatur, GA, Suite B, 60,000 SF, 5,000 amps",
+    ]
+    big, plain, small = engine.roster("\n".join(lines), "robotics", need=150_000)["rows"]
+    if big["at"]:
+        big, plain = plain, big
+    assert big["space"] == plain["space"] == 150_000 and big["main"] == 4000 and not big["amps"]
+    assert big["service"]["amps"] == pytest.approx(4000 * 150_000 / big["building"]["sqft"], rel=0.02)
+    assert small["small"] and small["space"] == 60_000 and "Too small for the 150,000" in small["notes"][0]
+    assert not any(r["small"] for r in engine.roster("\n".join(lines), "robotics")["rows"])
+
+
+def test_a_client_takes_a_part_of_a_space_too(engine):
+    line = "3370 Panthersville Road, Decatur, GA, Suite B, 200,000 SF, 2,000 amps"
+    [row] = engine.roster(line, "robotics", need=100_000)["rows"]
+    assert (row["space"], row["amps"], row["share_of"]) == (100_000, 1000, 2000)
+
+
+# ---------- buildings that go by a name ----------
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Victory Packaging, Austell, GA, 334,300 SF",
+        "- Victory Packaging - Austell, GA 30168 - 334,300 SF",
+        "Victory Packaging – Austell, Georgia – 334,300 SF",
+        "Victory Packaging (Austell, GA) 334,300 SF",
+        "Victory Packaging\nAustell, GA\n334,300 SF\n",
+    ],
+)
+def test_a_name_is_read_however_its_town_is_written(engine, line):
+    """And its size stays its own, instead of going to the building over it."""
+    text = f"11333 Pagemill Road, Dallas, TX, 106,000 SF\n\n{line}\n2621 Research Dr, Corona, CA, 163,900 SF"
+    rows = sorted(engine.roster(text, "robotics")["rows"], key=lambda r: r["at"])
+    assert [(r["name"], r["building"]["sqft"], r["how"]) for r in rows][:2] == [
+        ("11333 Pagemill Road", 106_000, "address"),
+        ("Victory Packaging", 334_300, "address"),
+    ]
+    assert len(rows) == 3 and not any("Your list says" in n for r in rows for n in r["notes"])
+
+
+@pytest.mark.parametrize(
+    "line, name",
+    [
+        ("Niagara Bottling, Pleasant Prairie, WI, 618,800 SF", "Niagara Bottling"),
+        ("Old Mill Research Center, Salem, OR, 90,000 SF", "Old Mill Research Center"),
+        ("Prologis, Inc., Jenkinsburg, GA, 900,000 SF", "Prologis, Inc."),
+        ("3M, Cottage Grove, MN, 200,000 SF", "3M"),
+        ("4imprint, Oshkosh, WI, 200,000 SF", "4imprint"),
+        ("Amazon Delivery Station - Tampa, FL - 120,000 SF", "Amazon Delivery Station"),
+        ("Sublease from Walmart, Bentonville, AR", ""),
+        ("Available space, Dallas, TX, 90,000 SF", ""),
+        ("Industrial Portfolio - Memphis, TN - 900,000 SF", ""),
+        ("Power by MLGW, Memphis, TN", ""),
+        ("Submarket: Airport, Memphis, TN", ""),
+        ("Power Systems, Memphis, TN, 90,000 SF", "Power Systems"),
+        ("90,000 SF, Dallas, TX", ""),
+    ],
+)
+def test_what_is_a_name(line, name):
+    assert roster.its_name(line) == name
+
+
+def test_a_name_beside_an_address_is_about_that_one(engine):
+    """Also when another address in the same list has no name over it."""
+    text = """Jessup Trade Center, Jessup, MD, 88,700 SF, 3,000 amps
+7775 Chesapeake Bay Court, Jessup, MD
+
+Pagemill Industrial, Dallas, TX, 106,000 SF, 2,000 amps
+11333 Pagemill Road, Dallas, TX
+
+2621 Research Dr, Corona, CA, 163,900 SF, 2,000 amps"""
+    rows = sorted(engine.roster(text, "robotics")["rows"], key=lambda r: r["at"])
+    assert [(r["name"], r["amps"]) for r in rows] == [
+        ("7775 Chesapeake Bay Court", 3000),
+        ("11333 Pagemill Road", 2000),
+        ("2621 Research Dr", 2000),
+    ]
+
+
+def test_names_under_a_town(engine):
+    text = "Forest Park, GA\nBuilding on Kennedy Road, 322,300 SF\n5100 Kennedy Road, 100,000 SF"
+    rows = sorted(engine.roster(text, "robotics")["rows"], key=lambda r: r["at"])
+    assert [r["name"] for r in rows] == ["Building on Kennedy Road", "5100 Kennedy Road"]
+    assert rows[0]["how"] == "address" and rows[0]["building"]["sqft"] == 322_300
+
+
+def test_it_says_why_a_size_cannot_tell(engine):
+    why = lambda line: engine.roster(line, "robotics")["rows"][0]["notes"][0]
+    line = "Building on Kennedy Road, Forest Park, GA"
+    assert why(line).endswith("Add a size to the line to tell which one it is.")
+    assert why(f"{line}, 250,000 SF").endswith("from 81,600 to 322,300 sq ft, but none is close to 250,000.")
+    assert "Add a size" not in why("Building on West Post Road, Las Vegas, NV, 70,500 SF")
+
+
+# ---------- what a space is called ----------
+
+
+@pytest.mark.parametrize(
+    "text, name",
+    [
+        ("Suites 100 & 110", "Suites 100 & 110"),
+        ("Suites 100, 200 and 300, 44,000 SF", "Suites 100, 200 and 300"),
+        ("Units A, B, C Available", "Units A, B, C"),
+        ("Suite 4 and 25 docks", "Suite 4"),
+        ("Suites 100, 44,000 SF", "Suites 100"),
+        ("Suite 100, 250 N Main St", "Suite 100"),
+        ("Buildings 1 and 2, 100 Main St", "Buildings 1 and 2"),
+        ("Suite 200 - 400 amps", "Suite 200"),
+    ],
+)
+def test_every_suite_that_is_named(text, name):
+    assert roster.suite(text) == name
+
+
+def test_a_space_keeps_its_whole_name():
+    assert roster.space_name("North half of the building") == "North half of the building"
+    assert roster.space_name("Second floor, west side ") == "Second floor, west side"
+    assert roster.space_name("200") == "Suite 200"
+    assert roster.space_name("Suite 9, which the owner would like to keep for its own trucks until May") == "Suite 9"
+    assert roster.space_name("The part that the owner would like to keep for its own trucks until May") == ""

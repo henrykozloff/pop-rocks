@@ -243,7 +243,7 @@ class Buildings:
             start, by_name = " ".join(words), True
             start += " " if len(start) < 4 else ""  # UPS isn't Upstate Storage
             named = self._inside(state, c.name_key >= start, c.name_key < start + "~", limit=200)
-            found = [(1, r) for r in named if there(r) > 1]
+            found = [(1, r) for r in named if there(r) > 1 and not only_town(r)]
         found.sort(key=lambda f: (-there(f[1]), -f[0], -f[1]["sqft"]))
         why = lambda r: NEXT_TOWN if there(r) == 1 else f"{r['name']}, " if by_name and r["address"] else ""
         return [as_place(r, why(r)) for _, r in found[:limit]]
@@ -253,7 +253,7 @@ class Buildings:
         start = key(name)
         rows = self._inside("", buildings.c.name_key >= start, buildings.c.name_key < start + "~", limit=200)
         same = lambda r: key(r["name"]) == start or starts and key(r["name"]).startswith(f"{start} ")
-        return [as_place(r) for r in rows if start and same(r)][:6]
+        return [as_place(r) for r in rows if start and same(r) and not only_town(r)][:6]
 
     def _inside(self, state: str, *where, limit: int | None = None) -> list[dict]:
         """The buildings that fit, in one state when it is known."""
@@ -272,6 +272,11 @@ class Buildings:
         found = [(abs(int(m[0]) - number), r) for r in street if (m := re.match(r"\d+", r["number"] or ""))]
         found = sorted((f for f in found if f[0] <= 200), key=lambda f: f[0])
         return [as_place(r, "Closest number, ") | {"maybe": True} for _, r in found[:3]]
+
+
+def only_town(row: dict) -> bool:
+    """A few buildings are called "Atlanta, GA" on the map, which is no name."""
+    return key(row["name"]) in (key(row["city"]), key(f"{row['city']} {row['state']}"))
 
 
 def is_factory(row: dict) -> bool:
@@ -314,12 +319,24 @@ def matches(typed: list[str], real: list[str], town: list[str] | None = None) ->
 NTH = re.compile(r"\d(?:st|nd|rd|th)\b", re.I)  # some cities file 11th Street as "11Th Street"
 
 
+GRID = re.compile(r"\b(?:[NSEW]\d+[nsew]\d+|A1a)\b")  # N64W23110 Main Street in Wisconsin, and Florida's A1A
+LETTERS = re.compile(
+    r"\b((?:county|co|state) (?:road|rd|highway|hwy) |cth |highway (?=(.)\2$))(?!ext$)([a-z]{1,3})$", re.I
+)
+
+
+def name_of(row: dict) -> str:
+    """Its name on the map. Some campuses only number their buildings there."""
+    return f"Building {row['name']}" if re.fullmatch(r"\W*\d+[a-z]?", row["name"] or "", re.I) else row["name"]
+
+
 def title(row: dict) -> str:
     """What to call it: its address, or the name on the map, or the street it stands on."""
     if row["address"]:
-        return NTH.sub(lambda m: m[0].lower(), row["address"])
+        told = GRID.sub(lambda m: m[0].upper(), NTH.sub(lambda m: m[0].lower(), row["address"]))
+        return LETTERS.sub(lambda m: m[1] + m[3].upper(), told)
     if row["name"]:
-        return row["name"]
+        return name_of(row)
     if not row["street"]:
         return "Building with no address on the map"
     return f"Building {'' if ' miles ' in row['street'] else 'on '}{row['street']}"

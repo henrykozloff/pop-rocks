@@ -266,8 +266,12 @@ class Places:
         return out[:limit]
 
     def starts(self, query: str) -> bool:
-        """Whether these words are a town or a state, or the first words of one that people know."""
+        """Whether these words are a town, with its state or without, or a state, or the first words of one that people
+        know."""
         q = plain(query)
+        name, state = self.split_state(q)
+        if state and self.named(name, state):
+            return True
         whole = any(q in (s["id"].lower(), plain(s["name"])) for s in self.states)
         return whole or len(q) < 3 or any(f"{t[0]} ".startswith(f"{q} ") and t[5] >= KNOWN_TOWN for t in self.towns)
 
