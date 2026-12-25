@@ -231,3 +231,8 @@ def test_a_long_gap_in_the_text_takes_no_time():
         "6207 Cajon Blvd, San Bernardino, CA\n830,750 SF, 4,000 amps\nRent: $0.95" + " " * 2000 + "Call Dana"
     )
     assert (got["sqft"], got["amps"]) == (830_750, 4000) and time.monotonic() - start < 2
+
+
+def test_a_size_after_the_amps_isnt_amps():
+    assert listing.read("1200 Main St. 3,000 amps: 105,000 SF available")["amps"] == 3000
+    assert listing.read("1200 Main St. Amps: 3,000 SF: 20,000")["amps"] == 3000

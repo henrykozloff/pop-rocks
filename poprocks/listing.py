@@ -27,7 +27,7 @@ AMPS_FIRST = re.compile(
     r"|(?:power|electric(?:al|ity)?(?:\s+service)?)"
     r"(?=\s*[:=]\s*[\d,]+\s*(?:[,;|\n]|[-–]\s|$))(?!\W*(?:208|240|277|480)\b))"
     rf"\s*[:=]\s*{SERVICES}(?<![\d.,]){N}(?:\s*(k)\b)?"
-    r"(?![\d,.]*\d|[ \t]*(?:\+[ \t]*)?(?:-[ \t]*)?(?:k|a|amps?|amperes?|k?v|volts?|kva|mva|mw|kw|phase|ph)\b(?![ \t]*:))",
+    r"(?![\d,.]*\d|[ \t]*(?:\+[ \t]*)?(?:-[ \t]*)?(?:k|a|amps?|amperes?|k?v|volts?|kva|mva|mw|kw|phase|ph|sf|sq|square)\b(?![ \t]*:))",
     re.I,
 )
 # and "Amps 2,000 Volts 480" without the colon, when the word has no number of its own before it: "2,000 +/- amps", "2,000-amp"
@@ -268,13 +268,13 @@ NAME = r"(?:[A-Za-z0-9.'’&-]+\s+)"
 # "FM 2148", "CR 124A", "State Hwy 48", "US 31" and "County Road H"
 ROUTE = (
     r"(?:old\s+)?(?:(?:(?:u\.?s\.?|state|county|co\.?|cty\.?|texas)\s+)?(?:hwy|highway|road|rd|route|rte)\.?"
-    r"|fm|rm|cr|sh|sr|us|farm\s+to\s+market)\s+(?:(?:hwy|highway|road|rd)\s+)?\d{1,4}[A-Z]?\b"
+    r"|fm|rm|cr|sh|sr|us|farm\s+to\s+market)\s+(?:(?:hwy|highway|road|rd)\s+)?\d{1,4}[A-Z]?\b(?!\s+(?:docks?|doors?|acres?)\b)"
     r"|(?:county|co\.?|cty\.?)\s+(?:road|rd|hwy|highway)\.?\s+[A-Z]{1,2}\b"
 )
 # What can follow it: "Highway 60", "Main St N", "Highway 79 Bypass South". A side in full letters has to end the address,
-# since "100 Main Street North Las Vegas" is in North Las Vegas
+# since "100 Main Street North Las Vegas" is in North Las Vegas. In "12 Oak Ave. 6 docks" a new sentence starts
 TAIL = (
-    r"(?:\s+(?:\d{1,4}[A-Z]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b)){0,2}"
+    r"(?:\s+(?:(?<!\.\s)\d{1,4}[A-Z]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b)){0,2}"
     r"(?:\s+(?:extension|ext|bypass|business)\b)?"
     r"(?:\s+(?:(?:north|south)(?:east|west)?|east|west)\b(?=\s*(?:[,;|\t\n(–-]|\Z)))?"
 )
@@ -293,6 +293,15 @@ FEET = r"(?:sq\.?[\s/-]*f(?:ee|oo)?t|[rgu]?\.?s\.?[\s/]?f|square[\s-]+(?:f(?:ee|
 METERS = r"(?:sq\.?\s*m(?:t?rs?|et(?:er|re)s?)?|s\.?m|m\s?[2²]|square\s+met(?:er|re)s?)"
 IN_FEET, IN_METERS = (re.compile(rf"(?<![A-Za-z]){unit}\b", re.I) for unit in (FEET, METERS))
 SQFT_IN_SQM = 10.7639
+# "10,500 ft, one drive-in" is a size too, when nothing else in the text is
+PLAIN_FEET = re.compile(
+    r"(?<![\d.,])(?P<n>\d{1,3},\d{3}|\d{2,3}(?=k))(?P<k>k)?[ \t]*(?:ft|feet)\b\.?"
+    r"(?![ \t]*(?:from|to|off?|away|along|long|deep|wide|tall|high|above|elevation|runway|rail|x|×|\d))",
+    re.I,
+)
+A_LENGTH = re.compile(
+    r"\b(?:runways?|rail|frontage|elevation|altitude|trench|pipe\w*|cable|depth|width|length|within)\b", re.I
+)
 SIZE = re.compile(
     rf"(?<![\d.,])(?P<n>{N})(?:[-‑](?=[a-z])|\s*)(?:(?P<k>k|m|million)(?:[-‑]|\s*))?(?:\+(?!/)\s*)?(?:rentable\s+)?(?:\+/-\s*|±\s*)?"
     rf"(?:{FEET}|(?P<m>{METERS}))\b(?:\.(?=\s+(?:of|on)\b))?",
@@ -359,6 +368,8 @@ A_LOT = re.compile(rf"(?:(?:total|approx\w*|gross|net|overall)\.?[ \t]+){{0,2}}{
 NOT_BUILT = re.compile(
     r"\b(?:expandable|(?:can|could|may|will|to)[ \t]+(?:be[ \t]+)?expand(?:ed)?|for[ \t]+expansion"
     r"|expansion[ \t]+(?:potential|possible|option|up))[ \t]+(?:[a-z]+[ \t]+){0,2}?(?:to|by|of|additional|another)[ \t]+[±+/~-]*\Z"
+    r"|\bexpan(?:dable|sion)(?:[ \t]+(?:potential|possible|option|up|to))?[ \t]*:[^\n\d]{0,20}\Z"
+    r"|\b(?:possible|potential|future)[ \t]+expansion[ \t]+(?:up[ \t]+)?to[ \t]+[±+/~-]*\Z"
     r"|\bexpansion\b(?:(?!\.\s)[^\n]){0,40}\bfor[ \t]+a[ \t]+total[ \t]+of[ \t]+[±+/~-]*\Z"
     r"|\bzoning[ \t]+allows?[ \t]+(?:for[ \t]+)?(?:up[ \t]+to[ \t]+)?[±+/~-]*\Z",
     re.I,
@@ -466,7 +477,12 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
             continue
         office = n < SMALL and OFFICE_AFTER.match(text, m.end())
         (offices if office else meters if m["m"] else feet).append((round(n), m))
-    return feet or meters or planned or (offices if len(found) == 1 else [])
+    plain = [
+        (round(number(m["n"]) * (1000 if m["k"] else 1)), m)
+        for m in PLAIN_FEET.finditer(text)
+        if not A_LENGTH.search(text[max(0, m.start() - 30) : m.end() + 15])
+    ]
+    return feet or meters or planned or (offices if len(found) == 1 else []) or ([] if found else plain[:1])
 
 
 def times(m: re.Match) -> int:
@@ -734,9 +750,11 @@ def power(text: str) -> dict:
     most, _, m = max(found, key=lambda f: f[0])
     starts = [f[2].start() for f in found]
     own = [f[0] for f in found if of_suite(text, f[2], min([a for a in starts if a > f[2].start()], default=len(text)))]
+    # 225 amps stays 225, and what megawatts or a transformer come to is rounded
+    even = lambda amps: float(round(amps, -1 if any(f[2].re in (MW, KVA) for f in found) else 0))
     return {
-        "own": float(round(max(own), -1)) if own else None,  # the suite's, when the words say so
-        "amps": float(round(max(most, sum(counted), together), -1)),
+        "own": even(max(own)) if own else None,  # the suite's, when the words say so
+        "amps": even(max(most, sum(counted), together)),
         "volts": at_,
         "each": None,  # one suite's, when that is all it says
         "quote": around(text, m),
@@ -746,7 +764,7 @@ def power(text: str) -> dict:
 
 # "Available space: 60,000 SF", "Sublease: 60,000 SF", "Suite 200 - 60,000 SF" and LoopNet's "1st Floor - 200" over it
 OPEN = re.compile(
-    r"(?:\bspace[ \t]+(?:size|sf|area)\b[ \t]*[:=–-]?|\b(?:avail\w*|vacan\w*|(?:for[ \t]+)?(?:sub-?)?lease|sublet|premises)\b(?:[ \t]+(?:is|of|for|(?:sub)?lease|space|size|area|sf|sq\.?[ \t]*ft\.?|square[ \t]+feet|footage"
+    r"(?:\bspace[ \t]+(?:size|sf|area)\b[ \t]*[:=–-]?|\b(?:avail\w*|vacan\w*|(?:for[ \t]+)?(?:sub-?)?lease|sublet|premises)\b(?:[ \t]+(?:is|are|of|for|(?:sub)?lease|space|size|area|sf|sq\.?[ \t]*ft\.?|square[ \t]+feet|footage"
     r"|premises|total|approx\w*\.?|about|industrial|warehouse))*[ \t]*[:=–-]?"
     r"|\b(?:suite|unit)\b(?:(?:[ \t]+#?[\w-]+){0,2}[ \t]*[:=–(-]?|[ \t]+#?\d+[a-z]?,)|\b\d(?:st|nd|rd|th)[ \t]+fl(?:oor)?\b[ \t]*[,–-][ \t]*[\w-]+)"
     r"[ \t]*\n?[ \t]*[±+/~-]*[ \t]*$",
@@ -781,7 +799,8 @@ OUT_OF = re.compile(
 def space(text: str, found: list[tuple[int, re.Match]]) -> int | None:
     """The part of a building that is for lease, when a text says how big both are."""
     most = max((s for s, _ in found), default=0)
-    before = lambda m: text[max(0, m.start("n") - 80) : m.start("n")]
+    words = STREET.sub(lambda m: re.sub(r"\d", "x", m[0]), text)  # "Suite 130 at 1200 Valwood Parkway is 18,000 SF"
+    before = lambda m: words[max(0, m.start("n") - 80) : m.start("n")]
     is_open = lambda m: OPEN.search(before(m)) or IN_SUITE.search(before(m)) or OPEN_AFTER.match(text, m.end())
     part = [s for s, m in found if s < most and is_open(m) and not ROOM.match(text, m.end())]
     part += [round(number(m[1])) for m in OUT_OF.finditer(text) if 5000 <= number(m[1]) < number(m[2]) == most]
@@ -791,6 +810,13 @@ def space(text: str, found: list[tuple[int, re.Match]]) -> int | None:
 # "Address: 1441 Wolf Creek Pass", for a street no rule knows
 ADDRESS = re.compile(
     r"(?:^|\n)\W*(?:(?:property|street|site|building)\s+)?address\s*[:=]\s*(\d{1,6}\s+[A-Za-z][^,\n]{2,45})", re.I
+)
+# "14000 S Broadway" and "41 Bergen Tpke" are streets, but "Exit 8A New Jersey Turnpike" and "200 Park Plaza" under a name
+# are not the building. So these count only when a text has no other street
+RARE_WAY = re.compile(
+    rf"(?<![\w.,-])(?<!exit )(\d{{2,5}}\s+(?:{SIDE}\s+)?(?:broadway\b|(?-i:(?:[A-Z][\w.'’]+\s+){{1,2}}?"
+    rf"(?:Turnpike|Tpke|Pointe?|Plaza|Plz))\b)(?:\s+{SIDE}\b)?)(?!\s+(?:interchange|exit|corridor|business|\d))",
+    re.I,
 )
 FIELD = re.compile(r"\b(?:city|town|state|zip(?: ?code)?)\s*[:=]\s*", re.I)
 
@@ -824,14 +850,18 @@ def newest(text: str) -> dict:
 def read(text: str) -> dict:
     """`streets` are the addresses in it, and `after` is what follows each one, where the town usually is."""
     text, streets = re.sub(r"[^\S\n]{9,}", " " * 8, text), {}
-    found = sizes(text)
-    for m in [*STREET.finditer(text)] or ADDRESS.finditer(text):
+    # In "Do you have anything, 50 to 100k SF?" under a listing, the size is what somebody asked for
+    parts = messages(text)
+    listed = [bool(STREET.search(part) and sizes(part)) for part in parts]
+    told = "".join(p if ok or not any(listed) else re.sub(r"\d", "x", p) for p, ok in zip(parts, listed))
+    found = sizes(told)
+    for m in [*STREET.finditer(text)] or [*RARE_WAY.finditer(text)] or ADDRESS.finditer(text):
         after = FIELD.sub("", text[m.end() : m.end() + 100])[:70]
         streets.setdefault(" ".join(m[1].split()).rstrip("."), after.split()[:7])
     return {
         **newest(text),
         "sqft": max((s for s, _ in found), default=None),
-        "space": space(text, found),
+        "space": space(told, found),
         "streets": list(streets)[:8],
         "after": list(streets.values())[:8],
     }
