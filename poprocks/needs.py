@@ -8,14 +8,15 @@ import re
 from collections import Counter
 from datetime import date
 
-from poprocks.listing import FEET, STREET, WORDS, messages, number
+from poprocks import spoken
+from poprocks.listing import FEET, METERS, SQFT_IN_SQM, STREET, WORDS, messages, number
 from poprocks.plants import BUILDING_SHARE, SQFT_PER_ACRE
 from poprocks.places import KNOWN_TOWN, REGIONS, Places, abroad, closest, plain
 from poprocks.service import VOLTS as USUAL
 from poprocks.service import Asked
 
 N = r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?"
-TO = r"\s*(?:-|–|—|to|and|or)\s*(?:up to\s*)?"
+TO = r"\s*(?:-|–|—|~|to|and|or)\s*(?:up to\s*)?"
 
 # ---------- whether it is one ----------
 
@@ -23,18 +24,18 @@ THEM = r"(?:clients?|tenants?|customers?|users?|occupiers?|compan(?:y|ies)|manuf
 WHO = rf"(?:{THEM}|they|we|i|he|she)"
 NEED = (
     r"(?:need(?:s|ed|ing)?|want(?:s|ed|ing)?|req[uire]{2,5}(?:s|ng)?\b|se{1,3}k(?:s|ing)?|l[ok]{2,4}[in]{1,3}g?['’]? (?:for|to|4)|searching for"
-    r"|would (?:like|need|want))(?!\s+to\s+(?:wait|upgrade|replace|know|see|check|talk|tell|call|confirm|hear|ask|be out|leave|vacate|move out|renew|get it|have it)\b)"
-    r"(?!\s+(?:about |around )?\$)"
+    r"|would (?:like|need|want)|['’]d (?:now |also |really |ideally )?(?:like|need|want))(?!\s+to\s+(?:let|wait|upgrade|replace|know|see|check|talk|tell|call|confirm|hear|ask|be out|leave|vacate|move out|renew|get it|have it)\b)"
+    r"(?!\s+(?:about |around )?\$)(?!\s+(?:the )?(?:landlord|owner|lender|city)['’]?s? (?:consent|approval|permission))"
     r"(?!\s+(?:\d+|a few|some)\s+(?:days?|weeks?|months?|years?)\b)"
 )
 WANTED = re.compile(
-    r"\breq[uire]{1,5}ments?\b(?!\s+(?:for|of)\s+(?:the\s+)?(?:lease|tenants?))|\breqt?s?\b|\bin (?:search|need) of\b|\bin the market for\b"
-    r"|\b(?:on|in) the hunt for\b|\b(?:space|site|property|building) (?:needs?|search|wanted|criteria)\b|\bwt[bl]\b|\b(?:buyer|tenant)(?:['’]?s)? criteria\b"
+    r"\breq[uire]{1,5}ments?\b(?!\s+(?:for|of)\s+(?:the\s+)?(?:lease|tenants?))|\breq(?:m?ts?|s)?\b|\bfind options for\b|\btenant rep assignment\b|\b(?:we|client) search(?:es)?\b|\bin (?:search|need) of\b|\bin the market for\b"
+    r"|\b(?:on|in) the hunt for\b|\b(?:space|site|property|building) (?:needs?|search|wanted|criteria)\b|\bwt[bdl]\b|\b(?:buyer|tenant)(?:['’]?s)? criteria\b"
     r"|\bmust haves?\b|\btrying to find\b|\bsend (?:me|us|over) (?:what|any)\w*\b|\b(?!tenants?\b)\w+ (?:is|are) (?:relocating|expanding) (?:to|into)\b|\btenant rep(?:['’]?ing|ping|resenting| here)\b|\b(?:run|do) a search\b"
     r"|\b(?:you|u|any(?:one|body)|someone)\s+(?:still\s+|guys\s+)?(?:have|got|know(?: of)?)(?:\s+got)?,?\s+(?:or know of,?\s+)?(?:any(?!one|body)\w*\b|some(?!one|body)\w*\b|(?=~?\d))(?! about)(?!\s+(?:[\w-]+\s+)?(?:questions?|clients?|tenants?|users?|buyers?|who)\b)"
     r"|\bany (?:space|buildings?|sites?|warehouses?|propert(?:y|ies)|plants?)\b[^.\n]{0,40}?\b(?:in|near|around)\b"
     r"|\b(?:size|space|square feet|power|area|location) (?:needed|required|wanted|desired)\b"
-    rf"|\b(?:is|are|we're|they're|am|i'm|be|still|actively|currently)\s+(?:\w+\s+){{0,2}}?(?:(?=[ls]){NEED}|after)\b"
+    rf"|\b(?:is|are|we're|they're|am|i'm|be|still|actively|currently)\s+(?:\w+\s+){{0,2}}?(?:(?=[ls]){NEED}|after(?=\s*:|\s+(?:an?\b|some|about|around|space|more|~?\d+(?:,\d{{3}}|\s*k\b|\s*-))))\b"
     rf"|\A\W*(?:\w+\W+){{0,3}}?(?:{NEED}|iso)\b|(?:[.!?:]\s+|\n\W*)(?:still |also |now |just |really )?{NEED}\b|\b{WHO}\b[^.\n]{{0,90}}?\b{NEED}\b|\b(?:that|who|which)\s+{NEED}\b"
     rf"|\b{WHO}\b[^.\n]{{0,60}}?\b(?:relocating|consolidating\b[^.\n]{{0,90}}?\binto)\b|^\W*(?:client|prospect)\s*:"
     # "Acorn Foods wants 180,000 SF"
@@ -52,6 +53,7 @@ SELLING = re.compile(
     rf"|\b(?:{NEED}|after|in search of|find\w*|attract\w*)\s+(?:(?:an?|new|another|one|more|first|our|the|right|qualified|good|credit|quality|single|long[- ]term|strong)\s+){{0,3}}{TAKER}\b"
     rf"|\b{TAKER}\s+(?:wanted|needed|sought)\b(?!\s+(?:\d|an?\b|the\b|to\b|about|around))"
     rf"|\b(?:tenants|users|occupiers|companies|anyone|anybody|someone)\s+(?:(?:who|that|which)\s+)?{NEED}\b"
+    r"|\bon average\b"
     rf"|\bany(?:one|body|\s+(?:tenants?|clients?|users?|buyers?|companies|groups?))\b[^.?\n]{{0,60}}?\b(?:{NEED}|in the market)\b"
     rf"|\b{NEED}\s+(?:the\s+|a\s+|their\s+)?(?:landlord|owner|seller)\s+to\b|\b{NEED}\s+(?:an?\s+)?[\d.]+\s*(?:%|years?\b|yrs?\b)"
     rf"|\b{NEED}\b[^.?!\n]{{0,60}}\?\s*(?:we(?:['’]ve| have| got)|check|look no|this|here|\d+|our|call|then|consider)\b"
@@ -94,6 +96,11 @@ HEADER = re.compile(
     r"|^[ \t>]*date[ \t]*:[^\n]*(?:\d:\d\d|\b(?:mon|tue|wed|thu|fri|sat|sun))[^\n]*$"
 )
 
+# The lines at the top of a forwarded message. The day it was sent isn't the day they move
+HEADERS = re.compile(
+    r"(?im)(?:^[ \t>]*(?:from|sent|to|cc|bcc|reply-to|subject|date)[ \t]*:[^\n]*(?:\n|\Z)){2,}",
+)
+
 # What they have today, or may want some day, isn't what they need, unless they say so in between
 MEANT = r"(?:look|seek|search|need|want|requir|in the market|consider|prefer|target|find)"
 HAVE = (
@@ -101,12 +108,14 @@ HAVE = (
     rf"(?!\s+(?:an?|another|one|some|two)\s+(?:[\w-]+\s+){{0,3}}{THEM}\b)"
 )
 TODAY = re.compile(
-    r"\b(?:current(?:ly)?|existing(?! (?:heavy )?power)|today|(?:had|has|have|got) only|only (?:had|has|have|got)|now (?:in|at|occup\w+)|occup(?:y|ies|ying)|outgr[eo]w\w*|moving (?:out of|from)|coming from|leaving|closing"
+    r"\b(?:current(?:ly)?|existing(?! (?:heavy )?power)|(?<!sf )(?<!amps )(?<!mw )(?<!feet )today|(?:had|has|have|got) only|only (?:had|has|have|got)|now (?:in|at|occup\w+)|occup(?:y|ies|ying)|outgr[eo]w\w*|moving (?:out of|from)|coming from|leaving|closing|bust\w* out of|subleas(?:e|es|ing)|draws?|drawing"
     r"|(?:expir|renew)\w+|expan(?:d|sion)\w*|grow(?:th)? (?:to|into)|option(?! to (?:buy|purchase|own))|phase (?:2|ii|two)|future|later|eventually"
-    rf"|{HAVE})\b(?:(?!\b{MEANT})[^.;\n]){{0,40}}\Z"
+    rf"|{HAVE})\b(?:(?!\b{MEANT}|, so\b)[^.;\n]){{0,40}}\Z|\blease (?:in|at) [^().\n]{{3,30}}\([^()\n]*\Z"
     r"|\bnot?(?! (?:less|smaller|lower|under|fewer))\b[^.,;\n]{0,25}\Z",
     re.I,
 )
+# "We use 1,200 amps now", "the 35,000 SF lease"
+RIGHT_NOW = re.compile(r"[ \t]*(?:(?:right )?now|today|currently|at the moment|at present|lease)\b(?! or\b)", re.I)
 # Square feet behind these are a part of the building, or on top of it
 PART_OF_IT = re.compile(
     r"\b(?:mezz\w*|offices?(?!\s*[/&])(?: of)?|includ(?:es|ing)|yard|no more than|up to an additional|another)\b(?:(?!\b(?:look|seek|search|need|want|requir))[^.;\n]){0,40}\Z",
@@ -114,7 +123,7 @@ PART_OF_IT = re.compile(
 )
 # "looking for an existing 100,000 SF" and "needs another 100,000 SF" are what they need all the same
 STRAIGHT = re.compile(
-    rf"\b{NEED}\s*(?:(?:an?|another|existing|some|about|around|approximately|roughly|to|expand|grow|move|into|lease|rent|buy|find|get|take|at least|up to)\s+){{0,5}}\Z",
+    rf"\b(?:{NEED}|in the market for)\s*(?:(?:an?|another|existing|some|about|around|approximately|roughly|to|expand|grow|move|into|lease|rent|buy|find|get|take|at least|up to)\s+){{0,5}}(?:~?[\d,.]+\s*k?\s*(?:{FEET}|amps?|mw)?[\s,]*)?\Z",
     re.I,
 )
 NOT_ENOUGH = re.compile(
@@ -122,7 +131,7 @@ NOT_ENOUGH = re.compile(
     re.I,
 )
 SIDE_ROOM = re.compile(
-    r"\s*(?:of\s+)?(?:office(?!\s*[/&])|mezz\w*|yard|expansion|expandable|parking|outdoor|showroom|lab|clean ?room)\b",
+    r"[ \t]*(?:of\s+)?(?:office(?!\s*[/&])|mezz\w*|yard|expansion|expandable|parking|outdoor|showroom|lab|clean ?room)\b",
     re.I,
 )
 
@@ -148,6 +157,8 @@ POWER = re.compile(
     r"(?P<unit>amperes?|amps?|amsp|ampss|a|mw|mega\s?watts?|kw|kilo\s?watts?|kva|mva)\b(?!\s*-?h\b|\s*(?:needed|required|min\w*)?\s*[:=])"
     # "Amps: 3,000" in a form
     rf"|\bamp(?:s|eres?|erage)?\b[^\d\n:=]{{0,20}}[:=][ \t]*(?P<low2>{N})[ \t]*(?P<lk2>k)?(?:{TO}(?P<high2>{N})\s*(?P<hk2>k)?)?(?![\d,.]*\d|[ \t]*(?:v|volts?|sf|sq)\b)"
+    # "kVA: 3,000" and "Power (MW): 5"
+    rf"|\b(?P<unit4>mw|kw|kva|mva)\b\)?(?:[ \t]+(?:needed|required))?[ \t]*[:=][ \t]*(?P<low4>{N})(?![\d,.]*\d)"
     r"|(?<!\d )(?<!\dk )\bamps?\s+(?P<low3>[1-9],\d00|[1-9]\d00)\b(?!,\d|\s*(?:v|volts?|sf|sq|ft|feet)\b)",
     re.I,
 )
@@ -169,6 +180,9 @@ BARE = re.compile(
     r"\s*(?:,|at|@|/|-|\()?\s*(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600)(?:\s*y?\s*[/-]\s*(?:120|277))?(?=\s*(?:v|y|[/;)]|,(?!\d)|\.(?!\d)|3|ph|and\b|\n|\Z))",
     re.I,
 )
+VOLTAGE = re.compile(
+    r"(?im)^\W*volt(?:s|age)\s*:\s*(?:(?:120|277)\s*/\s*)?(208|240|480|600)\b"
+)  # on its own line of a form
 KV = re.compile(r"(?<![\d.,])(4\.16|12(?:\.47|\.5)?|13(?:\.2|\.8)?)\s*-?\s*kv\b", re.I)
 MANY = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "million": 1e6}
 
@@ -187,13 +201,16 @@ def size_in(text: str) -> tuple[int, int] | None:
             before = text[max(0, m.start() - 70) : m.start()]
             if not (its := _both(m, 5_000, 5_000_000)):
                 continue
+            end = m.start() + len(m[0].rstrip())  # an "Office" on the next line of a form is another answer
             if GOING.search(before):  # "going from 60,000 to 100,000"
                 its = its[1], its[1]
             elif (
                 _of_today(before)
+                or RIGHT_NOW.match(text, end)
+                and not STRAIGHT.search(before)
                 or PART_OF_IT.search(before)
                 and not STRAIGHT.search(before)
-                or SIDE_ROOM.match(text, m.end())
+                or SIDE_ROOM.match(text, end)
                 or re.search(r"\bper\s\Z", before)
             ):
                 continue
@@ -227,10 +244,12 @@ def powers_in(text: str) -> list[tuple[bool, int, Asked]]:
     for m in POWER.finditer(text):
         before, got = (
             text[max(0, m.start() - 70) : m.start()],
-            {k.rstrip("23"): v for k, v in m.groupdict().items() if v},
+            {k.rstrip("234"): v for k, v in m.groupdict().items() if v},
         )
         if (
             _of_today(before)
+            or RIGHT_NOW.match(text, m.end())
+            and not STRAIGHT.search(before)
             or NOT_ENOUGH.match(text, m.end())
             or not got.get("times")
             and (SIDE_LOAD.match(text, m.end()) or ONE_OF.search(before))
@@ -269,7 +288,7 @@ def volts_near(text: str, m: re.Match) -> float:
         return float(kv[1]) * 1000
     if v := near(VOLTS):
         return float(re.sub(r"[,.]", "", v[1]))
-    return USUAL
+    return float(v[1]) if (v := VOLTAGE.search(text)) else USUAL
 
 
 # ---------- by when ----------
@@ -294,6 +313,7 @@ PARTS |= {
     "late": 10,
     "end": 12,
     "year end": 12,
+    "ye": 12,
     "yearend": 12,
     "eoy": 12,
     "end of year": 12,
@@ -328,12 +348,13 @@ DAY = re.compile(
     rf"(?:{YEAR.format(1)}|(?P<year7>2[6-9]|3\d)\b(?![\d,.]*\d|\s*(?:sf|k|amps?|mw|docks?|doors?|acres?|feet|ft|%|['’])))"
     rf"|(?:(?P<h>[12])h|h(?P<h2>[12]))\s*(?:of\s+)?,?\s*(?:{YEAR.format(9)}|(?P<year18>2[6-9]|3\d)\b)|(?P<h3>first|second|1st|2nd)\s+half\s+(?:of\s+)?{YEAR.format(17)}|(?P<q2>[1-4])q\s*'?(?:20)?(?P<year2>\d\d)\b"
     rf"|(?P<month>{MONTH})(?:\s+\d{{1,2}}(?:st|nd|rd|th)?)?(?:{SPAN}(?P<until>{MONTH}))?(?:\s+\d{{1,2}}(?:st|nd|rd|th)?)?,?\s+(?:of\s+)?{YEAR.format(3)}"
-    rf"|(?P<q3>{'|'.join(QUARTER)}|[1-4](?:st|nd|rd|th))\s+quarter\s+(?:of\s+)?{YEAR.format(3).replace('3>', '10>')}"
+    rf"|(?P<q3>{'|'.join(QUARTER)}|[1-4](?:st|nd|rd|th))\s+(?:quarter|qtr\.?)\s+(?:of\s+)?{YEAR.format(3).replace('3>', '10>')}"
     r"|(?P<m4>1[0-2]|0?[1-9])/(?:\d{1,2}/)?20(?P<year4>\d\d)\b|(?P<m8>1[0-2]|0?[1-9])/(?:3[01]|[12]\d|0?[1-9])/(?P<year8>2[6-9]|3\d)\b"
     rf"|(?P<part>{PART})[\s-]*(?:of\s+)?(?:the\s+)?(?:year\s+)?(?:{YEAR.format(5)}|(?P<year11>2[6-9]|3\d)\b(?![\d,.]*\d|\s*(?:sf|k|amps?|mw|docks?|doors?|acres?|feet|ft|%|['’])))"
     rf"|(?P<holiday>{HOLIDAY})\s+(?:of\s+)?{YEAR.format(12)}|(?P<month5>{MONTH})\s?-\s?(?P<year13>2[6-9]|3\d)\b(?![\d,/-])"
     r"|(?<![\d/.-])(?P<m9>1[0-2]|0?[1-9])-(?:3[01]|[12]\d|0?[1-9])-(?:20)?(?P<year14>2[6-9]|3\d)\b(?!-)"
     r"|(?<![\d/.-])(?P<mm>1[0-2]|0?[1-9])/(?P<year15>2[6-9]|3\d)\b(?![\d/])"
+    r"|\b20(?P<year19>\d\d)[ -]q(?P<q4>[1-4])\b|(?<![\d-])20(?P<year20>\d\d)-(?P<m10>0[1-9]|1[0-2])(?:-[0-3]\d)?\b(?!-)"
     r"|(?:by|before|in|for|during|opening|delivery|occupancy|operational|online|timing|when)\s*:?\s+20(?P<year6>\d\d)\b"
     r"|(?<!/)20(?P<year16>\d\d)\s+(?=delivery|occupancy|start|move|opening))",
     re.I,
@@ -346,7 +367,7 @@ NAMED = (
 )
 NEXT = re.compile(
     r"(?:\b(?:in|by|before|no later than|occ(?:upancy)?|start(?:s|ing)?|mov(?:e|es|ing)(?:[- ]in)?|ready|open(?:s|ing)?|deliver\w*|live|commenc\w*|target\w*|timing|date|when)\b"
-    r"[\s:]*(?:(?:in|on|by|for|the|first|1st|beginning|start|end|middle|early|mid|late|of|around|about)\s+)*|\bnext\s+|[,;]\s*(?=\w+\W*(?:\n|\Z)))"
+    r"[\s:]*(?:(?:in|on|by|for|the|first|1st|beginning|start|end|middle|early|mid|late|of|around|about)\s+)*|\b(?:next|this coming|realistically)\s+|[.,;]\s*(?=\w+\W*(?:\n|\Z)))"
     rf"{NAMED}",
     re.I,
 )
@@ -362,9 +383,10 @@ AWAY = re.compile(
 AHEAD = WORDS | {"nine": 9, "twelve": 12, "eighteen": 18}
 # "by next summer", "early next year"
 COMING = re.compile(
-    r"\b(?:(?P<part>early|mid|late|end|middle|beginning|start)[\s-]+(?:of\s+)?)?next\s+(?P<of>year|spring|summer|fall|autumn|winter)\b",
+    r"\b(?:(?P<part>early|mid|late|end|middle|beginning|start)[\s-]+(?:of\s+)?)?(?:the\s+)?next\s+(?P<of>year|spring|summer|fall|autumn|winter)\b",
     re.I,
 )
+OF_NEXT = re.compile(rf"\b(?P<month>{MONTH})\s+(?:of\s+)?(?:the\s+)?next year\b", re.I)
 # Which date it is, by the words in front of it. The day they move in counts most, then the end of their lease
 MOVE_IN = r"\b(?:occ(?:up\w*)?|mov(?:e|es|ing)|running|operat\w+|open\w*|online|live|commenc\w*|energi\w+|in place|production|start\w*|possession)\b"
 WISHED = r"\b(?:by|need\w*|tim(?:ing|eline|eframe)|dates?|deliver\w*|target\w*|before|no later than|ready|power(?:ed)?|want\w*)\b"
@@ -430,6 +452,8 @@ def month_in(text: str, today: date | None = None) -> str | None:
         found.append((_rank(m[0]) or 0, m.start(), f"{today.year + later}-{month:02d}"))
     if found:
         return min(found)[2]
+    if (m := OF_NEXT.search(text)) and _rank(text[: m.start()]) is not None:
+        return f"{today.year + 1}-{_month(m['month']):02d}"
     if (m := COMING.search(text)) and _rank(text[: m.start()]) in (0, 1):
         month = PARTS[(m["part"] or "start" if m["of"].lower() == "year" else m["of"]).lower()]
         return f"{today.year + (m['of'].lower() == 'year' or month - today.month < 4)}-{month:02d}"
@@ -464,25 +488,28 @@ def _rank(before: str) -> int | None:
 
 # What each is called in a client's own words. The first of these that fits a whole sentence wins over a plain warehouse
 WORK = {
-    "coldstore": r"(?<!evaporative )(?<!swamp )(?<!water )\bcoolers?\b|cold[ -]?(?:storage|chain|store)|freezers?|refrigerat\w+|temperature[ -]controlled|cooler space|frozen(?! dessert)",
+    "coldstore": r"(?<!evaporative )(?<!swamp )(?<!water )\bcoolers?\b|cold[ -]?(?:storage|chain|store)|freezers?|refrigerat\w+|temperature[ -]controlled|cooler space|frozen(?! dessert)|(?<=, )cold(?=,)",
     "cells": r"batter(?:y|ies)(?! (?:charg|room|powered|operated|back))|\bcells\b|\bcell (?:manufactur|produc|assembl|plant|factory|maker)\w*|gigafactory|cathodes?|anodes?|energy storage (?:systems? )?(?:manufactur|assembl|production)\w*",
-    "chips": r"semi-?conductors?|(?<!potato )(?<!tortilla )(?<!corn )(?<!kettle )(?<!wood )(?:computer |micro)?chips?\b|wafers?|\bfab\b(?! shop)|chip packaging",
-    "food": r"\bfoods?\b|beverages?|baker(?:y|ies)|bottl(?:ing|er)|snacks?|meat|dairy|brewery|commissary|co-?pack\w*|kitchens?|coffee|sausages?|pizzas?|seafood|\busda\b|cand(?:y|ies)\b|confection\w*|ice cream|frozen desserts?|(?:potato|tortilla|corn|kettle) chips?",
-    "vehicles": r"automotive|(?<!guided )vehicles?|\bevs?\b(?! batter)|trucks? (?:assembl|manufactur|upfit|parts)\w*|parts for (?:trucks|cars|vans)|\bvans\b|auto parts|car parts|auto suppliers?|tier (?:1|2|one|two) supplier|trailers? manufactur\w*",
-    "electronics": r"electronics?|circuit boards?|\bpcbs?\b|\bsmt\b|servers? (?:racks?|assembl\w+|integration|manufactur\w+|makers?|company)|contract manufactur\w+|sensors?|wire harness\w*|wiring harness\w*",
-    "robotics": r"(?:robot(?:s|ics?)?|humanoids?|drones?|machines?|machinery|equipment)[ -]+(?:\w+[ -]+)?(?:manufactur\w*|makers?|builders?|company|startup|firm|production|assembl\w*|plant|factory)"
-    r"|(?:build|mak|manufactur|assembl|produc)\w*\s+(?:of\s+)?(?:\w+\s+)?(?:robot(?:ic arm)?s?|robotics|humanoids?|drones?|machines|machinery|equipment)\b|(?-i:[A-Z]\w+ Robotics)\b",
+    "chips": r"semi-?conductors?|(?<!potato )(?<!tortilla )(?<!corn )(?<!kettle )(?<!wood )(?:computer |micro)?chips?\b|wafers?|(?<!metal )(?<!steel )\bfab\b(?! shop)|chip packaging",
+    "food": r"\bfoods?\b|beverages?|baker(?:y|ies)|bottl(?:ing|er)|snacks?|meat|dairy|brewery|commissary|co-?pack\w*|kitchens?|coffee|sausages?|pizzas?|pasta|bread|cheese|poultry|seafood|\busda\b|cand(?:y|ies)\b|confection\w*|ice cream|frozen desserts?|(?:potato|tortilla|corn|kettle) chips?",
+    "vehicles": r"automotive|(?<!guided )vehicles?|\bevs?\b(?! batter)|trucks? (?:assembl|manufactur|upfit|parts)\w*|parts for (?:trucks|cars|vans)|\bvans\b|automobiles?|\bfor cars\b|auto parts|car parts|auto suppliers?|tier (?:1|2|one|two) supplier|trailers? manufactur\w*",
+    "electronics": r"electronics?|circuit boards?|surface[ -]mount|\bpcbs?\b|\bsmt\b|servers? (?:racks?|assembl\w+|integration|manufactur\w+|makers?|company)|contract manufactur\w+|sensors?|wire harness\w*|wiring harness\w*",
+    "robotics": r"(?:robot(?:s|ics?)?|humanoids?|drones?|machines?|machinery|equipment)[ -]+(?:\w+[ -]+)?(?:manufactur\w*|makers?|builders?|company|co\b|startup|firm|production|assembl\w*|plant|factory)"
+    r"|(?:build|mak|manufactur|assembl|produc)\w*\s+(?:of\s+)?(?:\w+\s+)?(?:robot(?:ic arm)?s?|robotics|humanoids?|drones?|machines|machinery|equipment)\b|(?-i:[A-Z]\w+ Robotics)\b|humanoid robots?",
     "metal": r"\bmetals?\b|machin(?:e shop|ing)|\bcnc\b|stamping|\bsteel\b|alumin(?:um|ium)|fabricat(?:ion|or|ors|ing)|weld\w+|foundry|extrusions?",
-    "fulfillment": r"multi-?(?:level|stor(?:y|ey))|mezzanines?|\bas/?rs\b|autostore|several levels|amazon[ -]style",
+    "fulfillment": r"multi[- ]?(?:level|stor(?:y|ey))|mezzanines?|\bas/?rs\b|\ba[. ]s[. ]r[. ]s\b|storage (?:and|&) retrieval|autostore|several levels|amazon[ -]style",
 }
 STORAGE = re.compile(
     r"w(?:h)?are?hous\w*|distribution|fulfil\w*|e-?comm?(?:erce)?\b|\b3pl\b|logistics|\bamrs?\b|robot(?:ic)?s? pick\w*|parcel|sortation|goods[ -]to[ -]persons?"
     r"|\bpick(?:s|ing)?(?:,| and|/| &) ?pack|\b(?:pick|move|sort|carry|fetch)\w* (?:\w+ ){0,2}with (?:\w+ ){0,2}robots|(?:autonomous|mobile|picking|warehouse|storage) (?:mobile )?robots|locus|symbotic"
-    r"|guided vehicles?|\bagvs?\b|robotics? (?:for|to) (?:\w+ )?(?:pick|mov|sort|stor|pack|fulfil)\w*|automate?d storage|\bautomate?d dcs?\b|\bdcs?\b(?!\s*(?:power|volts?|fast|area|metro))",
+    r"|guided vehicles?|\bagvs?\b|robotics? (?:for|to) (?:\w+ )?(?:pick|mov|sort|stor|pack|fulfil)\w*|automate?d (?:storage|warehouse)|\bautomate?d dcs?\b|(?:autonomous|robot(?:ic)?) (?:forklifts?|storage)|\bsorters?\b|conveyors?|(?:cube|bin) storage|\bdcs?\b(?!\s*(?:power|volts?|fast|area|metro))",
     re.I,
 )
 WORK = {kind: re.compile(words, re.I) for kind, words in WORK.items()}
 MAKES = re.compile(r"\b(?:mak(?:e|es|ing|er)|manufactur\w*|process\w*|produc\w*|plant|bak(?:e|es|ing))\b", re.I)
+COLD_BUILDING = re.compile(
+    r"\b(?:cold storage|freezer|refrigerated|frozen) (?:warehouse|building|facility|space|dc)\b", re.I
+)
 NOT_WORK = re.compile(
     r"\b(?:(?:near|close to|previous\w*|former\w*|ex|charg\w*|swap\w*)\b[ -]+(?:\w+[ -]+)?|(?:no|not)\b[ -]+(?:\w+[ -]+){0,2})\Z",
     re.I,
@@ -521,6 +548,8 @@ def kind_in(text: str) -> str | None:
         if its:
             found.append((-len(its), its[0].start(), kind))
     kinds = {f[2] for f in found}
+    if {"food", "coldstore"} <= kinds and COLD_BUILDING.search(text):
+        return "coldstore"
     if {"food", "coldstore"} <= kinds and MAKES.search(text):  # a plant with a freezer in it
         return "food"
     if len(kinds) > 1:  # welding is how they make something, and what they make says more
@@ -533,7 +562,7 @@ def kind_in(text: str) -> str | None:
 # ---------- where ----------
 
 CUE = re.compile(
-    r"(?:\b(?:in|near|around|outside(?: of)?|close to|surrounding|minutes (?:of|from)|miles (?:of|from)|(?:north|south|east|west) of|serving|toward|across|throughout)"
+    r"(?:\b(?:in|near|nr\.?|around|outside(?: of)?|close to|surrounding|minutes (?:of|from)|miles (?:of|from)|(?:north|south|east|west) of|serving|toward|across|throughout)"
     r"|\b(?:locations?|markets?|submarkets?|regions?|areas?|target|geograph\w+|city|cities|states?|where|preferred|ideally|looking at|consider\w*)\b\s*[:=–-]?"
     rf"|\d\s*k?\s*{FEET}"
     r"|\b(?:relocat|mov|expand)\w*\b[^.;\n]{0,40}\bto\b"
@@ -544,7 +573,7 @@ CUE = re.compile(
 # Where they are from isn't where they are going, and neither is what they are closing or have ruled out
 HOME = re.compile(
     r"\b(?:based|headquarter\w*|hq\w*|home|(?<!of )offices?|located|from|out of|founded|existing\W+\w+|current\w*(?:\W+\w+){0,3}|leaving"
-    r"|ship\w* (?:to|from)|customers)"
+    r"|ship\w* (?:to|from)|customers|(?:looked|been) at|toured|visited|conference|trade show)"
     r"(?:['’]?d)?\s*(?:in|at|near|is|to)?\s*:?\s*(?:the\s+)?\Z",
     re.I,
 )
@@ -559,9 +588,9 @@ LONGER = re.compile(
 SIDES = re.compile(r"(?:upstate|central|(?:north|south)?(?:east|west)?(?:ern)?) (.+)")
 # "Currently in 40,000 SF in San Jose", "closing its plant in Dallas", "our lease in Newark"
 THERE_NOW = re.compile(
-    r"\b(?:current(?:ly)?|existing|now (?:in|at|occup\w+)|lease (?:expires|is up)|outgr[eo]w\w*|clos(?:es?|ing)|shutting|leaving)\b"
+    r"\b(?:current(?:ly)?|existing|now (?:in|at|occup\w+)|lease (?:expires|is up)|outgr[eo]w\w*|bust\w* out of|subleas(?:e|es|ing)|clos(?:es?|ing)|shutting|leaving)\b"
     rf"(?:(?!\b(?:to|{MEANT}\w*)\b)[^.;\n])*\Z"
-    r"|\b(?:our|their|its|his|her)\s+(?:[\w-]+\s+){0,3}?(?:lease|shop|plant|building|facility|warehouse|factory|headquarters|hq|site)\s+(?:is\s+)?(?:in|at|near)"
+    r"|\bSF lease (?:in|at)\s+\Z|\b(?:our|their|its|his|her)\s+(?:[\w-]+\s+){0,3}?(?:lease|shop|plant|building|facility|warehouse|factory|headquarters|hq|site)\s+(?:is\s+)?(?:in|at|near)"
     r"\s+(?:the\s+)?\Z",
     re.I,
 )
@@ -629,11 +658,22 @@ WORDY |= {
     "center",
     "valley",
 }
-IN = re.compile(r"\b(?:in|near|around)\s+\Z", re.I)
+IN = re.compile(r"\b(?:(?:in|near|around)\s+|(?:where|locations?|markets?|areas?|cit(?:y|ies)|states?)\s*:\s*)\Z", re.I)
 SAID_ALONE = re.compile(r"\s*(?:[.,;:?!)\n]|\Z|(?:with|for|by|at|and|or|w)\b)", re.I)
+# "Chicago - I-55 corridor (Bolingbrook, Romeoville" and "Hialeah or Medley": a small town beside the last place
+BESIDE = re.compile(
+    r"(?:[\s,;/&():–—-]|\b(?:or|and|metro|area|county|market|region|corridor|submarkets?|prefer\w*|ideally|especially|specifically|like|such as|in|the|around"
+    r"|near|maybe|either|side|I-?\d+)\b)*",
+    re.I,
+)
+IN_BRACKETS = re.compile(r"\([^()\n]{0,60}\Z")
+PICKED = re.compile(
+    r"\b(?:specifically|especially|ideally|prefer\w*|particularly)\W+(?:in |near |around )?(?:the )?\Z", re.I
+)
 BIG = 100_000  # people: a town this big is meant as a place wherever it stands
+NAME = r"[A-Z][a-z]+(?: [A-Z][a-z]+)?"
 WORD = re.compile(r"[A-Za-z]+(?:[.'’][A-Za-z]+)*")
-EXTRA = ("next", "stated", "early", "address")  # what is only known while reading
+EXTRA = ("next", "stated", "early", "address", "picked")  # what is only known while reading
 BY_SIDE = {plain(r): r for r in REGIONS}
 LINE = re.compile(r"(?:\A|\n)[^\w\n]*\Z")
 
@@ -652,6 +692,8 @@ def places_in(text: str, places: Places, wanted: int = 0) -> list[dict]:
         joined = bool(last and BETWEEN.fullmatch(text[last:start]))
         cue = joined or bool(CUE.search(before))
         got = _place(text, words, i, cue, lower, places, states, codes, joined or bool(IN.search(before)))
+        if not lower and (out or there) and last and (BESIDE.fullmatch(text[last:start]) or IN_BRACKETS.search(before)):
+            got = _beside(text, words, i, (out or there)[-1], got, places) or got
         if not got:
             # "Shakopee or Rogers, MN": the first of the two is known by the second
             if not cue and not lower and (got := _place(text, words, i, True, lower, places, states, codes)):
@@ -667,6 +709,8 @@ def places_in(text: str, places: Places, wanted: int = 0) -> list[dict]:
             since = re.split(r"[.!?]\s|\n", text[:start])[-1]
             its = there if THERE.search(since) or OF_THERE.match(text, end) else out
             there_now = HOME.search(text[max(0, start - 70) : start]) or THERE_NOW.search(since)
+            if there_now and there_now.re is THERE_NOW and STRAIGHT.search(since[: there_now.start()]):
+                there_now = None  # "need 100,000 SF now in Reno"
             # The "West Valley" in "Phoenix (West Valley)" is a part of Phoenix
             inside = last and re.fullmatch(r"\s*\(?\s*(?:the\s+)?", text[last:start])
             if inside and places.market(text[start:end]):
@@ -681,15 +725,73 @@ def places_in(text: str, places: Places, wanted: int = 0) -> list[dict]:
                 its, gone, gone_for_good = now, end, False
             stated = "," in text[start:end] or n > 1 and place["label"][-2:] in text[start:end]
             last = end if its is not now else last
+            if stated and place["kind"] == "town" and its is out:  # "Cranbury, Monroe or South Brunswick, NJ"
+                _same_state(text[:start], place["label"][-2:], out, places)
             if place["label"] not in {p["label"] for p in its}:
-                its.append({**place, "next": joined, "stated": stated, "early": start < wanted, "address": address})
+                its.append(
+                    {
+                        **place,
+                        "next": joined,
+                        "stated": stated,
+                        "early": start < wanted,
+                        "address": address,
+                        "picked": bool(PICKED.search(before)),
+                    }
+                )
             elif start >= wanted:  # a subject line named it first
                 next(p for p in its if p["label"] == place["label"])["early"] = False
         i, maybe = i + n, None
     found = out or there or (now if STAY.search(text) else [])
     if not found:  # all they said is where they are now
         return [{k: v for k, v in p.items() if k not in EXTRA} | {"now": True} for p in now if not p["address"]]
-    return _together(sorted(_neighbors(found, places), key=lambda p: p["early"]), places)
+    found = sorted(_neighbors(found, places), key=lambda p: p["early"])
+    # In "Texas, and specifically Fort Worth" the town says more than its state
+    if found[0]["kind"] in ("state", "region") and any(
+        p["picked"] and p["label"][-2:] in found[0]["states"] for p in found[1:]
+    ):
+        found.append(found.pop(0))
+    return _together(found, places)
+
+
+ROW = re.compile(r"((?:[A-Z][a-z]+(?: [A-Z][a-z]+)?, ){1,4}[A-Z][a-z]+(?: [A-Z][a-z]+)?),? (?:or|and|&) \Z")
+
+
+def _same_state(before: str, state: str, out: list[dict], places: Places) -> None:
+    """The towns in a row in front of the one that has the state are in that state too."""
+    if not (row := ROW.search(before)):
+        return
+    names = [plain(name) for name in row[1].split(", ")]
+    its = [next(iter(places.named(n, state) or places.named(f"{n} township", state)), None) for n in names]
+    if all(its):
+        same = lambda p: p["kind"] == "town" and plain(p["label"][:-4]).removesuffix(" township") in names
+        out[:] = [p for p in out if not same(p)]
+        flags = {"next": False, "stated": True, "early": False, "address": False, "picked": False}
+        out += [places._town(t, t[6]) | flags for t in its]
+
+
+def _beside(text, words, i, there: dict, got, places: Places) -> tuple[dict, int] | None:
+    """The town next to the last place they named, when no other one is as likely: Concord, NC after "Charlotte metro,
+    prefer", and Medley after "Hialeah or"."""
+    for n in range(min(3, len(words) - i), 0, -1):
+        run = words[i : i + n]
+        said, end = text[run[0].start() : run[-1].end()], run[-1].end()
+        name = plain(said)
+        if got and n < got[1] or len(name) < 4 or name in WORDY | COMMON or re.search(r"[^\w\s.'’-]", said):
+            continue
+        if not all(w[0][0].isupper() for w in run) or re.match(r",? [A-Z]{2}\b", text[end:]) or LONGER.match(text, end):
+            continue
+        if not (town := places.beside(name, there)):
+            continue
+        if not got or got[0]["kind"] == "town" and _likelier(town, got[0], places):
+            return places._town(town, town[6]), n
+    return None
+
+
+def _likelier(town: tuple, other: dict, places: Places) -> bool:
+    """Whether the town close by is meant and not the bigger one of that name far away. Nobody means Cleveland, TX by
+    "Houston or Cleveland"."""
+    its = places.named(plain(other["label"][:-4]), other["label"][-2:])
+    return town[2] != other["label"][-2:] and (town[5] >= BIG or bool(its) and its[0][5] < 1.5 * BIG)
 
 
 def _place(text, words, i, cue, lower, places, states, codes, sure=False) -> tuple[dict, int] | None:
@@ -709,6 +811,8 @@ def _place(text, words, i, cue, lower, places, states, codes, sure=False) -> tup
             continue
         name = plain(re.sub(r"[/-]", " ", said))
         capital = said[0].isupper()
+        if name in states and capital and _row_of_states(text[end:], states):
+            return places._area("state", states[name]["name"], "State", [states[name]]), n
         behind = re.match(r",?\s+([A-Z]{2})\b", text[end:])  # West Valley, UT isn't the one of Phoenix
         if (market := places.market(name)) and not (
             behind and behind[1] in codes and behind[1] != market["label"][-2:]
@@ -759,7 +863,7 @@ def _place(text, words, i, cue, lower, places, states, codes, sure=False) -> tup
                 return places._area(
                     "region", region, f"{len(ids)} states", [s for s in places.states if s["id"] in ids]
                 ), n
-        if name.endswith(" county") and (cue or capital and LINE.search(text, 0, first.start())):
+        if name.endswith(" county") and (cue or capital and said[-6] == "C"):
             if c := _county(places, name):
                 return c, n
         if name in WORDY and not (sure and capital and SAID_ALONE.match(text, end)):
@@ -767,6 +871,8 @@ def _place(text, words, i, cue, lower, places, states, codes, sure=False) -> tup
         if len(name) < 4 or not (capital or cue and lower) or LONGER.match(text, end):
             continue
         found = places.named(name, whole=n == 1 or " " in name)
+        if not found and cue and capital and (busy := places.full_of_docks(name)):
+            return places._town(busy[0], busy[0][6]), n
         if (
             found
             and (found[0][5] >= BIG or cue and found[0][5] >= KNOWN_TOWN)
@@ -774,6 +880,12 @@ def _place(text, words, i, cue, lower, places, states, codes, sure=False) -> tup
         ):
             return places._town(found[0], f"{found[0][5]:,} people"), n
     return _misspelled(text, words, i, places, states, codes) if cue and len(first[0]) > 5 else None
+
+
+def _row_of_states(behind: str, states: dict) -> bool:
+    """Whether two more states follow: "Michigan, Indiana or Ohio". Michigan City is in Indiana, and Delaware in Ohio."""
+    m = re.match(rf"\s*,\s*({NAME})\s*(?:,\s*(?:or|and)?|/|\bor\b|\band\b)\s*({NAME})", behind)
+    return bool(m) and all(plain(m[k]) in states or plain(m[k].split()[0]) in states for k in (1, 2))
 
 
 def _misspelled(text, words, i, places, states, codes) -> tuple[dict, int] | None:
@@ -798,7 +910,9 @@ def _los_angeles(text, words, i, cue, lower, places) -> tuple[dict, int] | None:
     if then == "county" and (c := _county(places, "los angeles county", "CA")):
         return c, 2
     alone = not then or then in ("area", "or", "and", "with", "metro", "basin") or text[words[i].end()] in ",.;/\n"
-    if lower and not (cue and alone) or re.search(r"[A-Za-z],\s*\Z", text[: words[i].start()]) and not cue:
+    town = re.search(r"([A-Za-z.]+(?: [A-Za-z.]+)?),\s*\Z", text[: words[i].start()])
+    of_louisiana = town and any(places.named(plain(t), "LA") for t in (town[1], town[1].split()[-1]))
+    if lower and not (cue and alone) or of_louisiana and not cue:
         return None
     town = places.named("los angeles", "CA")[0]
     return places._town(town, f"{town[5]:,} people"), 1
@@ -849,16 +963,22 @@ def _together(found: list[dict], places: Places) -> list[dict]:
 
 def read(text: str, places: Places, today: date | None = None) -> dict | None:
     """What a client needs, or nothing when the text isn't about that: a listing, or a building with its address."""
-    parts = [_plainer(HELLO.sub(" ", HEADER.sub("", p))) for p in messages(_tight(text))]
+    parts = [_plainer(HELLO.sub(" ", HEADER.sub("", _sent(p)))) for p in messages(_tight(text))]
     for signed in (SIGNED, OFFICE):
         parts = [p[: s.start()] if (s := signed.search(p)) and s.start() > 40 else p for p in parts]
     if any(_a_building(said, WANTED.search(said)) for said in parts):
         return None
-    for said in map(_unasked, parts):
-        wanted = WANTED.search(said)
-        if not wanted and not _a_form(said) and not _short(said, places) or SELLING.search(said) or _about_one(said):
+    newer = {}  # what a reply on top sets right: "make it 2,000 amps, not 1,600"
+    for said in _whole(list(map(_unasked, parts))):
+        wanted, note = WANTED.search(said), None
+        if not wanted and not _a_form(said) and not _short(said, places):
+            note = _a_note(said, places)
+            if note is None:
+                newer = _corrected(said) | newer
+                continue
+        if SELLING.search(said) or _about_one(said):
             continue
-        end = wanted.end() if wanted else 0
+        end = wanted.end() if wanted else note or 0
         offered = lambda s: OFFERED.findall(ASKED_FOR.sub(" ", EITHER.sub(" ", s)))
         if wanted and offered(said[: wanted.start()]) or len(offered(said)) > 1:
             continue
@@ -882,6 +1002,7 @@ def read(text: str, places: Places, today: date | None = None) -> dict | None:
             or (power or where and kind)
             and SPACE.search(said)
         ):
+            size, power = newer.get("size", size), newer.get("power", power)
             return {
                 "kind": kind,
                 "sqft": size and size[0],
@@ -893,7 +1014,30 @@ def read(text: str, places: Places, today: date | None = None) -> dict | None:
                 "land": bool(land),
                 "abroad": not where and any(abroad(m[1]) for m in ELSEWHERE.finditer(said)),
             }
+        newer = _corrected(said) | newer
     return None
+
+
+SET_RIGHT = re.compile(
+    r"\b(?:make (?:it|that)|not \d|instead|chang\w+|correct(?:ion|ed)?|(?:now|actually) (?:they |we |he |she )?(?:want|need|say)s?|now (?:it['’]s|at))\b",
+    re.I,
+)
+
+
+def _corrected(said: str) -> dict:
+    """The size and the power in a short reply that sets the older message below it right."""
+    if not SET_RIGHT.search(said):
+        return {}
+    size, powers = size_in(said), powers_in(said)
+    return ({"size": size} if size else {}) | ({"power": min(powers)[2]} if powers else {})
+
+
+def _whole(parts: list[str]):
+    """The messages of a chain, the newest first, and then a short one as a whole: "85k. Little Rock" can stand over the
+    question it answers, and the rest under it."""
+    yield from parts
+    if len(parts) > 1 and sum(map(len, parts)) < 600:
+        yield "\n".join(parts)
 
 
 # "Looking for a cold storage building in Allentown" needs no number to be one
@@ -939,8 +1083,37 @@ def _tight(text: str) -> str:
     return re.sub(r"(?:[^\S\n]?\n){3,}", "\n\n", text)
 
 
+def _sent(said: str) -> str:
+    """Without the date in the lines about who sent it to whom."""
+    of_mail = lambda m: re.search(r"(?im)^[ \t>]*(?:from|sent|to)[ \t]*:", m[0])
+    return HEADERS.sub(lambda m: re.sub(r"(?im)^[ \t>]*date[ \t]*:[^\n]*", "", m[0]) if of_mail(m) else m[0], said)
+
+
+METRIC = re.compile(
+    rf"(?<![\d.,])(?<!\d )(?P<low>\d{{1,3}}(?:[., ]\d{{3}}){{1,2}}|\d{{3,6}})(?:{TO}(?P<high>\d{{1,3}}(?:[., ]\d{{3}}){{1,2}}|\d{{3,6}}))?\s*(?:{METERS}|qm\b)(?!\w)"
+    rf"(?!\s*[(/=,]?\s*(?:approx\w*\.?|about|or|~)?\s*[\d,]{{5,}}\s*{FEET})",  # unless they say it in feet too
+    re.I,
+)
+
+
+SIDE_OF = {"N": "Northern ", "S": "Southern ", "C": "Central "}
+
+
+def _in_feet(m: re.Match) -> str:
+    """ "8.000 m2", with a dot for the thousands as in Europe, is 86,111 SF."""
+    ends = [round(int(re.sub(r"\D", "", n)) * SQFT_IN_SQM) for n in (m["low"], m["high"]) if n]
+    return " to ".join(f"{n:,}" for n in ends) + " SF"
+
+
 def _plainer(said: str) -> str:
-    """Questions with their answers on the next line, and the least and the most on two lines, as one line each."""
+    """Numbers in digits and square feet, the numbers and dashes of a list off its lines, and questions with their answers
+    on the next line, or the least and the most on two lines, as one line each."""
+    said = METRIC.sub(_in_feet, spoken.digits(said))
+    said = re.sub(r"(?m)(^|[\t|;])( ?\d{2,3},\d{3})(?= ?(?:[\t|;]|$))", r"\1\2 SF", said)  # a size alone in its cell
+    said = re.sub(r"(?i)\b(\d)\.(\d{3})(?=\s*(?:kva|kw|a|amps?)\b)", r"\1,\2", said)
+    said = re.sub(r"\b([NSC])\.? ?(?=(?:NJ|PA|FL|TX|CA|IN|OH|VA|IL)\b)", lambda m: SIDE_OF[m[1]], said)
+    said = re.sub(r"(?m)^([ \t>]*)\(?\d{1,2}[).][ \t]+(?=\S)", r"\1", said)  # "5) 4,000 amps"
+    said = re.sub(r"(?m)^([ \t>]*)[-–—*•]+[ \t]*(?=\d)", r"\1", said)  # "-1,600A"
     if re.search(r"(?im)^\W*q(?:uestion)?\s*\d*\s*[:.)]", said):
         said = re.sub(r"\?[ \t]*\n+[ \t]*(?:a(?:nswer)?\s*\d*\s*[:.)])?[ \t]*", ": ", said, flags=re.I)
     said = re.sub(r"(?m)^[ \t]*>[^\n]*\?[ \t]*$", "", said)  # the question somebody answers
@@ -1029,6 +1202,43 @@ def _short(said: str, places: Places) -> bool:
         return False
     name, state = places.split_state(f" {plain(town)}")
     return bool(state and not name or places.market(town) or places.named(name.strip(), state or ""))
+
+
+# What nobody writes in a note on a client: it's about a building, a deal that is done, or the news
+NO_NOTE = re.compile(
+    r"\b(?:availab\w+|vacan\w+|sub-?leas\w+|list(?:ed|ings?)|leas(?:ed|ing)|signed|sold|closed|built|deliver(?:ed|s)?|renew\w*|divisible|asking|landlords?|sellers?|premises|suite|unit|vacate|flyer"
+    r"|brochure|property|portfolio|zoned|developers?|absorption|average|comps|market report|billion|announced?|utility|roof|panels?|loi|invoice|attached|permits?|tours?|tenants|users|rent)\b"
+    r"|\bfor (?:sub-?)?(?:lease|sale)\b|\bnow (?:pre-?)?leasing\b|\bowners?\b(?!\s*:|[- /](?:user|occup))|\A\W*owner\b|\b(?:the|this|that|your|our|my|its) (?:[\w,]+ ){0,3}(?:building|space|site|warehouse|facility|plant)\b|\bwe (?:have|own)\b[^.\n]{0,30}\b(?:building|space|warehouse)s?\b"
+    r"|\b(?:building|space|site|warehouse|facility|it) (?:has|had|is|was)\b|\b(?:ideal|perfect|great|suitable) for\b|\b(?:who|what|how|why|where|can|does|did|is|are|do)\b[^.\n]*\?"
+    r"|(?m:^\d{1,6} [A-Z][a-z]+)|(?-i:\b(?:Cent(?:er|re)|Park|Plaza|Campus|Building [A-Z\d]+|Phase [A-Z\d]+)\b)",
+    re.I,
+)
+# What a building has no use for: who it's about, and what they would put in
+ABOUT_WHOM = re.compile(
+    r"\b(?:clients?|tenant|prospect|lead|buyer|user|rep|co\.?|company|3pl|robot\w*|humanoids?|amrs?|agvs?|a\W?s\W?r\W?s|automat\w+|goods[ -]to[ -]person|they(?! will)|want|move|start|sop)\b",
+    re.I,
+)
+
+
+OR = re.compile(r"\b(?:or|and)\b|[/&(|]", re.I)
+
+
+def _a_note(said: str, places: Places) -> int | None:
+    """Where a note on a client starts, when it never says that they need it: "Tenant rep: 120k SF Tampa, 2,000 amps, Q1
+    2028", or a row of a table. A size, amps and a town alone could be those of a building, so it takes one more thing."""
+    starts = [0, *(m.end() for m in re.finditer(r"\n\s*\n", said))] if len(said) > 600 else [0]
+    for start, stop in zip(starts, [*starts[1:], len(said)]):
+        note = said[start:stop].strip()
+        if len(note) > 600 or NO_NOTE.search(note) or OFFERED.search(note) or _streets(note):
+            continue
+        size, power = size_in(note), powers_in(note)
+        if not (size or power) or len({p[2].full for p in power}) > 2 or len(SIZE.findall(note)) > 2:
+            continue
+        month, where = month_in(note), places_in(note, places)
+        more = (month, ABOUT_WHOM.search(note), size and size[0] < size[1], len(where) > 1 and OR.search(note))
+        if where and any(more) and sum(map(bool, (size, power, month, kind_for(note)))) > 1:
+            return start
+    return None
 
 
 def _another(powers: list, end: int, size: bool, where: list) -> bool:

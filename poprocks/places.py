@@ -19,6 +19,7 @@ from poprocks.buildings import SHORT, SIDES, STREETS, SUITE, Buildings
 SAME = {"saint": "st", "fort": "ft", "mount": "mt", "nyc": "new york city"}
 DROP = str.maketrans("-,", "  ", ".'’")
 KNOWN_TOWN = 5000  # people: a town typed without its state has to be at least this big to be the one they meant
+DOCKS = 50  # or have this many big buildings
 NICKNAMES = {"new york": "new york city", "salt lake": "salt lake city"}
 # What can follow it all: the last four of a ZIP code, and the country in an address copied off a map
 ENDS = re.compile(r"(?:-\d{4})?(?:[,\s]+(?:USA?|U\.S\.A?\.?|United States))?\s*$", re.I)
@@ -67,6 +68,8 @@ REGIONS = {
     "Pacific Northwest": ["ID", "OR", "WA"],
     "Mountain West": ["CO", "ID", "MT", "NV", "UT", "WY"],
     "West Coast": ["CA", "OR", "WA"],
+    "New England": ["CT", "MA", "ME", "NH", "RI", "VT"],
+    "Carolinas": ["NC", "SC"],
 }
 
 
@@ -113,7 +116,7 @@ MARKETS = {
 
 # What brokers write for short
 SLANG = {"vegas": "Las Vegas, NV", "phx": "Phoenix, AZ", "philly": "Philadelphia, PA", "indy": "Indianapolis, IN"}
-SLANG |= {"slc": "Salt Lake City, UT", "kc": "Kansas City, MO", "nola": "New Orleans, LA"}
+SLANG |= {"slc": "Salt Lake City, UT", "kc": "Kansas City, MO", "nola": "New Orleans, LA", "atl": "Atlanta, GA"}
 
 
 def plain(text: str) -> str:
@@ -179,6 +182,7 @@ class Places:
             for i, c in enumerate(z["city"])
         }
         self.townships = read("townships")["townships"]
+        self.busy = {}  # how many big buildings each town has, for the ones with more docks than people
 
     def _add(self, label: str, state: str, lon: float, lat: float, pop: int, sub: str) -> None:
         town = (plain(label), label, state, lon, lat, pop, sub)
@@ -212,6 +216,7 @@ class Places:
             lon, lat = b.in_zip(code) or spot
             self._add(city, state, lon, lat, 0, f"Filed under {label.rpartition(', ')[0]}")
         for city, state, lon, lat, count in b.towns():
+            self.busy[plain(city), state] = count
             if city and not city[0].isdigit() and not self.named(plain(city), state):
                 self._add(city, state, lon, lat, 0, f"{count} building{'s' * (count > 1)}")
         known = {(name, t[2]) for name, towns in self.by_name.items() for t in towns}
@@ -243,6 +248,23 @@ class Places:
             if found:
                 return sorted(found, key=lambda t: -t[5])
         return []
+
+    def full_of_docks(self, name: str) -> list[tuple]:
+        """The towns of that name with few people and many big buildings, like Medley, FL or Cranbury, NJ."""
+        found = [t for t in self.by_name.get(name.replace(" ", ""), ()) if self.busy.get((t[0], t[2]), 0) >= DOCKS]
+        return sorted(found, key=lambda t: -self.busy[t[0], t[2]])
+
+    def beside(self, name: str, there: dict, miles: float = 45) -> tuple | None:
+        """The town of that name closest to another place, or in the state that place is, however small the town."""
+        key = name.replace(" ", "")
+        towns = [t for way in (key, f"{key}township") for t in self.by_name.get(way, ())]
+        if there["kind"] == "state":
+            return next((t for t in towns if t[2] in there["states"]), None)
+        away = lambda t: (
+            math.hypot((t[3] - there["lon"]) * math.cos(math.radians(there["lat"])), t[4] - there["lat"]) * 69
+        )
+        near = min(towns, key=away, default=None)
+        return near if near and there["kind"] != "region" and away(near) <= miles else None
 
     @lru_cache(maxsize=50_000)
     def called(self, city: str, state: str) -> str:

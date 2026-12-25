@@ -260,7 +260,7 @@ MORE = [
     ),
     (
         "Our lease in Newark, NJ (90,000 SF, 1,600 amps) is up 6/30/27. We want 140,000 SF and 3,000 amps in Edison or Cranbury.",
-        (None, 140000, None, 3000, "2027-06", "Edison, NJ"),
+        (None, 140000, None, 3000, "2027-06", "Edison, NJ", "Cranbury, NJ"),
     ),
     (
         "Tenant requirement\nCurrent power: 1,200 amps\nPower required: 2,500 amps\nSize: 100,000 SF\nPreferred markets: Atlanta, Savannah",

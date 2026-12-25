@@ -3,9 +3,10 @@
 ## 2.5.0 (December 2026)
 
 - Paste the email where a client says what they need, or type it in one line like "200k SF near Phoenix, 4,000 amps". Pop Rocks reads the size, the power, the month, the place and what they would run, fills in the search and says what the message left out
+- That also works for a voicemail written out in words, a row of a table, a line of notes and a client from abroad who thinks in square meters. What a client has today, or has ruled out, isn't taken for what they need
 - Name the power a client asks for, in amps, megawatts or kVA, and everything answers that instead of an estimate from the floor: the search, a pasted list, a landlord's page, the saved buildings, the client's book, the letters and the spreadsheets. It stays in the client's own words, so a letter asks for 1,200 amps at 208 volts and not for the same power at 480
 - A list says at what voltage a building's amps are, wherever that isn't 480
-- The search knows what brokers call their markets, like the Inland Empire, DFW, NoVA or the Lehigh Valley
+- The search knows what brokers call their markets, like the Inland Empire, DFW, NoVA or the Lehigh Valley, and takes the Carolinas and New England as a place to look
 - The spreadsheets tell the amps each building would likely get for the space, all at 480 volts, so rows with other voltages compare
 
 ## 2.4.0 (December 2026)
