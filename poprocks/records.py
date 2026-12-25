@@ -39,7 +39,7 @@ class Records:
     def __init__(self, path: Path = FILE):
         told = json.loads(path.read_bytes())
         self._permits, self._meters, self._reports = told["permits"], told["meters"], told["reports"]
-        self._listings = told["listings"]
+        self._listings, self._solar = told["listings"], told["solar"]
 
     def permits(self, row: dict) -> list[dict]:
         """Every permit that names this building's main service, the newest first."""
@@ -53,6 +53,15 @@ class Records:
     def listing(self, row: dict) -> dict | None:
         """The service a broker's page says the whole building has, in amps at 480 volts."""
         return self._listings.get(spot(row["lon"], row["lat"]))
+
+    def solar(self, row: dict) -> dict | None:
+        """The solar panels that are already on its roof, and who counted them. They say nothing of its amps."""
+        s = self._solar.get(spot(row["lon"], row["lat"]))
+        return s and {**s, "to": self._reports[s["source"]]}
+
+    def at(self, row: dict) -> dict:
+        """Everything on record for one building."""
+        return {k: getattr(self, k)(row) for k in ("permits", "meter", "listing", "solar")}
 
     def service(self, row: dict, guess: float) -> tuple[float, dict | None]:
         """The amps at 480 volts to start from, and the record behind them. The newest permit for the whole building beats

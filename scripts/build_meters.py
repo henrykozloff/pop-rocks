@@ -90,28 +90,33 @@ def sheet(file, name: str | None = None, skip: int = 0):
 
 
 def california():
+    for year in range(RECENT, 2026):
+        yield from california_in(year)
+
+
+def california_in(year: int):
     kwh = lambda r, column: number(r[column]) / KBTU
-    for r in sheet(RAW / "california_2025.xlsx", skip=2):
+    for r in sheet(RAW / f"california_{year}.xlsx", skip=2):
         # Keep a whole year read off a meter. The state doesn't check that a report has every meter in the building, so
         # some of the lowest figures here are only part of one
         full = r["Alert - Energy Meter has less than 12 full calendar months of data"] == "Ok"
-        if not full or r["Used Estimated Energy Values"] != "False":
+        if not full or str(r["Used Estimated Energy Values"]) != "False" or not r["Address 1"]:
             continue
         bought = kwh(r, "Electricity Use - Grid Purchase (kBtu)")
         yield {
-            "source_id": r["Portfolio Manager Property ID"],
-            "address": r["Address 1"].title(),
-            "city": r["City"].title(),
+            "source_id": str(r["Portfolio Manager Property ID"]),
+            "address": str(r["Address 1"]).title(),
+            "city": str(r["City"]).title(),
             "state": "CA",
             "zip": r["Postal Code"],
             "lon": r["Longitude"],
             "lat": r["Latitude"],
             "type": TYPES.get(r["Primary Property Type - Portfolio Manager-Calculated"]),
             "sqft": number(r["Property GFA - Calculated (Buildings) (ft²)"]),
-            "year": 2025,
+            "year": year,
             "bought": bought,
             "solar_kwh": kwh(r, "Electricity Use – Generated from Onsite Renewable Systems and Used Onsite (kBtu)"),
-            "one": r["Number of Buildings"] == 1,
+            "one": str(r["Number of Buildings"]) == "1",
         }
 
 

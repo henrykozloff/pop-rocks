@@ -3,6 +3,8 @@
 ## Not released yet
 
 - Pop Rocks now runs on Windows 10 and 11, with an installer of its own. It is the same app with the same data
+- 5,389 buildings now show what their meter counted in a year, up from 4,348, because California's older reports are in as well
+- 388 buildings say how much solar is already on their roof, and whether it feeds the building or the neighbors where somebody published that
 
 ## 2.1.0 (December 2026)
 

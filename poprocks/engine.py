@@ -622,9 +622,7 @@ class Engine:
             read["ifs"],
             plan,
             others,
-            self.records.permits(row),
-            self.records.meter(row),
-            self.records.listing(row),
+            self.records.at(row),
             rules.zoning(lon, lat, facts["state"]),
             rules.flood(lon, lat, self.buildings.outline(row, lon, lat)),
             {

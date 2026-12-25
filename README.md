@@ -32,7 +32,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Shows what would power the rest.** Switch on a roof of solar and a battery and the floor they add lights up in amber, hour by hour, through any month. Or see what service to ask the utility for, and whether the grid outside looks able to bring it.
 - **Says how long that takes.** A line of years shows how long a roof with a battery, or a bigger service, has taken others, from what utilities and national labs publish. Flip on the new service and the whole blueprint lights up, new transformers included.
 - **Works back from a date.** Say which month the client has to be running, and every answer says what to count on by then, and the last month it still makes sense to ask the utility for more. Searches, pasted lists and the saved comparison all rank by it.
-- **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 4,348 show what their meter counted in a year. Each one names the record and links to where the city or state publishes them.
+- **Uses the real number where there is one.** 307 buildings start from the electrical service on their own city permit, 20 from the one on their own listing, and 5,389 show what their meter counted in a year. On 388 it also knows the solar that is already on the roof. Each one names the record and links to where the city or state publishes them.
 - **Says what the power is made from.** Gas, solar, water or the atom: each report shows what the power plants in that part of the grid ran on over the newest full year EPA has added up, and the blueprint says it on the line coming in from the street.
 - **Checks its guess in front of you.** Beside its own guess, each building shows up to four real listings closest in size, with the amps they state and a link to each page, though brokers take pages down once a building is leased.
 - **Points next door.** When a building falls short, it lists ones about the same size within 15 miles where the grid has more to give, and shows how much of each floor would run.
@@ -76,7 +76,7 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 | Published by someone else | Worked out by Pop Rocks |
 | --- | --- |
 | Building outlines, heights and addresses | The service a building likely has, until a permit, its meter or you say what it really is |
-| The service on 307 buildings' city permits, and a year on the meter of 4,348 | How much a service has to carry to let that much through |
+| The service on 307 buildings' city permits, and a year on the meter of 5,389 | How much a service has to carry to let that much through |
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
 | Spare capacity in two utility areas (Southern California Edison and Con Edison) | The power the automation needs, from real meters, power bills and the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
@@ -96,13 +96,13 @@ It is a screen, not a utility study. A likely yes means the wires nearby are the
 
 So it is a fair starting point for a warehouse and a loose one for a factory, which is why the app shows what half and twice as many amps would mean. Only the step at a million square feet was set with these listings in view. They also lean toward buildings that have something to brag about, because a listing with weak power tends not to mention it. The fix is always the same: paste the listing, or read the number off the switchgear and type it in.
 
-**Some buildings don't need the guess.** When someone puts in a new electrical service, the city's permit often says how big it is. Pop Rocks read the permits of 26 cities and two counties, and found 511 of its buildings in them. For 307 the permit covers the whole building, so the app starts from that number, names the permit and links to the city's file of them. Each one was read twice, separately, and only kept where both readings agree. Ten more have a permit for a service that may feed only some of the building, and there the guess starts no lower than that. Another 4,348 buildings have a year on the meter, nearly all because their owner had to report it. The app shows it, and when a meter says the guess is too small, the guess goes up.
+**Some buildings don't need the guess.** When someone puts in a new electrical service, the city's permit often says how big it is. Pop Rocks read the permits of 26 cities and two counties, and found 511 of its buildings in them. For 307 the permit covers the whole building, so the app starts from that number, names the permit and links to the city's file of them. Each one was read twice, separately, and only kept where both readings agree. Ten more have a permit for a service that may feed only some of the building, and there the guess starts no lower than that. Another 5,389 buildings have a year on the meter, nearly all because their owner had to report it. The app shows it, and when a meter says the guess is too small, the guess goes up.
 
-The permits are also a second test of the guess. The middle one has 1.67 times what Pop Rocks would have guessed, and 62% fall between half and twice. Part of that is who files a permit: people who want more power, and only services of 600 amps and up were looked for. So a building with no record may well have more than the guess says, and seldom less. For the 23 buildings with both, a year on the meter always fits through the service on the permit.
+The permits are also a second test of the guess. The middle one has 1.67 times what Pop Rocks would have guessed, and 62% fall between half and twice. Part of that is who files a permit: people who want more power, and only services of 600 amps and up were looked for. So a building with no record may well have more than the guess says, and seldom less. For the 37 buildings with both, a year on the meter always fits through the service on the permit.
 
 ## Does the power the automation needs hold up?
 
-`python scripts/benchmark_meters.py` holds the plan against real electricity: 6,441 visits to plants and warehouses, and the yearly reports of 5,840 buildings.
+`python scripts/benchmark_meters.py` holds the plan against real electricity: 6,444 visits to plants and warehouses, and the yearly reports of 7,162 buildings.
 
 | Plants that never stop | Measured | The middle one's peak, brought to 200,000 square feet | Half of them fall between |
 | --- | --- | --- | --- |

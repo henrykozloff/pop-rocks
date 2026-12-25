@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from poprocks import records, report, service
+from poprocks import power, records, report, service
 from poprocks.plants import SWING
 from tests.test_api import web  # noqa: F401
 
@@ -36,6 +36,9 @@ def test_every_record_is_whole():
             assert p["covers"] in ("building", "part", "") and p["number"] and p["words"]
     for m in SHOWN["meters"].values():
         assert m["kwh"] > 0 and m["sqft"] > 0 and m["source"] in SHOWN["reports"]
+    for s in SHOWN["solar"].values():
+        assert s["kw"] > 400 and (s["year"] == 0 or 2002 <= s["year"] < 2027)
+        assert s["feeds"] in report.FEEDS and s["source"] in SHOWN["reports"]
 
 
 def test_a_permit_beats_the_guess_and_a_meter_beats_a_small_one(filed, tmp_path):
@@ -56,6 +59,7 @@ def test_a_permit_beats_the_guess_and_a_meter_beats_a_small_one(filed, tmp_path)
             for s in ("-97.00000,33.00000", "-99.00000,33.00000")
         },
         "listings": {"-97.00000,33.00000": {"amps": 9000}, "-98.00000,33.00000": {"amps": 4000}},
+        "solar": {},
         "reports": {"Denver": {"name": "the City of Denver", "url": "https://denvergov.org"}},
     }
     (tmp_path / "records.json").write_text(json.dumps(told))
@@ -82,7 +86,9 @@ def test_a_permit_for_some_of_it_is_the_least_there_is(tmp_path):
         "-99.00000,33.00000": [{**permit, "volts": None, "words": "3000 amp service"}],
         "-96.00000,33.00000": [{**permit, "volts": 13200, "words": "13.2 kV, 3000 amps"}],
     }
-    (tmp_path / "records.json").write_text(json.dumps({"permits": its, "meters": {}, "listings": {}, "reports": {}}))
+    (tmp_path / "records.json").write_text(
+        json.dumps({"permits": its, "meters": {}, "listings": {}, "solar": {}, "reports": {}})
+    )
     r = records.Records(tmp_path / "records.json")
     row = lambda lon: {"lon": lon, "lat": 33.0, "sqft": 100_000}
     amps, said = r.service(row(-97.0), 1400)
@@ -161,6 +167,21 @@ def test_a_meter_shows_up_on_the_page(web):  # noqa: F811
     assert said["service"]["by"] == "meter" and "kWh on record for" in said["answer"]["why"]
     row = said["record"]["rows"][-1]
     assert str(m["year"]) in row["label"] and "kWh" in row["value"] and row["url"].startswith("https://")
+
+
+def test_solar_on_the_roof_shows_up_and_changes_no_amps(web, filed):  # noqa: F811
+    for feeds in ("building", "neighbors", ""):
+        spot, s = next((k, v) for k, v in SHOWN["solar"].items() if v["feeds"] == feeds and not filed.meter(at(k)))
+        site = web.get("/api/building", params={**at(spot), "kind": "robotics"}).json()
+        told = next(r for r in site["record"]["rows"] if r["label"] == "Solar already on its roof")
+        size = power.fmt_mw(s["kw"] / 1000)
+        assert told["value"] == size and report.FEEDS[feeds] in told["detail"]
+        assert SHOWN["reports"][s["source"]]["name"] in [x["name"] for x in site["sources"]]
+        if not filed.permits(at(spot)):
+            assert site["service"]["by"] == "size"
+            assert site["service"]["note"].startswith("The solar record further down doesn't say")
+        for way in site["fixes"]:
+            assert way["id"] != "roof" or f"already {size} of solar" in way["text"]
 
 
 def test_the_map_the_list_and_the_page_agree(web, engine):  # noqa: F811

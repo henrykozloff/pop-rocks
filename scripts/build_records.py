@@ -3,6 +3,7 @@
   permits   the city permits that name a building's main service, from data/clean/service_permits.csv
   meters    the electricity its owner reported for a year, from data/clean/metered_buildings.csv
   listings  the service a broker's page says it has, from the rows of data/truth/services.csv that name a building
+  solar     the panels already on its roof, from data/clean/roof_solar.csv
 
 All are kept by the spot of the building's middle, the way a link to its page says it.
 
@@ -41,6 +42,20 @@ REPORTS = {
         "https://opendataphilly.org/datasets/large-building-energy-benchmarking-data/",
     ),
 }
+SOLAR = {
+    "New Jersey": {
+        "name": "New Jersey Department of Environmental Protection, solar behind the meter",
+        "short": "New Jersey DEP",
+        "as_of": "Dec 2026",
+        "url": "https://mapsdep.nj.gov/arcgis/rest/services/Features/Utilities/MapServer/22",
+    },
+    "survey": {
+        "name": "US Geological Survey and Berkeley Lab, Large-Scale Solar Photovoltaic Database",
+        "short": "USGS solar survey",
+        "as_of": "Apr 2026",
+        "url": "https://energy.usgs.gov/uspvdb/",
+    },
+}
 # Meters that were made public some other way. These say so in their own words
 OTHERS = {
     "Massachusetts": "Reported by the owner to the State of Massachusetts",
@@ -67,7 +82,7 @@ def year(day: str) -> int | None:
 
 
 def read(name: str) -> list[dict]:
-    with (CLEAN / f"{name}.csv").open() as f:
+    with (CLEAN / f"{name}.csv").open(encoding="utf-8") as f:
         return [r for r in csv.DictReader(f) if r["building"]]
 
 
@@ -104,7 +119,7 @@ def main():
     }
     reports = {k: {"name": name, "url": url} for k, (name, url) in REPORTS.items()}
     # The robot warehouses whose meters are known from somewhere else. Their roof is what the map has, floors and all
-    with (ROOT / "data" / "truth" / "robot_warehouses.csv").open() as f:
+    with (ROOT / "data" / "truth" / "robot_warehouses.csv").open(encoding="utf-8") as f:
         for r in csv.DictReader(f):
             if r["building"] and r["building"] not in meters:
                 meters[r["building"]] = {k: int(r[k]) for k in ("kwh", "sqft", "year")} | {"source": r["source"]}
@@ -115,12 +130,20 @@ def main():
         for r in comps.listings()
         if r["building"] and here(r)
     }
-    told = {"permits": permits, "meters": meters, "listings": listings, "reports": reports}
+    solar = {
+        r["building"]: {"kw": int(r["kw"]), "year": int(r["year"] or 0), "feeds": r["feeds"], "source": r["source"]}
+        for r in filter(here, read("roof_solar"))
+    }
+    told = {"permits": permits, "meters": meters, "listings": listings, "solar": solar, "reports": reports | SOLAR}
     OUT.write_text(json.dumps(told, separators=(",", ":")))
     whole = sum(any(p["covers"] == "building" for p in its) for its in permits.values())
     print(f"{len(permits):,} buildings with a permit, {whole:,} of them for the whole building's service")
     print(f"{len(listings):,} buildings whose listing says what they have")
-    print(f"{len(meters):,} buildings with a metered year. {OUT.stat().st_size / 1e6:.1f} MB")
+    print(f"{len(meters):,} buildings with a metered year")
+    print(f"{len(solar):,} buildings with solar on the roof")
+    print(
+        f"{len({*permits, *meters, *listings, *solar}):,} buildings with any of these. {OUT.stat().st_size / 1e6:.1f} MB"
+    )
 
 
 if __name__ == "__main__":

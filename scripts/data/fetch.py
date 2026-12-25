@@ -697,11 +697,13 @@ def parcels():
 def meters():
     """Metered electricity of real warehouses and factories: California, four cities, DOE plant visits, EIA's survey."""
     d = RAW / "meters"
-    # California, buildings of 50,000 square feet and up. The state posts a new file each year.
-    get(
-        "https://www.energy.ca.gov/sites/default/files/2026-09/2025_Download_ADA.xlsx",
-        d / "california_2025.xlsx",
-    )
+    # California, buildings of 50,000 square feet and up. The state posts a new file each year, and an owner who skipped
+    # the newest one is often in an older one
+    for year, posted in {2022: "2024-03", 2023: "2025-10", 2024: "2025-10", 2025: "2026-09"}.items():
+        get(
+            f"https://www.energy.ca.gov/sites/default/files/{posted}/{year}_Download_ADA.xlsx",
+            d / f"california_{year}.xlsx",
+        )
     # Industrial Training and Assessment Centers: what engineers found on visits to small and middle sized plants
     get("https://itac.university/storage/ITAC_Database.zip", d / "itac.zip")
     kinds = "','".join(
@@ -773,6 +775,15 @@ def meters():
 # Pop Rocks has zoning and flood maps for.
 # Each lands in data/raw/zoning/<key>.geojson with the city's own district codes.
 # data/zoning_districts.csv maps those codes to what each building type is allowed.
+
+
+def solar():
+    """The big solar arrays on roofs: New Jersey's own drawing of each, and the national survey from aerial photos."""
+    d = RAW / "solar"
+    arcgis_layer(
+        "https://mapsdep.nj.gov/arcgis/rest/services/Features/Utilities/MapServer/22", d / "new_jersey.geojson"
+    )
+    get("https://energy.usgs.gov/uspvdb/assets/data/uspvdbGeoJSON.zip", d / "survey.zip")
 
 
 def arcgis_find(service, words):
@@ -937,6 +948,7 @@ SOURCES = {
     "parcels": parcels,
     "census": census,
     "meters": meters,
+    "solar": solar,
 }
 # 'all' skips the slow OpenStreetMap industrial pull; ask for it by name. OSM substations are in
 # 'all' because they replaced the NOAA file that went offline.

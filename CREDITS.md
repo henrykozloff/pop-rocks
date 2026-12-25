@@ -66,6 +66,10 @@ This site provides applications using data that has been modified for use from i
 
 **Yearly meter reports.** The California Energy Commission, New York City, Seattle, Denver, Philadelphia and Massachusetts. California's file is free for public use with credit to the Energy Commission, and not for sale. Two robot warehouses come from the City of Tallahassee's bond report and The Daily Herald.
 
+**Solar on roofs.** The US Large-Scale Solar Photovoltaic Database by the US Geological Survey and Lawrence Berkeley National Laboratory, and the New Jersey Department of Environmental Protection. New Jersey asks for this sentence:
+
+This map was developed using New Jersey Department of Environmental Protection Geographic Information System digital data, but this secondary product has not been verified by NJDEP and is not state-authorized or endorsed.
+
 **Listings and published studies.** Brokers' pages, Hines, EPRI, the utilities' own filings and the national labs are quoted in a few words, with a link to each page. What two big plants would draw is from news about [Panasonic in Kansas](https://www.yahoo.com/news/panasonic-plant-require-much-power-103000534.html) and [Intel in Ohio](https://www.wosu.org/politics-government/2024-08-02/electric-build-up-for-intel-will-cost-95-million-all-of-aep-ohios-customers-could-be-on-the-hook).
 
 ## Everything else

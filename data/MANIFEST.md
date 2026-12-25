@@ -226,22 +226,22 @@ What real buildings draw, to hold the app's estimates against. Script: `meters`,
 
 | Source | URL | Coverage | Date | Terms |
 | --- | --- | --- | --- | --- |
-| California Energy Commission, building energy benchmarking (AB 802) | https://www.energy.ca.gov/sites/default/files/2026-09/2025_Download_ADA.xlsx | Excel. California, 50,000 square feet and up, 4,711 kept | 2025 | Free for public use with credit to the Energy Commission, not for sale |
+| California Energy Commission, building energy benchmarking (AB 802) | https://www.energy.ca.gov/sites/default/files/2026-09/2025_Download_ADA.xlsx, and the 2022 to 2024 files listed in the script | Excel, one file a year. California, 50,000 square feet and up, 6,033 kept: 4,711 from the 2025 file, and 1,322 whose newest report is in an older one | 2022 to 2025 | Free for public use with credit to the Energy Commission, not for sale |
 | Seattle, building energy benchmarking | https://cos-data.seattle.gov/resource/teqw-tu6e.csv | CSV. 82 kept | The newest year each building filed, 2022 on | Public domain |
 | New York City, Local Law 84 | https://data.cityofnewyork.us/resource/5zyy-y8am.csv | CSV. 572 kept | 2022 to 2025 | None stated |
 | Denver, building energy benchmarking | `https://www.arcgis.com/sharing/rest/content/items/<id>/data`, the ids are in the script | Excel, one file a year. 349 kept | 2023 to 2025 | As is |
 | Philadelphia, building energy benchmarking | https://hub.arcgis.com/api/v3/datasets/236455b7f9e94603a1e2466d4e5b82e3_0/downloads/data | CSV. 126 kept | 2024 | As is. The city "reserves all rights in the database" and asks users to hold it harmless |
-| Department of Energy, Industrial Training and Assessment Centers database | https://itac.university/storage/ITAC_Database.zip | Excel. Visits by engineers to factories and warehouses, no names. 6,441 kept, 5,493 with the peak they are billed for | 2010 on | None stated |
+| Department of Energy, Industrial Training and Assessment Centers database | https://itac.university/storage/ITAC_Database.zip | Excel. Visits by engineers to factories and warehouses, no names. 6,444 kept, 5,496 with the peak they are billed for | 2010 on | None stated |
 | EIA, Commercial Buildings Energy Consumption Survey, one row a building | https://www.eia.gov/consumption/commercial/data/2018/xls/cbecs2018_final_public.csv, and the 1986 to 1995 files listed in the script | CSV and text. 1,045 warehouses kept, no places. 452 say what the year's highest peak was | 2018, 1995, 1992, 1989 and 1986 | Public domain |
 | 17 warehouses known to run on robots, cranes or shuttles, and what each one's meter says | Each row of `data/truth/robot_warehouses.csv` names the page about its robots and the one with its power | Typed by hand, with the exact words kept. Most of the meters are in California's file, and the rest are from New York City, Massachusetts, Tallahassee's bond report and a newspaper's records request in Washington | 2025, and 2022 for Staten Island | Quoted |
 
 What comes out, all in git:
 
-- `data/clean/metered_buildings.csv`: 5,840 warehouses and factories. 4,344 are matched to a building in the app, by
+- `data/clean/metered_buildings.csv`: 7,162 warehouses and factories. 5,385 are matched to a building in the app, by
   address and coordinates together, or by one of them when the size agrees or nothing speaks against it. Checked
   against county address points and city building records, about 1 match in 100 is the wrong roof. In New York City it
   is 1 in 10.
-- `data/clean/metered_plants.csv`: 6,441 visits to factories and warehouses, by industry code.
+- `data/clean/metered_plants.csv`: 6,444 visits to factories and warehouses, by industry code.
 - `data/clean/metered_survey.csv`: 1,045 warehouses from the national survey.
 - `data/truth/robot_warehouses.csv`: 9 robot warehouses, 7 with robots in one part, and 1 cold store. `sqft` is the roof,
   the size the app knows. `floors_sqft` is every level together, where somebody published it.
@@ -344,13 +344,33 @@ it. Phone numbers, emails and names were taken out of the words.
 `scripts/build_records.py` puts them in `data/app/records.json`, beside the metered buildings above. It leaves out 12
 buildings whose permits show they are homes or hotels, and permits whose words don't show the amps. It also adds four robot
 warehouses from `data/truth/robot_warehouses.csv` whose meters were made public somewhere else, which brings the metered
-buildings in the app to 4,348.
+buildings in the app to 5,389.
 
 Read them with these in mind:
 
 - Two in three don't say the volts. The app takes 480, which is what a service this big usually has, and says so.
 - A permit says what was approved. The service can have changed since, so the newest one counts and the year is shown.
 - Maricopa County's permits were looked at and left out, because its terms don't allow commercial use.
+
+## Solar already on a roof (added December 25, 2026)
+
+The big arrays that lie on one of the app's buildings. Script: `solar`, then `scripts/build_solar.py`, which writes
+`data/clean/roof_solar.csv`: 388 roofs with 917 MW of panels. `scripts/build_records.py` takes them into the app.
+
+| Source | URL | Coverage | Date | Terms |
+| --- | --- | --- | --- | --- |
+| New Jersey Department of Environmental Protection, large solar behind a customer's own meter | https://mapsdep.nj.gov/arcgis/rest/services/Features/Utilities/MapServer/22 | GeoJSON, the outline of every array of about a megawatt and up. 164 roofs | December 2026 | May be copied and passed on with the state's sentence, which is in CREDITS.md |
+| US Geological Survey and Lawrence Berkeley National Laboratory, US Large-Scale Solar Photovoltaic Database | https://energy.usgs.gov/uspvdb/assets/data/uspvdbGeoJSON.zip | GeoJSON, arrays of a megawatt and up drawn from aerial photos, those marked rooftop. 224 roofs that New Jersey's file doesn't have | April 2026 | Public domain |
+
+Read them with these in mind:
+
+- An array counts when at least half of it lies on the roof, and when the roof could hold that many panels.
+- New Jersey's arrays feed the building under them. Eight in the survey are community solar, which feeds the neighbors.
+  For the other 216 nobody says, and the app says that too.
+- It is only a fact on the page. A plant that shares its roof with a solar farm doesn't have a bigger service for it, so
+  the guess at its amps stays as it is.
+- Left out: the lists of Illinois, Connecticut and Pennsylvania, whose pages say nothing about reuse, and New York's, which
+  doesn't say what is on a roof and what is in a field.
 
 ## Utility load capacity (the part that matters most)
 

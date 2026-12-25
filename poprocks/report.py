@@ -462,16 +462,15 @@ def building(
     ifs: list,
     plan: dict,
     others: list,
-    permits: list,
-    meter: dict | None,
-    listing: dict | None,
+    on_file: dict,
     zoning: dict,
     flood: dict,
     drawing: dict,
     by: tuple | None = None,
 ):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
-    what someone typed in, what a city permit or its own meter says, or what a building its size usually gets."""
+    what someone typed in, what a city permit or its own meter says, or what a building its size usually gets.
+    `on_file` is everything on record about its electricity."""
     told = powered(row, facts, plant, has, ifs, plan, by)
     kind, sqft, mw = plant["kind"], plant["sqft"], plant["mw"]
     util, volts, supply = facts["utility"], has["volts"], told["supply"]
@@ -482,7 +481,7 @@ def building(
     part = sqft < row["sqft"]
     known, main = usually(has, row, volts), has.get("main")
     sure = firm(has)
-    one, told_by = KINDS[kind]["one"], recorded(permits, meter, listing, row, kind)
+    one, told_by = KINDS[kind]["one"], recorded(on_file, row, kind)
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
     why = f"{known} {one[0].upper()}{one[1:]} on {floor} needs a service of about {amps(need, has['amps'])}{f' at {volts:,.0f} volts' if has['known'] or volts == service.VOLTS else ''}."
     tight = share >= service.ALL and snug(plan, has)
@@ -506,9 +505,7 @@ def building(
         "kind_name": KINDS[kind]["name"],
         "service": {
             **told["service"],
-            "note": to_type(
-                has, factory, "The permits further down don't" if permits else "Its meter doesn't" if meter else ""
-            ),
+            "note": to_type(has, factory, next((words for k, words in SILENT.items() if on_file[k]), "")),
             "like": comps.like(row["sqft"], factory, but=records.spot(row["lon"], row["lat"]))
             if has["by"] in ("size", "typed", "share")
             else [],
@@ -526,7 +523,7 @@ def building(
         "score": round(100 * share),
         "parts": [],
         "closest": None,
-        "fixes": fixes(plan, has, answer, mw, facts),
+        "fixes": fixes(plan, has, answer, mw, facts, on_file["solar"]),
         "others": sorted(others, key=lambda o: o["amps"]),
         "record": {"title": "On record for this building", "rows": told_by} if told_by else None,
         "groups": [
@@ -580,7 +577,7 @@ def building(
             )
         ]
         + [served_by(util)]
-        + filed(permits, meter, listing),
+        + filed(on_file),
     }
 
 
@@ -716,8 +713,24 @@ COVERS = {
 }
 
 
-def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, kind: str) -> list[dict]:
-    """What is on record about this one building's electricity: city permits, its own listing and its own meter."""
+# What is on record but says nothing of how big the service is
+SILENT = {
+    "permits": "The permits further down don't",
+    "meter": "Its meter doesn't",
+    "solar": "The solar record further down doesn't",
+}
+# Whose power the solar on a roof is
+FEEDS = {
+    "building": "It is wired behind this building's own meter, so it already covers part of what goes on inside.",
+    "neighbors": "It is community solar, which sells to homes and shops nearby and not to this building.",
+    "": "The survey, drawn from photos taken from the air, doesn't say if it feeds this building or sells to the grid.",
+}
+
+
+def recorded(on_file: dict, r: dict, kind: str) -> list[dict]:
+    """What is on record about this one building's electricity: city permits, its own listing, its own meter and the
+    solar on its roof."""
+    listing, meter, solar = (on_file[k] for k in ("listing", "meter", "solar"))
     rows = [
         row(
             f"Permit {p['number']}",
@@ -726,7 +739,7 @@ def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, k
             f"{p['city']}, {p['year'] or 'undated'}",
             url=p["url"],
         )
-        for p in permits[:3]
+        for p in on_file["permits"][:3]
     ]
     if listing:
         at_480 = f"{count_amps(listing['amps'])} at {service.VOLTS} volts"
@@ -754,11 +767,22 @@ def recorded(permits: list, meter: dict | None, listing: dict | None, r: dict, k
                 url=meter["to"]["url"],
             )
         )
+    if solar:
+        rows.append(
+            row(
+                "Solar already on its roof",
+                power.fmt_mw(solar["kw"] / 1000),
+                f"{f'Up there since {solar["year"]}. ' if solar['year'] else ''}{FEEDS[solar['feeds']]}",
+                solar["to"]["name"],
+                url=solar["to"]["url"],
+            )
+        )
     return rows
 
 
-def filed(permits: list, meter: dict | None, listing: dict | None) -> list[dict]:
+def filed(on_file: dict) -> list[dict]:
     """The same records as sources, each city once."""
+    listing, meter, solar = (on_file[k] for k in ("listing", "meter", "solar"))
     cities = {
         p["city"]: {
             "short": f"{p['city']} permits",
@@ -766,10 +790,13 @@ def filed(permits: list, meter: dict | None, listing: dict | None) -> list[dict]
             "name": f"{p['city']} building and electrical permits",
             "url": p["url"],
         }
-        for p in permits
+        for p in on_file["permits"]
     }
     page = {"short": "Its listing", "as_of": "2026", "name": "The broker's page for this building"}
     said = [*cities.values(), *([{**page, "url": listing["url"]}] if listing else [])]
+    if solar:
+        to = solar["to"]
+        said.append({"short": to["short"], "as_of": to["as_of"], "name": to["name"], "url": to["url"]})
     if not meter:
         return said
     to, name = meter["to"], meter["to"]["name"].removeprefix("the ")
@@ -907,13 +934,15 @@ def on_the_day(by: tuple[str, float], plan: dict, has: dict, answer: dict, ways:
 ARE = {"roof": "are", "service": "is"}
 
 
-def fixes(plan: dict, has: dict, answer: dict, mw: float, facts: dict) -> list[dict]:
+def fixes(plan: dict, has: dict, answer: dict, mw: float, facts: dict, solar: dict | None = None) -> list[dict]:
     """What would power the rest of the floor, and how far each way gets."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
     if own >= service.ALL:
         return []
     wait = waited(plan, has, answer, facts["state"], facts["utility"]["name"])
     helps = roofed(plan, has, own, both)
+    if solar:
+        helps += f" There is already {power.fmt_mw(solar['kw'] / 1000)} of solar up there, so there is less room for more than this counts on."
     ways = [
         {"id": "roof", "what": "Use the roof and a battery", "share": both, "text": helps, "wait": wait["roof"]},
         {
