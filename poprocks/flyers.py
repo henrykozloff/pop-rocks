@@ -106,11 +106,26 @@ OVER = re.compile(
 )
 
 
+# "SITE PLAN1637 Birch Parkway", two headings that a PDF keeps without a space between them
+STUCK = re.compile(r"(?<=[A-Za-z]{3})(?=\d{2,5} (?:[NSEW]\.? )?[A-Z])")
+A_DRAWING = re.compile(r"\.(?:dwg|dgn|rvt|indd)\b|\\[^\\\s]+\\", re.I)  # the name of the file a plan was drawn in
+
+
+def unstuck(line: str) -> str:
+    """The line with a space before an address that is tied to the word in front of it."""
+    if (m := STUCK.search(line)) and not lead(line) and lead(line[m.start() :]):
+        return f"{line[: m.start()]} {line[m.start() :]}"
+    return line
+
+
 def typed(page: str) -> list[str]:
     """The lines of one page the way somebody would type them."""
     out, sized = [], False
     for line in page.translate(JOINED).splitlines():
         line = SHADOW.sub(r"\1\2", closed_up(" ".join(line.split()).lstrip("> ")))  # which isn't a quoted email here
+        if A_DRAWING.search(line):
+            continue
+        line = unstuck(line)
         line = re.sub(r"(\d) (?=\.\d+ (?:miles?|acres?|hours?)\b)", r"\1", line)
         listed = re.match(
             r"\d{1,2}[.)]? (\d{2,5}\b.*)", line

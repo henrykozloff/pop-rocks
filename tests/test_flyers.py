@@ -292,3 +292,20 @@ def test_power_that_is_not_the_main_service(read):
     said = lambda *lines: read(["1200 Birch Street, Dayton, OH 45402", "61,000 SF", *lines])["lines"][0]
     assert "200 amps" not in said("40 amps, 480 volt main panel", "200 amps, 120/240 volts on sub-panel")
     assert "0 amps" not in said("License #RB024320A")
+
+
+def test_words_that_stick_to_an_address(read):
+    got = read(["FOR LEASE", "SITE PLAN1200 BIRCH STREET", "Dayton, OH 45402", "Building Size: 61,000 SF"])
+    assert got["lines"] == ["1200 BIRCH STREET, Dayton, OH, 61,000 SF"]
+
+
+@pytest.mark.parametrize(
+    "not_a_street", ["25 minute drive", "4 mile radius", "68 auto parking positions", "3.5 mile drive to I-75"]
+)
+def test_a_drive_is_not_a_street(read, not_a_street):
+    got = read(["1200 Birch Street", "Dayton, OH 45402", "61,000 SF", not_a_street])
+    assert got["lines"] == ["1200 Birch Street, Dayton, OH, 61,000 SF"]
+
+
+def test_a_mile_road_is_a_street(read):
+    assert read(["8080 5 Mile Rd", "Northville, MI 48167", "61,000 SF"])["lines"][0].startswith("8080 5 Mile Rd")

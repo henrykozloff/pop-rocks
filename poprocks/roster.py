@@ -1345,7 +1345,7 @@ def told_in(lines: list[str], name: str = "") -> dict:
         "cell": "",
         "suite": suite(lines[0].partition(named)[2] if named else lines[0]),
         "towns": [*(around(lines[0]) if named else [lines[0]]), *(x[:90] for x in lines[1:3])],
-        "sqft": max((s for s, _ in sizes), default=None),
+        "sqft": listing.its_size(whole, sizes),
         "space": listing.space(whole, sizes),
         **told,
         "unread": "" if told["amps"] else (unused(about) or nameless(about))[:40],
