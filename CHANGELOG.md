@@ -9,6 +9,7 @@
 - Pick the month a client has to be running, and every answer, search and list follows it
 - See what the local grid makes its power from, gas, solar, water, wind, coal or nuclear, on the page and on the line coming into the blueprint
 - 307 buildings start from the service on their own city permit and 20 from the one on their own listing, and 4,348 show what their meter counted in a year, with links to each record. The rest start from a guess, which says so and says what half or twice as many amps would mean
+- Every answer says which utility to call. In 21 states that comes from the state's own map of who serves where, and in the others the app says "most likely" when it can't be sure
 - No building yet? Type a town or a state and how much floor your client wants to automate, and get the buildings whose power likely covers it, on the map and as a spreadsheet
 - Paste a broker's listing, or a whole list of buildings from Excel, and get every one found on the map and ranked
 - Save buildings side by side, copy an answer out as text, print the report for a client, or save the blueprint as a picture

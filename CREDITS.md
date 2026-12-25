@@ -22,6 +22,30 @@ The Pop Rocks code is under the [MIT License](LICENSE). The data and the package
 
 **Power lines and utility areas.** HIFLD, the areas through Pacific Northwest National Laboratory, a few of them redrawn here. The utilities in each ZIP code are from the National Renewable Energy Laboratory's [U.S. Electric Utility Companies and Rates](https://data.openei.org/submissions/8563), CC BY 4.0, shortened.
 
+**Who serves where, by the states' own maps.** Redrawn here with fewer corners, and with each utility's name matched to the federal list. None of the states vouches for its map, or for what is made with it, and only the utility can say for certain that an address is its own.
+
+- Arizona Corporation Commission
+- Arkansas GIS Office
+- State of Idaho
+- Indiana Utility Regulatory Commission
+- Iowa Utilities Commission, CC BY 4.0
+- Kansas Corporation Commission and the state's Data Access and Support Center
+- Kentucky Public Service Commission
+- Maine Public Utilities Commission
+- MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS
+- Minnesota Geospatial Information Office
+- Mississippi Public Utilities Staff, with base data from the Mississippi Automated Resource Information System
+- State of Nebraska GIS Shared Services
+- Nevada Division of Minerals
+- Public Utilities Commission of Ohio
+- Oregon Department of Energy
+- South Carolina Emergency Management Division, from the utilities and the Office of Regulatory Staff
+- South Dakota Public Utilities Commission
+- Utah Geospatial Resource Center with the Utah Division of Public Utilities, CC BY 4.0
+- Vermont Department of Public Service
+- Virginia Department of Energy
+- Washington Utilities and Transportation Commission
+
 **Interconnection queues.** Lawrence Berkeley National Laboratory, CC BY 4.0, added up by county.
 
 **Spare capacity on local lines.** Southern California Edison and Con Edison. It is for information only, and no guarantee of a connection.

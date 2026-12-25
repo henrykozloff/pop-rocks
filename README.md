@@ -38,7 +38,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Goes to a client.** The report prints as a clean document with the blueprint on top, and the blueprint saves as a picture with the answer written on it, ready for an email or a slide.
 - **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. The whole comparison copies out as text for an email.
-- **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text.
+- **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text. In 21 states the name comes from the state's own map of who serves where.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
 
 ## How it works
@@ -76,6 +76,7 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
 | Spare capacity in two utility areas (Southern California Edison and Con Edison) | The power the automation needs, from real meters, power bills and the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
+| Who serves where, in the 21 states that publish a map of it | Who most likely serves the spot in the others |
 | Land cover, height, freeways, rail, pipelines, jobs and pay | The score, and which land counts as open and flat |
 
 It is a screen, not a utility study. A likely yes means the wires nearby are the kind that usually serve a load this size. Only the utility knows what is already promised to someone else. Pop Rocks doesn't know who owns a site or what they want for it, and its zoning and flood maps cover ten metro areas.

@@ -70,8 +70,12 @@ What each part of the engine decides:
   because of solar or the battery, since a cloudy week still happens.
 - `layout.py`: the floor plan the blueprint draws, in meters. `fit` lays it out inside a real outline, `plan` and `place` put a
   new plant on open land clear of real wires, rail and roads.
-- `report.py`: every line of the panel, each with its source or marked as an estimate. Who serves a spot comes from
-  `serving.py` (88% right in a hidden test, 94% when it says it's sure, with a city's own utility first inside its limits). In states where industry picks its own supplier
+- `serving.py`: who serves a spot. 21 states publish a map of it, and there that map decides (`service_areas.npz`, from
+  `scripts/service_areas.json`). Everywhere else it is the national outlines, held against who owns the substations nearby.
+  Those name the right utility for 85% of the buildings in the 21 states, so the panel only says "the utility is" where
+  nobody else is drawn over the spot but a town. That holds 96 times in 100. `scripts/check_serving.py` measures both.
+  A change to `utilities.json` renumbers it, so run `build_service_areas.py` and `build_serving.py` after it.
+- `report.py`: every line of the panel, each with its source or marked as an estimate. In states where industry picks its own supplier
   the price is the state average, because the utility's own number only covers the small customers who never picked.
 - One building that fails never takes the list down (`_tried` in `engine.py`). It goes in `poprocks.log`, next to the saved
   sites.
