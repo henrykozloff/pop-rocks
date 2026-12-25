@@ -207,11 +207,12 @@ def lbnl():
 
 
 def queues():
-    """Live interconnection queues from each ISO's own site, via the open source gridstatus library."""
+    """Live interconnection queues from each ISO's own site, via the open source gridstatus library. They stay out of git,
+    since not every ISO lets anyone pass its list on."""
     import gridstatus
 
     for cls in ["CAISO", "Ercot", "PJM", "MISO", "SPP", "NYISO", "ISONE"]:
-        out = CLEAN / f"queue_{cls.lower()}.csv"
+        out = RAW / "queues" / f"{cls.lower()}.csv"
         if out.exists() and not FORCE:
             print(f"  have {out.relative_to(ROOT)}")
             continue
