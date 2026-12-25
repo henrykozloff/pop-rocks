@@ -98,3 +98,11 @@ def test_smaller_buildings_share_what_was_asked(engine):
     split = found["split"]
     assert found["does"] == 0 and split == {"count": 4, "sqft": 50_000, "wants": 750}
     assert engine.find(KIND, split["sqft"], near=(-96.8067, 32.7831), wants=split["wants"])["does"] > 4
+
+
+def test_a_client_who_asks_for_a_hundred_times_more(engine):
+    """A hundred amps run less than one percent of what they want. The page broke on dividing by the nothing it used."""
+    at = engine.find(KIND, NEED, near=NEAR)["picks"][0]
+    page = engine.building(at["lon"], at["lat"], KIND, wants=30_000, amps=100, volts=480)
+    grid = page["energy"]["cases"]["grid"]
+    assert (grid["share"], grid["bought_mwh"], grid["own_share"]) == (0, 0, 0)

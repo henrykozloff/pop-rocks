@@ -207,7 +207,7 @@ def plan(
         usual = total / KINDS[kind]["swing"]
         left = usual - roof * has_sun - flow
         lost = np.maximum(-cap_ - left, 0) if cap_ is not None else np.zeros((12, 24))
-        bought, sold = year(np.maximum(left, 0)), year(np.maximum(-left - lost, 0))
+        bought, sold, used = year(np.maximum(left, 0)), year(np.maximum(-left - lost, 0)), year(usual)
         cases[name] = {
             "share": run,
             "load": _round(total),
@@ -218,7 +218,7 @@ def plan(
             "bought_mwh": round(bought),
             "sold_mwh": round(sold),
             "wasted_mwh": round(year(lost)),
-            "own_share": round(100 * (1 - bought / year(usual))),
+            "own_share": round(100 * (1 - bought / used)) if used else 0,
             "cost": round(bought * 1000 * cents / 100) if cents else None,
         }
     return {

@@ -27,6 +27,7 @@ WRONG = re.compile(
     r"|\d{4,} (?:amps|sq)"
 )
 MONTHS = None, None, "2027-02", "2027-10", "2028-06", "2029-12"
+ASKED = None, None, 150, 1200, 4000, 30_000  # the amps a client names, when they name any
 
 
 def words(page, at: str = ""):
@@ -73,7 +74,7 @@ class Sweep:
         pick, b = self.pick, self.engine.buildings
         # One in four has a record of its own power, since those pages say more
         row = b.at(*pick.choice(self.recorded)) if pick.random() < 0.25 else b.get([pick.randrange(len(b))])[0]
-        fit = {"by": self.month()}
+        fit = {"by": self.month(), "wants": pick.choice(ASKED)}
         if pick.random() < 0.4:
             fit |= {"amps": pick.choice((100, 400, 1200, 4000, 40_000)), "volts": pick.choice((208, 480, 600, 12_470))}
         if pick.random() < 0.25:
@@ -91,11 +92,12 @@ class Sweep:
         name, state, *_ = self.pick.choice(self.engine.places.towns)
         found = self.engine.places.search(f"{name}, {state}")
         kind, need = self.pick.choice(list(KINDS)), self.pick.choice((25_000, 60_000, 150_000, 400_000, 1_200_000))
+        asks = {"by": self.month(), "wants": self.pick.choice(ASKED)}
         for at in found[:1]:
             near = at["lon"], at["lat"]
             self.open(
-                f"{need} for {kind} near {name}, {state}",
-                lambda: self.engine.find(kind, need, near=near, by=self.month()),
+                f"{need} for {kind} near {name}, {state}, {asks}",
+                lambda: self.engine.find(kind, need, near=near, **asks),
             )
 
     def owner(self) -> None:
@@ -103,7 +105,8 @@ class Sweep:
         b, kind = self.engine.buildings, self.pick.choice(list(KINDS))
         for i in self.pick.sample(range(len(b)), 40):
             if (who := self.engine.owners.of(i)) and who["id"]:
-                self.open(f"owner {who['id']}, {kind}", lambda: self.engine.holds(who["id"], kind, self.month()))
+                asks = {"by": self.month(), "need": self.pick.choice((None, 90_000)), "wants": self.pick.choice(ASKED)}
+                self.open(f"owner {who['id']}, {kind}, {asks}", lambda: self.engine.holds(who["id"], kind, **asks))
                 self.open(f"owners like {who['name']!r}", lambda: self.engine.search(who["name"]))
                 return
 
@@ -116,7 +119,8 @@ class Sweep:
         ]
         text = "\n".join(["Address\tCity\tState\tSF\tAmps", *cells])
         kind = pick.choice(list(KINDS))
-        self.open(f"a list that starts with {cells[0]!r}", lambda: self.engine.roster(text, kind, self.month()))
+        asks = {"by": self.month(), "wants": pick.choice(ASKED)}
+        self.open(f"a list that starts with {cells[0]!r}, {asks}", lambda: self.engine.roster(text, kind, **asks))
 
 
 if __name__ == "__main__":
