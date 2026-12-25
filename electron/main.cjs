@@ -1,7 +1,8 @@
 // The desktop shell. It starts the Python engine on this computer, waits until it answers, and shows
 // the app in its own window. Nothing leaves the machine.
-const { app, BrowserWindow, dialog, screen, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, screen, shell } = require("electron");
 const { spawn } = require("node:child_process");
+const fs = require("node:fs/promises");
 const net = require("node:net");
 const path = require("node:path");
 
@@ -68,7 +69,7 @@ async function open() {
     autoHideMenuBar: true, // on Windows the menu would sit in the window. The Alt key still shows it
     title: "Pop Rocks",
     backgroundColor: "#F3F8F5",
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
   });
   // Links to data sources open in the normal browser
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -101,6 +102,24 @@ async function open() {
     app.quit();
   }
 }
+
+// The page as a PDF, wherever they want it. It says whether it was saved, and opens it once it is
+ipcMain.handle("pdf", async (_, name) => {
+  const made = await win.webContents.printToPDF({
+    preferCSSPageSize: true,
+    printBackground: true,
+    generateTaggedPDF: true,
+    generateDocumentOutline: true,
+  });
+  const { filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(app.getPath("documents"), path.basename(name)),
+    filters: [{ name: "PDF", extensions: ["pdf"] }],
+  });
+  if (!filePath) return false;
+  await fs.writeFile(filePath, made);
+  shell.openPath(filePath);
+  return true;
+});
 
 if (WINDOWS) app.setAppUserModelId("dev.poprocks.app"); // so the taskbar knows the window and its shortcut are one app
 

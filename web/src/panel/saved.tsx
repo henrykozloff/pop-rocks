@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Compared, Fit, Gone, Saved, Start } from "../api";
 import { count, isAll, miles, mw, percent, spell, tight } from "../format";
+import { BookMaker, type OnBook } from "./book";
 import { By, Copy, holds, Kinds, landlord, Letters, Note, Reach } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
@@ -22,10 +23,11 @@ type Props = {
   onLight: (id: number | null) => void;
   found: (Compared | Gone)[]; // the last answer about them, so coming back finds the page the way it was
   onFound: (found: (Compared | Gone)[]) => void;
+  onBook: OnBook;
 };
 
 export function SavedSites(props: Props) {
-  const { facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onNote, onLight, onFound } = props;
+  const { facts, rows, kind, by, onKind, onBy, onOpen, onBuilding, onForget, onNote, onLight, onFound, onBook } = props;
   const { dropped, onPutBack } = props;
   const land = rows.filter((s) => !s.building);
   const all = props.found.filter((b) => rows.some((s) => b.ids.includes(s.id)));
@@ -79,14 +81,7 @@ export function SavedSites(props: Props) {
       )}
       {rows.length === 0 && <p className="lead">Nothing saved yet. Open a building and press Save.</p>}
       {buildings > 0 && (
-        <Versus
-          facts={facts}
-          kind={kind}
-          by={by}
-          onKind={onKind}
-          onBy={onBy}
-          text={found.length ? () => sheet(facts, kind, found) : null}
-        >
+        <Versus facts={facts} kind={kind} by={by} onKind={onKind} onBy={onBy}>
           {problem && <p className="problem">{problem}</p>}
           {!all.length && !problem && (
             <p className="lead" role="status">
@@ -140,6 +135,27 @@ export function SavedSites(props: Props) {
               </a>
               <Letters owners={found.map((b) => b.owner)} href={api.savedFile("compare/letters.docx", kind, by)} />
               <p className="fine">Your notes go in the spreadsheet, and stay out of the letters and the copied text.</p>
+              <Copy text={() => sheet(facts, kind, found)} />
+              <BookMaker
+                count={found.length}
+                paged={found.length}
+                onMake={(line, onPage) =>
+                  onBook(
+                    found.map((b) => {
+                      const { lon, lat, amps, volts, space, main, suite } = b;
+                      return {
+                        name: called(b),
+                        at: { lon, lat },
+                        fit: { kind, by, amps, volts, space, main, suite },
+                        row: b,
+                      };
+                    }),
+                    { kind, by, need: null },
+                    line,
+                    onPage,
+                  )
+                }
+              />
             </>
           )}
         </Versus>
@@ -170,10 +186,9 @@ export function SavedSites(props: Props) {
 
 // Every saved building gets the same job, so the bars can be read against each other
 type VersusProps = Pick<Props, "facts" | "kind" | "by" | "onKind" | "onBy"> & {
-  text: (() => string) | null; // nothing to copy until the answers are in
   children: React.ReactNode;
 };
-function Versus({ facts, kind, by, onKind, onBy, text, children }: VersusProps) {
+function Versus({ facts, kind, by, onKind, onBy, children }: VersusProps) {
   const id = useId();
   return (
     <>
@@ -184,7 +199,6 @@ function Versus({ facts, kind, by, onKind, onBy, text, children }: VersusProps) 
       </div>
       <By by={by} onBy={onBy} />
       {children}
-      {text && <Copy text={text} />}
     </>
   );
 }

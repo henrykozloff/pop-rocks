@@ -26,7 +26,7 @@ import {
 import { MapCredit } from "./credits";
 
 // The last line of anything that leaves the app, on paper or as text
-const MADE = "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
+export const MADE = "Made with Pop Rocks from public building and grid data. Estimates, not an engineer's load study.",
   MAP = "Map data © OpenStreetMap contributors, Overture Maps Foundation";
 
 type Props = {
@@ -428,7 +428,7 @@ const rounded = (amps: number, has: number) => {
 };
 
 // How far off the answer could be, since real services run from about half the guess to twice it
-const unsure = ({ by, ifs: [half, twice] }: Service) => {
+export const unsure = ({ by, ifs: [half, twice] }: Service) => {
   if (by === "share") return "This rests on an even share of the building's amps. The lease can promise more or less.";
   if (by === "permit") return "This rests on a real number, the amps on a city permit.";
   if (by === "part")

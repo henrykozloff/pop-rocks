@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Asked, Ranked, Roster, Start } from "../api";
 import { count, isAll, percent, spell, tight } from "../format";
+import { BookMaker, type Leaf, type OnBook } from "./book";
 import { By, holds, Kinds, landlord, Letters, Reach, robots, Sqft } from "./parts";
 
 // The last list they ranked stays on this computer, so a reload or tomorrow morning finds it again, and so do lines
@@ -30,6 +31,7 @@ type Props = {
   onAsk: (change: Partial<Asked>) => void;
   onOpen: (r: Answered) => void;
   onLight: (id: number | null) => void;
+  onBook: OnBook;
   onBack: () => void;
 };
 type Answered = Exclude<Ranked, { how: "lost" }>;
@@ -169,6 +171,7 @@ function Ranking({
   onAsk,
   onOpen,
   onLight,
+  onBook,
   onChange,
 }: Props & { found: Roster; onChange: () => void }) {
   const id = useId();
@@ -181,6 +184,8 @@ function Ranking({
     aside = found.aside?.length ?? 0;
   // The others could have somebody else's owner, or no room for the client
   const sure = answered.filter((r) => r.how === "address" && !r.small);
+  const leaves = answered.filter((r) => r.how !== "street" && !r.small),
+    out = answered.length - leaves.length;
   const save = async (file: "list.csv" | "list/letters.docx", name: string) => {
     setMaking(true);
     setWrong("");
@@ -283,6 +288,23 @@ function Ranking({
         onMake={() => save("list/letters.docx", "pop-rocks-letters.docx")}
         busy={making}
       />
+      <BookMaker
+        count={leaves.length}
+        paged={leaves.filter((r) => r.how === "address").length}
+        aside={
+          out
+            ? `${said(out)} more ${out === 1 ? "is" : "are"} left out, too small or only the closest match on the map.`
+            : ""
+        }
+        onMake={(line, onPage) =>
+          onBook(
+            leaves.map((r) => leafOf(r, kind, by)),
+            { kind, by, need },
+            line,
+            onPage,
+          )
+        }
+      />
       <div className="acts">
         <button
           className="solid"
@@ -301,6 +323,14 @@ function Ranking({
 
 // The address the way the broker typed it, so they can find the row in their own list
 const called = (r: Ranked) => [r.street || r.line, r.suite].filter(Boolean).join(", ");
+
+// Its page in a client's book, which opens the way the row does
+const leafOf = (r: Answered, kind: string, by: string | null): Leaf => ({
+  name: called(r),
+  at: r.how === "address" ? { lon: r.lon, lat: r.lat } : null,
+  fit: { kind, by, amps: r.amps, volts: r.volts, space: r.space, main: r.main, suite: r.suite || null },
+  row: r,
+});
 
 function Row({ row: r }: { row: Answered }) {
   const { service: s, building: b } = r;

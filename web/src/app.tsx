@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import * as api from "./api";
 import type {
   Ask,
@@ -23,6 +24,7 @@ import type {
 } from "./api";
 import { count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
+import { bind, BookPages, publish, type Book, type Leaf } from "./panel/book";
 import { BuildingReport } from "./panel/building";
 import { MapCredit } from "./panel/credits";
 import { Deck } from "./panel/deck";
@@ -109,6 +111,7 @@ export function App() {
   const [close, setClose] = useState<Near>("far");
   const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
+  const [book, setBook] = useState<Book | null>(null); // only while it is being made
   const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, ...usual("start") });
   const host = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null),
@@ -684,6 +687,13 @@ export function App() {
     print();
     if (sources) sources.open = !!open;
   };
+  // A whole list of buildings, as one PDF
+  const toBook = async (leaves: Leaf[], what: Asked, line: string, onPage: (says: string) => void) => {
+    const made = await bind(stage.current, leaves, what, line, onPage);
+    onPage("Making the PDF");
+    flushSync(() => setBook(made));
+    await publish(document.querySelector<HTMLElement>(".book")!).finally(() => setBook(null));
+  };
   // The same picture to keep, for an email or a slide
   const toPicture = (words: string[]) => {
     if (!stage.current) return setProblem("The picture needs 3D drawing, which is turned off here.");
@@ -725,223 +735,230 @@ export function App() {
     });
 
   return (
-    <div className="app" data-view={view}>
-      <div className="scene" ref={host} />
-      {!site && !noMap && close !== "far" && (
-        <button className="wide" onClick={() => stage.current?.map.home()}>
-          Whole country
-        </button>
-      )}
-      <main className="panel" ref={panel} aria-busy={!!busy}>
-        <header className="top">
-          <button className="brand" onClick={() => goTo("start")} aria-label="Pop Rocks, start over">
-            <img src="./wordmark.svg" alt="Pop Rocks" height="26" />
+    <>
+      <div className="app" data-view={view}>
+        <div className="scene" ref={host} />
+        {!site && !noMap && close !== "far" && (
+          <button className="wide" onClick={() => stage.current?.map.home()}>
+            Whole country
           </button>
-          {view === "saved" ? (
-            <button className="quiet" onClick={back}>
-              Close
+        )}
+        <main className="panel" ref={panel} aria-busy={!!busy}>
+          <header className="top">
+            <button className="brand" onClick={() => goTo("start")} aria-label="Pop Rocks, start over">
+              <img src="./wordmark.svg" alt="Pop Rocks" height="26" />
             </button>
-          ) : (
-            saved.length > 0 && (
-              <button className="quiet" onClick={() => goTo("saved")}>
-                Saved, {saved.length}
-              </button>
-            )
-          )}
-        </header>
-        {noMap && (
-          <p className="problem">
-            3D drawing is turned off here, so the map and blueprint can't show. The site list and reports still work.
-          </p>
-        )}
-        {problem && view !== "ranked" && (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        )}
-        {facts && view === "start" && (
-          <StartPanel
-            facts={facts}
-            kind={kind}
-            sky={sky}
-            busy={busy}
-            heard={heard}
-            onHeard={setHeard}
-            onKind={setKind}
-            onLook={look}
-            onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by }, read)}
-            onPlace={(where) => find({ kind, by, sqft: floor, where })}
-            onOwner={openOwner}
-            onLand={() => goTo("land")}
-            onList={(text) =>
-              text ? rank(text) : show({ view: "ranked", kind, by, need: null, text: remembered(), roster: null })
-            }
-          />
-        )}
-        {facts && page.view === "ranked" && (
-          <RankedList
-            facts={facts}
-            text={page.text}
-            runs={{ kind: page.kind, by: page.by, need: page.need }}
-            asked={asked.current}
-            found={page.roster}
-            busy={busy === READING.ranked}
-            problem={problem}
-            onRank={rank}
-            onAsk={(change) => rank(page.text, change, true)}
-            onOpen={openLine}
-            onLight={(id) => stage.current?.map.light(id)}
-            onBack={() => goTo("start")}
-          />
-        )}
-        {facts && view === "land" && (
-          <LandPanel
-            facts={facts}
-            ask={ask}
-            check={check}
-            busy={busy}
-            onAsk={setAsk}
-            onLook={look}
-            onGo={scout}
-            onSpot={(p) => open({ lon: p.lon, lat: p.lat }, { ...ask, where: p })}
-            onBack={() => goTo("start")}
-          />
-        )}
-        {facts && view === "list" && (
-          <Results
-            facts={facts}
-            found={page.found}
-            ask={page.ask}
-            onOpen={(id) => open({ id })}
-            onLight={(id) => stage.current?.map.light(id)}
-            onChange={() => goTo("land")}
-          />
-        )}
-        {facts && page.view === "find" && (
-          <Finder
-            facts={facts}
-            need={page.need}
-            asked={needed.current!}
-            found={page.matches}
-            heard={heard}
-            onHeard={setHeard}
-            onNeed={(change) => find({ ...needed.current!, ...change })}
-            onOpen={openMatch}
-            onLight={(id) => stage.current?.map.light(id)}
-            backTo={page.from === "building" ? "Back to the building" : "Start over"}
-            onBack={() => (page.from === "building" ? back() : goTo("start"))}
-            onLand={() => goTo("land")}
-          />
-        )}
-        {facts && page.view === "owner" && (
-          <OwnerPage
-            facts={facts}
-            held={page.held}
-            asked={asked.current}
-            heard={heard}
-            onHeard={setHeard}
-            onAsk={(change) => openOwner(page.held.id, change)}
-            onOpen={(id) => openOwn(page.held.all.find((b) => b.id === id)!)}
-            came={(page.came && page.held.all.find((b) => same(b, page.came!))) || null}
-            onLight={(id) => stage.current?.map.light(id)}
-            backTo={page.from === "building" ? "Back to the building" : "Start over"}
-            onBack={() => (page.from === "building" ? back() : goTo("start"))}
-          />
-        )}
-        {facts && page.view === "saved" && (
-          <SavedSites
-            facts={facts}
-            rows={saved}
-            kind={page.kind}
-            by={page.by}
-            onKind={(kind) => line({ kind })}
-            onBy={(by) => line({ by })}
-            onOpen={openSaved}
-            onBuilding={openBuilding}
-            onForget={drop}
-            dropped={dropped}
-            onPutBack={putBack}
-            onNote={(ids, words) => change(api.note(ids, words))}
-            onLight={(id) => stage.current?.map.light(id)}
-            found={beside}
-            onFound={setBeside}
-          />
-        )}
-        {facts && page.view === "building" && (
-          <BuildingReport
-            onOpen={(at) => openBuilding(at)}
-            onOwner={openOwner}
-            onFind={() => find({ kind: page.site.kind, by: page.fit.by, sqft: page.site.sqft, where: near(page.site) })}
-            site={page.site}
-            suite={suite}
-            asked={want.current}
-            read={page.read ?? null}
-            facts={facts}
-            moment={shown}
-            kept={!!kept}
-            saving={saving}
-            backTo={BACK[page.from ?? "start"]}
-            onBack={back}
-            onKeep={keep}
-            note={kept?.note ?? ""}
-            noteOf={kept?.id ?? null}
-            onNote={(words) => change(api.note([kept!.id], words))}
-            onFocus={(s) => stage.current?.plan.focus(s)}
-            onMoment={setMoment}
-            onFit={refit}
-            onPrint={toPaper}
-            onPicture={toPicture}
-          />
-        )}
-        {facts && page.view === "site" && site && (
-          <SiteReport
-            site={site}
-            facts={facts}
-            moment={shown}
-            kept={!!kept}
-            saving={saving}
-            backTo={BACK[page.from ?? "start"]}
-            onBack={back}
-            onKeep={keep}
-            onFocus={(s) => stage.current?.plan.focus(s)}
-            onNear={() => scout({ ...page.ask, where: near(site) })}
-            onOpen={(id) => open({ id }, page.ask)}
-          />
-        )}
-      </main>
-      <p className="working" role="status" data-on={!!busy && view !== "start"}>
-        {busy}
-      </p>
-      {site && !noMap && (
-        <Deck site={site} moment={shown} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />
-      )}
-      {!site &&
-        !noMap &&
-        (onLand ? (
-          <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
-        ) : (
-          <FloorLegend
-            sky={sky}
-            near={close}
-            rings={view === "find" ? NEED : ranked || compared || view === "owner" ? FLOOR : null}
-          />
-        ))}
-      <div hidden>
-        <div className="spot" ref={card}>
-          {clicked && (
-            <div>
-              <strong>{clicked.near || `${clicked.lat.toFixed(3)}, ${clicked.lon.toFixed(3)}`}</strong>
-              <button className="solid small" onClick={() => open({ lon: clicked.lon, lat: clicked.lat })}>
-                Check this spot
-              </button>
-              <button className="quiet" onClick={() => setClicked(null)}>
+            {view === "saved" ? (
+              <button className="quiet" onClick={back}>
                 Close
               </button>
-            </div>
+            ) : (
+              saved.length > 0 && (
+                <button className="quiet" onClick={() => goTo("saved")}>
+                  Saved, {saved.length}
+                </button>
+              )
+            )}
+          </header>
+          {noMap && (
+            <p className="problem">
+              3D drawing is turned off here, so the map and blueprint can't show. The site list and reports still work.
+            </p>
           )}
+          {problem && view !== "ranked" && (
+            <p className="problem" role="alert">
+              {problem}
+            </p>
+          )}
+          {facts && view === "start" && (
+            <StartPanel
+              facts={facts}
+              kind={kind}
+              sky={sky}
+              busy={busy}
+              heard={heard}
+              onHeard={setHeard}
+              onKind={setKind}
+              onLook={look}
+              onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by }, read)}
+              onPlace={(where) => find({ kind, by, sqft: floor, where })}
+              onOwner={openOwner}
+              onLand={() => goTo("land")}
+              onList={(text) =>
+                text ? rank(text) : show({ view: "ranked", kind, by, need: null, text: remembered(), roster: null })
+              }
+            />
+          )}
+          {facts && page.view === "ranked" && (
+            <RankedList
+              facts={facts}
+              text={page.text}
+              runs={{ kind: page.kind, by: page.by, need: page.need }}
+              asked={asked.current}
+              found={page.roster}
+              busy={busy === READING.ranked}
+              problem={problem}
+              onRank={rank}
+              onAsk={(change) => rank(page.text, change, true)}
+              onOpen={openLine}
+              onLight={(id) => stage.current?.map.light(id)}
+              onBook={toBook}
+              onBack={() => goTo("start")}
+            />
+          )}
+          {facts && view === "land" && (
+            <LandPanel
+              facts={facts}
+              ask={ask}
+              check={check}
+              busy={busy}
+              onAsk={setAsk}
+              onLook={look}
+              onGo={scout}
+              onSpot={(p) => open({ lon: p.lon, lat: p.lat }, { ...ask, where: p })}
+              onBack={() => goTo("start")}
+            />
+          )}
+          {facts && view === "list" && (
+            <Results
+              facts={facts}
+              found={page.found}
+              ask={page.ask}
+              onOpen={(id) => open({ id })}
+              onLight={(id) => stage.current?.map.light(id)}
+              onChange={() => goTo("land")}
+            />
+          )}
+          {facts && page.view === "find" && (
+            <Finder
+              facts={facts}
+              need={page.need}
+              asked={needed.current!}
+              found={page.matches}
+              heard={heard}
+              onHeard={setHeard}
+              onNeed={(change) => find({ ...needed.current!, ...change })}
+              onOpen={openMatch}
+              onLight={(id) => stage.current?.map.light(id)}
+              backTo={page.from === "building" ? "Back to the building" : "Start over"}
+              onBack={() => (page.from === "building" ? back() : goTo("start"))}
+              onLand={() => goTo("land")}
+            />
+          )}
+          {facts && page.view === "owner" && (
+            <OwnerPage
+              facts={facts}
+              held={page.held}
+              asked={asked.current}
+              heard={heard}
+              onHeard={setHeard}
+              onAsk={(change) => openOwner(page.held.id, change)}
+              onOpen={(id) => openOwn(page.held.all.find((b) => b.id === id)!)}
+              came={(page.came && page.held.all.find((b) => same(b, page.came!))) || null}
+              onLight={(id) => stage.current?.map.light(id)}
+              backTo={page.from === "building" ? "Back to the building" : "Start over"}
+              onBack={() => (page.from === "building" ? back() : goTo("start"))}
+            />
+          )}
+          {facts && page.view === "saved" && (
+            <SavedSites
+              facts={facts}
+              rows={saved}
+              kind={page.kind}
+              by={page.by}
+              onKind={(kind) => line({ kind })}
+              onBy={(by) => line({ by })}
+              onOpen={openSaved}
+              onBuilding={openBuilding}
+              onForget={drop}
+              dropped={dropped}
+              onPutBack={putBack}
+              onNote={(ids, words) => change(api.note(ids, words))}
+              onLight={(id) => stage.current?.map.light(id)}
+              found={beside}
+              onFound={setBeside}
+              onBook={toBook}
+            />
+          )}
+          {facts && page.view === "building" && (
+            <BuildingReport
+              onOpen={(at) => openBuilding(at)}
+              onOwner={openOwner}
+              onFind={() =>
+                find({ kind: page.site.kind, by: page.fit.by, sqft: page.site.sqft, where: near(page.site) })
+              }
+              site={page.site}
+              suite={suite}
+              asked={want.current}
+              read={page.read ?? null}
+              facts={facts}
+              moment={shown}
+              kept={!!kept}
+              saving={saving}
+              backTo={BACK[page.from ?? "start"]}
+              onBack={back}
+              onKeep={keep}
+              note={kept?.note ?? ""}
+              noteOf={kept?.id ?? null}
+              onNote={(words) => change(api.note([kept!.id], words))}
+              onFocus={(s) => stage.current?.plan.focus(s)}
+              onMoment={setMoment}
+              onFit={refit}
+              onPrint={toPaper}
+              onPicture={toPicture}
+            />
+          )}
+          {facts && page.view === "site" && site && (
+            <SiteReport
+              site={site}
+              facts={facts}
+              moment={shown}
+              kept={!!kept}
+              saving={saving}
+              backTo={BACK[page.from ?? "start"]}
+              onBack={back}
+              onKeep={keep}
+              onFocus={(s) => stage.current?.plan.focus(s)}
+              onNear={() => scout({ ...page.ask, where: near(site) })}
+              onOpen={(id) => open({ id }, page.ask)}
+            />
+          )}
+        </main>
+        <p className="working" role="status" data-on={!!busy && view !== "start"}>
+          {busy}
+        </p>
+        {site && !noMap && (
+          <Deck site={site} moment={shown} onMoment={setMoment} onLook={(w) => stage.current?.plan.look(w)} />
+        )}
+        {!site &&
+          !noMap &&
+          (onLand ? (
+            <LandLegend check={check} rings={view === "list"} close={close === "close" || close === "roofs"} />
+          ) : (
+            <FloorLegend
+              sky={sky}
+              near={close}
+              rings={view === "find" ? NEED : ranked || compared || view === "owner" ? FLOOR : null}
+            />
+          ))}
+        <div hidden>
+          <div className="spot" ref={card}>
+            {clicked && (
+              <div>
+                <strong>{clicked.near || `${clicked.lat.toFixed(3)}, ${clicked.lon.toFixed(3)}`}</strong>
+                <button className="solid small" onClick={() => open({ lon: clicked.lon, lat: clicked.lat })}>
+                  Check this spot
+                </button>
+                <button className="quiet" onClick={() => setClicked(null)}>
+                  Close
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+      {facts && book && <BookPages book={book} facts={facts} />}
+    </>
   );
 }
 

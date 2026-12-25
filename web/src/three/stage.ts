@@ -5,7 +5,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Site } from "../api";
 import { BlueprintView } from "./blueprint";
-import { MapView, type MapEvents } from "./map";
+import { MapView, type MapEvents, type Mark } from "./map";
 
 // The last step. Where light piles up it turns paler but keeps its color, so a busy green never burns to battery blue,
 // and a grain finer than the eye can see keeps the dark from showing bands
@@ -98,12 +98,7 @@ export class Stage {
     composer.setSize(w, h);
     const undo = plan.still(w, h, words.length ? 90 : 70, sharp);
     composer.render(0);
-    const to = Object.assign(document.createElement("canvas"), { width: w * sharp, height: h * sharp }),
-      pen = to.getContext("2d")!;
-    pen.fillStyle = "#05130d";
-    pen.fillRect(0, 0, to.width, to.height);
-    pen.drawImage(renderer.domElement, 0, 0);
-    pen.scale(sharp, sharp);
+    const pen = this.copy("#05130d", sharp);
     const font = (i: number) => `400 ${i ? 17 : 34}px 'Geist Variable', sans-serif`,
       tall = words.length * 26 + 60,
       wide = Math.max(0, ...words.map((text, i) => ((pen.font = font(i)), pen.measureText(text).width)));
@@ -129,7 +124,46 @@ export class Stage {
     undo();
     this.resize();
     composer.render(0);
-    return to.toDataURL("image/jpeg", 0.92);
+    return pen.canvas.toDataURL("image/jpeg", 0.92);
+  }
+
+  // What the canvas shows now, on one that can be drawn on
+  private copy(behind: string, sharp: number) {
+    const from = this.renderer.domElement,
+      to = Object.assign(document.createElement("canvas"), { width: from.width, height: from.height }),
+      pen = to.getContext("2d")!;
+    pen.fillStyle = behind;
+    pen.fillRect(0, 0, to.width, to.height);
+    pen.drawImage(from, 0, 0);
+    pen.scale(sharp, sharp);
+    return pen;
+  }
+
+  // The blueprint of a site that isn't open, while the map stays on the screen
+  drawing(site: Site, w: number, h: number) {
+    const { plan } = this;
+    plan.shown = true;
+    plan.open(site, true);
+    for (let i = 0; i < 3; i++) plan.step(60); // the camera is there and everything on the floor runs
+    const picture = this.picture(w, h);
+    plan.close();
+    plan.shown = false;
+    return picture;
+  }
+
+  // The map with a number at every spot, as a picture at its own size
+  atlas(marks: Mark[], w: number, h: number) {
+    const sharp = 2,
+      { renderer, map } = this;
+    renderer.setPixelRatio(sharp);
+    renderer.setSize(w, h, false);
+    const undo = map.still(marks, w, h, sharp);
+    renderer.render(map.scene, map.camera);
+    const pen = this.copy("#e9f2ed", sharp);
+    map.sign(pen, marks);
+    undo();
+    this.resize();
+    return pen.canvas.toDataURL("image/jpeg", 0.92);
   }
 
   // Falls out of the map and into the site

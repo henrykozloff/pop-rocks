@@ -8,7 +8,7 @@ import { PINE, SUN } from "../colors";
 import { project, unproject } from "../geo";
 import { FloorLayer, type Hit } from "./floor";
 import { StreetNames } from "./streets";
-import { calm, clamp, Flight, mix, Pins, pose, poseOf, type Pose } from "./view";
+import { calm, clamp, Flight, frame, mix, Pins, pose, poseOf, type Pose } from "./view";
 
 // The country as a field of dots, darker where the grid is stronger. On top of it stands one of two things: the
 // country's industrial floor (floor.ts), or the open sites Pop Rocks knows, tall and green where the grid can feed
@@ -33,11 +33,10 @@ type Layer = {
   color?: string;
 };
 const PALE = new THREE.Color("#c9ded3");
-export type Ring = {
+type Point = { lon: number; lat: number };
+export type Ring = Point & {
   id: number;
   name: string;
-  lon: number;
-  lat: number;
   score?: number;
   level: Level | "half" | "short";
 };
@@ -56,6 +55,17 @@ const FOV = 30;
 
 // 0 at `from`, 1 at `to`, whichever way round they are
 const fade = (v: number, from: number, to: number) => clamp((v - from) / (to - from));
+
+// A numbered spot on a picture of the map, in the colors the rings have on the page
+export type Mark = Point & { no: number; level: Ring["level"] };
+const MARK = 12, // how wide one is, from its middle, in pixels
+  TOWN = 40, // the least a picture shows, in km
+  COAST = 2800, // and from here on it shows all of the country
+  LOOK = {
+    yes: { fill: "#0b6b45", line: "#ffffff", ink: "#ffffff" },
+    half: { fill: "#ffffff", line: "#0b6b45", ink: "#0b6b45" },
+    short: { fill: "#ffffff", line: "#9c4a08", ink: "#9c4a08" },
+  };
 
 const EDGE = "#9db8aa";
 // What a screen reader says for the picture behind the panel
@@ -624,26 +634,28 @@ export class MapView {
   }
 
   // Frames everything in the list, or a circle around one spot
-  frame(points: { lon: number; lat: number }[], least = 260, seconds = 1.6) {
+  frame(points: Point[], least = 260, seconds = 1.6) {
     if (!points.length) return this.home(seconds);
     this.moved = true;
     this.aim = (s) => this.frame(points, least, s);
+    this.flight.go(this.over(points, least), seconds);
+  }
+
+  // Where the camera stands to see all of them
+  private over(points: Point[], least: number): Pose {
     const xy = points.map((p) => project(p.lon, p.lat)),
       xs = xy.map((p) => p.x),
       ys = xy.map((p) => p.y);
     const w = Math.max(...xs) - Math.min(...xs),
       h = Math.max(...ys) - Math.min(...ys);
-    this.flight.go(
-      {
-        x: (Math.max(...xs) + Math.min(...xs)) / 2,
-        // A little south of the middle, so nothing in the list ends up under the key in the corner
-        z: -(Math.max(...ys) + Math.min(...ys)) / 2 + Math.max(h, least * 0.6) * 0.14,
-        far: this.fit(Math.max(w * 1.45, least), Math.max(h * 1.7, least)),
-        tilt: 38,
-        turn: 0,
-      },
-      seconds,
-    );
+    return {
+      x: (Math.max(...xs) + Math.min(...xs)) / 2,
+      // A little south of the middle, so nothing in the list ends up under the key in the corner
+      z: -(Math.max(...ys) + Math.min(...ys)) / 2 + Math.max(h, least * 0.6) * 0.14,
+      far: this.fit(Math.max(w * 1.45, least), Math.max(h * 1.7, least)),
+      tilt: 38,
+      turn: 0,
+    };
   }
 
   dive(lon: number, lat: number, building: boolean, done: () => void) {
@@ -857,8 +869,128 @@ export class MapView {
     this.dirty = true;
   }
 
-  // Returns true when there is something new to draw
-  step(dt: number) {
+  // ---------- one picture of it ----------
+
+  // Sets up one still of these spots at its own size, and gives back a way to undo it
+  still(points: Point[], w: number, h: number, dpr: number) {
+    const { size, aim } = this,
+      seen = poseOf(this),
+      was = this.uniforms.uDpr.value,
+      going = this.flight.going;
+    this.flight.stop();
+    this.aim = null;
+    this.resize(w, h, 0, dpr);
+    pose(this, this.fill(points, w, h));
+    this.dirty = true;
+    this.step(60, true); // whatever fades in is there
+    return () => {
+      this.resize(size.w, size.h, size.left, was);
+      pose(this, seen);
+      this.aim = aim;
+      if (going) aim?.(0.5);
+    };
+  }
+
+  // The closest the camera can stand with all of them on the picture, and some land around them
+  private fill(points: Point[], w: number, h: number) {
+    const xy = points.map((p) => project(p.lon, p.lat)),
+      lens = Math.tan((FOV * Math.PI) / 360),
+      middle = [0, 1].map((i) => {
+        const all = xy.map((p) => (i ? -p.y : p.x));
+        return (Math.max(...all) + Math.min(...all)) / 2;
+      });
+    const seen = xy.map((p) => [p.x, 0, -p.y]);
+    for (const k of [-0.5, 0.5]) seen.push([middle[0] + k * TOWN, 0, middle[1] + (k * TOWN) / 2]);
+    // Coast to coast looks better with all of the country on it
+    const { land } = this;
+    if (Math.max(...xy.map((p) => p.x)) - Math.min(...xy.map((p) => p.x)) > COAST)
+      return frame(
+        [land.w, land.e].flatMap((x) => [land.n, land.s].map((z) => [x, 0, z])),
+        30,
+        0,
+        lens * (w / h) * 0.96,
+        lens * 0.96,
+      );
+    return frame(seen, 30, 0, (lens * (w - 220)) / h, (lens * (h - 150)) / h);
+  }
+
+  // The names of the towns on it, and a number at every spot. Numbers that would cover each other move apart, with a
+  // line back to where they belong
+  sign(pen: CanvasRenderingContext2D, marks: Mark[]) {
+    const v = new THREE.Vector3(),
+      { w, h } = this.size;
+    const at = (x: number, z: number) => {
+      v.set(x, 0, z).project(this.camera);
+      return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+    };
+    const spots = marks.map((m) => {
+      const { x, y } = project(m.lon, m.lat),
+        on = at(x, -y);
+      return { ...m, on, x: on.x, y: on.y };
+    });
+    for (let i = 0, moved = true; moved && i < 300; i++) {
+      moved = false;
+      spots.forEach((a, k) => {
+        for (const b of spots.slice(k + 1)) {
+          const far = Math.hypot(b.x - a.x, b.y - a.y),
+            push = (2 * MARK + 2 - far) / 2;
+          if (push < 0.1) continue;
+          const turn = far > 0.01 ? Math.atan2(b.y - a.y, b.x - a.x) : k + 1;
+          a.x -= Math.cos(turn) * push;
+          a.y -= Math.sin(turn) * push;
+          b.x += Math.cos(turn) * push;
+          b.y += Math.sin(turn) * push;
+          moved = true;
+        }
+      });
+    }
+    pen.lineJoin = "round";
+    pen.textBaseline = "middle";
+    pen.font = "500 13px 'Geist Variable', sans-serif";
+    for (const l of this.labels) {
+      if (!l.el.isConnected) continue;
+      const { x, y } = at(l.at.x, l.at.z),
+        long = pen.measureText(l.el.textContent!).width + 8;
+      if (x + long > w - 6 || y < 12 || y > h - 12) continue;
+      if (spots.some((s) => s.x > x - MARK - 4 && s.x < x + long + MARK && Math.abs(s.y - y) < MARK + 9)) continue;
+      pen.fillStyle = "#3d554a";
+      pen.fillRect(x - 1.5, y - 1.5, 3, 3);
+      pen.strokeStyle = "rgb(255 255 255 / 0.92)";
+      pen.lineWidth = 3.5;
+      pen.strokeText(l.el.textContent!, x + 7, y);
+      pen.fillStyle = "#20382e";
+      pen.fillText(l.el.textContent!, x + 7, y);
+    }
+    pen.textAlign = "center";
+    pen.font = "600 13px 'Geist Variable', sans-serif";
+    // The easiest one on top
+    for (const { no, level, on, x, y } of spots.reverse()) {
+      const { fill, line, ink } = LOOK[level === "yes" || level === "half" ? level : "short"];
+      pen.strokeStyle = PINE;
+      pen.lineWidth = 1.2;
+      if (Math.hypot(on.x - x, on.y - y) > 3) {
+        pen.beginPath();
+        pen.moveTo(on.x, on.y);
+        pen.lineTo(x, y);
+        pen.stroke();
+        pen.fillStyle = PINE;
+        pen.fillRect(on.x - 2, on.y - 2, 4, 4);
+      }
+      pen.beginPath();
+      pen.arc(x, y, MARK, 0, 7);
+      pen.fillStyle = fill;
+      pen.strokeStyle = line;
+      pen.lineWidth = 2.5;
+      pen.fill();
+      pen.stroke();
+      pen.fillStyle = ink;
+      pen.fillText(String(no), x, y + 0.5);
+    }
+    pen.textAlign = "start";
+  }
+
+  // Returns true when there is something new to draw. A `still` is over before anyone needs to hear how close it was
+  step(dt: number, still = false) {
     if (!this.active) return false;
     const flying = this.flight.step(dt);
     if (!flying) this.controls.update();
@@ -903,8 +1035,8 @@ export class MapView {
       this.floor.shown && !flying && across < ROOFS * 0.8,
     );
     const near: Near = across < ROOFS ? "roofs" : across < 420 ? "close" : across < 760 ? "dots" : "far";
-    if (near !== this.close) this.events.onClose((this.close = near));
-    if (!flying) this.point(); // the wheel moves the map under a pointer that stays where it is
+    if (near !== this.close && !still) this.events.onClose((this.close = near));
+    if (!flying && !still) this.point(); // the wheel moves the map under a pointer that stays where it is
     return true;
   }
 }
