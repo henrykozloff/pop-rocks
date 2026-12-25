@@ -38,7 +38,9 @@ def compare(web):
 
 def cut_short(home) -> bytes:
     """A real list that lost its second half to a full disk."""
-    db.Saved().add(**ROW)
+    whole = db.Saved()
+    whole.add(**ROW)
+    whole.engine.dispose()  # that app is closed by now, and Windows cares
     file = home / "saved.db"
     return file.read_bytes()[: file.stat().st_size - 33_000]
 
