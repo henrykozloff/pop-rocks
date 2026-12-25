@@ -13,6 +13,7 @@ import numpy as np
 import shapely
 
 from poprocks import (
+    needs,
     db,
     energy,
     ground,
@@ -321,10 +322,15 @@ class Engine:
 
     def read(self, text: str) -> dict:
         """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
-        own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings."""
+        own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings, and
+        some of it has no building at all, only what a client is looking for."""
+        nothing = {**dict.fromkeys(("amps", "main", "volts", "space")), "quote": "", "also": [], "buildings": []}
+        if need := needs.read(text, self.places):
+            if need["abroad"]:
+                raise NotCovered("Pop Rocks covers the lower 48 states, so it has nothing there.")
+            return {**nothing, "by": "need", "need": need}
         if not roster.is_one(text, self._known):
-            nothing = dict.fromkeys(("amps", "main", "volts", "space"))
-            return {**nothing, "quote": "", "also": [], "by": "list", "buildings": []}
+            return {**nothing, "by": "list"}
         text = roster.tidy(text)
         told = listing.read(text)
         named = dict(zip(told["streets"], told["after"]))

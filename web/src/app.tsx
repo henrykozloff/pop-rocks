@@ -13,6 +13,7 @@ import type {
   Held,
   Match,
   Matches,
+  Message,
   Need,
   Place,
   Read,
@@ -49,7 +50,7 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "start" | "land" }
   | ({ view: "saved" } & Client)
   | { view: "list"; ask: Ask; found: Found }
-  | { view: "find"; need: Need; matches: Matches }
+  | { view: "find"; need: Need; matches: Matches; message?: Message } // `message` is what the need was read from
   | ({ view: "ranked"; text: string; roster: Roster | null } & Asked)
   | ({ view: "owner"; held: Held; came: At | null } & Client) // from the page of one of theirs
   | { view: "site"; ask: Ask; site: Site }
@@ -329,7 +330,7 @@ export function App() {
     );
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
-  const find = (need: Need) => {
+  const find = (need: Need, message?: Message) => {
     const was = page.view === "find" ? page : null;
     needed.current = need;
     setKind(need.kind);
@@ -339,7 +340,7 @@ export function App() {
     run(
       READING.find,
       () => api.find(need),
-      (matches) => (was ? swap({ ...was, need, matches }) : show({ view: "find", need, matches })),
+      (matches) => (was ? swap({ ...was, need, matches }) : show({ view: "find", need, matches, message })),
     );
   };
   // A broker's own list. It opens empty, or with the last one still typed in, and ranks on the same page
@@ -800,6 +801,9 @@ export function App() {
               onLook={look}
               onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by, wants }, read)}
               onPlace={(where) => find({ ...client, sqft: floor, where })}
+              onNeed={(m) =>
+                find({ kind: m.kind ?? kind, by: m.by, wants: m.wants, sqft: m.sqft ?? floor, where: m.where }, m)
+              }
               onOwner={openOwner}
               onLand={() => goTo("land")}
               onList={(text) =>
@@ -853,6 +857,7 @@ export function App() {
               need={page.need}
               asked={needed.current!}
               found={page.matches}
+              message={page.message}
               heard={heard}
               onHeard={setHeard}
               onNeed={(change) => find({ ...needed.current!, ...change })}

@@ -369,8 +369,21 @@ export type Listing = {
   also: number[]; // the other amounts it names, like the one after an upgrade
   main: number | null; // the whole building's amps, when it is for a part of one and says how big both are
   space: number | null; // when it is for a suite, whose own amps those are
-  by: "address" | "maybe" | "size" | "list"; // "maybe" is close to the address, with something about it off
+  by: "address" | "maybe" | "size" | "list" | "need"; // "maybe" is close to the address, with something about it off
   buildings: Place[];
+  need?: Message; // when it has no building at all, only what a client is looking for
+};
+
+// What a client wrote they need, as far as they said. The place comes first, and `also` has the others they named
+export type Message = {
+  kind: string | null;
+  sqft: number | null;
+  most: number | null; // the bigger end of "150,000 to 200,000 square feet"
+  wants: number | null;
+  by: string | null;
+  where: Place | null;
+  also: Place[];
+  land: boolean; // they are after acres, not a building
 };
 
 // What a pasted listing says of its power, for the page of its building

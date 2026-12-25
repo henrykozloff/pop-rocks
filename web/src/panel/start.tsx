@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import * as api from "../api";
-import type { Fit, Listing, Place, Read, Skyline, Start } from "../api";
+import type { Fit, Listing, Message, Place, Read, Skyline, Start } from "../api";
 import { count, percent } from "../format";
 import { Credits } from "./credits";
 import { Find } from "./find";
@@ -17,6 +17,7 @@ type Props = {
   onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
   onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by" | "wants">, read?: Read) => void;
   onPlace: (p: Place) => void;
+  onNeed: (said: Message) => void; // what a client wrote they are looking for
   onOwner: (id: number) => void;
   onLand: () => void;
   onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
@@ -33,8 +34,11 @@ const PLAIN = (kind: string): Omit<Fit, "by" | "wants"> => ({
   suite: null,
 });
 
+// "200k SF near Phoenix, 4,000 amps" says more than a place
+const MEASURED = /\d\s*k?\s*-?\s*(?:sf|sq\.?\s*f|square f|amps?\b|mw\b|kva\b)/i;
+
 // What to ask when a listing could mean more than one building
-const WHICH: Record<Exclude<Listing["by"], "list"> | "street" | "number" | "town", string> = {
+const WHICH: Record<Exclude<Listing["by"], "list" | "need"> | "street" | "number" | "town", string> = {
   town: "The map has that address in a nearby town. Is it this one?",
   street: "These are on that street. Which one is it?",
   number: "That number isn't on the map, but these are on the same street. Is it one of them?",
@@ -45,7 +49,22 @@ const WHICH: Record<Exclude<Listing["by"], "list"> | "street" | "number" | "town
 
 // The first screen: the question, a building or a place to look for one, and what you want to run in it. The map answers for the whole country.
 export function StartPanel(p: Props) {
-  const { facts, kind, sky, busy, heard, onHeard, onKind, onLook, onBuilding, onPlace, onOwner, onLand, onList } = p;
+  const {
+    facts,
+    kind,
+    sky,
+    busy,
+    heard,
+    onHeard,
+    onKind,
+    onLook,
+    onBuilding,
+    onPlace,
+    onNeed,
+    onOwner,
+    onLand,
+    onList,
+  } = p;
   const [text, setText] = useState("");
   const [lost, setLost] = useState("");
   const [said, setSaid] = useState("");
@@ -65,6 +84,11 @@ export function StartPanel(p: Props) {
       () => api.read(listing),
       (got) => {
         if (got.by === "list") return onList(listing);
+        if (got.by === "need") {
+          if (!got.need!.land) return onNeed(got.need!);
+          setText("");
+          return setSaid("They ask for land. Search open land, below, finds some with enough grid close by.");
+        }
         const { amps, main, space } = got,
           volts = got.volts === 480 ? null : got.volts,
           told = amps ? { amps, volts } : null;
@@ -81,6 +105,7 @@ export function StartPanel(p: Props) {
     );
   const go = () => {
     if (!text.trim()) return setLost("Type an address or a town first.");
+    if (MEASURED.test(text)) return read(text);
     onLook(
       () => api.search(text),
       (hits) => {
@@ -108,7 +133,7 @@ export function StartPanel(p: Props) {
         hint="Street address, town, state or owner"
         help={
           said ||
-          "No building yet? Type a town to find ones that fit, or a landlord like Prologis to see what they have. You can also paste a listing, or click the map."
+          "No building yet? Type a town to find ones that fit, or a landlord like Prologis to see what they have. You can also paste a listing, or the email where a client says what they need."
         }
         text={text}
         lost={lost}

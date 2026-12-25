@@ -69,6 +69,42 @@ REGIONS = {
 }
 
 
+# What brokers call a market, by a town of it with about the most big buildings within 15 miles
+MARKETS = {
+    "Ontario, CA": "the Inland Empire|IE West",
+    "Perris, CA": "IE East",
+    "Commerce, CA": "Southern California|SoCal|So Cal",
+    "Carson, CA": "the South Bay",
+    "Victorville, CA": "the High Desert",
+    "Fremont, CA": "the Bay Area|the SF Bay Area|the San Francisco Bay Area",
+    "Hayward, CA": "the East Bay",
+    "San Jose, CA": "Silicon Valley",
+    "Stockton, CA": "the Central Valley|Northern California|NorCal",
+    "Irving, TX": "DFW|Dallas Fort Worth|the Metroplex|the DFW Metroplex",
+    "Austin, TX": "Central Texas",
+    "Elk Grove Village, IL": "Chicagoland",
+    "Minneapolis, MN": "the Twin Cities",
+    "Columbus, OH": "Central Ohio",
+    "Indianapolis, IN": "Central Indiana",
+    "Bethlehem, PA": "the Lehigh Valley",
+    "Harrisburg, PA": "Central Pennsylvania|Central PA",
+    "Newark, NJ": "Northern New Jersey|North Jersey|Northern NJ",
+    "Edison, NJ": "Central New Jersey|Central Jersey|Central NJ",
+    "Camden, NJ": "Southern New Jersey|South Jersey|Southern NJ",
+    "Chantilly, VA": "Northern Virginia|NoVA",
+    "Norfolk, VA": "Hampton Roads",
+    "Morrisville, NC": "the Research Triangle|Raleigh Durham",
+    "High Point, NC": "the Triad|the Piedmont Triad",
+    "Greer, SC": "Upstate South Carolina|Upstate SC",
+    "Atlanta, GA": "Metro Atlanta",
+    "Orlando, FL": "Central Florida",
+    "Doral, FL": "South Florida",
+    "Denver, CO": "the Front Range",
+    "Salt Lake City, UT": "the Wasatch Front",
+    "Kent, WA": "the Puget Sound|Puget Sound|the Kent Valley",
+}
+
+
 def plain(text: str) -> str:
     """ "St. Louis", "Saint Louis" and "st louis" all read the same."""
     return " ".join(SAME.get(w, w) for w in text.lower().translate(DROP).split())
@@ -203,6 +239,12 @@ class Places:
         name = plain(city.partition("(")[0])
         return next((t[0] for t in self.named(name, state)), name)
 
+    def market(self, name: str) -> dict | None:
+        """The town to look around for what brokers call a market, like DFW."""
+        called, town = self._markets.get(plain(re.sub(r"[/-]", " ", name)).removeprefix("the "), ("", ""))
+        its = town and self.named(plain(town[:-4]), town[-2:])
+        return self._town(its[0], f"The middle of {called}") if its else None
+
     def search(self, query: str, limit: int = 6) -> list[dict]:
         if c := coordinates(query):
             return [
@@ -222,7 +264,9 @@ class Places:
         if several := self._states_in(query):
             label = " and ".join(", ".join(s["name"] for s in several).rsplit(", ", 1))
             return [self._area("states", label, "States", several)]
-        out = [
+        market = self.market(query)
+        out = [market] if market else []
+        out += [
             self._area("region", name, f"{len(ids)} states", [s for s in self.states if s["id"] in ids])
             for name, ids in REGIONS.items()
             if len(q) > 2 and plain(name).startswith(q)
@@ -365,6 +409,11 @@ class Places:
             if q.endswith(tail):
                 return q[: -len(tail)], state
         return q, None
+
+    @cached_property
+    def _markets(self) -> dict[str, tuple[str, str]]:
+        ways = [(way, town) for town, called in MARKETS.items() for way in called.split("|")]
+        return {plain(way).removeprefix("the "): (way, town) for way, town in ways}
 
     @cached_property
     def _tails(self) -> list[tuple[str, str]]:
