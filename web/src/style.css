@@ -1447,6 +1447,7 @@ blockquote {
   display: none;
 }
 .toggle i {
+  flex: none;
   width: 28px;
   height: 16px;
   border-radius: 8px;

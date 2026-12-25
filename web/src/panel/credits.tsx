@@ -21,7 +21,22 @@ export function Credits() {
   return (
     <details className="sources credits">
       <summary>Credits</summary>
-      {parts.map((p) => (p.startsWith("## ") ? <h3 key={p}>{p.slice(3)}</h3> : <p key={p}>{words(p)}</p>))}
+      {parts.map((p) =>
+        p.startsWith("## ") ? (
+          <h3 key={p}>{p.slice(3)}</h3>
+        ) : p.startsWith("- ") ? (
+          <ul key={p}>
+            {p
+              .trim()
+              .split("\n")
+              .map((line) => (
+                <li key={line}>{words(line.slice(2))}</li>
+              ))}
+          </ul>
+        ) : (
+          <p key={p}>{words(p)}</p>
+        ),
+      )}
     </details>
   );
 }
