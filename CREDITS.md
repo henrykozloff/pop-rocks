@@ -4,7 +4,7 @@ The Pop Rocks code is under the [MIT License](LICENSE). The data and the package
 
 ## The map
 
-**Buildings, streets, land use, substations and time zones.** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org). Contains information from OpenStreetMap and Overture Maps, which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Overture's buildings also include Microsoft Global ML Building Footprints (Open Database License) and Esri Community Maps contributors (CC BY 4.0). The databases Pop Rocks made from these are offered under the same license, in the data folder at https://github.com/hkozloff4/pop-rocks.
+**Buildings, streets, land use, substations and time zones.** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org). Contains information from OpenStreetMap and Overture Maps, which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Overture's buildings also include Microsoft Global ML Building Footprints (Open Database License) and Esri Community Maps contributors (CC BY 4.0). The databases Pop Rocks made from these are offered under the same license, in the data folder at https://github.com/henrykozloff/pop-rocks.
 
 **Addresses.** The National Address Database, from the US Department of Transportation and the states that contribute to it, and OpenAddresses, both through Overture. Each source is listed at https://docs.overturemaps.org/attribution.
 

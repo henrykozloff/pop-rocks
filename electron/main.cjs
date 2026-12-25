@@ -97,7 +97,7 @@ async function open() {
     dialog.showErrorBox(
       "Pop Rocks couldn't start",
       `${e.message.trim()} Quit and open it again. If it keeps happening, download the newest version from ` +
-        `github.com/hkozloff4/pop-rocks/releases. ${LOG}`,
+        `github.com/henrykozloff/pop-rocks/releases. ${LOG}`,
     );
     app.quit();
   }

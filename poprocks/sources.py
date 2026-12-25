@@ -22,7 +22,7 @@ SOURCES = {
         "Metered robot warehouses",
         "2022 to 2025",
         "Public meter reports of real robot warehouses, each one listed in data/truth/robot_warehouses.csv",
-        "https://github.com/hkozloff4/pop-rocks/blob/main/data/truth/robot_warehouses.csv",
+        "https://github.com/henrykozloff/pop-rocks/blob/main/data/truth/robot_warehouses.csv",
     ),
     "cbecs": _s(
         "EIA CBECS",
