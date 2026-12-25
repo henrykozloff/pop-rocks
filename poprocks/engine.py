@@ -16,6 +16,7 @@ from poprocks import (
     needs,
     db,
     energy,
+    flyers,
     ground,
     layout,
     letters,
@@ -63,6 +64,7 @@ CELL_KM = 24  # the map's squares of industrial floor
 AWAY_MI, LOOK_AT = 15, 60  # how far to look for an easier building, and at how many
 FIND_MI = 15  # how far "in Ontario, CA" reaches when looking for buildings
 ROOMY = 1.02  # a building this much bigger than the need has a part left over. web/src/app.tsx has the same number
+LISTING = 40_000  # characters of a pasted listing. web/src/api.ts has the same number
 SHOWN = 30  # of an owner's buildings with their numbers. The spreadsheet has more
 IN_ONE = 10  # and of those in one letter. web/src/panel/owner.tsx has the same number
 FEW = 5  # with fewer buildings than this for a need, it helps to know how it would split
@@ -321,7 +323,7 @@ class Engine:
 
     # ---------- one building ----------
 
-    def read(self, text: str) -> dict:
+    def read(self, text: str, single: bool = False) -> dict:
         """A pasted listing: the power it names, and the buildings it could mean. A brochure also carries the broker's
         own address, so the one whose size matches comes first. Text that is mostly addresses is a list of buildings, and
         some of it has no building at all, only what a client is looking for."""
@@ -331,11 +333,14 @@ class Engine:
                 raise NotCovered("Pop Rocks covers the lower 48 states, so it has nothing there.")
             wants = need["wants"] and str(need["wants"])
             return {**nothing, "by": "need", "need": {**need, "wants": wants}}
-        if not roster.is_one(text, self._known):
+        if not roster.is_one(text, self._known, single):
             return {**nothing, "by": "list"}
         text = roster.tidy(text)
         told = listing.read(text)
-        named = dict(zip(told["streets"], told["after"]))
+        # A flyer has more of what only looks like one: "3 drive in doors" and "25 minute drive"
+        named = {
+            s: after for s, after in zip(told["streets"], told["after"]) if roster.is_street(s, " ".join(["", *after]))
+        }
         # The rules of a list know a few more streets, like "550 Broadway"
         for line in text.splitlines():
             if (street := roster.lead(line)) and street not in named:
@@ -343,6 +348,8 @@ class Engine:
         streets = sorted(named, key=" ".join(text.split()).find)[:8]
         size, part_of = told["sqft"], told["space"]
         places = [self.placing.where(" ".join(named[street])) for street in streets]
+        if not places or not (places[0] and places[0]["spots"]):  # "Memphis, Tennessee 38118" can be on top of a flyer
+            places[:1] = [self._town_in(text) or (places or [None])[0]]
         sure, maybe = self._meant_by(streets, places, size, text)
         if part_of and not sure and (again := self._meant_by(streets, places, part_of, text))[0]:
             # A long brochure names a park or a portfolio too, and that isn't the size of this building
@@ -364,8 +371,58 @@ class Engine:
             "by": "address" if sure else "maybe" if maybe else "size",
             # In "my client needs 3,000 amps" those are nobody's yet, and not the next building's either
             "theirs": bool(streets) or not needs.WANTED.search(text),
+            # The address it is about: the one on the map, or else the first it names
+            "called": as_place(found[0])["label"] if sure else in_town(streets[0], places[0]) if streets else "",
+            "sqft": size,
+            "open": part_of,  # what a listing offers of a building, also of one that isn't on the map
             "buildings": [as_place(r) for r in [*found, *near][:5]],
         }
+
+    def flyer(self, file: bytes, name: str = "") -> dict:
+        """What a PDF says, read like a pasted listing, and the `lines` it would be in a list of buildings. An address
+        that is only in a picture is often in the `name` of the file too."""
+        text = flyers.words(file)
+        got = self.read(text[:LISTING], flyers.is_single(text))
+        if not got.get("called") and got["by"] not in ("need", "list") and roster.lead(called := flyers.spelled(name)):
+            text = f"{called}\n{text}"
+            got = self.read(text[:LISTING], True)
+        if got["by"] == "need":
+            return {**got, "lines": []}
+        if got["by"] != "list":
+            own = bool(got["amps"] and got["space"])
+            line = flyers.line(
+                {**got, "space": got["space"] or got["open"], "amps": got["amps"] or got["main"], "own": own}
+            )
+            return {**got, "lines": [line] if got["called"] else []}
+        states = Counter(m[1] for m in roster.STATED.finditer(text) if m[1] in STATES)
+        state = max(states, key=states.get, default="")
+        rows = {}  # a building can be on the cover, on a page of its own and in a table at the end
+        for r in roster.read(text, self._known)["rows"]:
+            place = self._place_of(r, state)
+            r["called"] = in_town(r["street"] or r["name"], place)
+            before = rows.setdefault((key(r["street"]) or r["called"], r["suite"]), r)
+            if len(r["called"]) < len(before["called"]):
+                r["called"] = before["called"]
+            if not (before["sqft"] and r["sqft"]) or 0.5 < before["sqft"] / r["sqft"] < 2:  # or it is about a suite
+                before |= {k: r[k] for k in ("called", "sqft", "space", "amps", "volts", "own") if not before[k]}
+        return {**got, "lines": list(map(flyers.line, rows.values()))}
+
+    def _place_of(self, r: dict, state: str) -> dict | None:
+        """The town of a building in a list: what its own lines say comes before the heading over them. Most of a
+        document is about one `state`, for a town without one."""
+        said = r["cells"][0]
+        places = [p for p in map(self.placing.where, r["towns"]) if p and (p["state"] or p["spots"])]
+        if m := IN_A_TOWN.search(said):
+            places.append(self.placing.where(m[1]))
+        if m := A_CITY.search(said):
+            places.append(self.placing.where(f"{m[1]}, {state}"))
+        own = lambda p: p["city"].lower() in said.lower()
+        return max(filter(None, places), key=lambda p: (bool(p["state"]), own(p)), default=None)
+
+    def _town_in(self, text: str) -> dict | None:
+        """The first town that stands on a line of its own, or else in a sentence: "for lease in Birchwood, GA"."""
+        lines = [line for line in text.splitlines() if roster.TOWN.match(line)] + IN_A_TOWN.findall(text)
+        return next((place for line in lines if (place := self.placing.where(line)) and place["spots"]), None)
 
     def _meant_by(self, streets: list, places: list, size: int | None, text: str) -> tuple[dict, dict]:
         """The buildings at a listing's addresses, the ones that are surely meant and the ones that may be."""
@@ -1204,6 +1261,17 @@ class Engine:
             others = [r for r in others if off(r["sqft"], sqft) <= SAME]
         landlords = {(self.owners.of(r["id"]) or {}).get("one") for r in others} - {None}
         return len(others) if len(landlords) > 1 else 0
+
+
+# "a 197,450 SF building for sale in Birchwood, GA"
+IN_A_TOWN = re.compile(r"\bin ((?-i:[A-Z])[\w.'’-]+(?: (?-i:[A-Z])[\w.'’-]+){0,2}, (?-i:[A-Z]{2}))\b", re.I)
+A_CITY = re.compile(r"\bcity\b:? ((?-i:[A-Z])[\w.'’-]+(?: (?-i:[A-Z][a-z.'’-]+))?)", re.I)  # "CITY Wind Gap"
+
+
+def in_town(street: str, place: dict | None) -> str:
+    """An address with its town behind it, as far as somebody named one."""
+    town = place["spots"][0]["label"] if place and len(place["spots"]) == 1 else place["city"] if place else ""
+    return ", ".join(filter(None, (street, town)))
 
 
 def easiest(r: dict) -> tuple:

@@ -4,4 +4,6 @@ uvicorn
 numpy
 shapely
 SQLAlchemy
+pypdf
+pycryptodome
 tzdata; sys_platform == "win32"

@@ -23,10 +23,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
 from sqlalchemy.exc import DatabaseError
 
-from poprocks import comps, db, plants, roster, rules, service, waits, word
+from poprocks import comps, db, flyers, plants, roster, rules, service, waits, word
 from poprocks.atlas import APP_DATA
 from poprocks.buildings import BUILDINGS_DB
-from poprocks.engine import Engine, NotCovered
+from poprocks.engine import LISTING, Engine, NotCovered
 from poprocks.sources import WAIT
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -63,7 +63,7 @@ Suite = Annotated[Text, Field(max_length=60)]  # what a broker's list calls the 
 
 
 class Listing(BaseModel):
-    text: Text = Field(max_length=40_000)
+    text: Text = Field(max_length=LISTING)
 
 
 class Pasted(BaseModel):
@@ -242,6 +242,16 @@ HOW = {
     "town": "Not on the map",
     "lost": "No answer",
 }
+
+
+async def sent(request: Request, most: int, instead: str) -> bytes:
+    """A file someone opened, and what they can do instead when it is too big."""
+    file = bytearray()
+    async for piece in request.stream():
+        file += piece
+        if len(file) > most:
+            raise HTTPException(413, f"That file is too big. {instead}")
+    return bytes(file)
 
 
 def to_csv(rows: list[list]) -> str:
@@ -683,12 +693,14 @@ def create(web: Path = WEB) -> FastAPI:
     @app.post("/api/sheet")
     async def sheet(request: Request):
         """An Excel workbook in, its rows out as text."""
-        file = bytearray()
-        async for piece in request.stream():
-            file += piece
-            if len(file) > 20_000_000:
-                raise HTTPException(413, "That file is too big. Copy the rows you need and paste them instead.")
-        return await run_in_threadpool(roster.from_sheet, bytes(file))
+        file = await sent(request, 20_000_000, "Copy the rows you need and paste them instead.")
+        return await run_in_threadpool(roster.from_sheet, file)
+
+    @app.post("/api/flyer")
+    async def flyer(request: Request, name: str = ""):
+        """A broker's PDF in, and out what it says about its building and its power. It is kept nowhere."""
+        file = await sent(request, flyers.LARGEST, "Copy its text and paste that instead.")
+        return await run_in_threadpool(engine.flyer, file, name[:200])
 
     @app.get("/api/saved")
     def list_saved():
