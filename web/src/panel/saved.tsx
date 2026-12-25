@@ -1,7 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Client, Compared, Fit, Gone, Saved, Start } from "../api";
-import { askedOf, count, isAll, miles, mw, percent, spell, tight } from "../format";
+import type { Client, Compared, Fit, Gone, Plated, Saved, Start } from "../api";
+import {
+  askedOf,
+  count,
+  isAll,
+  leastAmps,
+  miles,
+  MOST_AMPS,
+  mw,
+  percent,
+  plated,
+  spell,
+  tight,
+  VOLTS,
+} from "../format";
 import { BookMaker, type OnBook } from "./book";
 import { TourMaker, type OnTour } from "./tour";
 import { By, Copy, EARTH, holds, IT, Kinds, landlord, Letters, Note, part, Reach, Wants } from "./parts";
@@ -19,6 +32,7 @@ type Props = {
   dropped: Saved[]; // the ones they just removed
   onPutBack: () => void;
   onNote: (ids: number[], words: string) => Promise<boolean>;
+  onPower: (ids: number[], said: Plated) => Promise<boolean>;
   onLight: (id: number | null) => void;
   found: (Compared | Gone)[]; // the last answer about them, so coming back finds the page the way it was
   onFound: (found: (Compared | Gone)[]) => void;
@@ -27,8 +41,21 @@ type Props = {
 };
 
 export function SavedSites(props: Props) {
-  const { facts, rows, client, onClient, onOpen, onBuilding, onForget, onNote, onLight, onFound, onBook, onTour } =
-    props;
+  const {
+    facts,
+    rows,
+    client,
+    onClient,
+    onOpen,
+    onBuilding,
+    onForget,
+    onNote,
+    onPower,
+    onLight,
+    onFound,
+    onBook,
+    onTour,
+  } = props;
   const { dropped, onPutBack } = props;
   const { kind, by, wants } = client;
   const land = rows.filter((s) => !s.building);
@@ -38,7 +65,8 @@ export function SavedSites(props: Props) {
   const [problem, setProblem] = useState("");
   const [answered, setAnswered] = useState(""); // what the comparison on the screen goes by
   const buildings = rows.length - land.length;
-  const now = `${kind} ${by} ${wants}`;
+  const said = rows.map((s) => [s.id, s.amps, s.volts, s.main].join(" ")).join();
+  const now = `${kind} ${by} ${wants} ${said}`;
   useEffect(() => {
     let live = true;
     if (buildings)
@@ -47,7 +75,7 @@ export function SavedSites(props: Props) {
         (e) => live && (setProblem(e.message), onFound([])),
       );
     return () => void (live = false);
-  }, [kind, by, wants, buildings]);
+  }, [now, buildings]);
 
   const top = useRef<HTMLHeadingElement>(null); // the button goes away with its row, so the focus moves up here
   const point = (id: number) => ({
@@ -57,13 +85,14 @@ export function SavedSites(props: Props) {
     onBlur: () => onLight(null),
   });
   // What they wrote down about it, and the way out of the list
-  const under = (ids: number[], name: string) => (
+  const under = (ids: number[], name: string, b?: Compared) => (
     <div className="under">
       <Note
         words={rows.find((s) => s.note && ids.includes(s.id))?.note ?? ""}
         about={name}
         onKeep={(words) => onNote(ids, words)}
       />
+      {b && <Plate b={b} about={name} onKeep={(said) => onPower(ids, said)} />}
       <button className="text" onClick={() => (top.current?.focus(), onForget(ids))} aria-label={`Remove ${name}`}>
         Remove
       </button>
@@ -117,7 +146,7 @@ export function SavedSites(props: Props) {
                     </span>
                   </span>
                 </button>
-                {under(b.ids, called(b))}
+                {under(b.ids, called(b), b)}
               </li>
             ))}
             {gone.map((b) => (
@@ -141,7 +170,7 @@ export function SavedSites(props: Props) {
                 {EARTH}
               </a>
               <Letters owners={found.map((b) => b.owner)} href={api.savedFile("compare/letters.docx", client)} />
-              <p className="fine">Your notes go in the spreadsheet, and stay out of the letters and the copied text.</p>
+              <p className="fine">Your notes go in the spreadsheet and the tour sheet, and nowhere else.</p>
               <Copy text={() => sheet(facts, kind, found)} />
               <BookMaker
                 count={found.length}
@@ -210,6 +239,71 @@ function Versus({ facts, client: { kind, by, wants }, onClient, children }: Vers
       <By by={by} onBy={(by) => onClient({ by })} />
       {children}
     </>
+  );
+}
+
+// Somebody back from a tour types what the plate said right here, and the list goes by it. A tenant's plate is about the
+// whole building
+type PlateProps = { b: Compared; about: string; onKeep: (said: Plated) => Promise<boolean> };
+function Plate({ b: { service, amps, main, space }, about, onKeep }: PlateProps) {
+  const has = space ? main : amps;
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [volts, setVolts] = useState(service.volts);
+  const [wrong, setWrong] = useState(false);
+  const id = useId();
+  if (!open)
+    return (
+      <button
+        className="text"
+        onClick={() => (setText(has ? count(has) : ""), setVolts(service.volts), setWrong(false), setOpen(true))}
+        aria-label={`${has ? "Change the" : "Type the"} amps of ${about}`}
+      >
+        {has ? "Change its amps" : "Type its amps"}
+      </button>
+    );
+  const keep = async (said: Plated) => void ((await onKeep(said)) && setOpen(false));
+  const set = () => {
+    const n = plated(text, volts);
+    if (!(n >= leastAmps(volts) && n <= MOST_AMPS)) return setWrong(true);
+    keep({ volts: volts === 480 ? null : volts, ...(space ? { amps: null, main: n } : { amps: n, main: null }) });
+  };
+  return (
+    <form
+      className="amps plate"
+      onSubmit={(e) => (e.preventDefault(), set())}
+      onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setOpen(false))}
+    >
+      <label htmlFor={id}>{space ? "The whole building's main breaker" : "Its main breaker"}</label>
+      <span>
+        <input id={id} type="text" value={text} autoFocus onChange={(e) => setText(e.target.value)} />
+        amps at
+        <select aria-label="Volts" value={volts} onChange={(e) => setVolts(Number(e.target.value))}>
+          {[...new Set([...VOLTS, volts])].map((v) => (
+            <option key={v} value={v}>
+              {count(v)}
+            </option>
+          ))}
+        </select>
+        volts
+      </span>
+      <small className={wrong ? "lost" : ""} role={wrong ? "alert" : undefined}>
+        {wrong
+          ? `Type a number of amps from ${leastAmps(volts)} to ${count(MOST_AMPS)}, or a transformer's kVA.`
+          : "If you only saw the transformer, type its kVA, like 1,000 kVA."}
+      </small>
+      <div className="under">
+        <button className="text">Keep it</button>
+        {has && (
+          <button type="button" className="text" onClick={() => keep({ amps: null, volts: null, main: null })}>
+            Go back to our number
+          </button>
+        )}
+        <button type="button" className="text" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

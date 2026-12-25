@@ -957,6 +957,7 @@ export function App() {
               dropped={dropped}
               onPutBack={putBack}
               onNote={(ids, words) => change(api.note(ids, words))}
+              onPower={(ids, said) => change(api.power(ids, said))}
               onLight={(id) => stage.current?.map.light(id)}
               found={beside}
               onFound={setBeside}

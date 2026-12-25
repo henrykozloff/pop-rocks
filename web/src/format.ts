@@ -62,6 +62,16 @@ export const typed = (text: string) => {
   return Number(bare.replace(/k$/i, "") || NaN) * (/k$/i.test(bare) ? 1000 : 1);
 };
 
+// What a plate says, in amps: "1,600" on a main breaker, or "1,000 kVA" on a transformer
+export const plated = (text: string, volts: number) => {
+  const kva = /^\s*([\d.,]+)\s*kva\s*$/i.exec(text);
+  return Math.round(kva ? (typed(kva[1]) * 1000) / (volts * Math.sqrt(3)) : typed(text));
+};
+// The least that makes sense is the same power at any voltage
+export const leastAmps = (volts: number) => Math.ceil(Math.min(50, (50 * 480) / volts));
+export const MOST_AMPS = 400_000;
+export const VOLTS = [208, 240, 480, 600, 4160, 12470, 13800];
+
 // What a service of so many amps at 480 volts carries around the clock, in MW. poprocks/service.py has the same rule
 export const carries = (amps: number) => (amps * 480 * Math.sqrt(3) * 0.8 * 0.9) / 1e6;
 

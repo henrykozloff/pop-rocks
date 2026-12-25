@@ -120,6 +120,12 @@ class Note(BaseModel):
     note: Text = Field(max_length=2000)
 
 
+class Plate(Typed):
+    """The amps someone read off a plate in a building they saved, or nothing to go back to what we make of it."""
+
+    ids: list[Id] = Field(min_length=1, max_length=100)
+
+
 class Plan(BaseModel):
     """What to build. Every question the app asks carries one."""
 
@@ -797,6 +803,11 @@ def create(web: Path = WEB) -> FastAPI:
     @app.post("/api/saved/note")
     def note(told: Note):
         saved.note(told.ids, told.note.strip())
+        return saved.all()
+
+    @app.post("/api/saved/power")
+    def power(told: Plate):
+        saved.power(told.ids, amps=told.amps, volts=told.volts, main=told.main)
         return saved.all()
 
     @app.post("/api/saved")

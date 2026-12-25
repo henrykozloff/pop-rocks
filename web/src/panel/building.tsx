@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Day, Easier, Fit, Fix, Read, Service, Site, Start } from "../api";
-import { ampsAt, count, isAll, mw, percent, spell, tight, typed } from "../format";
+import { ampsAt, count, isAll, leastAmps, MOST_AMPS, mw, percent, plated, spell, tight, VOLTS } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import {
   robots,
@@ -504,7 +504,7 @@ function Amps({ service, read, onFit }: AmpsProps) {
           value={volts}
           onChange={(e) => onFit({ volts: Number(e.target.value) === 480 ? null : Number(e.target.value) })}
         >
-          {[...new Set([208, 240, 480, 600, 4160, 12470, 13800, volts])].map((v) => (
+          {[...new Set([...VOLTS, volts])].map((v) => (
             <option key={v} value={v}>
               {count(v)}
             </option>
@@ -552,15 +552,15 @@ type TypedProps = {
 };
 function Typed({ label, amps, known, volts, onSet, box, children }: TypedProps) {
   const now = String(Math.round(amps)),
-    least = Math.ceil(Math.min(50, (50 * 480) / volts)); // the same power at any voltage
+    least = leastAmps(volts);
   const [text, setText] = useState(now);
   const [wrong, setWrong] = useState(false);
   const id = useId();
   useEffect(() => (setText(now), setWrong(false)), [now]);
   // Pressing Return on the guess says it is the real number. Only passing through the box doesn't
   const set = (sure: boolean) => {
-    const amps = Math.round(typed(text));
-    if (!(amps >= least && amps <= 400_000)) return setWrong(text !== now);
+    const amps = plated(text, volts);
+    if (!(amps >= least && amps <= MOST_AMPS)) return setWrong(text !== now);
     setWrong(false);
     if (String(amps) !== now || (sure && !known)) onSet(amps);
   };
@@ -582,7 +582,7 @@ function Typed({ label, amps, known, volts, onSet, box, children }: TypedProps) 
       </span>
       {wrong && (
         <small className="lost" role="alert">
-          Type a number of amps from {least} to 400,000.
+          Type a number of amps from {least} to {count(MOST_AMPS)}, or the kVA of its transformer, like 1,000 kVA.
         </small>
       )}
     </form>

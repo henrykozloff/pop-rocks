@@ -619,4 +619,7 @@ export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/sav
 // It still goes out when the page is just being closed
 export const note = (ids: number[], words: string) =>
   get<Saved[]>("api/saved/note", { ...post({ ids, note: words }), keepalive: true });
+// What a plate in it says. All of them empty goes back to what Pop Rocks makes of it
+export type Plated = { amps: number | null; volts: number | null; main: number | null };
+export const power = (ids: number[], said: Plated) => get<Saved[]>("api/saved/power", post({ ids, ...said }));
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });

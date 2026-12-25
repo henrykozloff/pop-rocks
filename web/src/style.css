@@ -678,6 +678,16 @@ textarea.noted::placeholder {
 .writing {
   display: contents;
 }
+/* The amps somebody read off a plate, typed right in the list */
+.amps.plate {
+  flex: 1 0 100%;
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+}
+.plate input {
+  width: 104px;
+}
 .results li > .under {
   margin: 0 0 9px;
 }

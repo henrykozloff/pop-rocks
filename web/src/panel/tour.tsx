@@ -99,8 +99,8 @@ export function TourPages({ tour: { client, drives }, facts }: { tour: Tour; fac
             </p>
             <p>
               Take a picture of both plates. Leave every cover closed, and ask whoever runs the building to show you the
-              electrical room. Back at your desk, type the amps on the building's page and save it again, and every list
-              and letter goes by them.
+              electrical room. Back at your desk, type the amps under the building in your saved list, and everything
+              goes by them.
             </p>
             <p>
               {MADE} {MAP}.

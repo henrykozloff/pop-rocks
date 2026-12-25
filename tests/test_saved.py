@@ -354,3 +354,33 @@ def test_a_number_in_a_note_never_replaces_the_amps_that_were_typed(web, note):
         row = ranked(web, text)[0]
         assert (row["amps"], row["service"]["known"]) == (12_000, True)
         text = table(web.post("/api/list.csv", json={"text": text, "kind": "robotics"}))
+
+
+# ---------- what a plate said ----------
+
+
+def test_the_amps_off_a_plate_go_right_into_the_list(web):
+    ids = [save(web, note="Ask about the roof")]
+    [before] = compare(web)
+    now = web.post("/api/saved/power", json={"ids": ids, "amps": 9000, "volts": 480}).json()
+    assert [(s["amps"], s["volts"], s["note"]) for s in now] == [(9000, 480, "Ask about the roof")]
+    [after] = compare(web)
+    assert after["service"]["known"] and after["service"]["amps"] == 9000
+    assert after["service"]["share"] >= before["service"]["share"]
+    web.post("/api/saved/power", json={"ids": ids})  # and back to the guess
+    assert compare(web) == [before]
+
+
+def test_a_tenant_gets_a_share_of_what_the_plate_says(web):
+    ids = [save(web, space=100_000, suite="Suite B")]
+    web.post("/api/saved/power", json={"ids": ids, "main": 4000})
+    [row] = compare(web)
+    assert row["service"]["main"]["amps"] == 4000 and row["service"]["main"]["known"]
+    assert row["service"]["amps"] == pytest.approx(4000 * 100_000 / row["building"]["sqft"], abs=10)
+
+
+@pytest.mark.parametrize("said", [{"amps": 5}, {"amps": -1}, {"main": 1e9}, {"amps": 100, "volts": 3}])
+def test_no_plate_says_that(web, said):
+    ids = [save(web)]
+    assert web.post("/api/saved/power", json={"ids": ids, **said}).status_code == 422
+    assert web.get("/api/saved").json()[0]["amps"] is None

@@ -211,3 +211,7 @@ class Saved:
     def note(self, ids: list[int], words: str) -> None:
         with self._change() as conn:
             conn.execute(update(saved).where(saved.c.id.in_(ids)).values(note=words))
+
+    def power(self, ids: list[int], **said) -> None:
+        with self._change() as conn:
+            conn.execute(update(saved).where(saved.c.id.in_(ids)).values(**said))
