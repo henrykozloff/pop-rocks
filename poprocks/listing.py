@@ -289,7 +289,7 @@ STREET = re.compile(
     re.I,
 )
 LETTERED = re.compile(LETTERED, re.I)
-FEET = r"(?:sq\.?[\s/-]*f(?:ee|oo)?t|[rgu]?\.?s\.?[\s/]?f|square[\s-]+(?:f(?:ee|oo)t(?:age)?|ft)|ft[ \t]?[2²])"
+FEET = r"(?:sq\.?[\s/-]*f(?:ee|oo)?t(?:age)?|[rgu]?\.?s\.?[\s/]?f|square[\s-]+(?:f(?:ee|oo)t(?:age)?|ft)|ft[ \t]?[2²])"
 METERS = r"(?:sq\.?\s*m(?:t?rs?|et(?:er|re)s?)?|s\.?m|m\s?[2²]|square\s+met(?:er|re)s?)"
 IN_FEET, IN_METERS = (re.compile(rf"(?<![A-Za-z]){unit}\b", re.I) for unit in (FEET, METERS))
 SQFT_IN_SQM = 10.7639
@@ -309,7 +309,7 @@ SIZE = re.compile(
 )
 # "SF: 200,000" and "Size: 50,000 - 200,000", with no unit after it
 SIZE_FIRST = re.compile(
-    rf"\b(?:{FEET}|(?P<m>{METERS})|size|rba|gla)\b\.?\)?(?:[ \t]+(?:available|avail\.?|vacant|total|for[ \t]+(?:sub-?)?lease))?\s*[:=]\s*(?:\d{{1,3}},\d{{3}}\s*(?:[-–]|to\b)\s*(?=\d{{1,3}},\d))?"
+    rf"\b(?:{FEET}|(?P<m>{METERS})|size|rba|gla)\b\.?\)?(?:[ \t]+(?:available|avail\.?|vacant|total|for[ \t]+(?:sub-?)?lease))?\s*[:=]\s*(?:[±+/~-]+\s*)?(?:\d{{1,3}},\d{{3}}\s*(?:[-–]|to\b)\s*(?=\d{{1,3}},\d))?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{4,7}|\d+(?:\.\d+)?(?=\s*k\b))"
     rf"(?:[ \t]*(?P<k>k\b))?(?![\d,.]*\d|[ \t]*(?:[-–]|to\b)[ \t]*\d{{1,3}},\d|[ \t]*(?:{FEET}|{METERS}|acres?|ac|k|m|million)\b)",
     re.I,
@@ -385,6 +385,16 @@ ALL_OF_IT = re.compile(
     re.I,
 )
 A_PARK = re.compile(r"\+?[ \t]*(?:[a-z-]+[ \t]+){0,2}(?:park|campus|portfolio|development)\b", re.I)
+# "a 1.2 million SF master planned campus" and "a park with over 3 million SF" are big enough to say so without "part of"
+BIG_PARK = re.compile(
+    r"\+?[ \t]*(?:(?!(?:in|at|on|near|within|inside|with|and|for|building|bldg|warehouse|facility)\b)[a-z-]+[ \t]+){0,4}?"
+    r"(?:park|campus)\b",
+    re.I,
+)
+BEHIND_PARK = re.compile(
+    r"\b(?:park|campus)\b[^.\n\d]{0,25}\b(?:with|has|home[ \t]+to|of|totals?|totaling)[ \t]+(?:(?:over|more[ \t]+than|about|some)[ \t]+)?\Z",
+    re.I,
+)
 # "Office: 8,500 SF" and "5,000 SF of office" are a part of a warehouse. "200,000 SF office/warehouse" isn't
 OFFICE, SMALL = r"(?:offices?|mezz(?:anine)?)\b", 20_000
 OFFICE_BEFORE = re.compile(
@@ -439,7 +449,7 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
     """Every size in square feet, with where it stands: "200,000 SF", "200k s.f." and "Size: 200,000". Land isn't a
     building's size, a small office only is when no other size is told, and square meters count when no feet are given."""
     many = {"k": 1e3, "m": 1e6, "million": 1e6}
-    feet, meters, offices, planned, told, under = [], [], [], [], 0, False
+    feet, meters, offices, planned, parks, told, under = [], [], [], [], [], 0, False
     found = sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start)
     for m in found:
         start = max(0, m.start() - 30)
@@ -471,6 +481,11 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
         ):
             planned.append((round(n), m))
             continue
+        if n >= 500_000 and (
+            BIG_PARK.match(text, m.end()) or BEHIND_PARK.search(text[max(0, m.start() - 60) : m.start()])
+        ):
+            parks.append((round(n), m))
+            continue
         # In "1200 Commerce Dr - Office - 18,000 SF" it is what kind of building this is
         kind = re.search(rf"\S +[–—-] +{OFFICE} +[–—-] +\Z", text[start : m.start()], re.I)
         if n < SMALL and not kind and OFFICE_BEFORE.search(text, start, m.start()):
@@ -482,7 +497,7 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
         for m in PLAIN_FEET.finditer(text)
         if not A_LENGTH.search(text[max(0, m.start() - 30) : m.end() + 15])
     ]
-    return feet or meters or planned or (offices if len(found) == 1 else []) or ([] if found else plain[:1])
+    return feet or meters or planned or parks or (offices if len(found) == 1 else []) or ([] if found else plain[:1])
 
 
 def times(m: re.Match) -> int:
@@ -764,7 +779,7 @@ def power(text: str) -> dict:
 
 # "Available space: 60,000 SF", "Sublease: 60,000 SF", "Suite 200 - 60,000 SF" and LoopNet's "1st Floor - 200" over it
 OPEN = re.compile(
-    r"(?:\bspace[ \t]+(?:size|sf|area)\b[ \t]*[:=–-]?|\b(?:avail\w*|vacan\w*|(?:for[ \t]+)?(?:sub-?)?lease|sublet|premises)\b(?:[ \t]+(?:is|are|of|for|(?:sub)?lease|space|size|area|sf|sq\.?[ \t]*ft\.?|square[ \t]+feet|footage"
+    r"(?:\bspace[ \t]+(?:size|sf|area)\b[ \t]*[:=–-]?|\b(?:we|i)(?:[ \t]+have|['’]ve[ \t]+got)(?:[ \t]+about)?|\b(?:avail\w*|vacan\w*|(?:for[ \t]+)?(?:sub-?)?lease|sublet|premises)\b(?:[ \t]+(?:is|are|of|for|(?:sub)?lease|space|size|area|sf|sq\.?[ \t]*ft\.?|square[ \t]+feet|footage"
     r"|premises|total|approx\w*\.?|about|industrial|warehouse))*[ \t]*[:=–-]?"
     r"|\b(?:suite|unit)\b(?:(?:[ \t]+#?[\w-]+){0,2}[ \t]*[:=–(-]?|[ \t]+#?\d+[a-z]?,)|\b\d(?:st|nd|rd|th)[ \t]+fl(?:oor)?\b[ \t]*[,–-][ \t]*[\w-]+)"
     r"[ \t]*\n?[ \t]*[±+/~-]*[ \t]*$",
@@ -779,7 +794,7 @@ IN_SUITE = re.compile(
 )
 OPEN_AFTER = re.compile(
     r"[ \t]*(?:of[ \t]+)?(?:(?!expan|office|mezz)[a-z/-]+[ \t]+){0,3}?(?:is[ \t]+|are[ \t]+)?"
-    r"(?:avail|vacan|(?<=is )open\b|suite\b|unit\b|for[ \t]+(?:sub-?)?lease|(?:sub-?)?lease|space\b(?=[^.;\n]{0,30}\b(?:avail|vacan|(?:sub-?)?lease|(?:with)?in[ \t]+(?:an?|the)\b)))|\W*\n\W*avail\w*[ \t]*(?:space|sf|size|area)?[ \t]*(?:\n|$)",
+    r"(?:avail|vacan|remain|(?<!the )left\b|(?<=is )open\b|suite\b|unit\b|for[ \t]+(?:sub-?)?lease|(?:sub-?)?lease\b|space\b(?=[^.;\n]{0,30}\b(?:avail|vacan|(?:sub-?)?lease|(?:with)?in[ \t]+(?:an?|the)\b)))|\W*\n\W*avail\w*[ \t]*(?:space|sf|size|area)?[ \t]*(?:\n|$)",
     re.I,
 )
 # "Available now, 60,000 SF of cooler" is a part of the floor and not of the lease
@@ -791,8 +806,12 @@ ROOM = re.compile(
 # "100,000 SF of 581,500 SF", "150,000 / 632,234 SF" and "150,000 SF sublease in 632,234 SF warehouse"
 OUT_OF = re.compile(
     rf"(?<![\d.,])(\d{{1,3}},\d{{3}}(?:,\d{{3}})*)[ \t]*(?:{FEET}[ \t]*)?(?:/|(?:out[ \t]+)?of\b|(?:with)?in\b|(?:for[ \t]+)?(?:sub)?lease[ \t]+(?:with)?in\b)"
-    rf"[ \t]*(?:(?:an?|the)[ \t]+)?(\d{{1,3}},\d{{3}}(?:,\d{{3}})*)[ \t]*{FEET}\b",
+    rf"[ \t]*(?:(?:an?|the)[ \t]+)?[±+/~-]*(\d{{1,3}},\d{{3}}(?:,\d{{3}})*)[ \t]*{FEET}\b",
     re.I,
+)
+# "Average unit size is 11,300 SF" and "the seller occupies 30,000 SF" are not for lease
+NOT_OPEN = re.compile(
+    r"\b(?:(?:average|avg)\b\.?[^.;\n]*|(?:occup(?:y|ies|ied|ying)|leases|leased)\b[^.;,\n]{0,20})\Z", re.I
 )
 
 
@@ -801,9 +820,11 @@ def space(text: str, found: list[tuple[int, re.Match]]) -> int | None:
     most = max((s for s, _ in found), default=0)
     words = STREET.sub(lambda m: re.sub(r"\d", "x", m[0]), text)  # "Suite 130 at 1200 Valwood Parkway is 18,000 SF"
     before = lambda m: words[max(0, m.start("n") - 80) : m.start("n")]
-    is_open = lambda m: OPEN.search(before(m)) or IN_SUITE.search(before(m)) or OPEN_AFTER.match(text, m.end())
+    says_so = lambda m: OPEN.search(before(m)) or IN_SUITE.search(before(m)) or OPEN_AFTER.match(text, m.end())
+    is_open = lambda m: says_so(m) and not NOT_OPEN.search(before(m))
     part = [s for s, m in found if s < most and is_open(m) and not ROOM.match(text, m.end())]
-    part += [round(number(m[1])) for m in OUT_OF.finditer(text) if 5000 <= number(m[1]) < number(m[2]) == most]
+    out_of = [m for m in OUT_OF.finditer(text) if not NOT_OPEN.search(text[max(0, m.start() - 80) : m.start()])]
+    part += [round(number(m[1])) for m in out_of if 5000 <= number(m[1]) < number(m[2]) == most]
     return max(part, default=None)
 
 
@@ -812,9 +833,10 @@ ADDRESS = re.compile(
     r"(?:^|\n)\W*(?:(?:property|street|site|building)\s+)?address\s*[:=]\s*(\d{1,6}\s+[A-Za-z][^,\n]{2,45})", re.I
 )
 # "14000 S Broadway" and "41 Bergen Tpke" are streets, but "Exit 8A New Jersey Turnpike" and "200 Park Plaza" under a name
-# are not the building. So these count only when a text has no other street
+# are not the building. So these count only when a text has no other street. "4801 Interstate 35" and "990 Avenida Acaso" too
 RARE_WAY = re.compile(
-    rf"(?<![\w.,-])(?<!exit )(\d{{2,5}}\s+(?:{SIDE}\s+)?(?:broadway\b|(?-i:(?:[A-Z][\w.'’]+\s+){{1,2}}?"
+    rf"(?<![\w.,-])(?<!exit )(\d{{2,5}}\s+(?:{SIDE}\s+)?(?:broadway\b|(?<=\d{{3}}\s)(?:(?:interstate|ih|i|us)[\s-]+\d{{1,3}}\b"
+    rf"|(?:el\s+)?(?:calle|avenida|via|camino|paseo)\s+(?:de[l]?\s+(?:la\s+)?)?(?-i:[A-Z])[\w'’-]+\b(?:[ \t]+(?!(?:suite|ste|unit|bldg|building)\b)(?-i:[A-Z])[\w'’-]+\b)?)|(?-i:(?:[A-Z][\w.'’]+\s+){{1,2}}?"
     rf"(?:Turnpike|Tpke|Pointe?|Plaza|Plz))\b)(?:\s+{SIDE}\b)?)(?!\s+(?:interchange|exit|corridor|business|\d))",
     re.I,
 )
@@ -849,6 +871,7 @@ def newest(text: str) -> dict:
 
 def read(text: str) -> dict:
     """`streets` are the addresses in it, and `after` is what follows each one, where the town usually is."""
+    text = re.sub(r"(?m)^([^\n.]{3,30}?)[ \t]*\.{3,}[ \t]*(?=[±~]?\d)", r"\1: ", text)  # "Building size.....44,700 SF"
     text, streets = re.sub(r"[^\S\n]{9,}", " " * 8, text), {}
     # In "Do you have anything, 50 to 100k SF?" under a listing, the size is what somebody asked for
     parts = messages(text)
