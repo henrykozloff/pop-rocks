@@ -27,6 +27,8 @@ type Props = {
   found: Roster | null; // nothing until there is a list to rank
   busy: boolean;
   problem: string;
+  files: File[]; // the ones they just dropped on the window
+  onTaken: () => void;
   onRank: (text: string, change: Partial<Asked>) => void;
   onAsk: (change: Partial<Asked>) => void;
   onOpen: (r: Answered) => void;
@@ -51,6 +53,7 @@ export function RankedList(p: Props) {
   }, [typing]);
   const turn = (to: boolean) => ((moved.current = true), setEditing(to));
   useEffect(() => void (editing && turn(false)), [p.found]); // the form stays until the new ranking is here
+  useEffect(() => void (p.files.length && ready && turn(true)), [p.files]);
   // Escape closes the form first, before the app takes it as a step back
   useEffect(() => {
     if (!editing || !ready) return;
@@ -68,23 +71,46 @@ export function RankedList(p: Props) {
   );
 }
 
-function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }: Props) {
-  const [text, setText] = useState(() => localStorage.getItem(DRAFT) || was || kept());
+function Paste({ facts, text: was, runs, found, busy, problem: failed, files, onTaken, onRank }: Props) {
+  const [text, setText] = useState(() => (files.length ? was : localStorage.getItem(DRAFT) || was || kept()));
   const [want, setWant] = useState(runs.kind);
-  const [said, setSaid] = useState(""); // which sheet of a workbook this came from
+  const [said, setSaid] = useState(""); // which files or sheet of a workbook this came from
   const [wrong, setWrong] = useState("");
+  const [reading, setReading] = useState(""); // which of their files is being read
   const [fresh, setFresh] = useState(false); // typed since the last answer
   const file = useRef<HTMLInputElement>(null);
   const box = useId(),
     pick = useId();
   const put = (t: string, from = "") => (store(DRAFT, t), setText(t), setSaid(from), setWrong(""), setFresh(true));
-  const open = (f?: File) => {
-    if (f)
-      api.rowsOf(f).then(
-        (got) => put(got.text, got.sheet && `This is the sheet called ${got.sheet}.`),
-        (e) => setWrong(e.message),
-      );
+  // A spreadsheet is a whole list, and takes the place of the one in the box. Flyers and several files go under it
+  const open = async (files: File[]) => {
+    const under = files.length > 1 || files.every(api.isFlyer),
+      lines = under && text.trim() ? [text.trim()] : [],
+      lost: string[] = [];
+    let sheet = "",
+      why = "";
+    for (const [i, f] of files.entries()) {
+      setReading(files.length > 1 ? `Reading file ${i + 1} of ${files.length}` : "Reading the file");
+      try {
+        const got = await api.rowsOf(f);
+        lines.push(got.text);
+        sheet = got.sheet;
+      } catch (e) {
+        lost.push(f.name);
+        why = (e as Error).message;
+      }
+    }
+    setReading("");
+    if (lost.length < files.length) put(lines.join("\n"), sheet && !under ? `This is the sheet called ${sheet}.` : "");
+    if (files.length > 1 && lost.length)
+      why = `Pop Rocks got nothing out of ${lost.join(" or ")}. Type the address, and the amps if you have them.`;
+    setWrong(why);
   };
+  useEffect(() => {
+    if (!files.length) return;
+    onTaken();
+    open(files);
+  }, [files]);
   const example = () =>
     api.exampleList().then(
       (e) => put(e.text),
@@ -94,20 +120,11 @@ function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }:
     text.trim() ? (setFresh(false), onRank(text, { kind: want })) : setWrong("Paste some addresses first.");
   const problem = wrong || failed || (found && !busy && !fresh && !found.rows.some(isAnswered) && none(found));
   return (
-    <form
-      className="start"
-      onSubmit={(e) => (e.preventDefault(), go())}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        open(e.dataTransfer.files[0]);
-      }}
-    >
+    <form className="start" onSubmit={(e) => (e.preventDefault(), go())}>
       <h1 className="title">Rank a list of buildings</h1>
       <p className="lead">
-        Paste the ones that are available, straight out of a spreadsheet or an email. Pop Rocks finds each one on the
-        map and puts the easiest to automate first.
+        Paste the ones that are available, straight out of a spreadsheet or an email, or drop their PDF flyers here. Pop
+        Rocks finds each one on the map and puts the easiest to automate first.
       </p>
       <div className="field">
         <label htmlFor={box}>Your list</label>
@@ -116,6 +133,7 @@ function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }:
           rows={9}
           spellCheck={false}
           wrap="off"
+          readOnly={!!reading}
           value={text}
           placeholder={"3800 E Philadelphia St, Ontario, CA, 2,000 amps\n2500 N Plaza Dr, Visalia, CA, 632,234 SF"}
           onChange={(e) => put(e.target.value)}
@@ -132,7 +150,7 @@ function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }:
         )}
         <p className="under">
           <button type="button" className="text" onClick={() => file.current!.click()}>
-            Open a spreadsheet file
+            Open a spreadsheet or flyers
           </button>
           {!text.trim() && (
             <button type="button" className="text" onClick={example}>
@@ -144,8 +162,9 @@ function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }:
           ref={file}
           type="file"
           hidden
-          accept=".xlsx,.xlsm,.csv,.tsv,.txt"
-          onChange={(e) => (open(e.target.files?.[0]), (e.target.value = ""))}
+          multiple
+          accept=".xlsx,.xlsm,.csv,.tsv,.txt,.pdf"
+          onChange={(e) => (open([...e.target.files!]), (e.target.value = ""))}
         />
       </div>
       <div className="field stack">
@@ -153,8 +172,8 @@ function Paste({ facts, text: was, runs, found, busy, problem: failed, onRank }:
         <Kinds id={pick} facts={facts} kind={want} onKind={setWant} />
       </div>
       <div className="go">
-        <button className="solid" disabled={busy}>
-          {busy ? "Finding the buildings" : "Rank them"}
+        <button className="solid" disabled={busy || !!reading}>
+          {reading || (busy ? "Finding the buildings" : "Rank them")}
         </button>
       </div>
     </form>

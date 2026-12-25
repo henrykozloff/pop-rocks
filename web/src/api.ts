@@ -561,6 +561,11 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 export const read = (text: string) => get<Listing>("api/read", post({ text: text.slice(0, 40_000) }));
+// A broker's PDF, read the same way. `lines` is what it would be in a list of buildings
+export type Flyer = Listing & { called: string; lines: string[] };
+export const isFlyer = (file: File) => /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+export const flyer = (file: File) =>
+  get<Flyer>(`api/flyer?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
 export const rank = (text: string, a: Asked) => get<Roster>("api/list", post({ text, ...a }));
 // The same list as a spreadsheet, or as letters to its owners
 export const rankFile = async (file: "list.csv" | "list/letters.docx", text: string, a: Asked) => {
@@ -578,14 +583,20 @@ const wordsOf = (bytes: Uint8Array<ArrayBuffer>) => {
     return new TextDecoder("windows-1252").decode(bytes);
   }
 };
-// Rows out of a file. Only Excel's own format needs the engine to open it, and that says which sheet it read
+// Rows out of a file. A flyer and Excel's own format need the engine to open them, and Excel's says which sheet it read
 export const rowsOf = async (file: File) => {
+  if (isFlyer(file)) {
+    const { lines } = await flyer(file);
+    if (!lines.length)
+      throw new Error("Pop Rocks found no address in that flyer. Type it here, and the amps if it says them.");
+    return { text: lines.join("\n"), sheet: "" };
+  }
   if (/\.xls[xm]$/i.test(file.name))
     return get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file });
   const text = wordsOf(new Uint8Array(await file.arrayBuffer()));
   // An old workbook or a picture has empty bytes in it, which no typed list has
-  if (text.includes("\0") || text.startsWith("%PDF"))
-    throw new Error("Pop Rocks can't read that kind of file. Save it as .xlsx or .csv, or paste the rows.");
+  if (text.includes("\0"))
+    throw new Error("Pop Rocks can't read that kind of file. Save it as .xlsx, .csv or .pdf, or paste the rows.");
   return { text, sheet: "" };
 };
 export const saved = () => get<Saved[]>("api/saved");

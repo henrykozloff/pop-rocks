@@ -111,6 +111,8 @@ export function App() {
   const [saved, setSaved] = useState<Saved[]>([]);
   const [beside, setBeside] = useState<(Compared | Gone)[]>([]); // the saved buildings, all running the same thing
   const [dropped, setDropped] = useState<Saved[]>([]); // what they just took off the saved list
+  const [files, setFiles] = useState<File[]>([]); // what they just opened or dropped on the window
+  const [held, setHeld] = useState(false); // while they hold one over it
   const [saving, setSaving] = useState(false);
   const [clicked, setClicked] = useState<Clicked | null>(null);
   const [busy, setBusy] = useState("");
@@ -424,6 +426,15 @@ export function App() {
     swap(next);
   };
   const back = () => (page.from ? history.back() : show({ view: "start" }));
+  // A list, or the flyers of several buildings, go to the page that ranks them. One flyer is read like a listing
+  const toList = (text = "") => show({ view: "ranked", ...client, need: null, text, roster: null });
+  const take = (files: File[]) => {
+    if (!facts || !files.length) return;
+    setFiles(files);
+    if (page.view === "ranked") return;
+    if (files.length > 1 || !api.isFlyer(files[0])) toList();
+    else if (page.view !== "start") goTo("start");
+  };
   // The map keeps one set of handlers for good, so it always calls the newest of these
   // A month or a service someone sets on a building or the saved ones is their client's, so the list they go back to
   // takes it on
@@ -450,9 +461,11 @@ export function App() {
     spot: (_: number, __: number) => {},
     building: (_: { lon: number; lat: number }) => {},
     back: () => {},
+    take: (_: File[]) => {},
   });
   act.current = {
     back,
+    take,
     building: openBuilding,
     site: (id) => {
       const match = page.view === "find" && page.matches.picks.find((b) => b.id === id);
@@ -495,6 +508,15 @@ export function App() {
       if (here.current.view === "start") stage.current?.map.home();
       else if (!stage.current?.plan.visit(-1)) act.current.back();
     };
+    // A file can be dropped anywhere. Without this the window would open it instead of the app
+    const over = (e: DragEvent) => {
+      const file = !!e.dataTransfer?.types.includes("Files");
+      if (file) e.preventDefault();
+      setHeld(file && e.type === "dragover");
+      return file;
+    };
+    const drop = (e: DragEvent) => over(e) && act.current.take([...e.dataTransfer!.files]);
+    const away = (e: DragEvent) => !e.relatedTarget && setHeld(false);
     try {
       s = stage.current = new Stage(host.current!, {
         onSite: (id) => act.current.site(id),
@@ -516,6 +538,9 @@ export function App() {
     window.addEventListener("resize", fit);
     window.addEventListener("popstate", moved);
     window.addEventListener("keydown", key);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragleave", away);
     api.start().then(
       (f) => {
         setFacts(f);
@@ -530,6 +555,9 @@ export function App() {
       window.removeEventListener("resize", fit);
       window.removeEventListener("popstate", moved);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragleave", away);
       s?.dispose();
     };
   }, [land, restore]);
@@ -772,7 +800,7 @@ export function App() {
             Whole country
           </button>
         )}
-        <main className="panel" ref={panel} aria-busy={!!busy}>
+        <main className={held ? "panel held" : "panel"} ref={panel} aria-busy={!!busy}>
           <header className="top">
             <button className="brand" onClick={() => goTo("start")} aria-label="Pop Rocks, start over">
               <img src="./wordmark.svg" alt="Pop Rocks" height="26" />
@@ -818,9 +846,10 @@ export function App() {
               }
               onOwner={openOwner}
               onLand={(said) => (said && setAsk(plotFor(said)), goTo("land"))}
-              onList={(text) =>
-                text ? rank(text) : show({ view: "ranked", ...client, need: null, text: remembered(), roster: null })
-              }
+              onList={(text) => (text ? rank(text) : toList(remembered()))}
+              files={files}
+              onTaken={() => setFiles([])}
+              onFiles={take}
             />
           )}
           {facts && page.view === "ranked" && (
@@ -832,6 +861,8 @@ export function App() {
               found={page.roster}
               busy={busy === READING.ranked}
               problem={problem}
+              files={files}
+              onTaken={() => setFiles([])}
               onRank={rank}
               onAsk={(change) => rank(page.text, change, true)}
               onOpen={openLine}

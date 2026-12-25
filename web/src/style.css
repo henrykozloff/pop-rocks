@@ -436,6 +436,10 @@ a,
 .app:is([data-view="site"], [data-view="building"]) .panel {
   background: var(--page);
 }
+/* Somebody holds a file over the window */
+.panel.held {
+  outline: 3px solid var(--electric);
+}
 /* A Mac lays its scroll bar over the panel. Windows gives it room of its own and puts arrows on the round corners, so
    there it is drawn here, in the room the padding leaves */
 .windows .panel {

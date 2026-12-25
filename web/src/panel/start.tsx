@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Fit, Listing, Message, Place, Read, Skyline, Start } from "../api";
 import { count, percent, spell, tight } from "../format";
@@ -24,6 +24,9 @@ type Props = {
   onOwner: (id: number) => void;
   onLand: (said?: Message) => void;
   onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
+  files: File[]; // the flyer they just opened or dropped on the window
+  onTaken: () => void;
+  onFiles: (files: File[]) => void; // the ones they picked
 };
 
 // A warehouse whose power falls short, for someone who only wants to see what this does
@@ -70,12 +73,16 @@ export function StartPanel(p: Props) {
     onOwner,
     onLand,
     onList,
+    files,
+    onTaken,
+    onFiles,
   } = p;
   const [text, setText] = useState("");
   const [lost, setLost] = useState("");
   const [said, setSaid] = useState("");
   const [could, setCould] = useState<Place[]>([]); // the buildings a listing might mean
-  const id = useId();
+  const id = useId(),
+    file = useRef<HTMLInputElement>(null);
 
   const pick = (p: Place) => {
     setText(p.label);
@@ -88,26 +95,33 @@ export function StartPanel(p: Props) {
   const read = (listing: string) =>
     onLook(
       () => api.read(listing),
-      (got) => {
-        if (got.by === "list") return onList(listing);
-        if (got.by === "need") {
-          return got.need!.land ? onLand(got.need!) : onNeed(got.need!);
-        }
-        const { amps, main, space } = got,
-          volts = got.volts === 480 ? null : got.volts,
-          told = amps && got.theirs ? { amps, volts } : null;
-        setLost("");
-        if (got.by === "address" && got.buildings.length === 1)
-          return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space }, got);
-        onHeard(told);
-        setCould(got.buildings);
-        // Whatever it couldn't read stays in the box, to be mended there
-        setText(told || got.buildings.length ? "" : listing);
-        if (got.buildings.length) return setSaid(WHICH[got.by]);
-        if (told) return setSaid("That address isn't on the map, so type the town and click the building.");
-        setLost("Pop Rocks couldn't read that. Type an address, or a size and a town, like 150,000 sq ft in Reno.");
-      },
+      (got) => answer(got, listing, listing),
     );
+  useEffect(() => {
+    if (!files.length) return;
+    onTaken();
+    onLook(
+      () => api.flyer(files[0]),
+      (got) => answer(got, got.lines.join("\n"), got.called),
+    );
+  }, [files]);
+  // `rows` is the same text as a list, and `typed` is what stays in the box to be mended when nothing could be read
+  const answer = (got: Listing, rows: string, typed: string) => {
+    if (got.by === "list") return onList(rows);
+    if (got.by === "need") return got.need!.land ? onLand(got.need!) : onNeed(got.need!);
+    const { amps, main, space } = got,
+      volts = got.volts === 480 ? null : got.volts,
+      told = amps && got.theirs ? { amps, volts } : null;
+    setLost("");
+    if (got.by === "address" && got.buildings.length === 1)
+      return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space }, got);
+    onHeard(told);
+    setCould(got.buildings);
+    setText(told || got.buildings.length ? "" : typed);
+    if (got.buildings.length) return setSaid(WHICH[got.by]);
+    if (told) return setSaid("That address isn't on the map, so type the town and click the building.");
+    setLost("Pop Rocks couldn't read that. Type an address, or a size and a town, like 150,000 sq ft in Reno.");
+  };
   const go = () => {
     if (!text.trim()) return setLost("Type an address or a town first.");
     if (MEASURED.test(text)) return read(text);
@@ -160,12 +174,25 @@ export function StartPanel(p: Props) {
       )}
       {!could.length && (
         <p className="or">
-          Got several?{" "}
+          Got a flyer?{" "}
+          <button type="button" className="link" onClick={() => file.current!.click()}>
+            Open its PDF
+          </button>{" "}
+          or drop it here. Got several?{" "}
           <button type="button" className="link" onClick={() => onList()}>
-            Rank a whole list of buildings
+            Rank a whole list
           </button>
+          .
         </p>
       )}
+      <input
+        ref={file}
+        type="file"
+        hidden
+        multiple
+        accept=".pdf"
+        onChange={(e) => (onFiles([...e.target.files!]), (e.target.value = ""))}
+      />
       {could.length > 0 && (
         <ul className="nearby">
           {could.map((b) => (
