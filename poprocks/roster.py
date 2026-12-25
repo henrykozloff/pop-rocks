@@ -122,7 +122,14 @@ A_FEATURE = re.compile(
     rf"(?:\d{{1,2}}|\d[\d,]*(?=\s+(?-i:[a-z])))\s+(?:(?:(?!{listing.WAY}\b)[\w-]+\s+){{1,4}}?(?:on|off|along|near|from|at|to|with)\s|(?:[\w-]+\s+){{1,4}}?in\s+place\b"
     rf"|{listing.WAY}\s+(?:bays?|access|frontage|points?|doors?|entr\w+|exits?|signage|visibility|exposure|parking)\b"
     r"|(?:truck|trailer)\s+courts?\b|(?:access|entry|exit)\s+(?:points?|doors?)\b|(?:curb|bridge)\s+(?:cuts?|cranes?)\b"
-    r"|(?:entrances|exits|tenants|lanes?|rooftop|vpd|points)\b)",
+    r"|(?:entrances|exits|tenants|(?<!\d\d\d )lanes?|rooftop|vpd|points)\b)",
+    re.I,
+)
+
+
+# "12601 farm to market 1472", "2116 gulf to bay blvd" and "5020 glades cut off rd"
+A_ROAD = re.compile(
+    rf"\d+\s+(?:{listing.SIDE}\s+)?(?:{listing.ROUTE}|farm\s+to\s+market|gulf\s+to|(?:[\w-]+\s+){{1,2}}cut\s*off\s+(?:rd|road)\b)",
     re.I,
 )
 
@@ -131,7 +138,7 @@ def is_street(words: str, after: str = "") -> bool:
     """Whether a number and some words can be an address, given what comes after them: "2 drive" isn't before "ins"."""
     if YEAR.match(words) or re.match(r"\d+\s+sq\w*\.?$", words, re.I) and re.match(r"\s*f(?:ee|oo)?t\b", after, re.I):
         return False  # "2005 construction" and the end of "100,000 Square Feet"
-    if A_FEATURE.match(words + after):
+    if A_FEATURE.match(words + after) and not A_ROAD.match(words):
         return False
     return not NOT_ONE.match(words + after) or bool(NAMED.match(words))
 
@@ -1111,6 +1118,9 @@ def side_by_side(text: str) -> str:
     return "\n".join([*said, *rows])
 
 
+BARE_CELL = re.compile(r"[\d,/ ]+")
+
+
 def suite_rows(text: str) -> str:
     """A table of suites under the address of their building, with what each number is written behind it, so that every
     row reads by itself: "Suite 100 - 44,000 SF - 800 amps"."""
@@ -1127,20 +1137,58 @@ def suite_rows(text: str) -> str:
                 (i for i, c in enumerate(cells) if AREA.search(c) and not NOT_AREA.search(c) and not PRICE.search(c)),
                 None,
             )
-            amps = find(*NAMES["amps"][:1])
-            at = (feet, amps) if feet is not None else None
+            amps = find(*NAMES["amps"][:1]) or find(*NAMES["amps"][1:3])
+            volts = find(*NAMES["volts"])
+            at = (feet, amps, volts if volts != amps else None) if feet is not None else None
         elif (
             at
             and len(cells) > max(i or 0 for i in at)
             and re.fullmatch(r"(?:(?:suite|unit)\s*)?#?[\w-]{1,6}", cells[0], re.I)
         ):
             named = cells[0] if re.match(r"suite|unit", cells[0], re.I) else f"Suite {cells[0]}"
-            amps = f" - {cells[at[1]]} amps" if at[1] is not None and re.fullmatch(r"[\d,]+", cells[at[1]]) else ""
-            line = f"{named} - {cells[at[0]]}{'' if listing.IN_FEET.search(cells[at[0]]) else ' SF'}{amps}"
+            says = lambda i, unit: (
+                ""
+                if i is None or not re.search(r"\d", cells[i])
+                else f" - {cells[i]}{unit * bool(BARE_CELL.fullmatch(cells[i]))}"
+            )
+            size = cells[at[0]] + " SF" * (not listing.IN_FEET.search(cells[at[0]]))
+            line = f"{named} - {size}{says(at[1], ' amps')}{says(at[2], ' volts')}"
         elif line.strip():
             at = None
         out.append(line)
     return "\n".join(out)
+
+
+A_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z\d(])|\s+(?=\(?\d{1,2}\)\s)")
+
+
+def one_a_line(line: str) -> str:
+    """Several buildings, or several suites, told in one paragraph, with a line for each: "First is 2400 Spiegel Drive,
+    332,300 SF with 3,000 amps. Next would be 4555 Creekside Parkway". Any other line stays as it is."""
+
+    def streets(words: str) -> list[int]:
+        found = [m for m in listing.STREET.finditer(words) if is_street(m[1], words[m.end(1) :])]
+        return [m.start(1) for m in {m[1].split()[0]: m for m in reversed(found)}.values()][::-1]
+
+    def begins(words: str) -> bool:
+        m = SUITE.search(words)
+        return bool(m and not words[: m.start()].strip(" -•*") and listing.sizes(words) and listing.amps_in(words))
+
+    at = streets(line)
+    said = A_SENTENCE.split(line)
+    if len(at) < 2 and sum(map(begins, said)) < 2:
+        return line
+    starts = begins if len(at) < 2 else streets
+    parts = [""]
+    for words in said:
+        parts.append(words) if starts(words) else parts.append(f"{parts.pop()} {words}".strip())
+    # One sentence with all of them in it, each with its own numbers behind it
+    if len(at) > 1 and any(len(streets(words)) > 1 for words in parts) and not tells([line[: at[0]]]):
+        parts = [line[: at[0]], *(line[a:b] for a, b in zip(at, [*at[1:], len(line)]))]
+    first, own = (parts[0], parts[1:]) if not starts(parts[0]) else ("", parts)
+    whole = sum(tells([p]) for p in own) > 1 and all(tells([p]) or not CONTACT.search(p) for p in own)
+    alone = len(at) < 2 or all(len(streets(p)) == 1 for p in own)
+    return "\n".join(filter(None, [first, *own])) if whole and alone else line
 
 
 def tidy(text: str) -> str:
@@ -1155,9 +1203,11 @@ def tidy(text: str) -> str:
         return ", ".join(map(bare, line.split("\t")))
 
     text = suite_rows(side_by_side(text))
-    text = "\n".join(joined_up(line) if "\t" in line else line for line in text.splitlines())
+    text = "\n".join(joined_up(line) if "\t" in line else one_a_line(line) for line in text.splitlines())
     named = lambda m: AREA.search(m[1]) or re.search(r"\bamp", m[1], re.I)
-    plainly = lambda m: f"{m[1]}: {m[2]}" if PLAIN_NAME.fullmatch(m[1]) and named(m) else m[0]
+    # but in "120,000", "SF Available", "2,000", "amps" every number stands over its own words
+    over = lambda m: re.match(r"\s*\n\s*(?:amps?|volts?)\b", text[m.end() :], re.I)
+    plainly = lambda m: f"{m[1]}: {m[2]}" if PLAIN_NAME.fullmatch(m[1]) and named(m) and not over(m) else m[0]
     text = NAME_THEN_NUMBER.sub(plainly, text)
     return SHORTHAND.sub(r"\1k SF", text)
 
@@ -1170,6 +1220,8 @@ def is_one(text: str) -> bool:
     rows = [r for r in from_lines(tidy(text))[0] if not r.get("aside") and (r["sqft"] or r["amps"])]
     if len({(r["street"] or r["text"]).split()[0].lower() for r in rows}) > 1:
         return False
+    if len({r["suite"] for r in rows if r["suite"] and r["sqft"] and r["amps"]}) > 1:
+        return False  # a flyer with several suites is a list of them, each with its own size and power
     lines = [line for line in text.splitlines() if line.strip()]
     return sum(bool(lead(line)) and not alone(line) for line in lines) < max(2, 0.3 * len(lines))
 

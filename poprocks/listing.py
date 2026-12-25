@@ -17,7 +17,8 @@ FIRST = re.compile(r"(?:(?:^|[\n,;|(])[^\w\n]*|\b(?:power|electric\w*|services?)
 MANY = re.compile(r"[^.,;\n]{0,25}?\b(?:services|feeds|mains|panels|transformers)\b", re.I)
 # "4k amps" counts. "65kA" is a fuse's rating, not a service
 AMPS = re.compile(
-    rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*(?:\+\s*)?(?:-\s*)?(?:amperes?|amps?|a)\b", re.I
+    rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*(?:\(?(?:\+/-|±)\)?\s*|\+\s*)?(?:-\s*)?(?:amperes?|amps?|a)\b",
+    re.I,
 )
 # "Amps: 4,000" and "Power: 4,000", with no unit after it. "Power: 480" is volts
 AMPS_FIRST = re.compile(
@@ -28,10 +29,10 @@ AMPS_FIRST = re.compile(
     r"(?![\d,.]*\d|[ \t]*(?:\+[ \t]*)?(?:-[ \t]*)?(?:k|a|amps?|amperes?|k?v|volts?|kva|mva|mw|kw|phase|ph)\b(?![ \t]*:))",
     re.I,
 )
-# and "Amps 2,000 Volts 480" without the colon, when the word has no number of its own before it
+# and "Amps 2,000 Volts 480" without the colon, when the word has no number of its own before it: "2,000 +/- amps", "2,000-amp"
 AMPS_LEAD = re.compile(
-    rf"(?<![\w/])(?<!\d )(?<!\dk )(?:amps?|amperage)\)?[ \t]+(?:[-–][ \t]+)?{SERVICES}(?<![\d.,]){N}(?:\s*(k)\b)?"
-    r"(?![\d,.]*\d|[ \t]*/|[ \t]*-?[ \t]*(?:a|amps?|k?v|volts?(?![ \t:]*\d)|kva|mva|mw|kw|phase|ph|wire|sf|sq|square)\b)",
+    rf"(?<![\w/])(?<!\d )(?<!\dk )(?<!\d[-–+±])(?<!\d[-–+±] )(?<!\dk[-–+±])(?<!/[-–])(?<!/[-–] )(?<! ± )(?<! \+ )(?:amps?|amperage)\)?[ \t]+(?:[-–][ \t]+)?{SERVICES}(?<![\d.,]){N}(?:\s*(k)\b)?"
+    r"(?![\d,.]*\d|[ \t]*/|[ \t]*-?[ \t]*(?:a|amps?|k?v|volts?(?![ \t:]*(?:\d{3}|\d,\d))|kva|mva|mw|kw|phase|ph|wire|sf|sq|square)\b)",
     re.I,
 )
 KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*(?:-\s*)?(kva|mva)\b", re.I)
@@ -115,6 +116,9 @@ NEXT = (
 APART, ONLY_AFTER = re.compile(NEXT, re.I), re.compile(NEXT.replace("with|w/|", ""), re.I)
 # A part of the building's gear, not its whole service
 GEAR = re.compile(r"^(?:\s*units?\b|[^.;,(\n]{0,25}?(?:panel|switch ?gear|breaker|disconnect|buss?\b))", re.I)
+GEAR_BEFORE = re.compile(
+    r"\b(?:panels?|breakers?|disconnects?|each|every|per|(?:suites?|units?)(?:[ \t]+\w+)?)\W+(?:\w+\W+)?\Z", re.I
+)
 
 # A line out of a PDF that ends in "1,200", with "amps" on the next one
 WRAPPED = re.compile(r"\d[ \t]*\n[ \t]*(?-i:amps?)$", re.I)
@@ -275,7 +279,9 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
     for m in found:
         start = max(0, m.start() - 30)
         if "\n" in m[0] and m.re is SIZE and FIELD_NAME.match(text, m.end()):
-            continue  # "Indianapolis, IN 46268", with "SF Available: 60,000" on the next line
+            # "Indianapolis, IN 46268", with "SF Available: 60,000" on the next line, and not a size over its own words
+            if re.fullmatch(r"\d{5}", m["n"]) or re.match(r"[^\n]*\d", text[m.end() :]):
+                continue
         land = LAND_BEFORE.search(text, max(told, start), m.start()) and not A_BUILDING.match(text, m.end())
         land = land or OUTSIDE_BEFORE.search(text, start, m.start())
         after = LAND_AFTER.match(text, m.end()) or OUTSIDE_AFTER.match(text, m.end())
@@ -412,7 +418,10 @@ def power(text: str) -> dict:
         offered = now and ON_OFFER.match(after)
         line = re.split(r"[.;\n](?!\d)", text[max(0, m.start() - 90) : m.start()])[-1]
         target = ON_THE_WAY_TO.search(before) and amps_in(line) and not GREW.search(line)
-        rest = [number(o[2]) for o in amps_in(text) if o.start() != m.start()] if SOMEDAY.search(before) else []
+        # A panel or one suite with fewer amps doesn't make the building's own a plan
+        whole = lambda o: not GEAR.match(text[o.end() :]) and not GEAR_BEFORE.search(text[: o.start()][-30:])
+        others = [o for o in amps_in(text) if o.start() != m.start()] if SOMEDAY.search(before) else []
+        rest = [number(o[2]) for o in others if whole(o)]
         target = target or DENIED.search(before) or any(100 <= n < number(m[2]) for n in rest)
         need = (NEEDED.search(before) or NEEDED_AFTER.match(after)) and not SUITED.search(line)
         future = unbuilt or year and int(year[1]) > date.today().year or offered or target
@@ -530,17 +539,26 @@ ADDRESS = re.compile(
 FIELD = re.compile(r"\b(?:city|town|state|zip(?: ?code)?)\s*[:=]\s*", re.I)
 
 
-# Where an older message starts in an email: "From: Marcy", "On Tue, Dec 1, Marcy wrote:" and the first line with a ">"
-OLDER = re.compile(
-    r"^(?=[ \t]*(?:from:[ \t]|on [^\n]{6,90}wrote:|-+[ \t]*(?:original|forwarded)))|(?<=\n)(?<!>)(?=[ \t]*>)",
-    re.I | re.M,
-)
+# Where an older message starts in an email: "From: Marcy" and "On Tue, Dec 1, Marcy wrote:"
+OLDER = re.compile(r"[ \t>]*(?:from:[ \t]|on [^\n]{6,90}wrote:|-+[ \t]*(?:original|forwarded))", re.I)
+
+
+def messages(text: str) -> list[str]:
+    """An email chain, the newest message first. An older one also starts where the lines get one more ">" before them."""
+    out, deep = [""], 0
+    for line in text.splitlines(keepends=True):
+        now = line[: len(line) - len(line.lstrip("> \t"))].count(">")
+        if OLDER.match(line) or now > deep:
+            out.append("")
+        deep = now if line.strip(" \t\n>") else deep
+        out[-1] += line
+    return out
 
 
 def newest(text: str) -> dict:
     """The power in the newest message of an email chain that names any. "It is 1,200 amps, not the 3,000 on the flyer" can
     stand over the flyer."""
-    parts = [power(part) for part in OLDER.split(text)]
+    parts = [power(part) for part in messages(text)]
     told = next((p for p in parts if p["amps"]), parts[0])
     if len(parts) > 1:
         told["also"] = also(text, [told["amps"], told["own"]])
