@@ -1,6 +1,6 @@
 """Opens thousands of pages at random, the way people would, and looks for a crash or a sentence that reads wrong.
 
-    python scripts/sweep.py             1,000 buildings, 100 fields, 60 searches and 10 pasted lists, about ten minutes
+    python scripts/sweep.py             1,000 buildings, 100 fields, 60 searches, 60 owners and 10 pasted lists, about ten minutes
     python scripts/sweep.py 5000 7      more buildings, in another order
 
 It prints what broke and how to open it again. A few hits are fine: a permit is quoted with the typos it came with."""
@@ -98,6 +98,15 @@ class Sweep:
                 lambda: self.engine.find(kind, need, near=near, by=self.month()),
             )
 
+    def owner(self) -> None:
+        """Everything one owner has. A building picked at random often has an owner with many."""
+        b, kind = self.engine.buildings, self.pick.choice(list(KINDS))
+        for i in self.pick.sample(range(len(b)), 40):
+            if (who := self.engine.owners.of(i)) and who["id"]:
+                self.open(f"owner {who['id']}, {kind}", lambda: self.engine.holds(who["id"], kind, self.month()))
+                self.open(f"owners like {who['name']!r}", lambda: self.engine.search(who["name"]))
+                return
+
     def pasted(self) -> None:
         b, pick = self.engine.buildings, self.pick
         rows = b.get(pick.sample(range(len(b)), 30))
@@ -114,7 +123,14 @@ if __name__ == "__main__":
     given = [int(a) for a in sys.argv[1:3]]
     count, seed = given + [1000, 1][len(given) :]
     sweep = Sweep(seed)
-    for page, times in (sweep.building, count), (sweep.field, count // 10), (sweep.search, 60), (sweep.pasted, 10):
+    pages = (
+        (sweep.building, count),
+        (sweep.field, count // 10),
+        (sweep.search, 60),
+        (sweep.owner, 60),
+        (sweep.pasted, 10),
+    )
+    for page, times in pages:
         for _ in range(times):
             page()
         print(f"{times:,} of {page.__name__} done", flush=True)

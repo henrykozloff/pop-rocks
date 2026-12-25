@@ -273,7 +273,7 @@ def test_a_town_the_map_does_not_know_says_so(engine, typed, state):
     ],
 )
 def test_a_company_finds_its_buildings(engine, typed, first):
-    found = engine.search(typed)[0]
+    found = next(h for h in engine.search(typed) if h["kind"] == "building")
     assert first in f"{found['label']} {found['sub']}" and "sq ft" in found["sub"]
 
 

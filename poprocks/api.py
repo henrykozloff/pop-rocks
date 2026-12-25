@@ -167,6 +167,29 @@ FOUND_CSV = {
     "Miles to supply": "supply_mi",
 }
 
+OWNED = {
+    "Owner": "name",
+    "Landlord behind it": "known",
+    "Where its tax bill goes": "mail",
+    "Parcel": "parcel",
+    "Parcel's county": "county",
+}
+HELD_CSV = [
+    "Rank",
+    "Building",
+    "Town",
+    *OWNED,
+    "Map",
+    "Square feet",
+    "Floor its own power could run",
+    "With roof solar and a battery",
+    "Amps at 480 volts",
+    "Where its amps come from",
+    "Amps the whole floor takes",
+    "Can the grid bring more (estimated)",
+    "Utility",
+]
+
 FROM = {
     "typed": "Your list",
     "share": "Even share of the amps in your list",
@@ -213,8 +236,8 @@ def to_csv(rows: list[list]) -> str:
 
 def as_text(cell):
     """A spreadsheet runs a cell that starts like a formula, unless a quote is in front. Plain numbers and dashes are
-    left as they came."""
-    live = isinstance(cell, str) and re.match(r"\s*[=+@-]", cell)
+    left as they came, and so is what `exact` makes."""
+    live = isinstance(cell, str) and re.match(r"\s*[=+@-]", cell) and not re.fullmatch(r'="[\d. /E-]*"', cell)
     return f"'{cell}" if live and not re.fullmatch(r"-+|[+-][\d.,]+%?", cell) else cell
 
 
@@ -244,6 +267,7 @@ def roster_csv(found: dict) -> str:
         **({f"By {waits.spell(found['by'])}": lambda r, s: by_then(r["day"])} if found["by"] else {}),
         "Found": lambda r, s: HOW[r["how"]],
         "Building on the map": lambda r, s: f"{r['name']}, {r['place']}" if r["how"] != "town" else "",
+        **{column: lambda r, s, column=column: owned(r["owner"])[column] for column in OWNED},
         "Square feet of roof": lambda r, s: r["building"]["sqft"] if r["how"] != "town" else "",
         "Map": lambda r, s: aerial(r) if r["how"] != "town" else "",
         "Notes": lambda r, s: " ".join(r["notes"]),
@@ -260,6 +284,17 @@ def roster_csv(found: dict) -> str:
     left_out = {**rest, "Notes": "Left out, because it has no address."}.values()
     out += [[*[*cells, *[""] * wide][:wide], *left_out] for cells in found["aside"]]
     return to_csv(out)
+
+
+def exact(number: str) -> str:
+    """A parcel number the way it is. Excel would drop its first zero, or write a long one as 4.84E+11."""
+    return f'="{number}"' if re.fullmatch(r"[\d. /-]+|\d+E\d+", number) else number
+
+
+def owned(owner: dict | None) -> dict:
+    """Who has it and where to write to them, where a public parcel map says so."""
+    told = {column: owner[k] if owner else "" for column, k in OWNED.items()}
+    return {**told, "Parcel": exact(told["Parcel"])}
 
 
 def by_then(day: dict) -> str:
@@ -312,7 +347,7 @@ def found_csv(found: dict) -> str:
     """The buildings for a client's need, the best first."""
     need, name = found["need"], plants.KINDS[found["kind"]]["name"]
     then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
-    out = [[*FOUND_CSV, *then, "Automation", "Square feet to automate", "MW that takes"]]
+    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes"]]
     for i, p in enumerate(found["picks"], 1):
         all_of_it = p["says"] in ("runs", "just")
         shown = {
@@ -329,7 +364,33 @@ def found_csv(found: dict) -> str:
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
         day = [by_then(p["day"])] if p["day"] else []
-        out.append([*(shown[k] for k in FOUND_CSV.values()), *day, name, need, plants.tidy(found["mw"])])
+        who = owned(p["owner"]).values()
+        out.append([*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"])])
+    return to_csv(out)
+
+
+def held_csv(held: dict) -> str:
+    """An owner's buildings, the easiest to power first."""
+    name, then = plants.KINDS[held["kind"]]["name"], [f"By {waits.spell(held['by'])}"] if held["by"] else []
+    out = [[*HELD_CSV, *then, "Automation"]]
+    for i, r in enumerate(held["rows"], 1):
+        s, b = r["service"], r["building"]
+        row = {
+            "Rank": i,
+            "Building": r["name"],
+            "Town": r["place"],
+            **owned(r["owner"]),
+            "Map": aerial(r),
+            "Square feet": b["sqft"],
+            "Floor its own power could run": s["says"],
+            "With roof solar and a battery": f"{100 * s['helped']:.0f}%",
+            "Amps at 480 volts": s["amps"],
+            "Where its amps come from": FROM[s["by"]],
+            "Amps the whole floor takes": s["need_amps"],
+            "Can the grid bring more (estimated)": r["outside"]["label"],
+            "Utility": r["utility"] or "Not mapped",
+        }
+        out.append([*row.values(), *([by_then(r["day"])] if r["day"] else []), name])
     return to_csv(out)
 
 
@@ -445,6 +506,15 @@ def create(web: Path = WEB) -> FastAPI:
     @app.get("/api/find.csv")
     def find_csv(where: WhereQ, need: Sqft, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
         return download(found_csv(find(where, need, kind, by)), f"pop-rocks-buildings-{kind}-{need}.csv")
+
+    @app.get("/api/owner/{owner}")
+    def owner(owner: Id, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
+        """Everything one owner has on the map, and how much automation each building could power."""
+        return engine.holds(owner, kind, by)
+
+    @app.get("/api/owner/{owner}/list.csv")
+    def owner_csv(owner: Id, kind: Kind = plants.DEFAULT_INDOORS, by: Month | None = None):
+        return download(held_csv(engine.holds(owner, kind, by, None)), f"pop-rocks-owner-{owner}-{kind}.csv")
 
     @app.get("/api/easier")
     def easier(lon: Lon, lat: Lat, plan: PlanQ, typed: TypedQ):

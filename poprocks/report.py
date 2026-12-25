@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from poprocks import buildings, comps, contacts, energy, mix, power, records, scout, service, unfit, waits
+from poprocks import buildings, comps, contacts, energy, letters, mix, power, records, scout, service, unfit, waits
 from poprocks.plants import KINDS, MARGIN, acres_needed, ask_mw, sized_by, why as why_mw
 from poprocks.sources import SOURCES, served_by, tag
 
@@ -78,7 +78,7 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
         "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
         if plant["own_mw"]
         else why_mw(kind),
-        "call": call(facts, supply, mw),
+        "call": call(facts, supply, plant),
         "gaps": gaps(kind, zoning, flood),
         "energy": energy.plan(kind, sqft, sun, air, util["cents"], mw),
         "mix": mix.at(facts["lon"], facts["lat"]),
@@ -295,8 +295,11 @@ def other_rows(facts: dict) -> list[dict]:
     return out
 
 
-def to_call(util: dict, state: str, desk: str, ask: list[dict]) -> dict:
-    """The utility, how sure that is and who says so, how to reach it, and what to ask everyone who can answer."""
+def to_call(
+    util: dict, state: str, desk: str, ask: list[dict], sent: dict[str, str], owner: dict | None = None
+) -> dict:
+    """The utility, how sure that is and who says so, how to reach it, who owns the building, and what to ask everyone
+    who can answer, with a letter for the ones who get one."""
     others = [{"name": name, "contact": contacts.of(name, state)} for name in util["others"]]
     return {
         "utility": util["name"],
@@ -305,12 +308,14 @@ def to_call(util: dict, state: str, desk: str, ask: list[dict]) -> dict:
         "contact": contacts.of(util["name"], state),
         "others": others,
         "desk": desk,
-        "ask": ask,
+        "owner": owner,
+        "ask": [{**a, "letter": sent.get(a["who"], "")} for a in ask],
     }
 
 
-def call(facts: dict, supply: dict | None, mw: float) -> dict:
+def call(facts: dict, supply: dict | None, plant: dict) -> dict:
     """Who to ring next, and what to ask so the answer is useful."""
+    mw = plant["mw"]
     where = "the closest substation"
     if supply and (supply.get("tap") or (supply["kv"] and (supply["est"] or not supply["name"]))):
         kind = "line" if supply.get("tap") else "substation"
@@ -326,7 +331,13 @@ def call(facts: dict, supply: dict | None, mw: float) -> dict:
     if facts["state"] in CHOOSE and mw >= CHOOSE[facts["state"]][0]:
         ask.append(CHOOSE[facts["state"]][1])
     desk = "economic development or large load desk"
-    return to_call(facts["utility"], facts["state"], desk, [{"who": "utility", "ask": ask}])
+    where = f"{facts['place']}, {facts['state']}" if not facts["place"].endswith(facts["state"]) else facts["place"]
+    letter = letters.to_utility(f"{where} ({spot(facts)})", plant, "", "", ask, None)
+    return to_call(facts["utility"], facts["state"], desk, [{"who": "utility", "ask": ask}], {"utility": letter})
+
+
+def spot(at: dict) -> str:
+    return f"{at['lat']:.5f}, {at['lon']:.5f}"
 
 
 def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
@@ -467,6 +478,7 @@ def building(
     flood: dict,
     drawing: dict,
     by: tuple | None = None,
+    owner: dict | None = None,
 ):
     """How much automation one real building can power, and what would power the rest. `has` is its electrical service:
     what someone typed in, what a city permit or its own meter says, or what a building its size usually gets.
@@ -534,9 +546,7 @@ def building(
         "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
         if plant["own_mw"]
         else why_mw(kind),
-        "call": to_call(
-            util, facts["state"], "new service or load desk", questions(has, part, short or tight, mw, need)
-        ),
+        "call": ring(row, facts, plant, has, need, questions(has, part, short or tight, mw, need), by, owner),
         "gaps": [
             {
                 "what": "The service it has",
@@ -550,7 +560,7 @@ def building(
                 "what": "The floor and the roof",
                 "text": "Clear height, slab strength and what the roof can carry aren't on any national map. A site visit settles all of them.",
             },
-            {"what": "Who owns it", "text": "Pop Rocks doesn't track owners, tenants or listings."},
+            {"what": "Who rents it", "text": "Pop Rocks doesn't track tenants or what is for lease."},
             *([] if zoning["known"] else [{"what": "Zoning", "text": zoning["text"]}]),
             *([] if flood["known"] else [{"what": "Flood risk", "text": flood["text"]}]),
         ],
@@ -577,8 +587,64 @@ def building(
             )
         ]
         + [served_by(util)]
+        + ([mapped(owner["source"])] if owner else [])
         + filed(on_file),
     }
+
+
+def mapped(source: dict) -> dict:
+    """The parcel map an owner comes from, as a source."""
+    return {"short": "Owner", "as_of": source["as_of"], "name": source["name"], "url": source["page"]}
+
+
+def stands(row: dict, state: str) -> str:
+    """Where it is, to go after the word building: "at 12 Elm Street, Dayton, OH 45402" or "on Elm Street, Dayton, OH".
+    Nobody finds it by its street or its name alone, so those come with the spot on the map."""
+    town = ", ".join(p for p in (row["city"], " ".join(p for p in (state, row["zip"]) if p)) if p)
+    if row["address"]:
+        return f"at {buildings.title(row)}, {town}" + ("" if row["number"] else f" ({spot(row)})")
+    if row["name"]:
+        return f"known as {row['name']}, {town} ({spot(row)})"
+    near = f"{'' if ' miles ' in row['street'] else 'on '}{row['street']}, " if row["street"] else "in "
+    return f"{near}{town} ({spot(row)})"
+
+
+def its_power(has: dict) -> str:
+    """What to tell the utility about the service. It feeds the whole building, whatever part of it a client takes."""
+    main, by = has.get("main"), has["by"]
+    told = lambda amps: f"{count_amps(amps)} at {has['volts']:,.0f} volts"
+    if has["known"]:
+        return f"{'That space' if main else 'It'} has {told(has['amps'])}."
+    whole = told(main["amps"] if main else has["amps"])
+    papers = {"permit": " by its city permit", "listing": " by its listing", "contract": " by its power contract"}
+    if main and main["known"] or by in papers:
+        now = f"The building has {whole}{papers.get(by, '')}."
+    elif by == "part":
+        now = f"A city permit names {whole}, which may be for only a part of the building."
+    elif by == "least":
+        now = f"Its power contract points to a service of at least {whole}."
+    elif by == "meter":
+        now = f"Its meter records point to a service of about {whole}."
+    else:
+        now = f"I don't know its service yet. Buildings like it usually have about {whole}."
+    return f"{now} My client would take a part of the building." if main else now
+
+
+def ring(
+    row: dict, facts: dict, plant: dict, has: dict, need: float, ask: list[dict], by: tuple | None, owner: dict | None
+) -> dict:
+    """Everyone to call about a building, with a letter for its owner and one for the utility."""
+    place = stands(row, facts["state"])
+    where = re.sub(r"^(?:at|known as) ", "", place)
+    asks, day = {a["who"]: a["ask"] for a in ask}, by and by[0]
+    takes = f", which takes about {amps(need, has['amps'])} at {has['volts']:,.0f} volts"
+    sent = {
+        "landlord": letters.to_owner(owner, place, plant, asks["landlord"], day),
+        "utility": letters.to_utility(
+            f"a building {place}" if where == place else where, plant, takes, its_power(has), asks["utility"], day
+        ),
+    }
+    return to_call(facts["utility"], facts["state"], "new service or load desk", ask, sent, owner)
 
 
 # What is still missing about its service, by where the amps come from

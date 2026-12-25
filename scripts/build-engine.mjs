@@ -10,7 +10,7 @@ const windows = process.platform === "win32";
 const python = process.env.POP_ROCKS_PYTHON || (windows ? "python" : "python3");
 if (!fs.existsSync(path.join(root, "web", "dist", "index.html"))) throw new Error("Run npm run build first (web/dist is missing)");
 
-const data = ["data/app", "data/markets.json", "data/sites.db", "data/buildings.db", "data/truth/services.csv", "web/dist"].flatMap((p) => {
+const data = ["data/app", "data/markets.json", "data/sites.db", "data/buildings.db", "data/owners.db", "data/truth/services.csv", "web/dist"].flatMap((p) => {
   const inside = fs.statSync(path.join(root, p)).isDirectory() ? p : path.dirname(p);
   return ["--add-data", `${path.join(root, p)}${path.delimiter}${inside}`];
 });

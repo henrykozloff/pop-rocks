@@ -21,6 +21,7 @@ from poprocks.land import Land
 from poprocks.model import SiteModel
 from poprocks.places import Places, abroad, closest, plain
 from poprocks.names import STATES
+from poprocks.owners import Owners
 from poprocks.placing import Placing, core, halves
 from poprocks.records import Records
 from poprocks.streets import Streets
@@ -35,10 +36,15 @@ CELL_KM = 24  # the map's squares of industrial floor
 AWAY_MI, LOOK_AT = 15, 60  # how far to look for an easier building, and at how many
 FIND_MI = 15  # how far "in Ontario, CA" reaches when looking for buildings
 ROOMY = 1.02  # a building this much bigger than the need has a part left over. web/src/app.tsx has the same number
+SHOWN = 30  # of an owner's buildings with their numbers. The spreadsheet has more
 FEW = 5  # with fewer buildings than this for a need, it helps to know how it would split
 REGION_MI = 150  # buildings closer together than this are one market
 NEAR_TOWN_M = 16_000  # how far from the middle of town a listed building may stand
 SPOT_M = 900  # room to slide the building around at a spot nobody measured
+
+
+UNSURE = ("Name not mapped", "Town not mapped", "Address not mapped")  # a place that only stands in for what was typed
+buildings = lambda n: "1 building" if n == 1 else f"{n:,} buildings"
 
 
 class NotCovered(ValueError):
@@ -59,12 +65,18 @@ def plant(kind: str | None, sqft: int | None, mw: float | None) -> dict:
     }
 
 
+def as_hit(owner: dict) -> dict:
+    """An owner among the results of a search."""
+    sub = ", ".join(p for p in (owner["known"] or owner["town"], buildings(owner["n"])) if p)
+    return {"kind": "owner", "label": owner["name"], "sub": sub, "owner": owner["id"], "lon": 0, "lat": 0}
+
+
 class Engine:
     def __init__(self):
         self.sites = db.load_sites()
         self.by_id = {s["id"]: s for s in self.sites}
         self.places, self.climate, self.land, self.buildings = Places(), Climate(), Land(), Buildings()
-        self.streets, self.records = Streets(), Records()
+        self.streets, self.records, self.owners = Streets(), Records(), Owners()
         self.placing = Placing(self.buildings, self.streets, self.places)
         self._lock = threading.Lock()
 
@@ -333,6 +345,25 @@ class Engine:
         return []
 
     def search(self, query: str) -> list[dict]:
+        """What was typed, as places, buildings and owners. An owner with several buildings beats a building that only
+        goes by the same name. A town or a street address beats both, unless nobody is sure of it."""
+        owned = self.owners.search(query)
+        try:
+            found = self._search(query)
+        except NotCovered:
+            if not owned:
+                raise
+            found = []
+        sure = [f for f in found if f["kind"] == "building" or f.get("sub") not in UNSURE]
+        numbered = re.match(r"\s*\d+(?![a-z\d])", query, re.I)  # 3M is a company
+        if sure and (numbered or sure[0]["kind"] != "building"):  # Exeter is a town first, and then a landlord
+            return [*found[:5], *(as_hit(o) for o in owned if o["exact"] or o["called"] and o["n"] > 9)][:7]
+        if not owned:
+            return found
+        many = [as_hit(o) for o in owned if o["n"] > 1 and (o["exact"] or not numbered)]
+        return [*many, *(sure or found), *(as_hit(o) for o in owned if o["n"] == 1 and not numbered)][:7]
+
+    def _search(self, query: str) -> list[dict]:
         """A street address finds buildings. Anything else finds places, with buildings of that name after them."""
         if abroad(query):  # but Jomac Canada is a building in Vermont
             if own := self.buildings.called(query):
@@ -431,6 +462,7 @@ class Engine:
             picks = shortlist.dated([p for p in picks if p["id"] in days], days, need)
         picks = picks[: shortlist.PICKS]
         rows = b.get(p["id"] for p in picks)
+        owned = self.owners.among(r["id"] for r in rows)
         return {
             "kind": kind,
             "by": by and by[0],
@@ -450,6 +482,7 @@ class Engine:
                     "factory": is_factory(r),
                     "by": (self._service(r)[1] or {"by": "size"})["by"],
                     "day": days.get(p["id"]),
+                    "owner": owned.get(p["id"]),
                 }
                 for p, r in zip(picks, rows)
             ],
@@ -642,6 +675,7 @@ class Engine:
                 },
             },
             by,
+            self.owners.of(building_id),
         )
 
     @lru_cache(maxsize=64)
@@ -755,14 +789,50 @@ class Engine:
         return report.powered(row, *(read[k] for k in ("facts", "plant", "has", "ifs", "plan")), by, placed)
 
     def _tried(self, row: dict, kind: str, **fit) -> dict | None:
-        """The same for one of many. Whatever goes wrong with it goes to the log, and the others still get an answer."""
+        """The same for one of many, with its owner. Whatever goes wrong with it goes to the log, and the others still
+        get an answer."""
         try:
-            return self._powered(row, kind, **fit)
+            owner = self.owners.among([row["id"]]).get(row["id"]) if fit.get("placed", True) else None
+            return {**self._powered(row, kind, **fit), "owner": owner}
         except NotCovered:
             return None
         except Exception:
             log.exception("No answer for the building at %s, %s", row["lon"], row["lat"])
             return None
+
+    # ---------- everything one owner has ----------
+
+    @lru_cache(maxsize=16)
+    def holds(self, owner: int, kind: str, by: tuple[str, float] | None = None, most: int | None = SHOWN) -> dict:
+        """Every building of one landlord, and how much each could run. The easiest `most` of them come with their
+        numbers, and the rest are only on the map."""
+        if (who := self.owners.get(owner)) is None:
+            raise NotCovered("That owner isn't on the map any more. Open the building again.")
+        ids, names, mail, mailed = self.owners.holds(who)
+        ids, b, c = np.array(ids), self.buildings, self._cells
+        share = self._shares(kind)[ids]
+        strain = energy.strain(kind, b.sqft[ids], c["cell"][ids], c["air"], c["cap"][ids])
+        order = np.lexsort((-b.sqft[ids], strain, -np.round(np.minimum(share, service.ALL), 2)))
+        rows = [{**got, "id": r["id"]} for r in b.get(ids[order[:most]]) if (got := self._tried(r, kind, by=by))]
+        return {
+            "id": who["id"],
+            "known": who["known"],
+            "mail": mail,
+            "mailed": mailed,
+            "name": who["known"] or who["name"],
+            "kind": kind,
+            "by": by and by[0],
+            "names": [{"name": name, "count": n} for name, n in names],
+            "count": len(ids),
+            "sqft": int(b.sqft[ids].sum()),
+            "runs": int((share >= service.ALL).sum()),
+            "states": sorted(set(b.state[ids].tolist())),
+            "rows": sorted(rows, key=easiest),
+            "all": [
+                {"id": r["id"], "name": title(r), "lon": r["lon"], "lat": r["lat"], "share": round(float(s), 3)}
+                for r, s in zip(b.get(ids), share)
+            ],
+        }
 
     # ---------- a broker's own list ----------
 
