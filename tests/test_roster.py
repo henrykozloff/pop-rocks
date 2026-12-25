@@ -111,10 +111,11 @@ def as_list(rows):
     return "\n".join(f"{r['address']}, {r['city']}, {r['state']}, {int(r['sqft']):,} SF, {r['quote']}" for r in rows)
 
 
-def test_real_listings_all_get_an_answer(engine):
-    got = engine.roster(as_list(REAL), "robotics")["rows"]
+@pytest.mark.parametrize("some", [REAL[:105], REAL[105:]], ids=["first half", "second half"])
+def test_real_listings_all_get_an_answer(engine, some):
+    got = engine.roster(as_list(some), "robotics")["rows"]
     how = [r["how"] for r in got]
-    assert len(got) == len(REAL) and how.count("lost") == 0
+    assert len(got) == len(some) and how.count("lost") == 0
     assert how.count("address") + how.count("street") >= 31
     for r in got:  # the amps in the listing are the ones used, or this roof's or this space's share of them
         assert r["service"]["known"] or r["service"]["main"]["known"]

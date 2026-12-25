@@ -74,7 +74,7 @@ EXAMPLE = (
 def example() -> str:
     """A few of those listings the way a broker's sheet has them, to try the list with."""
     with LISTINGS.open(encoding="utf-8") as f:
-        rows = {r["city"]: r for r in csv.DictReader(f) if r["city"] in EXAMPLE}
+        rows = {r["city"]: r for r in reversed([*csv.DictReader(f)])}  # the first one in each city
     out = ["Address\tCity\tState\tBuilding SF\tPower"]
     # One has its amps left out, because most real lists do
     power = lambda r: "" if r["city"] == "Bloomington" else re.sub(r" \(volts not given.*?\)", "", r["quote"])

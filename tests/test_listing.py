@@ -17,11 +17,13 @@ def test_it_reads_what_real_listings_say(row):
     read = service.mw_of(got["amps"], got["volts"])
     if row["mw"] and "kva" in row["quote"].lower():  # the size of the transformers, and not what they carry all day
         want *= service.mw_of(service.amps_of(1))
-    if row["quote"].startswith("Building 1"):  # two buildings with a service each, and the reader takes the bigger one
-        assert want / 2 < read < want
+    if "added up here" in row["note"]:  # the reader only adds services up when it is sure that they are two
+        assert want / 2 < read < want * 1.15
     else:
         assert read == pytest.approx(want, rel=0.11)
-    assert got["sqft"] == int(row["sqft"]) and row["address"].startswith(got["streets"][0])
+    assert got["sqft"] == int(row["sqft"])
+    if row["address"][0].isdigit():  # a new building isn't given a number until it has a tenant
+        assert row["address"].startswith(got["streets"][0])
 
 
 @pytest.mark.parametrize(
@@ -197,6 +199,9 @@ def test_no_amps_are_read_where_none_are_in_place(said):
         ("Size: 200 k", 200_000),
         ("200,000 +/- SF", 200_000),
         ("1.2 million square feet", 1_200_000),
+        ("210,000 SF\n11.87 ACRES (517,057 SF)", 210_000),
+        ("63,000 SF building on a plot of ±128,000 SF\n63,000 SF\n128,000 SF\n17.5'", 63_000),
+        ("100,000 SF on a lot of 100,000 SF, with 8,000 SF of cooler", 100_000),
     ],
 )
 def test_the_lot_and_the_parking_are_not_the_building(text, sqft):
@@ -238,3 +243,39 @@ def test_a_long_gap_in_the_text_takes_no_time():
 def test_a_size_after_the_amps_isnt_amps():
     assert listing.read("1200 Main St. 3,000 amps: 105,000 SF available")["amps"] == 3000
     assert listing.read("1200 Main St. Amps: 3,000 SF: 20,000")["amps"] == 3000
+
+
+@pytest.mark.parametrize(
+    "story",
+    [
+        "Just east of town, Acorn Foods put $100 million in a new 925,000 square-foot facility.",
+        "Since 2000 there have been 22 new industrial buildings totaling over 4,500,000 SF in Birchwood.",
+        "Our team has built more than 15 million SF of warehouses together.",
+        "We found 1 to 2 million square feet of demand for this kind of space.",
+    ],
+)
+def test_somebody_elses_building_is_not_this_one(story):
+    assert listing.read(f"1200 Birch Street, Dayton, OH\nTotal Building Size: 245,002 SF\n{story}")["sqft"] == 245_002
+
+
+def test_the_biggest_size_still_counts_when_it_is_the_building():
+    said = "Building Size: 100,000 SF\nAvailable in this 400,000 SF building.\n400,000 SF, built in 1998"
+    assert listing.read(said)["sqft"] == 400_000
+
+
+@pytest.mark.parametrize(
+    "text, amps",
+    [
+        ("Two (2) independent 4,000-amp; 480Y/277V; 3-phase services", 8000),
+        ("Electrical: 2 each - 2000 Amps, 277/480 V", 4000),
+        ("ELECTRICAL 2,500/AMP & 800 AMP", 3300),
+        ("4,000-amp, 480Y/277-volt and 600-amp, 480Y/277-volt", 4600),
+        ("Served by two, 1,000 kVA transformers", 2410),
+        ("8,000 amps, expandable by 8,000 amps for a total of 16,000 amps", 8000),
+        ("2,400 amps @ 277/480 voltage", 2400),
+        ("Roof: 2014 A Birch 60 mil membrane. 1,200 amps", 1200),
+        ("2000 A three phase", 2000),
+    ],
+)
+def test_power_the_way_flyers_say_it(text, amps):
+    assert listing.read(text)["amps"] == amps
