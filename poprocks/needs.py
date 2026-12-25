@@ -444,6 +444,7 @@ WORDY |= {
 }
 BIG = 100_000  # people: a town this big is meant as a place wherever it stands
 WORD = re.compile(r"[A-Za-z]+(?:[.'’][A-Za-z]+)*")
+BY_SIDE = {plain(r): r for r in REGIONS}
 
 
 def places_in(text: str, places: Places, wanted: int = 0) -> list[dict]:
@@ -531,7 +532,7 @@ def _place(text, words, i, cue, lower, places, states, codes) -> tuple[dict, int
             return places._area("state", states[name]["name"], "State", [states[name]]), n
         if n == 1 and said in codes and cue and said not in ("IN", "OR", "OK", "ME", "HI"):
             return places._area("state", codes[said]["name"], "State", [codes[said]]), n
-        if region := next((r for r in REGIONS if plain(r) == name.removesuffix("ern")), None):
+        if region := BY_SIDE.get(name.removesuffix("ern")):
             # "Northeast Ohio" is a part of Ohio
             side = i + n < len(words) and re.fullmatch(r"\s+", text[end : words[i + n].start()])
             if side and _place(text, words, i + n, True, lower, places, states, codes):
