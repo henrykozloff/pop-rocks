@@ -18,4 +18,6 @@ const icon = await sharp({ create: { width: 1024, height: 1024, channels: 4, bac
   .toBuffer();
 fs.writeFileSync("brand/icon.png", icon);
 fs.writeFileSync("brand/icon.icns", png2icons.createICNS(icon, png2icons.BICUBIC, 0));
+// Windows draws no canvas around an icon, so the tile fills it
+fs.writeFileSync("brand/icon.ico", png2icons.createICO(await tile(1024), png2icons.BICUBIC, 0, true, true));
 console.log("wrote logo and icon files");

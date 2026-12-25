@@ -12,7 +12,7 @@ from poprocks.api import roster_csv, whose
 from poprocks.places import abroad
 from poprocks.placing import core, halves
 
-REAL = list(csv.DictReader(open(Path(__file__).parents[1] / "data" / "truth" / "services.csv")))
+REAL = list(csv.DictReader(open(Path(__file__).parents[1] / "data" / "truth" / "services.csv", encoding="utf-8")))
 SHEET = "Property Name\tAddress\tCity\tState\tAvailable SF\tBuilding SF\tAsking Rent/SF\tAmps\tVolts\n"
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import mimetypes
 import re
 import threading
 from contextlib import asynccontextmanager
@@ -27,6 +28,9 @@ from poprocks.engine import Engine, NotCovered
 from poprocks.sources import WAIT
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "dist"
+# On Windows any program can change what a .js file counts as, and a page won't run one that is said to be plain text
+for kind, end in (("text/javascript", ".js"), ("text/css", ".css"), ("image/svg+xml", ".svg")):
+    mimetypes.add_type(kind, end)
 Lon = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 MW = Annotated[float, Field(gt=0, le=1e6, allow_inf_nan=False)]

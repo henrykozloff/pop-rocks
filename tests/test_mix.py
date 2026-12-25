@@ -10,7 +10,7 @@ from tests.test_api import web  # noqa: F401
 
 
 def test_every_part_of_the_grid_adds_up():
-    parts = json.loads((APP_DATA / "mix.json").read_text())["codes"]
+    parts = json.loads((APP_DATA / "mix.json").read_bytes())["codes"]
     assert len(parts) == 22  # EPA's 27, without Alaska, Hawaii and Puerto Rico
     assert all(0.8 < sum(made.values()) <= 1.005 for _, _, made in parts)
 

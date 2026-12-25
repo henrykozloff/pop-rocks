@@ -20,7 +20,7 @@ CLOSE = 2.0  # half the size to twice the size still says something
 @lru_cache(maxsize=1)
 def listings(path: Path = LISTINGS) -> list[dict]:
     """Every one, in amps at 480 volts. The biggest are sold in MW, so those are turned into amps too."""
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     return [
         {
@@ -72,7 +72,7 @@ EXAMPLE = (
 
 def example() -> str:
     """A few of those listings the way a broker's sheet has them, to try the list with."""
-    with LISTINGS.open() as f:
+    with LISTINGS.open(encoding="utf-8") as f:
         rows = {r["city"]: r for r in csv.DictReader(f) if r["city"] in EXAMPLE}
     out = ["Address\tCity\tState\tBuilding SF\tPower"]
     # One has its amps left out, because most real lists do

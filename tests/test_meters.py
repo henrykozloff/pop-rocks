@@ -17,7 +17,7 @@ from poprocks.plants import KINDS, run_watts
 
 
 def rows(name):
-    return list(csv.DictReader((ROOT / "data" / "clean" / f"{name}.csv").open()))
+    return list(csv.DictReader((ROOT / "data" / "clean" / f"{name}.csv").open(encoding="utf-8")))
 
 
 def test_a_peak_has_to_fit_the_year():
@@ -85,7 +85,7 @@ def test_the_files_hold_what_they_say(engine):
 
 def test_robot_warehouses_match_the_meters_and_the_roofs(engine):
     metered = {(r["source"], r["source_id"]): r for r in rows("metered_buildings")}
-    for r in csv.DictReader((ROOT / "data" / "truth" / "robot_warehouses.csv").open()):
+    for r in csv.DictReader((ROOT / "data" / "truth" / "robot_warehouses.csv").open(encoding="utf-8")):
         assert r["quote"] and r["url"].startswith("https://") and r["meter_url"].startswith("https://")
         here = r["building"] and engine.buildings.at(*map(float, r["building"].split(",")))
         assert not here or here["sqft"] == int(r["sqft"])

@@ -14,7 +14,7 @@ from poprocks.atlas import APP_DATA
 
 class SiteModel:
     def __init__(self, path: Path = APP_DATA / "factory_model.json"):
-        m = json.loads(Path(path).read_text())
+        m = json.loads(Path(path).read_bytes())
         self.features, self.trees = m["features"], m["trees"]
         self.test, self.mean, self.base = m["test"], m["agg"] == "mean", m["base"]
         self.percentiles, self.info = (

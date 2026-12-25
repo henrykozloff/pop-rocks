@@ -108,7 +108,7 @@ FILED_ELSEWHERE = {
 
 class Places:
     def __init__(self, data_dir: Path = APP_DATA):
-        read = lambda name: json.loads((Path(data_dir) / f"{name}.json").read_text())
+        read = lambda name: json.loads((Path(data_dir) / f"{name}.json").read_bytes())
         t = read("towns")
         xy = np.asarray(t["xy"], float).reshape(-1, 2) / 1e4
         self.towns, self.by_name = [], {}

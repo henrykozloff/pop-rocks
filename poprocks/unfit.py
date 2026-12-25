@@ -108,7 +108,7 @@ def heavy(b, rows: list[dict]) -> np.ndarray:
     # with a name or an address of its own has to be closer to one
     plants = [
         (*f["geometry"]["coordinates"], f["properties"]["mw"], f["properties"]["fuel"] in ("Gas", "Oil"))
-        for f in json.loads((APP_DATA / "plants.json").read_text())["features"]
+        for f in json.loads((APP_DATA / "plants.json").read_bytes())["features"]
         if "plan" not in f["properties"] and f["properties"]["mw"] >= LEAST_MW and f["properties"]["fuel"] in BURNS
     ]
     lon, lat, mw, small = (np.array(v) for v in zip(*plants))
@@ -119,7 +119,7 @@ def heavy(b, rows: list[dict]) -> np.ndarray:
 
     # One that shut down is in no list of stations
     ids = np.nonzero((uses == "Industrial") & (b.height > TALL))[0]
-    subs = np.array(json.loads((APP_DATA / "substations.json").read_text())["xy"], float).reshape(-1, 2) / 1e4
+    subs = np.array(json.loads((APP_DATA / "substations.json").read_bytes())["xy"], float).reshape(-1, 2) / 1e4
     x, y, _ = flat(*subs.T)
     middles = shapely.points(ground.x[ids], ground.y[ids])
     away = shapely.STRtree(shapely.points(x, y)).query(middles, "dwithin", BESIDE * ground.k[ids])[0]

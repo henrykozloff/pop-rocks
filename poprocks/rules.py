@@ -29,7 +29,7 @@ class Areas:
     """Polygons with a box around each. Rows are [code, outline, hole, hole...] in whole number steps."""
 
     def __init__(self, path: Path):
-        self.file = f = json.loads(path.read_text())
+        self.file = f = json.loads(path.read_bytes())
         scale = f.get("scale", 1e5)
         ring = lambda d: np.cumsum(np.asarray(d, dtype=np.int64).reshape(-1, 2), axis=0) / scale
         self.rings = [[ring(r) for r in row[1:]] for row in f["polys"]]
@@ -77,7 +77,7 @@ def _areas(folder: str, key: str) -> Areas:
 
 @lru_cache
 def _markets(folder: str) -> list[dict]:
-    return json.loads((APP_DATA / folder / "index.json").read_text())["markets"]
+    return json.loads((APP_DATA / folder / "index.json").read_bytes())["markets"]
 
 
 def _in_box(b, lon, lat) -> bool:

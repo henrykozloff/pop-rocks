@@ -37,7 +37,7 @@ def average_mw(meter: dict, row: dict) -> float:
 
 class Records:
     def __init__(self, path: Path = FILE):
-        told = json.loads(path.read_text())
+        told = json.loads(path.read_bytes())
         self._permits, self._meters, self._reports = told["permits"], told["meters"], told["reports"]
         self._listings = told["listings"]
 

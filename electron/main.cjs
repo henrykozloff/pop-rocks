@@ -1,6 +1,6 @@
 // The desktop shell. It starts the Python engine on this computer, waits until it answers, and shows
 // the app in its own window. Nothing leaves the machine.
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, screen, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const net = require("node:net");
 const path = require("node:path");
@@ -10,7 +10,9 @@ let engine = null,
   quitting = false,
   lastWords = ""; // what the engine said before it stopped
 
-const LOG = "What happened is written down in poprocks.log, in Library, Application Support, Pop Rocks.";
+const WINDOWS = process.platform === "win32";
+const FOLDER = WINDOWS ? "AppData, Roaming, Pop Rocks" : "Library, Application Support, Pop Rocks";
+const LOG = `What happened is written down in poprocks.log, in ${FOLDER}.`;
 
 // The usual port, so the app finds what it remembered last time. Any free one if something else is using it.
 const PORT = 47615;
@@ -30,11 +32,12 @@ function startEngine(port) {
   if (app.isPackaged) {
     const packed = spawn(path.join(process.resourcesPath, "pop-rocks-engine", "pop-rocks-engine"), args, {
       stdio: ["pipe", "ignore", "pipe"],
+      windowsHide: true, // or Windows opens a black console window beside the app
     });
     packed.stderr.on("data", (said) => (lastWords = (lastWords + said).slice(-2000)));
     return packed;
   }
-  return spawn(process.env.POP_ROCKS_PYTHON || "python3", ["-m", "poprocks", ...args], {
+  return spawn(process.env.POP_ROCKS_PYTHON || (WINDOWS ? "python" : "python3"), ["-m", "poprocks", ...args], {
     cwd: path.join(__dirname, ".."),
     stdio: ["pipe", "inherit", "inherit"],
   });
@@ -55,11 +58,14 @@ async function ready(url) {
 }
 
 async function open() {
+  // A Mac shrinks a window that is bigger than its screen. Windows lets it hang over the edge.
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    width: 1480,
-    height: 920,
-    minWidth: 1100,
-    minHeight: 680,
+    width: Math.min(1480, width),
+    height: Math.min(920, height),
+    minWidth: Math.min(1100, width),
+    minHeight: Math.min(680, height),
+    autoHideMenuBar: true, // on Windows the menu would sit in the window. The Alt key still shows it
     title: "Pop Rocks",
     backgroundColor: "#F3F8F5",
     webPreferences: { contextIsolation: true, sandbox: true },
@@ -93,6 +99,8 @@ async function open() {
     app.quit();
   }
 }
+
+if (WINDOWS) app.setAppUserModelId("dev.poprocks.app"); // so the taskbar knows the window and its shortcut are one app
 
 // Opening the app twice brings the first window forward
 if (app.requestSingleInstanceLock()) {

@@ -4,3 +4,4 @@ uvicorn
 numpy
 shapely
 SQLAlchemy
+tzdata; sys_platform == "win32"

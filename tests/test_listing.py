@@ -7,7 +7,7 @@ import pytest
 
 from poprocks import listing, service
 
-REAL = list(csv.DictReader(open(Path(__file__).parents[1] / "data" / "truth" / "services.csv")))
+REAL = list(csv.DictReader(open(Path(__file__).parents[1] / "data" / "truth" / "services.csv", encoding="utf-8")))
 
 
 @pytest.mark.parametrize("row", REAL, ids=[r["city"] for r in REAL])

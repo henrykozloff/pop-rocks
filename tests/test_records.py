@@ -8,7 +8,7 @@ from poprocks import records, report, service
 from poprocks.plants import SWING
 from tests.test_api import web  # noqa: F401
 
-SHOWN = json.loads(records.FILE.read_text())
+SHOWN = json.loads(records.FILE.read_bytes())
 
 
 @pytest.fixture(scope="module")

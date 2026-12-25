@@ -142,7 +142,7 @@ def test_nothing_passes_through_more_than_the_service_carries():
 def test_factories_start_from_what_factories_use(known):
     """The middle one of the real listings is within a quarter of the guess, for warehouses and factories alike."""
     off = {"Warehouse": [], "Factory": []}
-    for r in csv.DictReader((ROOT / "data" / "truth" / "services.csv").open()):
+    for r in csv.DictReader((ROOT / "data" / "truth" / "services.csv").open(encoding="utf-8")):
         has = float(r["amps"]) if r["amps"] else service.amps_for(1) * STEADY * FACTOR * float(r["mw"])
         off[r["use"]].append(service.usual_amps(float(r["sqft"]), factory=r["use"] == "Factory") / has)
     assert all(0.75 < np.median(v) < 1.25 for v in off.values()), off

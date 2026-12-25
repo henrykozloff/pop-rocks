@@ -247,7 +247,7 @@ def test_a_town_stands_where_the_census_puts_it(engine, typed, lat, lon):
 
 def test_no_town_is_on_the_map_twice_far_apart():
     """The map of towns had 142 of them twice, one of the two miles away from where the town is."""
-    t, seen = json.loads((Path(__file__).parents[1] / "data/app/towns.json").read_text()), {}
+    t, seen = json.loads((Path(__file__).parents[1] / "data/app/towns.json").read_bytes()), {}
     for i, town in enumerate(zip(t["names"], t["st"], t["pop"])):
         seen.setdefault(town, []).append(t["xy"][2 * i : 2 * i + 2])
     # Nocatee, Florida, really is two places, and the Census Bureau knows both

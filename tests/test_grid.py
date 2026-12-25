@@ -13,7 +13,7 @@ DORAL, SUMNER, VERNON = (-80.37284, 25.80849), (-122.2351, 47.24795), (-118.2216
 
 
 def read(name: str) -> dict:
-    return json.loads((APP_DATA / f"{name}.json").read_text())
+    return json.loads((APP_DATA / f"{name}.json").read_bytes())
 
 
 def row(page: dict, label: str) -> dict:

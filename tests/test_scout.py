@@ -50,7 +50,7 @@ def test_the_list_says_what_the_page_says(engine):
         page = engine.site("robotics", lon=s["lon"], lat=s["lat"])
         assert (page["name"], page["county"], page["state"]) == (s["name"], s["county"], s["state"])
     shared = {
-        u["id"] for u in json.loads((Path(__file__).parents[1] / "data/app/capacity.json").read_text())["utilities"]
+        u["id"] for u in json.loads((Path(__file__).parents[1] / "data/app/capacity.json").read_bytes())["utilities"]
     }
     assert {s["grid"]["spare"]["utility"] for s in engine.sites if s["grid"]["spare"]} <= shared
 

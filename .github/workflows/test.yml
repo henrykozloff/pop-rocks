@@ -1,4 +1,4 @@
-# Runs the tests and makes sure everything still builds, the Mac app included.
+# Runs the tests and makes sure everything still builds, the Mac and the Windows app included.
 name: Test
 on:
   pull_request:
@@ -55,3 +55,23 @@ jobs:
           done
           cat app.log
           exit 1
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q # files, times and the saved list all work a little differently there
+      - run: npm ci
+      - run: npm run package:win
+      - name: Install the app, open it and take it off again
+        run: ./scripts/try-windows.ps1

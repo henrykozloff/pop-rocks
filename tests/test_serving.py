@@ -157,7 +157,7 @@ def test_a_town_with_its_own_utility_hears_about_it_however_it_is_spelled(engine
 
 
 def test_every_map_is_named_and_every_outline_has_its_utility(engine):
-    config = json.loads((Path(__file__).parents[1] / "scripts" / "service_areas.json").read_text())
+    config = json.loads((Path(__file__).parents[1] / "scripts" / "service_areas.json").read_bytes())
     serving = engine.atlas.serving
     assert set(serving.states) == set(config) and len(config) == 21
     assert {s for _, s in serving.on_map} == set(config)

@@ -1,4 +1,4 @@
-# The app, its tests, and the tool that packs the engine into the Mac app
+# The app, its tests, and the tool that packs the engine into the desktop app
 -r requirements.txt
 pytest
 httpx

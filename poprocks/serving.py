@@ -66,8 +66,8 @@ class Serving:
 
         self._Point = Point
         d = Path(data_dir)
-        feats = json.loads((d / "utilities.json").read_text())["features"]
-        s = json.loads((d / "serving.json").read_text())
+        feats = json.loads((d / "utilities.json").read_bytes())["features"]
+        s = json.loads((d / "serving.json").read_bytes())
         self.props = [f["properties"] for f in feats]
         self.geoms = [shape(f["geometry"]).buffer(0) for f in feats]
         self.tree = STRtree(self.geoms)

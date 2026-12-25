@@ -10,7 +10,8 @@
     "desktop": "npm run build && electron .",
     "icons": "node scripts/make-icons.mjs",
     "package:mac": "npm run build && node scripts/build-engine.mjs && node scripts/package-mac.mjs",
-    "package:dmg": "npm run package:mac && node scripts/make-dmg.mjs"
+    "package:dmg": "npm run package:mac && node scripts/make-dmg.mjs",
+    "package:win": "npm run build && node scripts/build-engine.mjs && node scripts/package-win.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

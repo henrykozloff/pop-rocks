@@ -1,4 +1,4 @@
-"""Gathers the license of everything that ships inside the Mac app into build/licenses, one file per package.
+"""Gathers the license of everything that ships inside the desktop app into build/licenses, one file per package.
 
 It stops the build when the engine holds a package that no license was found for.
 
@@ -9,9 +9,12 @@ import ast
 import re
 import shutil
 import subprocess
+import sys
 import sysconfig
 from importlib.metadata import distribution, packages_distributions
 from pathlib import Path
+
+from packaging.requirements import Requirement  # comes with PyInstaller
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build/licenses"
@@ -22,23 +25,25 @@ IS_LICENSE = re.compile(r"licen[sc]e|copying|notice", re.I)
 
 def python_packages():
     """Every package in requirements.txt and everything those need to run."""
-    lines = (ROOT / "requirements.txt").read_text().splitlines()
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
     waiting = [line for line in lines if line and not line.startswith("#")]
     found = {}
     while waiting:
-        name = waiting.pop()
-        if name.lower() not in found:
-            found[name.lower()] = package = distribution(name)
-            # Leaves out the optional extras and what only an older Python needs
-            waiting += [re.match(r"[\w.-]+", need)[0] for need in package.requires or [] if ";" not in need]
+        need = Requirement(waiting.pop())
+        # Leaves out the optional extras, and what only an older Python or another kind of computer needs
+        if need.name.lower() not in found and (not need.marker or need.marker.evaluate({"extra": ""})):
+            found[need.name.lower()] = package = distribution(need.name)
+            waiting += package.requires or []
     return found
 
 
 def packed():
     """Every package PyInstaller put in the engine, by its name on PyPI. Python's own modules aren't one."""
     work = ROOT / "build/work/pop-rocks-engine"
-    modules = ast.literal_eval((work / "PYZ-00.toc").read_text())[1]
-    others = ast.literal_eval((work / "COLLECT-00.toc").read_text())[0]  # the compiled ones, and files like click's
+    modules = ast.literal_eval((work / "PYZ-00.toc").read_text(encoding="utf-8"))[1]
+    others = ast.literal_eval((work / "COLLECT-00.toc").read_text(encoding="utf-8"))[
+        0
+    ]  # the compiled ones, and files like click's
     files = [
         Path(file).as_posix().split("site-packages/")[1] for _, file, _ in modules + others if "site-packages/" in file
     ]
@@ -72,7 +77,8 @@ def main():
             copy([Path(package.locate_file(f))], " ".join([name, *inside]))
         if not listed:
             raise SystemExit(f"No license found for {name}")
-    copy([Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt"], "python")
+    # Next to Python's own modules, or on Windows one folder up
+    copy([Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt", Path(sys.base_prefix) / "LICENSE.txt"], "python")
     copy([ROOT / "scripts/python-notices.txt"], "python")
     # npm leaves Electron itself for later, and its licenses come with it
     subprocess.run(["node", ROOT / "node_modules/electron/install.js"], check=True)

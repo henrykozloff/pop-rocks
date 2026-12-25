@@ -158,7 +158,7 @@ def _group_of(runs) -> np.ndarray:
 class Atlas:
     def __init__(self, data_dir: str | Path = APP_DATA):
         self.dir = d = Path(data_dir)
-        read = lambda name: json.loads((d / f"{name}.json").read_text())
+        read = lambda name: json.loads((d / f"{name}.json").read_bytes())
 
         # Power lines. s: i = in service, u = under construction, o = out of service, n = not known
         lines = read("lines")
@@ -221,16 +221,16 @@ class Atlas:
 
     @cached_property
     def gas(self):
-        g = json.loads((self.dir / "gas.json").read_text())
+        g = json.loads((self.dir / "gas.json").read_bytes())
         return Lines(_chain(g["c"])), [g["names"][g["groups"][k][1]] for k in _group_of(g["runs"])]
 
     @cached_property
     def labor(self):
-        return json.loads((self.dir / "labor.json").read_text())
+        return json.loads((self.dir / "labor.json").read_bytes())
 
     @cached_property
     def towns(self):
-        t = json.loads((self.dir / "towns.json").read_text())
+        t = json.loads((self.dir / "towns.json").read_bytes())
         return {
             "xy": np.asarray(t["xy"], float).reshape(-1, 2) / 1e4,
             "pop": np.asarray(t["pop"]),
@@ -241,7 +241,7 @@ class Atlas:
     @cached_property
     def capacity(self):
         """Spare room on local lines, from the few utilities that publish it (scripts/build_capacity.py)."""
-        c = json.loads((self.dir / "capacity.json").read_text())
+        c = json.loads((self.dir / "capacity.json").read_bytes())
         circuit = np.asarray(c["c"])
         u = np.asarray([row[4] for row in c["circuits"]])[circuit]
         return {
@@ -497,7 +497,7 @@ class States:
         from shapely.strtree import STRtree
 
         self._point = points
-        feats = json.loads((Path(data_dir) / "states.json").read_text())["features"]
+        feats = json.loads((Path(data_dir) / "states.json").read_bytes())["features"]
         self.abbr = [f["properties"]["abbr"] for f in feats]
         self.tree = STRtree([shape(f["geometry"]).buffer(0) for f in feats])
 

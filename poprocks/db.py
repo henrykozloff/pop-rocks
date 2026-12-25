@@ -23,6 +23,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    URL,
     create_engine,
     delete,
     event,
@@ -93,6 +94,8 @@ def own_folder() -> Path:
         return Path(home)
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "Pop Rocks"
+    if sys.platform == "win32":
+        return Path(os.environ["APPDATA"]) / "Pop Rocks"
     return Path.home() / ".pop-rocks"
 
 
@@ -101,7 +104,7 @@ LOG = own_folder() / "poprocks.log"
 
 def open_db(path: Path, tables: MetaData):
     path.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+    engine = create_engine(URL.create("sqlite", database=str(path)), connect_args={"check_same_thread": False})
     # Big pages pack the ground pictures much tighter. It only takes hold on a new file.
     event.listen(engine, "connect", lambda conn, _: conn.execute("PRAGMA page_size = 32768"))
     tables.create_all(engine)

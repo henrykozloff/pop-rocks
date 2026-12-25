@@ -8,7 +8,7 @@ import pytest
 from poprocks import contacts, names, report
 from scripts import build_contacts
 
-ROWS = list(csv.DictReader(build_contacts.ROWS.open()))
+ROWS = list(csv.DictReader(build_contacts.ROWS.open(encoding="utf-8")))
 KNOWN = {"known": False, "amps": 2000, "volts": 480, "by": "size"}
 
 

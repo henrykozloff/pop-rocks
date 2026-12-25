@@ -12,7 +12,7 @@ from poprocks.atlas import APP_DATA
 
 @lru_cache
 def _book() -> dict[tuple[str, str], dict]:
-    rows = json.loads((APP_DATA / "contacts.json").read_text())["rows"]
+    rows = json.loads((APP_DATA / "contacts.json").read_bytes())["rows"]
     return {(r.pop("utility"), r.pop("state")): {**r, "read": month(r["read"])} for r in rows}
 
 

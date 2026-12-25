@@ -23,7 +23,7 @@ class Climate:
 
     @cached_property
     def grid(self) -> dict:
-        c = json.loads(self.path.read_text())
+        c = json.loads(self.path.read_bytes())
         shape = (c["rows"], c["cols"], 12, 24)
         return {
             **c,
@@ -35,7 +35,7 @@ class Climate:
     @cached_property
     def zones(self) -> dict:
         """Time zone by county (scripts/build_zones.py)."""
-        z = json.loads((self.path.parent / "zones.json").read_text())
+        z = json.loads((self.path.parent / "zones.json").read_bytes())
         return {key: z["zones"][i] for key, i in z["counties"].items()}
 
     def _cell(self, lon: float, lat: float) -> tuple[int, int]:
