@@ -2,6 +2,7 @@
 
 ## 2.4.0 (December 2026)
 
+- A book for your client, from a pasted list or the saved buildings: one PDF with a map, the ranking and a page for each building with its blueprint. The owners and your notes stay out of it
 - Letters to every owner on a list at once, as a Word file. It works for a search, a pasted list, the saved buildings and a landlord's page, and an owner with several buildings gets one letter about all of them
 - The letters now ask if the space is free, and go to the landlord behind a company when Pop Rocks knows who that is
 - Notes on the buildings you save, such as what the owner said. They stay when you type in new amps and save again

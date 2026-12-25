@@ -67,6 +67,10 @@ What each part of the engine decides:
   landlord (`Engine.letters`, grouped by the owner's `one`, the address and the landlord it goes to), and `word.py` puts them
   in a Word file. When no map has a full address the letter leaves a blank and never guesses one. A pasted row that was only matched
   by its street, or whose address belongs to several landlords, gets none, because it could be somebody else's building.
+- `web/src/panel/book.tsx`: the PDF for a client, from a pasted list or the saved buildings. `bind` reads and draws every
+  building while the map stays on screen (`drawing` and `atlas` in `stage.ts`), and `publish` saves the file through
+  `electron/preload.cjs`, or prints it in a plain browser. It goes to someone else's client, so it never shows an owner or
+  a note, and closest matches stay out. Each building gets one page, and its picture gives up height for the words.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
