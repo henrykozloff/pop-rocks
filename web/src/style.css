@@ -1881,10 +1881,192 @@ blockquote {
   clip-path: inset(50%);
 }
 
-/* The book itself, which only exists on paper */
+/* A client's book. It is laid out behind the page, on a letter sheet inside its margins, and only seen on paper */
 .book {
-  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 718px;
+  visibility: hidden;
+  page: book;
+  background: #fff;
+  font-size: 10.5px;
+  line-height: 1.45;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
+.book h1 {
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.book h2 {
+  font-size: 12px;
+  font-weight: 500;
+  margin-bottom: 3px;
+}
+.book strong {
+  font-weight: 500;
+}
+.book p {
+  text-wrap: pretty;
+}
+.book img {
+  display: block;
+  width: 100%;
+  margin: 10px 0 12px;
+  border-radius: 10px;
+}
+.book .for {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.marks {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 14px;
+  color: var(--ink-2);
+}
+.marks span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border: 2px solid var(--deep);
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+.marks .yes::before {
+  background: var(--deep);
+}
+.marks .short::before {
+  border-color: var(--warn);
+}
+.book table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.book :is(th, td) {
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+}
+.cover.tight :is(th, td) {
+  padding-block: 3px;
+}
+.book th {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.book tr {
+  break-inside: avoid;
+}
+.book td:first-child {
+  width: 22px;
+  color: var(--ink-2);
+}
+.book small {
+  display: block;
+  font-size: 9.5px;
+  color: var(--ink-2);
+}
+.book :is(td, li) i,
+.book .reach i {
+  display: flex;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--mist);
+  box-shadow: none;
+  overflow: hidden;
+}
+.book :is(td, li) b {
+  background: var(--electric);
+}
+.book .reach i {
+  height: 7px;
+  margin: 6px 0 5px;
+}
+.else ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 7px 24px;
+  padding: 0;
+  list-style: none;
+}
+.else li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.else i {
+  grid-column: 1 / -1;
+}
+.read {
+  break-inside: avoid;
+  margin-top: 16px;
+}
+.read p + p {
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+/* One page each. The picture is as tall as the words leave room for */
+.leaf {
+  height: 960px;
+  break-before: page;
+}
+.leaf h1 span {
+  margin-right: 12px;
+  color: var(--deep);
+}
+.leaf h1 + p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.leaf a {
+  color: var(--deep);
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+  margin-bottom: 16px;
+}
+.two > div > strong {
+  display: block;
+  font-size: 38px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.two p {
+  margin-top: 6px;
+}
+.two dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.two dt {
+  color: var(--ink-2);
+}
+.two dd {
+  text-align: right;
+}
+.fixes,
+.else,
+.asks {
+  margin-bottom: 14px;
+}
+:is(.fixes, .asks) p + p {
+  margin-top: 5px;
+}
+
 @media print {
   @page {
     margin: 14mm;
@@ -1901,190 +2083,9 @@ blockquote {
     background: #fff;
   }
   .book {
-    display: block;
-    page: book;
-    background: #fff;
-    font-size: 10.5px;
-    line-height: 1.45;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
-  .book h1 {
-    font-size: 25px;
-    font-weight: 400;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-  }
-  .book h2 {
-    font-size: 12px;
-    font-weight: 500;
-    margin-bottom: 3px;
-  }
-  .book strong {
-    font-weight: 500;
-  }
-  .book p {
-    text-wrap: pretty;
-  }
-  .book img {
-    display: block;
-    width: 100%;
-    margin: 10px 0 12px;
-    border-radius: 10px;
-  }
-  .book .for {
-    margin-top: 4px;
-    font-size: 14px;
-  }
-  .marks {
-    display: flex;
-    gap: 18px;
-    margin-bottom: 14px;
-    color: var(--ink-2);
-  }
-  .marks span::before {
-    content: "";
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    margin-right: 6px;
-    border: 2px solid var(--deep);
-    border-radius: 50%;
-    vertical-align: -1px;
-  }
-  .marks .yes::before {
-    background: var(--deep);
-  }
-  .marks .short::before {
-    border-color: var(--warn);
-  }
-  .book table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  .book :is(th, td) {
-    padding: 6px 10px 6px 0;
-    border-bottom: 1px solid var(--hair);
-    text-align: left;
-    vertical-align: top;
-  }
-  .book th {
-    font-weight: 400;
-    color: var(--ink-2);
-  }
-  .book tr {
-    break-inside: avoid;
-  }
-  .book td:first-child {
-    width: 22px;
-    color: var(--ink-2);
-  }
-  .book small {
-    display: block;
-    font-size: 9.5px;
-    color: var(--ink-2);
-  }
-  .book :is(td, li) i,
-  .book .reach i {
-    display: flex;
-    height: 4px;
-    margin-top: 4px;
-    border-radius: 2px;
-    background: var(--mist);
-    box-shadow: none;
-    overflow: hidden;
-  }
-  .book :is(td, li) b {
-    background: var(--electric);
-  }
-  .book .reach i {
-    height: 7px;
-    margin: 6px 0 5px;
-  }
-  .else ul {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 7px 24px;
-    padding: 0;
-    list-style: none;
-  }
-  .else li {
-    display: grid;
-    grid-template-columns: 1fr auto;
-  }
-  .else i {
-    grid-column: 1 / -1;
-  }
-  .read {
-    break-inside: avoid;
-    margin-top: 16px;
-  }
-  .read p + p {
-    margin-top: 6px;
-    color: var(--ink-2);
-  }
-  /* One page each. The picture gives up some of its height when there is much to say */
-  .leaf {
-    display: flex;
-    flex-direction: column;
-    height: 254mm;
-    break-before: page;
-  }
-  .leaf > * {
-    flex: none;
-  }
-  .leaf > img {
-    flex: 0 1 auto;
-    min-height: 60mm;
-    object-fit: cover;
-  }
-  .leaf h1 span {
-    margin-right: 12px;
-    color: var(--deep);
-  }
-  .leaf h1 + p {
-    margin-top: 4px;
-    font-size: 12px;
-  }
-  .leaf a {
-    color: var(--deep);
-  }
-  .two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 26px;
-    margin-bottom: 16px;
-  }
-  .two > div > strong {
-    display: block;
-    font-size: 38px;
-    font-weight: 400;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-  }
-  .two p {
-    margin-top: 6px;
-  }
-  .two dl > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 4px 0;
-    border-bottom: 1px solid var(--hair);
-  }
-  .two dt {
-    color: var(--ink-2);
-  }
-  .two dd {
-    text-align: right;
-  }
-  .fixes,
-  .else,
-  .asks {
-    margin-bottom: 14px;
-  }
-  :is(.fixes, .asks) p + p {
-    margin-top: 5px;
+    position: static;
+    width: auto;
+    visibility: visible;
   }
   .sources::details-content {
     content-visibility: visible;

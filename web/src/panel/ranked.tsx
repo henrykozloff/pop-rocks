@@ -326,7 +326,7 @@ const called = (r: Ranked) => [r.street || r.line, r.suite].filter(Boolean).join
 
 // Its page in a client's book, which opens the way the row does
 const leafOf = (r: Answered, kind: string, by: string | null): Leaf => ({
-  name: called(r),
+  name: r.shown,
   at: r.how === "address" ? { lon: r.lon, lat: r.lat } : null,
   fit: { kind, by, amps: r.amps, volts: r.volts, space: r.space, main: r.main, suite: r.suite || null },
   row: r,

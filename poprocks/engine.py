@@ -833,7 +833,9 @@ class Engine:
             spot = row["id"], s["space"], s["suite"]
             before = rows.get(spot, {"ids": [], "note": ""})
             note = s["note"] or before["note"]
-            rows[spot] = {**got, **fit, "suite": s["suite"], "note": note, "ids": [*before["ids"], s["id"]]}
+            shown = ", ".join(filter(None, (got["name"], roster.part_for_client(s["suite"] or ""))))
+            ids = [*before["ids"], s["id"]]
+            rows[spot] = {**got, **fit, "suite": s["suite"], "note": note, "shown": shown, "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
 
     def _powered(
@@ -968,7 +970,8 @@ class Engine:
             small = taking(fit, row["sqft"], need)
             if small:
                 more.insert(0, f"Too small for the {need:,} sq ft they need.")
-            share_of = fit.pop("share_of")
+            extra = {k: fit.pop(k) for k in ("share_of", "listed")}
+            shown = roster.for_client(r, row, how, title(row)), roster.part_for_client(r["suite"])
             if (got := self._tried(row, kind, **fit, by=by, placed=how != "town")) is None:
                 rows.append({**line, "how": "lost", "notes": ["Pop Rocks has no answer for this spot."]})
                 continue
@@ -978,7 +981,8 @@ class Engine:
                 more.insert(
                     0, f'"{r["unread"]}" doesn\'t say how many amps the building has now, so these are a guess.'
                 )
-            rows.append({**line, "how": how, "notes": notes + more, "small": small, "share_of": share_of, **got, **fit})
+            line |= {"how": how, "notes": notes + more, "small": small, "shown": ", ".join(filter(None, shown))}
+            rows.append({**line, **extra, **got, **fit})
         found = sorted((r for r in rows if r["how"] != "lost"), key=lambda r: (r["small"], easiest(r)))
         return {
             "kind": kind,

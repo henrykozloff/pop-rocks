@@ -144,7 +144,7 @@ export function SavedSites(props: Props) {
                     found.map((b) => {
                       const { lon, lat, amps, volts, space, main, suite } = b;
                       return {
-                        name: called(b),
+                        name: b.shown,
                         at: { lon, lat },
                         fit: { kind, by, amps, volts, space, main, suite },
                         row: b,

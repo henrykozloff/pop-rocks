@@ -218,7 +218,7 @@ export type Held = {
   fit: number; // how many have room for that. `runs`, `rows` and `all` are only about those
   runs: number;
   states: string[];
-  rows: (Omit<Compared, "ids" | "suite"> & { id: number })[];
+  rows: (Omit<Compared, "ids" | "suite" | "shown"> & { id: number })[];
   all: { id: number; name: string; lon: number; lat: number; sqft: number; share: number }[];
 };
 
@@ -378,6 +378,7 @@ export type Read = { quote: string; also: number[] };
 export type Compared = {
   ids: number[];
   name: string;
+  shown: string; // the same for a client, without anything somebody wrote around it
   place: string;
   lon: number;
   lat: number;
@@ -402,13 +403,17 @@ export type Gone = { ids: number[]; name: string; gone: true };
 // One building of a broker's list: the address and suite the way they typed them, and what Pop Rocks made of it.
 // `line` is the whole row, and `notes` what to know before trusting the answer.
 // `share_of` is the amps in the list when this building or suite only gets a part of them, and `small` is one without room
-// for what the client needs
+// for what the client needs. `listed` is the building's size in the list, when that isn't the size of its roof
 export type Ranked = { line: string; street: string; suite: string; at: number; notes: string[] } & (
   | { how: "lost" }
   | ({ how: "address" | "street" } & Answered)
   | ({ how: "town" } & Omit<Answered, "outside"> & { outside: null })
 );
-type Answered = Omit<Compared, "ids" | "suite"> & { share_of: number | null; small: boolean };
+type Answered = Omit<Compared, "ids" | "suite"> & {
+  share_of: number | null;
+  listed: number | null;
+  small: boolean;
+};
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
 // What to run in every building of a list, the month it has to be running and the square feet a client needs

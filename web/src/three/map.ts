@@ -57,7 +57,7 @@ const FOV = 30;
 const fade = (v: number, from: number, to: number) => clamp((v - from) / (to - from));
 
 // A numbered spot on a picture of the map, in the colors the rings have on the page
-export type Mark = Point & { no: number; level: Ring["level"] };
+export type Mark = Point & { no: number; level: Ring["level"]; town: string };
 const MARK = 12, // how wide one is, from its middle, in pixels
   TOWN = 40, // the least a picture shows, in km
   COAST = 2800, // and from here on it shows all of the country
@@ -543,11 +543,16 @@ export class MapView {
     for (const [name, , x, y, pop] of info.towns) add(name, "town", x, y, pop, name.length * 6 + 14);
   }
 
+  // How many people a town needs for its name to be on the map, which is fewer the closer the view is
+  private least() {
+    return 700_000 * clamp(this.across() / 4500, 0.02, 1.4);
+  }
+
   // Biggest towns first, skipping any that would sit on top of one already placed
   private layNames() {
     if (!this.info) return;
     const across = this.across(),
-      least = 700_000 * clamp(across / 4500, 0.02, 1.4),
+      least = this.least(),
       taken: [number, number, number][] = [];
     const v = new THREE.Vector3(),
       show = new Set<HTMLElement>();
@@ -883,9 +888,12 @@ export class MapView {
     pose(this, this.fill(points, w, h));
     this.dirty = true;
     this.step(60, true); // whatever fades in is there
+    // Without the substations and the power plants, which look like more of the marks to someone new to the map
+    for (const l of this.layers) if (l.object instanceof THREE.Points) l.object.visible = false;
     return () => {
       this.resize(size.w, size.h, size.left, was);
       pose(this, seen);
+      this.step(60, true);
       this.aim = aim;
       if (going) aim?.(0.5);
     };
@@ -918,15 +926,17 @@ export class MapView {
   // line back to where they belong
   sign(pen: CanvasRenderingContext2D, marks: Mark[]) {
     const v = new THREE.Vector3(),
-      { w, h } = this.size;
+      { w, h } = this.size,
+      rim = MARK + 4;
     const at = (x: number, z: number) => {
       v.set(x, 0, z).project(this.camera);
       return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
     };
-    const spots = marks.map((m) => {
+    const spots = marks.map((m, i) => {
       const { x, y } = project(m.lon, m.lat),
         on = at(x, -y);
-      return { ...m, on, x: on.x, y: on.y };
+      // A little off its place, each to another side, or many on one spot would end up in a straight line
+      return { ...m, on, x: on.x + Math.cos(i * 2.4) * Math.sqrt(i), y: on.y + Math.sin(i * 2.4) * Math.sqrt(i) };
     });
     for (let i = 0, moved = true; moved && i < 300; i++) {
       moved = false;
@@ -943,39 +953,23 @@ export class MapView {
           moved = true;
         }
       });
+      for (const s of spots) ((s.x = clamp(s.x, rim, w - rim)), (s.y = clamp(s.y, rim, h - rim)));
     }
-    pen.lineJoin = "round";
-    pen.textBaseline = "middle";
-    pen.font = "500 13px 'Geist Variable', sans-serif";
-    for (const l of this.labels) {
-      if (!l.el.isConnected) continue;
-      const { x, y } = at(l.at.x, l.at.z),
-        long = pen.measureText(l.el.textContent!).width + 8;
-      if (x + long > w - 6 || y < 12 || y > h - 12) continue;
-      if (spots.some((s) => s.x > x - MARK - 4 && s.x < x + long + MARK && Math.abs(s.y - y) < MARK + 9)) continue;
-      pen.fillStyle = "#3d554a";
-      pen.fillRect(x - 1.5, y - 1.5, 3, 3);
-      pen.strokeStyle = "rgb(255 255 255 / 0.92)";
-      pen.lineWidth = 3.5;
-      pen.strokeText(l.el.textContent!, x + 7, y);
-      pen.fillStyle = "#20382e";
-      pen.fillText(l.el.textContent!, x + 7, y);
-    }
+    this.nameTowns(pen, at, spots);
     pen.textAlign = "center";
     pen.font = "600 13px 'Geist Variable', sans-serif";
-    // The easiest one on top
-    for (const { no, level, on, x, y } of spots.reverse()) {
+    pen.strokeStyle = pen.fillStyle = PINE;
+    pen.lineWidth = 1.2;
+    for (const { on, x, y } of spots) {
+      if (Math.hypot(on.x - x, on.y - y) < MARK) continue;
+      pen.beginPath();
+      pen.moveTo(on.x, on.y);
+      pen.lineTo(x, y);
+      pen.stroke();
+      pen.fillRect(on.x - 2, on.y - 2, 4, 4);
+    }
+    for (const { no, level, x, y } of spots) {
       const { fill, line, ink } = LOOK[level === "yes" || level === "half" ? level : "short"];
-      pen.strokeStyle = PINE;
-      pen.lineWidth = 1.2;
-      if (Math.hypot(on.x - x, on.y - y) > 3) {
-        pen.beginPath();
-        pen.moveTo(on.x, on.y);
-        pen.lineTo(x, y);
-        pen.stroke();
-        pen.fillStyle = PINE;
-        pen.fillRect(on.x - 2, on.y - 2, 4, 4);
-      }
       pen.beginPath();
       pen.arc(x, y, MARK, 0, 7);
       pen.fillStyle = fill;
@@ -989,6 +983,60 @@ export class MapView {
     pen.textAlign = "start";
   }
 
+  // The towns the marks are in come first, then the big ones around them, each where there is room beside its dot
+  private nameTowns(
+    pen: CanvasRenderingContext2D,
+    at: (x: number, z: number) => { x: number; y: number },
+    spots: (Mark & { on: { x: number; y: number }; x: number; y: number })[],
+  ) {
+    const { w, h } = this.size,
+      text = (l: (typeof this.labels)[number]) => l.el.textContent!;
+    const theirs = spots.map(({ town, lon, lat, on }) => {
+      const here = project(lon, lat);
+      const known = this.labels.find((l) => text(l) === town && Math.hypot(l.x - here.x, l.z + here.y) < 40);
+      return known ? { name: town, ...at(known.x, known.z), dot: true } : { name: town, ...on, dot: false };
+    });
+    const big = this.labels.filter((l) => l.pop >= this.least());
+    const all = [...theirs, ...big.map((l) => ({ name: text(l), ...at(l.at.x, l.at.z), dot: true }))];
+    const boxes = spots.map((s) => [s.x - MARK - 3, s.y - MARK - 3, s.x + MARK + 3, s.y + MARK + 3]),
+      named = new Set<string>();
+    pen.lineJoin = "round";
+    pen.textBaseline = "middle";
+    pen.font = "500 13px 'Geist Variable', sans-serif";
+    for (const { name, x, y, dot } of all) {
+      if (named.size >= 24) break;
+      if (!name || named.has(name) || x < 0 || x > w || y < 0 || y > h) continue;
+      const long = pen.measureText(name).width;
+      // To the right of its dot, or the left, above or below, and then the same a little farther out
+      const spot = [7, MARK + 7]
+        .flatMap((off) => [
+          [x + off, y],
+          [x - off - long, y],
+          [x - long / 2, y - off - 7],
+          [x - long / 2, y + off + 7],
+        ])
+        .find(
+          ([a, b]) =>
+            a > 6 &&
+            a + long < w - 6 &&
+            b > 12 &&
+            b < h - 12 &&
+            !boxes.some(([l, t, r, u]) => a < r && a + long > l && b - 8 < u && b + 8 > t),
+        );
+      if (!spot) continue;
+      const [a, b] = spot;
+      named.add(name);
+      boxes.push([a - 10, b - 9, a + long + 10, b + 9]);
+      pen.fillStyle = "#3d554a";
+      if (dot) pen.fillRect(x - 1.5, y - 1.5, 3, 3);
+      pen.strokeStyle = "rgb(255 255 255 / 0.92)";
+      pen.lineWidth = 3.5;
+      pen.strokeText(name, a, b);
+      pen.fillStyle = "#20382e";
+      pen.fillText(name, a, b);
+    }
+  }
+
   // Returns true when there is something new to draw. A `still` is over before anyone needs to hear how close it was
   step(dt: number, still = false) {
     if (!this.active) return false;
@@ -998,6 +1046,9 @@ export class MapView {
     if (growing) this.uniforms.uGrow.value = Math.min(1, this.uniforms.uGrow.value + dt / 2.2);
     const hopping = this.uniforms.uMix.value < 1;
     if (hopping) this.uniforms.uMix.value = Math.min(1, this.uniforms.uMix.value + dt / 0.55);
+    // How far a pixel reaches comes first, since the size of everything else goes by it
+    const far = this.camera.position.distanceTo(this.controls.target);
+    this.uniforms.uKm.value = (2 * far * Math.tan((FOV * Math.PI) / 360)) / this.size.h;
     const view = this.floor.shown && this.across() < 24 ? this.box() : null,
       rising = this.floor.step(dt, this.across(), this.uniforms.uKm.value, this.uniforms.uDpr.value, view);
     this.stayed = flying || this.dirty ? 0 : this.stayed + dt;
@@ -1007,11 +1058,9 @@ export class MapView {
     if (!flying && !growing && !hopping && !rising && !this.dirty) return false;
     this.dirty = false;
 
-    const far = this.camera.position.distanceTo(this.controls.target);
     this.camera.near = far / 60;
     this.camera.far = far * 8;
     this.camera.updateProjectionMatrix();
-    this.uniforms.uKm.value = (2 * far * Math.tan((FOV * Math.PI) / 360)) / this.size.h;
     const across = this.across();
     this.uniforms.uLift.value = this.uniforms.uKm.value * (6 + 26 * fade(across, 150, 2500));
     const quiet = this.floor.shown ? mix(1, 0.4, clamp((across - 700) / 900)) : 1;

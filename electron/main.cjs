@@ -111,14 +111,25 @@ ipcMain.handle("pdf", async (_, name) => {
     generateTaggedPDF: true,
     generateDocumentOutline: true,
   });
-  const { filePath } = await dialog.showSaveDialog(win, {
-    defaultPath: path.join(app.getPath("documents"), path.basename(name)),
-    filters: [{ name: "PDF", extensions: ["pdf"] }],
-  });
-  if (!filePath) return false;
-  await fs.writeFile(filePath, made);
-  shell.openPath(filePath);
-  return true;
+  for (;;) {
+    const { filePath } = await dialog.showSaveDialog(win, {
+      defaultPath: path.join(app.getPath("documents"), path.basename(name)),
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (!filePath) return false;
+    try {
+      await fs.writeFile(filePath, made);
+      shell.openPath(filePath);
+      return true;
+    } catch {
+      // On Windows a PDF that is open in another program can't be written over
+      await dialog.showMessageBox(win, {
+        type: "warning",
+        message: "The PDF couldn't be saved there",
+        detail: "If an older copy is open in another program, close it first, or pick another name or folder.",
+      });
+    }
+  }
 });
 
 if (WINDOWS) app.setAppUserModelId("dev.poprocks.app"); // so the taskbar knows the window and its shortcut are one app

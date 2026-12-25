@@ -1135,7 +1135,10 @@ NOT_OWN = re.compile(
 
 
 def is_state(line: str, code: str, comma: bool, end: int) -> bool:
-    """In a line all in capitals, IN and OR are words, unless a comma or what is around them says otherwise."""
+    """In a line all in capitals, IN and OR are words, unless a comma or what is around them says otherwise. "Home Depot
+    DC" is a distribution center."""
+    if code == "DC" and not comma:
+        return bool(re.search(r"\bwashington\W+$", line[: end - 2], re.I))
     if code not in ("IN", "OR", "ME", "OK") or comma or line != line.upper():
         return code in STATES
     town = not re.search(r"(?:\d|\bSF|\bFEET|\bAMPS|\bVOLTS)\W*$", line[: end - 2])  # "1,600 AMPS OR 2,000 AMPS"
@@ -1721,7 +1724,8 @@ SMALL = 50_000  # square feet. Under this nobody publishes what a building usual
 
 def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
     """What to ask of a building's page so that it answers for this row, and what a reader should know about it.
-    `share_of` is the building's amps when the row's own number is only a part of them."""
+    `share_of` is the building's amps when the row's own number is only a part of them, and `listed` its size in the list
+    when that isn't the roof's."""
     roof, amps, notes = row["sqft"], r["amps"], []
     fit = {"amps": amps, "volts": r["volts"] if r["volts"] != service.VOLTS else None, "space": None, "main": None}
     whole, space, share_of = r["sqft"], r["space"], None
@@ -1756,7 +1760,43 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
             fit["amps"], share_of = float(max(least, part)), amps
         elif amps:
             fit.update(amps=None, main=amps)
-    return {**fit, "share_of": share_of}, notes
+    listed = whole if how != "town" and abs(whole - roof) > 0.03 * roof else None
+    return {**fit, "share_of": share_of, "listed": listed}, notes
+
+
+# What a client may read. Brokers write about an owner, or for themselves, right behind an address or a suite
+IN_HOUSE = re.compile(r"['’]s?\b|\b(?:he|she|they|wants?|will|won['’]?t|says?|calls?|asks?|asking)\b", re.I)
+ITS_KIND = re.compile(
+    r"\b(?:building|bldg|warehouse|cent(?:er|re)|dc|park|plaza|campus|logistics|distribution|industrial|commerce|business"
+    r"|facility|factory|plant|works|mills?|tower|terminal|yard|gateway|crossing|point)\b",
+    re.I,
+)
+ITS_PART = re.compile(
+    r"(?:(?:the|front|rear|back|north|south|east|west|upper|lower|middle|center|left|right|whole|half|third|quarter|end|side"
+    r"|part|portion|section|wing|first|second|ground|warehouse|office|building|floor|level|phase|bay|space|unit"
+    r"|[a-z]|\d{1,4})\b[ &/-]*)+",
+    re.I,
+)
+
+
+def for_client(r: dict, row: dict, how: str, its: str) -> str:
+    """What to call a row's building in front of a client: the street or the name in the list, with nothing somebody
+    wrote around it. `its` is what the map calls the one it was found to be."""
+    if m := listing.STREET.match(r["street"]):
+        return " ".join(m[1].split()).rstrip(".")
+    if how != "town":
+        return its
+    said = re.split(r"\s*[,;:|(\t–—]|\s-\s", r["street"] or r["name"])[0].strip()
+    fine = said and len(said) <= 45 and not (NOT_A_NAME.search(said) or IN_HOUSE.search(said))
+    street = r["street"] and len(said.split()) < 5
+    return said if fine and (street or ITS_KIND.search(said)) else "Building without an address"
+
+
+def part_for_client(suite_of: str) -> str:
+    """The same for the part of the building: "Rear half" of "Rear half, the owner will split"."""
+    m = ITS_PART.match(suite_of)
+    part = suite(suite_of) or (m[0].strip(" &/-") if m else "")
+    return f"Suite {part}" if re.fullmatch(r"\d+|[A-Z]", part) else part
 
 
 def unplaced(r: dict, spot: dict | None) -> tuple[dict | None, str]:

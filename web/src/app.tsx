@@ -24,7 +24,7 @@ import type {
 } from "./api";
 import { count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
-import { bind, BookPages, publish, type Book, type Leaf } from "./panel/book";
+import { bind, BookPages, draw, publish, type Book, type OnBook } from "./panel/book";
 import { BuildingReport } from "./panel/building";
 import { MapCredit } from "./panel/credits";
 import { Deck } from "./panel/deck";
@@ -687,12 +687,17 @@ export function App() {
     print();
     if (sources) sources.open = !!open;
   };
-  // A whole list of buildings, as one PDF
-  const toBook = async (leaves: Leaf[], what: Asked, line: string, onPage: (says: string) => void) => {
-    const made = await bind(stage.current, leaves, what, line, onPage);
-    onPage("Making the PDF");
-    flushSync(() => setBook(made));
-    await publish(document.querySelector<HTMLElement>(".book")!).finally(() => setBook(null));
+  // A whole list of buildings, as one PDF. It is on the page while it is made, where nobody sees it
+  const toBook: OnBook = async (leaves, what, line, onPage) => {
+    const lay = (made: Book) => (flushSync(() => setBook(made)), document.querySelector<HTMLElement>(".book")!);
+    try {
+      const read = await bind(!!stage.current, leaves, what, line, onPage);
+      const drawn = await draw(stage.current, read, lay(read), onPage);
+      onPage("Making the PDF");
+      await publish(lay(drawn));
+    } finally {
+      setBook(null);
+    }
   };
   // The same picture to keep, for an email or a slide
   const toPicture = (words: string[]) => {

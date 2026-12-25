@@ -2,7 +2,7 @@
 
 ## 2.4.0 (December 2026)
 
-- A book for your client, from a pasted list or the saved buildings: one PDF with a map, the ranking and a page for each building with its blueprint. The owners and your notes stay out of it
+- A book for your client, from a pasted list or the saved buildings: one PDF with a map, the ranking and a page with the blueprint for each building on the map, up to 20. The owners and your notes stay out of it
 - Letters to every owner on a list at once, as a Word file. It works for a search, a pasted list, the saved buildings and a landlord's page, and an owner with several buildings gets one letter about all of them
 - The letters now ask if the space is free, and go to the landlord behind a company when Pop Rocks knows who that is
 - Notes on the buildings you save, such as what the owner said. They stay when you type in new amps and save again
@@ -12,6 +12,7 @@
 - A pasted list finds buildings by name, like "Building on Kennedy Road, Forest Park, GA", with commas, dashes or brackets around the town, its state spelled out, or the town on a line of its own. It says so when an address has buildings of different owners
 - The spreadsheets Pop Rocks makes can be pasted or opened again. Cut the rows you don't want, and the rest come back as the same buildings
 - A building taken off the saved list by mistake comes back with its note
+- "Home Depot DC, McDonough, GA" is a distribution center in Georgia now, and not a building in Washington
 - About 3,100 mailing addresses that a county had cut short, run together or put in the wrong state are complete now
 - Two changes made right after each other both count, and a file downloaded right after typing a size is for that size
 
