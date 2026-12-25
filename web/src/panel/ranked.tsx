@@ -364,7 +364,7 @@ function power(r: Answered) {
   const has = whole ? `An even share of its ${count(whole)} amps is ${amps(s.amps)}` : holds(s);
   return runsAll(r) && times >= 1.05
     ? `${has}, ${times < 10 ? times.toFixed(1) : Math.round(times)} times what ${part ? "that" : "the whole floor"} takes.`
-    : `${has}. ${part ? "That" : "The whole floor"} takes ${amps(s.need_amps)}.`;
+    : `${has}. ${part ? "That" : "The whole floor"} takes ${count(s.need_amps)}.`;
 }
 
 const amps = (n: number) => count(Math.round(n / 10) * 10);

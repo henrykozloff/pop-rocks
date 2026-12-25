@@ -441,7 +441,7 @@ def powered(
             **{k: v for k, v in has.items() if k != "record"},
             "ifs": [{"amps": round(i["amps"]), "share": i["share"], "says": percent(i["share"])} for i in ifs],
             "main": has.get("main"),
-            "need_amps": round(need),
+            "need_amps": about(need, has["amps"]),
             "amps": stated(has),
             "usual": service.said(has["usual"], has["volts"]),
             "usual_by": has["usual_by"],
@@ -991,7 +991,7 @@ def stated(has: dict) -> float:
     return service.said(has["amps"], has["volts"]) if has.get("main") and not has["known"] else has["amps"]
 
 
-def bigger(has: dict, mw: float) -> str:
+def bigger(has: dict, mw: float, part: bool = False) -> str:
     """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
     n = service.order(service.amps_for(mw))[0]
     now = f"{stated(has):,.0f} amps at {has['volts']:,.0f} volts it {holds(has)}"
@@ -1001,7 +1001,7 @@ def bigger(has: dict, mw: float) -> str:
         return f"A load this big usually gets its own feed at a higher voltage, with its own transformers. That is instead of the {now}."
     gap = service.amps_for(mw, has["volts"]) - has["amps"]
     close = (
-        f"The whole floor is only {'a few' if gap < 10 else f'about {service.said(gap):,}'} amps short, so ask what trimming the plan would save first. "
+        f"{'That space' if part else 'The whole floor'} is only {'a few' if gap < 10 else f'about {service.said(gap):,}'} amps short, so ask what trimming the plan would save first. "
         if gap < 0.1 * has["amps"]
         else ""
     )
@@ -1104,7 +1104,7 @@ def fixes(plan: dict, has: dict, answer: dict, mw: float, facts: dict, solar: di
             "id": "service",
             "what": "Get a bigger service",
             "share": 1,
-            "text": f"{bigger(has, plan['need_mw'])}{leaner(plan, has)} Can the grid outside bring {power.fmt_mw(mw)}? {answer['label']}. {answer['why']}",
+            "text": f"{bigger(has, plan['need_mw'], plan.get('part'))}{leaner(plan, has)} Can the grid outside bring {power.fmt_mw(mw)}? {answer['label']}. {answer['why']}",
             "wait": wait["service"],
         },
     ]
@@ -1130,7 +1130,8 @@ def leased(plan: dict, has: dict, own: float) -> list[dict]:
 def roofed(plan: dict, has: dict, own: float, both: float) -> str:
     """What the roof and a battery do for the floor, in words."""
     solar, battery = power.fmt_mw(plan["solar_mwp"]), power.fmt_mwh(plan["battery_mwh"])
-    start = f"{solar} of solar, on a bit under half of the roof, and {an(battery)} battery"
+    where = "sized to that space" if plan.get("part") else "on a bit under half of the roof"
+    start = f"{solar} of solar, {where}, and {an(battery)} battery"
     if both - own <= 0.005:
         return f"{start} don't stretch this service any further."
     went = f"from {of_it(own)} to {of_it(both)}"

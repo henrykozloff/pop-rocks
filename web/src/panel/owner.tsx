@@ -81,7 +81,7 @@ export function OwnerPage(p: Props) {
                 {r.space ? `${count(r.space)} of ${count(r.building.sqft)}` : count(r.building.sqft)} sq ft in {r.place}
                 {isAll(r.service.share) ? <br /> : <Reach service={r.service} />}
                 {tight(
-                  `${holds(r.service)}. ${r.space ? "That" : "The whole floor"} takes ${count(Math.round(r.service.need_amps / 10) * 10)} amps.`,
+                  `${holds(r.service)}. ${r.space ? "That" : "The whole floor"} takes ${count(r.service.need_amps)} amps.`,
                 )}
                 {r.day && !isAll(r.day.own) && ` ${tight(r.day.says)}`}
                 {r.owner && r.owner.name !== held.name && <span className="note">Under the name {r.owner.name}</span>}

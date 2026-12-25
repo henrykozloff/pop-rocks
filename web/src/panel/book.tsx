@@ -149,7 +149,7 @@ export function BookMaker({ count: all, paged, aside, onMake }: MakerProps) {
         {paged > PAGES ? `the first ${PAGES} buildings` : all === 1 ? "the building" : "each building"}. The owners and
         your notes stay out of it.
         {paged < all &&
-          ` ${said(all - paged)} of them ${all - paged === 1 ? "isn't on the map, so it only gets a line" : "aren't on the map, so they only get a line"} in the ranking.`}
+          ` ${said(all - paged)} of them ${all - paged === 1 ? "isn't on the map, so it only gets a line" : "aren't on the map, so they only get a line"} in the ranking, by address or by town.`}
         {aside && ` ${aside}`}
       </p>
       <label htmlFor={id}>Under the title</label>
@@ -199,7 +199,6 @@ const WHOLE = {
   least: " in its power deal",
   meter: " its meter points to",
 };
-const amps = (n: number) => count(Math.round(n / 10) * 10);
 const size = ({ building: b }: Leaf["row"]) => (b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft));
 const from = ({ service: { by, main }, share_of }: Leaf["row"]) =>
   share_of
@@ -284,7 +283,10 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
             service could run as {plant.one}
             {n > 1 && !asked.by && ", and the easiest one comes first"}.{" "}
             {asked.by &&
-              `The column for ${spell(asked.by)} counts on a bigger service where there is time to get one, ${n > 1 ? "and the list goes by that column. Each page" : "and the page"} says by when to ask for it. `}
+              `The column for ${spell(asked.by)} counts on a bigger service where there is time to get one, ${n > 1 ? "and the list goes by that column" : "as its page tells"}. `}
+            {n > 1 &&
+              leaves.some((l) => l.row.day?.ask) &&
+              "Where there is time, its page says by when to ask for it. "}
             {guessed > 0 &&
               `For ${guessed === n ? (n === 1 ? "this building" : "all of them") : `${said(guessed).toLowerCase()} of them`} the service is a guess from the building's size, so ask for the number on the main switchgear before counting on it. `}
             {robots(asked.kind)}
@@ -310,7 +312,7 @@ function BuildingPage({ no, leaf: { name, row }, page: { site, picture } }: { no
     it = building.space ? "that space" : "the floor";
   const facts = [
     ["Electrical service", `${count(service.amps)} amps at ${count(service.volts)} volts`],
-    [building.space ? "That space takes" : "The whole floor takes", `${amps(service.need_amps)} amps`],
+    [building.space ? "That space takes" : "The whole floor takes", `${count(service.need_amps)} amps`],
     day && !isAll(day.own) && [`Running by ${spell(day.by)}`, percent(day.share)],
     short && outside && ["More from the grid", outside.label],
     short && outside && ["Which usually takes", outside.wait],

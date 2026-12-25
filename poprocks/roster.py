@@ -14,6 +14,7 @@ from functools import lru_cache
 from xml.etree import ElementTree
 
 from poprocks import listing, service
+from poprocks.buildings import key
 from poprocks.names import STATES
 from poprocks.places import abroad, plain
 
@@ -205,9 +206,21 @@ def around(line: str) -> list[str]:
 LONG_NAME = 60  # letters, for what a space is called
 
 
+NOT_A_SUITE = re.compile(
+    r"\b(?:cell|phone|mobile|tel|fax|ext|call|text|lock ?box|gate|key|code|mls|apn|parcel|permit|listing|offer|deal|lot|job|po|ref"
+    r"|id|file|case|our|my|his|her|their)\b[ .:]*(?:is|no|number)?[ .:]*\Z",
+    re.I,
+)
+AN_AMOUNT = re.compile(r"\s*(?:%|(?:years?|yrs?|months?|mos?|weeks?|days?|deals?|offers?|tours?)\b)", re.I)
+
+
 def suite(text: str) -> str:
-    m = SUITE.search(text)
-    return " ".join(m[1].split()) if m else ""
+    """The part of a building a line names. A # can also be a phone or a lockbox, and "unit 3 months behind" is no unit."""
+    for m in SUITE.finditer(text):
+        a_phone = m[0][0] == "#" and (re.search(r"\d{5}|\d-\d", m[0]) or NOT_A_SUITE.search(text[: m.start()]))
+        if not a_phone and not AN_AMOUNT.match(text, m.end()):
+            return " ".join(m[1].split())
+    return ""
 
 
 def space_name(cell: str) -> str:
@@ -1764,39 +1777,61 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
     return {**fit, "share_of": share_of, "listed": listed}, notes
 
 
-# What a client may read. Brokers write about an owner, or for themselves, right behind an address or a suite
-IN_HOUSE = re.compile(r"['’]s?\b|\b(?:he|she|they|wants?|will|won['’]?t|says?|calls?|asks?|asking)\b", re.I)
-ITS_KIND = re.compile(
-    r"\b(?:building|bldg|warehouse|cent(?:er|re)|dc|park|plaza|campus|logistics|distribution|industrial|commerce|business"
-    r"|facility|factory|plant|works|mills?|tower|terminal|yard|gateway|crossing|point)\b",
-    re.I,
+# What a client may read. Brokers write about an owner, or for themselves, right beside an address or a suite, and no list
+# of words catches all of it. So a client reads what the map calls a building, and of a list only the parts of a building
+# that can't be anything else, like "Suite 200" or "rear half"
+KIND = r"(?:suites?|ste\.?s?|units?|bldgs?\.?|buildings?|spaces?|bays?|docks?|towers?|floors?|rooms?|no\.?)"
+NO = rf"(?:(?:[A-Z]{{1,2}}-?)?\d{{1,4}}[A-Z]?|[A-Z])\b(?!,\d{{3}}|\s*k?\s*{listing.FEET})"
+NOS = rf"{NO}(?:\s*(?:,|/|&|-|–|to\b|thru\b|through\b|and\b)\s*{NO}){{0,5}}"
+FLOOR = r"(?:1st|2nd|3rd|[4-9]th|first|second|third|ground|top|upper|lower)\s+(?:floor|level)\b|mezzanine\b"
+SIDE = (
+    r"(?:(?:the|front|rear|back|north|south|east|west|upper|lower|middle|center|left|right)\s+)*"
+    r"(?:front|rear|back|north|south|east|west|half|third|quarter|end|side|part|portion|section|wing)\b"
 )
+PART = rf"(?:(?:{KIND}\s*)?#?\s*{NOS}|{FLOOR}|{SIDE})"
 ITS_PART = re.compile(
-    r"(?:(?:the|front|rear|back|north|south|east|west|upper|lower|middle|center|left|right|whole|half|third|quarter|end|side"
-    r"|part|portion|section|wing|first|second|ground|warehouse|office|building|floor|level|phase|bay|space|unit"
-    r"|[a-z]|\d{1,4})\b[ &/-]*)+",
+    rf"(?:{PART})(?:\s*[,/&-]?\s*(?:{KIND}\s*#?\s*{NOS}|{FLOOR}|{SIDE}))*"
+    rf"(?=\s*(?:\Z|[,;:|()\t\n–—]|-\s|\.(?:\s|\Z)|\d[\d,.]*\s*k?\s*(?:{listing.FEET}|amps?\b)))",
     re.I,
 )
+A_PHONE = re.compile(r"\d+\s*[-–]\s*\d+\s*[-–]\s*\d+")
 
 
-def for_client(r: dict, row: dict, how: str, its: str) -> str:
-    """What to call a row's building in front of a client: the street or the name in the list, with nothing somebody
-    wrote around it. `its` is what the map calls the one it was found to be."""
-    if m := listing.STREET.match(r["street"]):
-        return " ".join(m[1].split()).rstrip(".")
+def for_client(typed: str, row: dict, how: str, its: str, known) -> str:
+    """What to call a row's building in front of a client: what the map calls the one it was found to be, in the list's
+    spelling when that is the same. One that isn't surely found keeps an address on a street that is `known` to exist, and
+    goes by its town without that."""
+    typed = re.split(r"\s*[,;:|(\t–—]|\s-\s", typed)[0].strip().rstrip(".")
+    if how == "address":
+        return typed if key(typed) == key(its) else its
+    m = re.match(r"\d{1,6}[A-Z]?(?:-\d+)?\s+(.+)", typed, re.I)
+    if m and known(m[1]):
+        return typed
     if how != "town":
         return its
-    said = re.split(r"\s*[,;:|(\t–—]|\s-\s", r["street"] or r["name"])[0].strip()
-    fine = said and len(said) <= 45 and not (NOT_A_NAME.search(said) or IN_HOUSE.search(said))
-    street = r["street"] and len(said.split()) < 5
-    return said if fine and (street or ITS_KIND.search(said)) else "Building without an address"
+    return f"Building in {row['city']}, {row['state']}" if row["city"] else f"Building in {row['state']}"
 
 
-def part_for_client(suite_of: str) -> str:
-    """The same for the part of the building: "Rear half" of "Rear half, the owner will split"."""
-    m = ITS_PART.match(suite_of)
-    part = suite(suite_of) or (m[0].strip(" &/-") if m else "")
-    return f"Suite {part}" if re.fullmatch(r"\d+|[A-Z]", part) else part
+def part_for_client(suite_of: str, cells: list[str] = (), street: str = "") -> str:
+    """The same for the part of the building: "Rear half" of "Rear half, the owner will split". It has to stand on its own
+    in the `cells` of the row, and a bare # right behind the `street`, since the next one is a phone or a lockbox."""
+    bare = suite_of.removeprefix("Suite ")
+    for cell in [*cells] or [suite_of]:
+        cell = " ".join(cell.split())
+        at = next((i for s in (suite_of, bare) if s and (i := cell.find(s)) >= 0), -1)
+        m = ITS_PART.match(cell, at) if at >= 0 else None
+        if not m or A_PHONE.match(cell, m.start()) or re.match(r"n/a\b", cell[m.start() :], re.I):
+            continue
+        part, before = re.sub(r"^the\s+", "", m[0].strip(" ,/&-"), flags=re.I), cell[: m.start()].rstrip(" ,.-")
+        named = re.match(rf"{KIND}\s*#?\s*\w|{FLOOR}|{SIDE}", part, re.I)
+        if before and not named and not (street and before.endswith(street.rstrip("."))):
+            continue
+        if any(len(a) != len(b) or int(a) >= int(b) for a, b in re.findall(r"(\d+)\s*[-–]\s*(\d+)", part)):
+            continue
+        if re.fullmatch(rf"(?:{NOS})", part, re.I):
+            return f"{'Suite' if re.fullmatch(NO, part, re.I) else 'Suites'} {part}"
+        return part[0].upper() + part[1:]
+    return ""
 
 
 def unplaced(r: dict, spot: dict | None) -> tuple[dict | None, str]:

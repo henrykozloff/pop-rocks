@@ -267,25 +267,27 @@ LETTERED = (
 NAME = r"(?:[A-Za-z0-9.'’&-]+\s+)"
 # "FM 2148", "CR 124A", "State Hwy 48", "US 31" and "County Road H"
 ROUTE = (
-    r"(?:old\s+)?(?:(?:(?:u\.?s\.?|state|county|co\.?|cty\.?|texas)\s+)?(?:hwy|highway|road|rd|route|rte)\.?"
-    r"|fm|rm|cr|sh|sr|us|farm\s+to\s+market)\s+(?:(?:hwy|highway|road|rd)\s+)?\d{1,4}[A-Z]?\b(?!\s+(?:docks?|doors?|acres?)\b)"
+    r"(?:old\s+)?(?:(?:(?:u\.?s\.?|state|st|county|co\.?|cty\.?|texas)\s+)?(?:hwy|highway|road|rd|route|rte|rt)\.?"
+    r"|fm|rm|cr|sh|sr|us|farm\s+to\s+market)\s+(?:(?:hwy|highway|road|rd)\s+)?(?:\d{1,4}|(?-i:[A-Z])\d{1,2})[A-Z]?\b(?!\s+(?:docks?|doors?|acres?)\b)"
     r"|(?:county|co\.?|cty\.?)\s+(?:road|rd|hwy|highway)\.?\s+[A-Z]{1,2}\b"
 )
 # What can follow it: "Highway 60", "Main St N", "Highway 79 Bypass South". A side in full letters has to end the address,
 # since "100 Main Street North Las Vegas" is in North Las Vegas. In "12 Oak Ave. 6 docks" a new sentence starts
 TAIL = (
-    r"(?:\s+(?:(?<!\.\s)\d{1,4}[A-Z]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b)){0,2}"
+    r"(?:\s+(?:(?<!\.\s)\d{1,4}[A-Z]?|[NSEW]{1,2})\b(?![.,]\d|\s*\+?-?\s*(?:sf|sq|amps?|k|x|volts?|acres?|kva|mw)\b"
+    r"|\s*(?:['’′]|(?:docks?|doors?|days?|weeks?|months?|years?|clear|feet|ft|trailers?|stalls?|construction|built)\b))){0,2}"
     r"(?:\s+(?:extension|ext|bypass|business)\b)?"
     r"(?:\s+(?:(?:north|south)(?:east|west)?|east|west)\b(?=\s*(?:[,;|\t\n(–-]|\Z)))?"
 )
 STREET = re.compile(
     rf"(?<![\w-])(?<!\d\.)(?!(?<=\d,)\d{{3}}\b)(\d{{1,6}}\s+{SIDE}\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N"
     rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?:{ROUTE}|(?:avenue|ave|road|rd|highway|hwy)\s+[A-Z]\b(?![’']))(?:\s+(?:road|rd)\b)?{TAIL}"
+    rf"|{HOUSE}\s+(?:(?:old|[ns][ew]|{SIDE})\.?\s+){{0,2}}(?:st|saint)\.?\s+[a-z'’-]{{3,}}\s+(?:{SIDE}\s+)?(?:{WAY}|wy)\b\.?{TAIL}"
     rf"|{HOUSE}\s+(?:{SIDE}\s+)?{WAY}\b\.?\s+(?:[A-Za-z.'’-]+\s+){{1,4}}?{WAY}\b\.?{TAIL}"  # Dr King, St Louis
     rf"|{HOUSE}\s+(?:avenue|ave)\s+(?:of\s+)?(?:the\s+)?[A-Za-z]{{3,}}"  # "Avenue of Industries"
     rf"|{LETTERED}"
     # and a name can end in a way of its own: "16725 West Park Circle Drive"
-    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}{TAIL})",
+    rf"|{HOUSE}\s+{NAME}{{0,5}}?{WAY}\b\.?(?:\s+(?!(?:ct|st)\b(?!\s*(?:[,;|\t\n–-]|\Z))){WAY}\b\.?){{0,2}}(?:\s+industrial\s+{WAY}\b\.?)?{TAIL})",
     re.I,
 )
 LETTERED = re.compile(LETTERED, re.I)

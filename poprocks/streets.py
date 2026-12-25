@@ -10,11 +10,17 @@ import numpy as np
 
 from poprocks.around import M_PER_DEG, Local, clip
 from poprocks.atlas import APP_DATA
+from poprocks.buildings import SIDES, key
 
 FILE = APP_DATA / "streets.npz"
 STEP = 1e-5  # degrees, about a meter
 NEAR = 1300  # meters out from a building that its streets are drawn
 KINDS = ["freeway", "main", "street", "small"]  # the widest first
+
+
+def _bare(name: str) -> str:
+    """A street's name without a side in it, however long it is written: "e. philadelphia st" for East Philadelphia Street."""
+    return " ".join(w for w in key(name).split() if w not in SIDES)
 
 
 class Streets:
@@ -42,6 +48,14 @@ class Streets:
             "kind": f["kind"],
             "names": f["names"].tobytes().decode().split("\n"),
         }
+
+    @cached_property
+    def _names(self) -> set[str]:
+        return {_bare(name) for name in self.file["names"]}
+
+    def known(self, name: str) -> bool:
+        """Whether there is a street of that name anywhere near a building on the map."""
+        return _bare(name) in self._names
 
     def within(self, west: float, south: float, east: float, north: float, smallest: str = "small") -> list[dict]:
         """The streets in a box, the widest first. `smallest` leaves out the ones narrower than that."""

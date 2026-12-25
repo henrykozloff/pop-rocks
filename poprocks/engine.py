@@ -631,6 +631,7 @@ class Engine:
         plan = energy.plan(
             kind, sqft, sun, air, facts["utility"]["cents"], want["mw"], cap, self.climate.dull(lon, lat), big, grown
         )
+        plan["part"] = sqft < row["sqft"]
         need = lambda k: round(service.amps_for(energy.peak(k, ask_mw(k, sqft), air), volts))
         return {"facts": facts, "plant": want, "has": has, "ifs": ifs, "plan": plan, "running": running, "need": need}
 
@@ -833,7 +834,7 @@ class Engine:
             spot = row["id"], s["space"], s["suite"]
             before = rows.get(spot, {"ids": [], "note": ""})
             note = s["note"] or before["note"]
-            shown = ", ".join(filter(None, (got["name"], roster.part_for_client(s["suite"] or ""))))
+            shown = self._for_client(got["name"], roster.part_for_client(s["suite"] or ""), row, got["owner"])
             ids = [*before["ids"], s["id"]]
             rows[spot] = {**got, **fit, "suite": s["suite"], "note": note, "shown": shown, "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
@@ -971,7 +972,8 @@ class Engine:
             if small:
                 more.insert(0, f"Too small for the {need:,} sq ft they need.")
             extra = {k: fit.pop(k) for k in ("share_of", "listed")}
-            shown = roster.for_client(r, row, how, title(row)), roster.part_for_client(r["suite"])
+            called = roster.for_client(r["street"] or r["name"], row, how, title(row), self.streets.known)
+            part = roster.part_for_client(r["suite"], r["cells"], r["street"])
             if (got := self._tried(row, kind, **fit, by=by, placed=how != "town")) is None:
                 rows.append({**line, "how": "lost", "notes": ["Pop Rocks has no answer for this spot."]})
                 continue
@@ -981,7 +983,8 @@ class Engine:
                 more.insert(
                     0, f'"{r["unread"]}" doesn\'t say how many amps the building has now, so these are a guess.'
                 )
-            line |= {"how": how, "notes": notes + more, "small": small, "shown": ", ".join(filter(None, shown))}
+            line |= {"how": how, "notes": notes + more, "small": small}
+            line["shown"] = self._for_client(called, part, row, got["owner"])
             rows.append({**line, **extra, **got, **fit})
         found = sorted((r for r in rows if r["how"] != "lost"), key=lambda r: (r["small"], easiest(r)))
         return {
@@ -994,6 +997,18 @@ class Engine:
             "aside": [r["cells"] for r in told["aside"]],
             "rows": found + [r for r in rows if r["how"] == "lost"],
         }
+
+    @staticmethod
+    def _for_client(called: str, part: str, row: dict, owner: dict | None) -> str:
+        """What a client's book calls a building and its part. One without an address can go by its owner's name on the
+        map, and then its town has to do."""
+        if owner and not row["address"] and called == name_of(row):
+            theirs = {plain(w) for k in ("name", "known") for w in re.findall(r"[^\W\d_]{3,}", owner[k] or "")}
+            if theirs & {plain(w) for w in re.findall(r"[^\W\d_]{3,}", called)} - {plain(row["city"])}:
+                called = f"Building in {row['city']}, {row['state']}"
+        called = re.sub(r"\s*\[[^\]]*\]", "", called).strip() or called
+        again = called.lower().endswith(part.lower()) or called.startswith("Building in ")
+        return called if not part or again else f"{called}, {part}"
 
     @lru_cache(maxsize=1024)
     def _known(self, name: str, town: str) -> bool:

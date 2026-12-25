@@ -207,8 +207,6 @@ const called = (b: Compared) => [b.name, b.suite].filter(Boolean).join(", ");
 const size = ({ building: b }: Compared) =>
   b.space ? `${count(b.space)} of ${count(b.sqft)} sq ft` : `${count(b.sqft)} sq ft`;
 
-const amps = (n: number) => count(Math.round(n / 10) * 10);
-
 const IT = {
   typed: "It has",
   share: "An even share gives it",
@@ -230,7 +228,7 @@ const pairs = ({ service: s, building: b, outside, supply, owner, day }: Compare
         `${percent(day.share)}${day.maybe > day.share + 0.005 ? `, or ${percent(day.maybe).toLowerCase()} at best` : ""}`,
       ],
     [s.main && !s.known ? IT.share : IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
-    [b.space ? "That space takes" : "The whole floor takes", `${amps(s.need_amps)} amps`],
+    [b.space ? "That space takes" : "The whole floor takes", `${count(s.need_amps)} amps`],
     s.ifs[0] && !isAll(s.ifs[0].share) && ["With half the amps", `${percent(s.ifs[0].share)} of the floor`],
     s.short_amps > 0 && ["More from the grid", outside.label],
     s.short_amps > 0 && ["Which usually takes", outside.wait],
@@ -252,7 +250,7 @@ const rest = ({ service: s, outside, mw: need }: Compared) => {
       `For the whole floor, ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
   const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
-  return tight(`The whole floor takes about ${amps(s.need_amps)} of them.${half}`);
+  return tight(`The whole floor takes about ${count(s.need_amps)} of them.${half}`);
 };
 
 // Many have no name on the map: "The substation is 1.3 miles southwest, 138 kV."

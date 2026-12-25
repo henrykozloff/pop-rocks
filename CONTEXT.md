@@ -71,7 +71,8 @@ What each part of the engine decides:
   buildings, `draw` makes the pictures while the map stays on screen (`drawing` and `atlas` in `stage.ts`), and `publish`
   saves the file through `electron/preload.cjs`, or prints it in a plain browser. The book is laid out behind the page
   first, so each picture is drawn as tall as the words on its sheet leave room for. It goes to someone else's client, so
-  it never shows an owner or a note, not even one typed right behind an address (`roster.for_client`), and closest
+  it never shows an owner or a note, not even one typed right behind an address (`roster.for_client`
+  only prints names the map has, streets that exist and parts like "Suite 200", never what was typed), and closest
   matches stay out.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
