@@ -230,7 +230,7 @@ class Buildings:
         `query`, and `stands` tells how well a building fits it: 0 when it's somewhere else, 1 in the next town."""
         by_name = False
         words = [w for w in key(SUITE.sub(" ", query)).split() if w not in ("usa", "us")]
-        if not words or len(" ".join(words)) < 4:
+        if not words or len(" ".join(words)) < 2:
             return []
         c, there = buildings.c, stands or (lambda r: 2)
         town = lambda r: None if stands else key(f"{r['city']} {r['state']} {r['zip']}").split()
@@ -245,20 +245,19 @@ class Buildings:
             found = [(1, r) for r in self._with(named, state) if fits(words, r) == 1]
         else:
             start, by_name = " ".join(words), True
-            found = [
-                (1, r)
-                for r in self._inside(state, c.name_key >= start, c.name_key < start + "~", limit=200)
-                if there(r) > 1
-            ]
+            start += " " if len(start) < 4 else ""  # UPS isn't Upstate Storage
+            named = self._inside(state, c.name_key >= start, c.name_key < start + "~", limit=200)
+            found = [(1, r) for r in named if there(r) > 1]
         found.sort(key=lambda f: (-there(f[1]), -f[0], -f[1]["sqft"]))
         why = lambda r: NEXT_TOWN if there(r) == 1 else f"{r['name']}, " if by_name and r["address"] else ""
         return [as_place(r, why(r)) for _, r in found[:limit]]
 
-    def called(self, name: str) -> list[dict]:
-        """The buildings with exactly this name on them."""
+    def called(self, name: str, starts: bool = False) -> list[dict]:
+        """The buildings with exactly this name on them, or with one that `starts` with these words."""
         start = key(name)
         rows = self._inside("", buildings.c.name_key >= start, buildings.c.name_key < start + "~", limit=200)
-        return [as_place(r) for r in rows if key(r["name"]) == start][:6]
+        same = lambda r: key(r["name"]) == start or starts and key(r["name"]).startswith(f"{start} ")
+        return [as_place(r) for r in rows if start and same(r)][:6]
 
     def _inside(self, state: str, *where, limit: int | None = None) -> list[dict]:
         """The buildings that fit, in one state when it is known."""

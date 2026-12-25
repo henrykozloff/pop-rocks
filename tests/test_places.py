@@ -261,3 +261,27 @@ def test_a_town_the_map_does_not_know_says_so(engine, typed, state):
     hit = engine.search(typed)[0]
     assert hit["label"] == state and hit["sub"] == "Town not mapped"
     assert engine.search("Nowhereville Co") == []
+
+
+@pytest.mark.parametrize(
+    "typed, first",
+    [
+        ("DHL", "DHL"),
+        ("UPS", "UPS"),
+        ("Amazon", "Amazon"),
+        ("Costco Tracy CA", "Costco"),
+    ],
+)
+def test_a_company_finds_its_buildings(engine, typed, first):
+    found = engine.search(typed)[0]
+    assert first in f"{found['label']} {found['sub']}" and "sq ft" in found["sub"]
+
+
+@pytest.mark.parametrize("typed, label", [("LA", "Louisiana"), ("Ontario", "Ontario, CA"), ("San", "San Antonio, TX")])
+def test_a_place_still_comes_before_a_company(engine, typed, label):
+    assert engine.search(typed)[0]["label"] == label
+
+
+def test_a_company_nobody_mapped_leads_to_its_town(engine):
+    found = engine.search("Acme Savannah GA")
+    assert (found[0]["label"], found[0]["sub"]) == ("Savannah, GA", "Name not mapped")

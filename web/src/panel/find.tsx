@@ -95,7 +95,7 @@ export function Find({ label, hint, help, text, lost, skip, onText, onPick, onPa
               onPointerDown={(e) => (e.preventDefault(), pick(h))}
             >
               <span>{h.label}</span>
-              <span>{h.sub}</span>
+              <span>{h.sub.replace(/ sq ft$/, "\u00a0sq\u00a0ft")}</span>
             </li>
           ))}
         </ul>

@@ -335,9 +335,13 @@ class Engine:
             on_street = [b for b in self.placing.on_street(query) if b["label"] not in {n["label"] for n in buildings}]
             return [*buildings, *on_street[:3], *self.places.town_in(query)]
         if buildings or places:
-            return (buildings + places if numbered and buildings else places + buildings)[:7]
+            # Amazon is a company before it is the start of Amazonia, Missouri. Ontario is a town, and San the start of some
+            company = numbered or not self.places.starts(query) and self.buildings.called(query, starts=True)
+            return (buildings + places if company and buildings else places + buildings)[:7]
         if on_street := self.placing.on_street(query):
             return [*on_street, *self.places.town_in(query)]  # its town too, for when it is none of them
+        if not numbered and (found := self._in_town(query)):
+            return found
         meant = self._meant(query)
         if meant and (found := self.placing.search(meant)):
             return found
@@ -349,6 +353,21 @@ class Engine:
             or (self.places.town_in(meant) if meant else [])
             or self._state_in(query)
         )
+
+    def _in_town(self, query: str) -> list[dict]:
+        """ "Costco Tracy CA", a company and its town with no comma in between. The longest ending that is a town with a
+        building of that name in it, or the longest that is a town."""
+        name, state = self.places.split_state(plain(query))
+        words, towns = name.split(), []
+        for i in range(1, len(words)):
+            town = " ".join(words[i:])
+            if self.places.named(town, state or ""):
+                asked = f"{' '.join(words[:i])}, {town}{f', {state}' if state else ''}"
+                if found := self.placing.search(asked):
+                    return found
+                known = state and self.places.starts(town)  # the Inland Empire isn't in the little town of Empire
+                towns += [{**t, "sub": "Name not mapped"} for t in self.places.town_in(asked)] if known else []
+        return towns[:1]
 
     def _state_in(self, query: str) -> list[dict]:
         """A town that nobody knows still names its state."""

@@ -265,6 +265,12 @@ class Places:
             out += [self._county(c) for c in hits[: limit if county != name else 2]]
         return out[:limit]
 
+    def starts(self, query: str) -> bool:
+        """Whether these words are a town or a state, or the first words of one that people know."""
+        q = plain(query)
+        whole = any(q in (s["id"].lower(), plain(s["name"])) for s in self.states)
+        return whole or len(q) < 3 or any(f"{t[0]} ".startswith(f"{q} ") and t[5] >= KNOWN_TOWN for t in self.towns)
+
     def ending(self, address: str) -> tuple[str, dict | None]:
         """An address in two: the street, and the place it ends in, told the way `Placing.where` tells one. The place is
         the longest ending that is a town, with its state or big enough to need none, or else a ZIP code."""
