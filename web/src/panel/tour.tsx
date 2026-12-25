@@ -2,6 +2,7 @@ import * as api from "../api";
 import type { Client, Drive, Plate, Start, Stop } from "../api";
 import { ampsAt, askedOf, count, isAll, miles, percent, spell, tight } from "../format";
 import type { Stage } from "../three/stage";
+import { MADE, MAP } from "./building";
 import { from, levelOf, Maker, Marks, said, type OnPage, type PressProps } from "./book";
 import { IT, landlord } from "./parts";
 
@@ -100,6 +101,9 @@ export function TourPages({ tour: { client, drives }, facts }: { tour: Tour; fac
               Take a picture of both plates. Leave every cover closed, and ask whoever runs the building to show you the
               electrical room. Back at your desk, type the amps on the building's page and save it again, and every list
               and letter goes by them.
+            </p>
+            <p>
+              {MADE} {MAP}.
             </p>
           </div>
           {d.stops.map((s, i) => (
