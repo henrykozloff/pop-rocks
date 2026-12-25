@@ -162,7 +162,7 @@ source, and each row names its own.
 | Of the 219,145 buildings | Share |
 | --- | --- |
 | Get a phone number for their utility | 98.1% (215,087) |
-| Get a line the utility gives for new service or for businesses | 74.3% (162,840) |
+| Get a line the utility gives for new service or for businesses | 74.3% (162,811) |
 | Get a page about new service or business service | 96.5% (211,524) |
 | Get at least a page or the utility's website | 99.9% (218,926) |
 
@@ -170,6 +170,9 @@ source, and each row names its own.
   the page again and looked for the number: 2,108 of the 2,214 were there. The other 106 are on pages a script
   can't open or that need a browser to show their text, so those were only seen by a reader. A number that was only
   found in a search result or an undated copy of a page was left out.
+- **How it held up.** Six readers who hadn't seen the list went over 240 numbers picked at random and found none on another utility's
+  page. They did find labels that claimed too much, so nine more went over 534 of the 583 numbers marked for new service or
+  businesses. One was the water desk (Kansas City, Kansas) and eight were only the office's general line. All are fixed.
 - **What is left.** 168 utilities have no number, 4,058 buildings in all. The biggest are Duquesne Light in Pittsburgh (791
   buildings), RG&E in Rochester (549) and Central Hudson (287), then small cities and co-ops. Most of their sites turn away
   automated readers, so someone has to open them by hand. The app says it has no number and links the site.
