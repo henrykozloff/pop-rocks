@@ -227,7 +227,7 @@ export function Deck({
                 on={moment.bigger}
                 label="New service"
                 short="Service"
-                size={site.service.grown.replace("services of ", "of ")}
+                size={site.service.grown.replace("services of", "×")}
                 onChange={(bigger) => onMoment((m) => ({ ...m, bigger }))}
               />
             )}
