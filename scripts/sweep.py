@@ -42,6 +42,7 @@ def words(page, at: str = ""):
 class Sweep:
     def __init__(self, seed: int):
         self.engine, self.pick = Engine(), random.Random(seed)
+        self.recorded = sorted(self.engine.records.spots())
         self.hits = Counter()
 
     def hit(self, what: str, how: str, detail: str) -> None:
@@ -70,7 +71,8 @@ class Sweep:
 
     def building(self) -> None:
         pick, b = self.pick, self.engine.buildings
-        row = b.get([pick.randrange(len(b))])[0]
+        # One in four has a record of its own power, since those pages say more
+        row = b.at(*pick.choice(self.recorded)) if pick.random() < 0.25 else b.get([pick.randrange(len(b))])[0]
         fit = {"by": self.month()}
         if pick.random() < 0.4:
             fit |= {"amps": pick.choice((100, 400, 1200, 4000, 40_000)), "volts": pick.choice((208, 480, 600, 12_470))}

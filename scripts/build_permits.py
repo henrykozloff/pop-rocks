@@ -7,7 +7,8 @@ A permit reads like "NEW 3000 AMP 277/480V SERVICE". Two steps:
 What was found was then read twice, each time without seeing the other reading. data/clean/service_permits.csv has the
 permits where both readings say it is the building's main service and give the same amps, count and volts. `covers` is
 "building" where both say it feeds the whole building, "part" where one says a tenant or a wing, and empty where the
-words don't tell. scripts/build_records.py puts them in the app.
+words don't tell. New York's table of switches never tells, since a job may leave some of a building's switches out.
+scripts/build_records.py puts them in the app.
 
 Usage (from the repo root):  python scripts/build_permits.py fetch|match
 """
@@ -103,7 +104,29 @@ def cook(c: dict) -> list[dict]:
     return rows
 
 
-READERS = {"socrata": socrata, "arcgis": arcgis, "carto": carto, "ckan": ckan, "cook": cook}
+def switches(c: dict) -> list[dict]:
+    """New York counts the service switches of each job in a table of its own, by size. The filer's note beside a count
+    often gives the amps, like "2 x 4000A"."""
+    big = "work_description='Service Switches' and item in('601 to 1200 amps','Over 1200 amps')"
+    ask = {"$where": big, "$limit": 50_000, "$order": ":id"}
+    jobs: dict[str, list] = {}
+    for r in pages(50_000, lambda n: get(c["switches"], {**ask, "$offset": n})):
+        note = r["item_detail"].strip("' ")
+        n = round(float(r["item_quantity"]))
+        told = f"{n} service switch{'' if n == 1 else 'es'} of {r['item'].lower()}{f' ({note})' if note else ''}"
+        jobs.setdefault(r["job_filing_number"], []).append(told)
+    names, rows = sorted(jobs), []
+    for i in range(0, len(names), 200):
+        few = ",".join(f"'{n}'" for n in names[i : i + 200])
+        rows += get(c["url"], {"$where": f"{c['number']} in({few})", "$limit": 50_000})
+    return [
+        {**r, c["words"]: f"{', '.join(jobs[r[c['number']]])} | {r.get(c['words'], '')}"}
+        for r in rows
+        if r["filing_status"] != "Cancelled"
+    ]
+
+
+READERS = {"switches": switches, "socrata": socrata, "arcgis": arcgis, "carto": carto, "ckan": ckan, "cook": cook}
 
 
 def day(said) -> str:

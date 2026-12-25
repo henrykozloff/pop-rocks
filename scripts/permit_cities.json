@@ -119,6 +119,27 @@
     "kind": "building_use_type",
     "reader": "socrata"
   },
+  "new-york-switches": {
+    "name": "New York City",
+    "place": "New York, NY",
+    "url": "https://data.cityofnewyork.us/resource/dm9a-ab7w.json",
+    "words": "job_description",
+    "address": [
+      "house_number",
+      "street_name"
+    ],
+    "zip": "zip_code",
+    "at": [
+      "gis_longitude",
+      "gis_latitude"
+    ],
+    "day": "permit_issued_date",
+    "number": "job_filing_number",
+    "kind": "building_use_type",
+    "switches": "https://data.cityofnewyork.us/resource/xmmq-y7za.json",
+    "page": "https://data.cityofnewyork.us/d/xmmq-y7za",
+    "reader": "switches"
+  },
   "mesa": {
     "name": "Mesa",
     "place": "Mesa, AZ",

@@ -655,10 +655,7 @@ def usually(has: dict, row: dict, volts: float) -> str:
     elif has["by"] == "permit":
         told = on_permit(has["record"], whole, volts)
     elif has["by"] == "part":
-        year = f"A {has['record']['year']} city permit" if has["record"]["year"] else "A city permit"
-        told = (
-            f"{year} was for {amps_(whole)}, maybe for only a part of the building, so it likely has that many or more"
-        )
+        told = on_part(has["record"], whole, volts)
     elif has["by"] in ("contract", "least"):
         told = on_contract(has["record"], has["by"], whole)
     elif has["by"] == "listing":
@@ -717,6 +714,17 @@ def on_permit(p: dict, whole: float, volts: float) -> str:
     if (p["volts"] or service.VOLTS) != volts or p["count"] > 1:
         told += f". That is {count_amps(whole)} at {volts:,.0f} volts"
     return told
+
+
+def on_part(p: dict, whole: float, volts: float) -> str:
+    """A permit that may be for a wing or a tenant, which is the least the building has."""
+    when = f"A {p['year']} city permit" if p["year"] else "A city permit"
+    told = f"{when} was for {approved(p)}, maybe for only a part of the building"
+    if not p["volts"]:
+        told += f". It leaves out the volts, and even at {records.LOWEST}, the lowest they could be, that is {count_amps(whole)} at {volts:,.0f} volts"
+    elif p["volts"] != volts or p["count"] > 1:
+        told += f". That is {count_amps(whole)} at {volts:,.0f} volts"
+    return f"{told}, so it likely has that many or more"
 
 
 def approved(p: dict) -> str:

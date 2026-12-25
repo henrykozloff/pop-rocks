@@ -3,8 +3,12 @@
 ## Not released yet
 
 - Pop Rocks now runs on Windows 10 and 11, with an installer of its own. It is the same app with the same data
-- 5,389 buildings now show what their meter counted in a year, up from 4,348, because California's older reports are in as well
+- 6,445 buildings have a public record of their own power, up from 4,841, and every page links to what it found
+- 5,389 of them show what their meter counted in a year, up from 4,348, because California's older reports are in as well
+- 184 show the power a utility or New York State promised someone there, like the 91,000 kVA in Toyota's contract in Georgetown, Kentucky
+- 63 more have a city permit that names their service, most of them from the table New York City keeps of its big switches, and 19 more are on an official list that gives their amps
 - 388 buildings say how much solar is already on their roof, and whether it feeds the building or the neighbors where somebody published that
+- Closing the window while the app was still loading left an error behind that kept it open. It closes now
 
 ## 2.1.0 (December 2026)
 

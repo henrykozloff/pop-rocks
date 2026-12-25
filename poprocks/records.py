@@ -20,7 +20,10 @@ ROUGH = ("contract", "least", "meter")  # these name power and not amps, so the 
 # Watts for each square foot of roof. Only 1 in 100 plants the Department of Energy visited draws more, so a contract for
 # more than this is for a site with other buildings on it too
 DENSE = 50
-APART = re.compile(r"\b(?:EV charg|PV\b|PDU)|design phase", re.I)  # chargers and panels stand on their own service
+LOWEST = 208  # the lowest volts a service this big comes at
+APART = re.compile(
+    r"\b(?:EV charg|vehicle charg|PV\b|PDU)|design phase", re.I
+)  # chargers and panels stand on their own service
 
 
 def spot(lon: float, lat: float) -> str:
@@ -28,9 +31,9 @@ def spot(lon: float, lat: float) -> str:
     return f"{lon:.5f},{lat:.5f}"
 
 
-def at_480(p: dict) -> float:
-    """A permit's service in amps at 480 volts, which is what one that doesn't say most likely means."""
-    return p["amps"] * p["count"] * (p["volts"] or service.VOLTS) / service.VOLTS
+def at_480(p: dict, silent: int = service.VOLTS) -> float:
+    """A permit's service in amps at 480 volts. One that is `silent` on its volts most likely means 480."""
+    return p["amps"] * p["count"] * (p["volts"] or silent) / service.VOLTS
 
 
 def average_mw(meter: dict, row: dict) -> float:
@@ -96,11 +99,12 @@ class Records:
             amps, record = promised, {"by": "contract", **deal}
         else:
             amps, record = guess, None
-            # A new service for some part of the building is the least there is. One that leaves the volts out could be 208
-            real = lambda p: 208 <= (p["volts"] or 0) <= 600 and not APART.search(p["words"])
-            if parts := [p for p in permits if real(p) and at_480(p) > amps]:
-                part = max(parts, key=at_480)
-                amps, record = at_480(part), {"by": "part", **part}
+            # A new service for some part of the building is the least there is, so silent volts count as the lowest
+            least = lambda p: at_480(p, LOWEST)
+            real = lambda p: LOWEST <= (p["volts"] or LOWEST) <= 600 and not APART.search(p["words"])
+            if parts := [p for p in permits if real(p) and least(p) > amps]:
+                part = max(parts, key=least)
+                amps, record = least(part), {"by": "part", **part}
             if promised > amps:
                 amps, record = promised, {"by": "least", **deal}
         if meter and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:

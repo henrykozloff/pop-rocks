@@ -99,6 +99,13 @@ def test_a_permit_for_some_of_it_is_the_least_there_is(tmp_path):
     assert (amps, said["by"]) == (3000, "part")
     assert r.service(row(-97.0), 5000) == (5000, None)  # it says nothing about the rest
     assert {r.service(row(lon), 1400) for lon in (-98.0, -99.0, -96.0)} == {(1400, None)}
+    # Silent volts count as 208, the lowest they could be
+    amps, said = r.service(row(-99.0), 1000)
+    assert (amps, said["by"]) == (3000 * 208 / 480, "part")
+    assert report.on_part(said, amps, 480) == (
+        "A 2022 city permit was for 3,000 amps, maybe for only a part of the building. It leaves out the volts, and even at "
+        "208, the lowest they could be, that is 1,300 amps at 480 volts, so it likely has that many or more"
+    )
 
 
 def test_a_contract_is_the_number_or_the_least_there_is(tmp_path):
