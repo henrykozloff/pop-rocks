@@ -189,7 +189,7 @@ export type Site = {
   record?: { title: string; rows: Row[] } | null; // what permits and its meter say about a building's own power
   groups: { title: string; rows: Row[] }[];
   why_mw: string;
-  call: { utility: string | null; sure: boolean; others: string[]; ask: string[]; desk: string };
+  call: { utility: string | null; sure: boolean; others: string[]; map: boolean; ask: string[]; desk: string };
   gaps: { what: string; text: string }[];
   energy: Energy;
   mix: Mix;

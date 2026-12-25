@@ -7,13 +7,22 @@ import re
 
 from poprocks import buildings, comps, energy, mix, power, records, scout, service, unfit, waits
 from poprocks.plants import KINDS, MARGIN, acres_needed, ask_mw, sized_by, why as why_mw
-from poprocks.sources import SOURCES, tag
+from poprocks.sources import SOURCES, served_by, tag
 
 RULE = "Pop Rocks rule of thumb"
 THIRSTY = {
     "chips": "Chip plants can use millions of gallons a day",
     "food": "Food plants use a lot of water",
     "cells": "Cooling a battery plant takes a lot of water",
+}
+# Two states let a big new customer choose between utilities: the MW it starts at, and what to ask then. From Georgia's
+# Public Service Commission and South Dakota's law 49-34A-56
+CHOOSE = {
+    "GA": (0.9, "Georgia lets a new customer of 900 kW or more pick its utility once. What would you offer us?"),
+    "SD": (
+        2,
+        "Outside city limits, South Dakota lets a new customer of 2 MW or more ask for another utility. What would you offer us?",
+    ),
 }
 
 
@@ -93,7 +102,8 @@ def build(facts: dict, site: dict, plant: dict, sun, air, zoning: dict, flood: d
                 "rail",
                 "labor",
             )
-        ],
+        ]
+        + [served_by(util)],
     }
 
 
@@ -285,9 +295,14 @@ def other_rows(facts: dict) -> list[dict]:
     return out
 
 
+def to_call(util: dict, desk: str, ask: list[str]) -> dict:
+    """The utility, how sure that is and who says so, which desk to ring and what to ask it."""
+    said = {k: util[k] for k in ("sure", "others")}
+    return {"utility": util["name"], **said, "map": bool(util["map"]), "desk": desk, "ask": ask}
+
+
 def call(facts: dict, supply: dict | None, mw: float) -> dict:
     """Who to ring next, and what to ask so the answer is useful."""
-    util = facts["utility"]
     where = "the closest substation"
     if supply and (supply.get("tap") or (supply["kv"] and (supply["est"] or not supply["name"]))):
         kind = "line" if supply.get("tap") else "substation"
@@ -301,13 +316,9 @@ def call(facts: dict, supply: dict | None, mw: float) -> dict:
         "What does the study cost, and how long does it take?",
         "If a battery on site covers your busiest hours, could the plant connect sooner?",
     ]
-    return {
-        "utility": util["name"],
-        "sure": util["sure"],
-        "others": util["others"],
-        "ask": ask,
-        "desk": "economic development or large load desk",
-    }
+    if facts["state"] in CHOOSE and mw >= CHOOSE[facts["state"]][0]:
+        ask.append(CHOOSE[facts["state"]][1])
+    return to_call(facts["utility"], "economic development or large load desk", ask)
 
 
 def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
@@ -516,13 +527,7 @@ def building(
         "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
         if plant["own_mw"]
         else why_mw(kind),
-        "call": {
-            "utility": util["name"],
-            "sure": util["sure"],
-            "others": util["others"],
-            "desk": "new service or load desk",
-            "ask": questions(has, part, short or tight, mw, need),
-        },
+        "call": to_call(util, "new service or load desk", questions(has, part, short or tight, mw, need)),
         "gaps": [
             {
                 "what": "The service it has",
@@ -562,6 +567,7 @@ def building(
                 "labor",
             )
         ]
+        + [served_by(util)]
         + filed(permits, meter, listing),
     }
 

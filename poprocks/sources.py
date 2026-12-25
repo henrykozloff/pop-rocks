@@ -54,7 +54,7 @@ SOURCES = {
     "utility": _s(
         "HIFLD via PNNL",
         "last release",
-        "Electric retail service territories, held against NREL's utilities by ZIP code, 2024",
+        "Electric retail service territories, held against EIA's list of who sells where and NREL's utilities by ZIP code",
         "https://eedgis.pnnl.gov/arcgis/rest/services/Hosted/Electric_Service_Territories/FeatureServer/0",
     ),
     "price": _s(
@@ -135,6 +135,14 @@ WAIT = {
         "https://eta-publications.lbl.gov/sites/default/files/2026-06/lbnl_large_loads_speed_to_power_final_1.pdf",
     ),
 }
+
+
+def served_by(util: dict) -> dict:
+    """Where the utility's name comes from: the state's own map, or the national one."""
+    if not util["map"]:
+        return SOURCES["utility"]
+    by, as_of, page = (util["map"][k] for k in ("by", "as_of", "page"))
+    return _s(by, as_of, f"{by}, map of who serves where", page)
 
 
 def tag(key: str) -> str:

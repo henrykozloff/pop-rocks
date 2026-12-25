@@ -54,8 +54,9 @@ export function Call({ call }: { call: Site["call"] }) {
       <p>
         {call.utility ? (
           <>
-            {call.sure ? "The utility is " : "The utility is most likely "}
-            <strong>{call.utility}</strong>. Ask for the {call.desk}.
+            The utility is {!call.sure && "most likely "}
+            <strong>{call.utility}</strong>
+            {call.sure && call.map && ", by the state's own map"}. Ask for the {call.desk}.
             {call.others.length > 0 && ` If it isn't theirs, try ${call.others.join(" or ")}.`}
           </>
         ) : (
@@ -239,7 +240,9 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
     `Power plants in ${s.mix.place} made theirs in ${s.mix.year} from ${s.mix.made.map((r) => `${r.name.toLowerCase()} ${percent(r.share)}`).join(", ")}`,
     "",
     "Who to call",
-    `${s.call.utility ?? "No utility mapped"}, ${s.call.desk}`,
+    s.call.utility
+      ? `${s.call.sure ? "" : "Most likely "}${[s.call.utility, ...s.call.others].join(" or ")}, ${s.call.desk}`
+      : "No utility mapped",
     ...s.call.ask,
   ];
   for (const g of [s.record, ...s.groups].filter((g) => !!g))
