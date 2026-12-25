@@ -1,8 +1,9 @@
-# Builds the Mac app for both kinds of chip, opens each one, and puts the files on a draft release. A draft is only
-# visible to people who can write to this repo. When both jobs are green, look at it and press Publish.
+# Builds the Mac app for both kinds of chip and the Windows app, opens each one, and puts the files on a draft release.
+# A draft is only visible to people who can write to this repo. When every job is green, look at it and press Publish.
 # Run it from the Actions tab (Release, then Run workflow), or push a tag. The tag has to match the version in
 # package.json, and a release people can already download is never replaced.
-# It needs the Apple secrets (see "Signed releases" in the README), so nobody gets an app macOS won't open.
+# It needs the Apple secrets (see "Signed releases" in the README), so nobody gets an app macOS won't open. The Windows
+# app isn't signed, and the notes say how to open it.
 name: Release
 on:
   workflow_dispatch:
@@ -46,7 +47,11 @@ jobs:
             echo
             echo "**Mac with an Intel chip:** PopRocks-mac-x64.dmg"
             echo
-            echo "It needs macOS 14 or later. To see which chip you have, open the Apple menu and choose About This Mac."
+            echo "**Windows 10 or 11:** PopRocks-windows-x64.exe"
+            echo
+            echo "A Mac needs macOS 14 or later. To see which chip it has, open the Apple menu and choose About This Mac."
+            echo
+            echo "The Windows app isn't signed, so Windows says it protected your PC. Press More info, then Run anyway."
             cat notes.md
             echo
             # Chicago asks for its own words wherever an app that uses its data can be downloaded
@@ -136,3 +141,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/PopRocks-mac-${{ matrix.arch }}.dmg dist/PopRocks-mac-${{ matrix.arch }}.zip --clobber
+
+  windows:
+    needs: draft
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: pip install -r requirements-dev.txt
+      - run: npm ci
+      - run: npm run package:win
+      - name: Install the app, open it and take it off again
+        run: ./scripts/try-windows.ps1
+      - name: Add it to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:TAG dist/PopRocks-windows-x64.exe --clobber

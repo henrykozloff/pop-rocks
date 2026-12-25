@@ -21,8 +21,10 @@ and by the time an electrician finds out the lease is on the table.
   the API and the built web app on 127.0.0.1:47615.
 - `web/` is the app: Vite, TypeScript, React for the panel and plain three.js for everything drawn. Screenshots need
   about 15 seconds after a site opens when there is no graphics card.
-- `electron/main.cjs` is the Mac window. It starts the engine on a free port. `scripts/build-engine.mjs` packs the engine
-  with PyInstaller, so each kind of Mac chip is built on its own machine.
+- `electron/main.cjs` is the desktop window. It starts the engine on a free port. `scripts/build-engine.mjs` packs the
+  engine with PyInstaller, so Windows and both kinds of Mac are each built on their own machine.
+- The Windows installer comes from `scripts/windows.iss`. Files are read as UTF-8 in so many words, or as bytes, because
+  Windows assumes something else.
 - `data/app/`, `data/buildings.db` and `data/sites.db` ship with the app. The scripts that make them are in `scripts/`, and `training/` holds
   the site model.
 
@@ -102,7 +104,8 @@ What each part of the engine decides:
 
 ## Working rules
 
-- Small, clear commits. The tests and the packaged Mac app both have to pass on GitHub before anything goes to main.
+- Small, clear commits. The tests and the packaged Mac and Windows apps all have to pass on GitHub before anything goes to
+  main.
 - Only public data from the publisher's own site, except the power lines, logged in `data/MANIFEST.md`. Read a publisher's
   terms before its data goes in, and add what it asks for to `CREDITS.md`, which the app shows too. Never invent a number,
   and say so in the app when something isn't covered.

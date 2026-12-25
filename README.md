@@ -52,7 +52,7 @@ public data ──> Python build scripts ──> data/app, data/buildings.db, da
                                               │
                             FastAPI engine (poprocks/) on your computer
                                               │  JSON
-                            three.js and React (web/) in the browser or the Mac app
+                            three.js and React (web/) in the browser or the desktop app
 ```
 
 **What the building has.** No national record lists a building's electrical service. Where no permit or listing gives it, the app starts from what is usual for its size (about 2,000 amps at 200,000 square feet, 3,000 at 400,000 and 4,000 at 600,000, from what [Hines](https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power) says warehouses were built with). Hines gives nothing finer below 200,000 square feet and nothing for the giants, so sliding down to 1,000 amps at 50,000 and up to 5,000 at a million is Pop Rocks' own guess, and so is 4,000 more for each further million. Real listings of those sizes are what it was checked on. A building marked or named as a factory starts from factories instead: they average 8.6 watts a square foot in EIA's survey, and Pop Rocks plans at 2.4 times that, about 21, to cover busy hours. At another voltage it keeps the same power and changes the amps. It says so on the screen, with what half or twice as many amps would mean, and anyone who knows the real number types it in. A tenant who takes only part of a building starts from an even share of its amps, and the report also says what the whole service would do. A service carries 80% of its rating around the clock, in or out, so roof power it can't send back counts as wasted.
@@ -154,12 +154,20 @@ This says the model knows what factory land looks like. It doesn't say a given s
 
 ## Get it
 
-| Your Mac | Download |
+| Your computer | Download |
 | --- | --- |
-| Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
-| Intel chip | [PopRocks-mac-x64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
+| Mac with an Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
+| Mac with an Intel chip | [PopRocks-mac-x64.dmg](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
+| Windows 10 or 11 | [PopRocks-windows-x64.exe](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-windows-x64.exe) |
 
-Open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
+**On a Mac,** open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
+
+**On Windows,** open the file and it installs itself, without questions or an administrator, and puts Pop Rocks in the Start menu and on the desktop. This one isn't signed, so Windows warns about it:
+
+1. Your browser may say it isn't commonly downloaded. Choose **Keep**, and **Keep anyway** if it asks again.
+2. Windows then says it protected your PC. Press **More info**, then **Run anyway**. You only do this once.
+
+A PC with Smart App Control turned on blocks every app it doesn't know and has no button to open it anyway. There, [run it from the code](#run-it-from-the-code) instead.
 
 Everything stays on your computer. There is no account and no API key, and it works offline.
 
@@ -175,6 +183,8 @@ pip install -r requirements.txt
 npm install && npm run build
 python -m poprocks --open
 ```
+
+On Windows, the third line is `python -m venv .venv; .venv\Scripts\activate`.
 
 To change the web app, keep `python -m poprocks` running and start `npm run dev` beside it. The tests run with `pip install -r requirements-dev.txt` and `python -m pytest`, and `python scripts/sweep.py` opens a thousand random buildings to look for anything that breaks.
 
@@ -192,6 +202,10 @@ An app you build yourself isn't registered with Apple, so the first time you ope
 If macOS still won't open it, run `xattr -cr "/Applications/Pop Rocks.app"` once in Terminal.
 
 If it opens and something goes wrong later, it writes down what happened in `~/Library/Application Support/Pop Rocks/poprocks.log`.
+
+### The Windows app
+
+`npm run package:win` makes the installer, on Windows, once you ran `pip install -r requirements-dev.txt` and installed [Inno Setup 6](https://jrsoftware.org/isinfo.php). `./scripts/try-windows.ps1` then installs it and opens it to see that it works, and removes it after. If something goes wrong while the app is open, it writes down what happened in `%APPDATA%\Pop Rocks\poprocks.log`. The buildings you save are in the same folder, and stay there when you uninstall it.
 
 ### Signed releases
 
@@ -213,7 +227,7 @@ To make them, on a Mac with a paid [Apple Developer Program](https://developer.a
 4. At [account.apple.com](https://account.apple.com), go to **Sign-In and Security > App-Specific Passwords** and generate one for `APPLE_APP_PASSWORD`.
 5. Find the Team ID under **Membership details** on your [developer account](https://developer.apple.com/account) page.
 
-Raise the version in `package.json` and give it a part of its own in `CHANGELOG.md`, then run Release from the Actions tab with a matching tag. It builds for both kinds of chip, opens each app straight from its .dmg to see that it works, and leaves the files on a draft that nobody else can see. Look it over and press **Publish release**. It won't replace a release that is already out. Notarizing takes a few extra minutes per file while Apple checks the app.
+Raise the version in `package.json` and give it a part of its own in `CHANGELOG.md`, then run Release from the Actions tab with a matching tag. It builds for both kinds of Mac and for Windows, opens each app the way a person would to see that it works, and leaves the files on a draft that nobody else can see. Look it over and press **Publish release**. It won't replace a release that is already out. Notarizing takes a few extra minutes per file while Apple checks the app.
 
 To sign a build on your own Mac instead, keep the certificate in your keychain and set the `APPLE_` secrets from the table as environment variables before `npm run package:dmg`.
 
@@ -247,7 +261,7 @@ The site model is trained in `training/`: `build_training.py` measures the real 
 | `poprocks/` | The engine. Start with `service.py` (what a building's service can run), `energy.py` (the day), `power.py` (can the grid bring more) and `scout.py` (the open land) |
 | `web/src/three/` | The map, the blueprint and the move between them |
 | `web/src/panel/` | The side panel and the controls under the blueprint |
-| `scripts/` | Downloads, data builds and Mac packaging |
+| `scripts/` | Downloads, data builds and packaging |
 | `training/` | The site model, its benchmark and blind test |
 | `tests/` | What has to stay true: hours that balance, answers that agree, plans that fit |
 | `electron/` | The desktop window |

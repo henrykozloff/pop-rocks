@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- Pop Rocks now runs on Windows 10 and 11, with an installer of its own. It is the same app with the same data
+
 ## 2.1.0 (December 2026)
 
 - "Who to call next" now has a number to call: the utility's phone and its page for new or bigger business service, both read on the utility's own website. 98% of the 219,145 buildings get a number. When it isn't sure whose lines they are, the second utility to try gets its number too
