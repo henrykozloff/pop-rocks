@@ -212,7 +212,7 @@ def test_the_address_is_the_column_with_addresses_in_it(head, row):
         ("Power (amps/kVA)", "4000", 4000),
         ("Service Type|Amps", "NNN|4,000", 4000),
         ("Electric Utility|Rail Service|Amps", "SCE|Yes|4,000", 4000),
-        ("Amps|kVA", "|3000", 4510),
+        ("Amps|kVA", "|3000", 3610),
         ("Suite|Amps", "Suite 200A|", None),
     ],
 )
@@ -864,8 +864,12 @@ def test_a_greeting_or_on_site_parking_loses_nothing(engine):
 
 def test_a_tenants_row_names_the_record_its_share_comes_from():
     row = {"share_of": None}
-    says = lambda by: whose(row, {"known": False, "main": {"known": False, "amps": 4000}, "by": by})
+    says = lambda by, paper="": whose(
+        row, {"known": False, "main": {"known": False, "amps": 4000}, "by": by, "paper": paper}
+    )
     assert says("permit") == "Even share of the amps on a city permit"
+    quoted = says("permit", " for 2,400 amps at 208 volts")
+    assert quoted == "Even share of the amps on a city permit for 2,400 amps at 208 volts"
     assert says("size") == "Guessed from its size"
 
 

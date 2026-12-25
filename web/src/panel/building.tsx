@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Day, Easier, Fit, Fix, Read, Service, Site, Start } from "../api";
-import { count, isAll, mw, percent, spell, tight, typed } from "../format";
+import { ampsAt, count, isAll, mw, percent, spell, tight, typed } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import {
   robots,
@@ -95,7 +95,7 @@ export function BuildingReport({
   const caption = () => [
     title,
     `${percent(now)} of ${building.space ? `${count(building.space)} of its` : "its"} ${count(building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
-    `On ${count(service.amps)} amps at ${service.volts} volts${["share", "size"].includes(service.by) && whole ? evenly : FROM[service.by]}${on && `, with ${on}`}`,
+    `On ${count(service.amps)} amps at ${service.volts} volts${["share", "size"].includes(service.by) && whole ? evenly : from(service)}${on && `, with ${on}`}`,
     ...(site.day ? [site.day.says] : []),
     MADE,
     MAP,
@@ -203,7 +203,7 @@ export function BuildingReport({
                 }
               >
                 <span>
-                  {o.name} <small>{count(rounded(o.amps, service.amps))} amps</small>
+                  {o.name} <small>{ampsAt(rounded(o.amps, service.amps), service.volts, site.wants)}</small>
                 </span>
                 <span>{percent(o.share)}</span>
                 {!isAll(o.share) && (
@@ -429,12 +429,13 @@ const FROM = {
   share: "",
   size: ", our guess from its size",
   permit: ", from a city permit",
-  part: ", from a city permit for some of it",
+  part: ", the least there is going by a city permit",
   listing: ", from its listing",
   contract: ", from its power contract",
-  least: ", the least its power deal takes",
+  least: ", the least there is going by its power deal",
   meter: ", from what its meter shows",
 };
+const from = ({ by, known, paper }: Service) => `${FROM[by]}${known ? "" : paper}`;
 
 // Amps the way people say them, but never on the other side of the amps there are
 const rounded = (amps: number, has: number) => {
@@ -474,7 +475,7 @@ const CAME = {
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
 type AmpsProps = { service: Service; read: Read | null; onFit: (change: Partial<Fit>) => void };
 function Amps({ service, read, onFit }: AmpsProps) {
-  const { main, known, usual, usual_by, amps, volts } = service;
+  const { main, known, usual, usual_by, amps, volts, paper } = service;
   const box = useRef<HTMLInputElement>(null);
   return (
     <div className="amps">
@@ -513,7 +514,7 @@ function Amps({ service, read, onFit }: AmpsProps) {
       </Typed>
       {known && amps !== usual && (
         <button type="button" className="text" onClick={() => (box.current!.focus(), onFit({ amps: null }))}>
-          Go back to {main ? CAME.share : CAME[usual_by]}, {count(usual)} amps
+          Go back to {main ? CAME.share : `${CAME[usual_by]}${paper}`}, {ampsAt(usual, volts, null, main ? "" : paper)}
         </button>
       )}
       {read && (read.quote || read.also.length > 0) && (

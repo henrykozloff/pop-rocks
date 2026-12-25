@@ -202,27 +202,29 @@ OWNED = {
     "Parcel": "parcel",
     "Parcel's county": "county",
 }
-ASKS = "Amps your client asks for, at 480 volts"
-asks = lambda answer: round(service.asked(answer["wants"]).amps)
+WORDS = "Your client asks for"
+ASKS = "In amps at the volts it has"  # so they can be read against the amps right beside them
+ASKS_480 = "In amps at 480 volts"
+wanted = lambda answer: service.asked(answer["wants"])
 FROM = {
     "typed": "Your list",
     "share": "Even share of the amps in your list",
-    "permit": "A city permit",
-    "part": "A city permit, maybe for a part of it",
-    "listing": "Its own listing",
-    "contract": "Its power contract",
-    "least": "Its power deal, the least it has",
+    "permit": "A city permit{}",
+    "part": "A city permit{}, maybe for a part of it",
+    "listing": "Its own listing{}",
+    "contract": "Its power contract{}",
+    "least": "Its power deal{}, the least it has",
     "meter": "What its meter points to",
     "size": "Guessed from its size",
 }
 
 # The same for a tenant, who gets a part of what the whole building has
 PART = {
-    "permit": "the amps on a city permit",
-    "part": "the amps on a city permit",
-    "listing": "the amps on its listing",
-    "contract": "the amps its power contract takes",
-    "least": "the amps its power deal takes",
+    "permit": "the amps on a city permit{}",
+    "part": "the amps on a city permit{}",
+    "listing": "the amps on its listing{}",
+    "contract": "the amps its power contract{} takes",
+    "least": "the amps its power deal{} takes",
     "meter": "the amps its meter points to",
 }
 
@@ -282,7 +284,7 @@ def roster_csv(found: dict) -> str:
         "Volts": lambda r, s: round(s["volts"]),
         "Where those amps come from": lambda r, s: whose(r, s),
         **(
-            {ASKS: lambda r, s: asks(found)}
+            {WORDS: lambda r, s: wanted(found).full, ASKS: lambda r, s: s["need_amps"]}
             if found["wants"]
             else {"Amps the whole floor takes": lambda r, s: s["need_amps"]}
         ),
@@ -334,8 +336,8 @@ def whose(r: dict, s: dict) -> str:
     if whole := r["share_of"] or (s["main"] and s["main"]["known"] and s["main"]["amps"]):
         return f"Even share of the {whole:,.0f} amps in your list"
     if s["main"] and s["by"] in PART:
-        return f"Even share of {PART[s['by']]}"
-    return FROM["typed" if s["known"] else s["by"]]
+        return f"Even share of {PART[s['by']].format(s['paper'])}"
+    return FROM["typed" if s["known"] else s["by"]].format(s["paper"])
 
 
 def aerial(at: dict) -> str:
@@ -374,8 +376,8 @@ def found_csv(found: dict) -> str:
     """The buildings for a client's need, the best first."""
     need, name = found["need"], plants.KINDS[found["kind"]]["name"]
     then = [f"By {waits.spell(found['by'])}"] if found["by"] else []
-    want = [asks(found)] if found["wants"] else []
-    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *[ASKS] * len(want)]]
+    want = {WORDS: wanted(found).full, ASKS_480: round(wanted(found).amps)} if found["wants"] else {}
+    out = [[*FOUND_CSV, *OWNED, *then, "Automation", "Square feet to automate", "MW that takes", *want]]
     for i, p in enumerate(found["picks"], 1):
         all_of_it = p["says"] in ("runs", "just")
         shown = {
@@ -387,13 +389,15 @@ def found_csv(found: dict) -> str:
             "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
             "marked": p["use"] or "Not marked",
             "told": SAYS[p["says"]],
-            "from": FROM[p["by"]],
+            "from": FROM[p["by"]].format(p["paper"]),
             "spare": "Not in our data" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
         day = [by_then(p["day"])] if p["day"] else []
         who = owned(p["owner"]).values()
-        out.append([*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"]), *want])
+        out.append(
+            [*(shown[k] for k in FOUND_CSV.values()), *who, *day, name, need, plants.tidy(found["mw"]), *want.values()]
+        )
     return to_csv(out)
 
 
@@ -432,8 +436,8 @@ def numbers(r: dict, kind: str) -> dict:
         "With roof solar and a battery": f"{100 * s['helped']:.0f}%",
         "Amps it has": round(s["amps"]),
         "Volts": round(s["volts"]),
-        "Where those amps come from": "You typed them" if s["known"] else shared(s) or FROM[s["by"]],
-        **({ASKS: asks(r)} if r["wants"] else {"Amps it takes": s["need_amps"]}),
+        "Where those amps come from": "You typed them" if s["known"] else shared(s) or FROM[s["by"]].format(s["paper"]),
+        **({WORDS: wanted(r).full, ASKS: s["need_amps"]} if r["wants"] else {"Amps it takes": s["need_amps"]}),
         "Can the grid bring more (estimated)": r["outside"]["label"] if more else "It has enough",
         "How long that usually takes": r["outside"]["wait"] if more else "",
         **({f"By {waits.spell(r['day']['by'])}": by_then(r["day"])} if r["day"] else {}),
@@ -448,7 +452,8 @@ def shared(s: dict) -> str:
     """Whose amps a tenant gets an even share of, or nothing when they have the whole building."""
     if not s["main"]:
         return ""
-    return f"Even share of {'the amps you typed' if s['main']['known'] else PART.get(s['by'], 'a guess from its size')}"
+    whole = PART.get(s["by"], "a guess from its size").format(s["paper"])
+    return f"Even share of {'the amps you typed' if s['main']['known'] else whole}"
 
 
 def held_csv(held: dict) -> str:

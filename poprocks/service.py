@@ -47,6 +47,11 @@ def amps_for(mw: float, volts: float = VOLTS) -> float:
     return mw / mw_of(1, volts)
 
 
+def amps_of(mva: float, volts: float = VOLTS) -> float:
+    """The amps of a service or a transformer that is sold as so many MVA."""
+    return mva * 1e6 / (volts * math.sqrt(3))
+
+
 @dataclass(frozen=True)
 class Asked:
     """The service a client asked for, the way they said it: so many "amps" at a voltage, or so many "MW" or "kVA"."""
@@ -62,7 +67,7 @@ class Asked:
         if self.unit == "amps":
             return self.n * self.volts / VOLTS
         mega = self.n / (1000 if self.unit[0] == "k" else 1)
-        return mega * 1e6 / (VOLTS * math.sqrt(3)) if self.unit.endswith("VA") else amps_for(mega)
+        return amps_of(mega) if self.unit.endswith("VA") else amps_for(mega)
 
     @property
     def mw(self) -> float:

@@ -39,7 +39,7 @@ from poprocks.places import Places, abroad, closest, plain
 from poprocks.names import STATES
 from poprocks.owners import Owners
 from poprocks.placing import SAME, Placing, core, halves, off
-from poprocks.records import Records
+from poprocks.records import Records, rough
 from poprocks.service import Asked
 from poprocks.streets import Streets
 from poprocks.plants import (
@@ -587,7 +587,8 @@ class Engine:
             if (share := (part_of(row, need) or row["sqft"]) / row["sqft"]) < 1
             else round(whole),
             "main": round(whole),
-            "by": (record or {"by": "size"})["by"],
+            "by": record["by"] if record else "size",
+            "paper": report.paper(record, service.VOLTS),
         }
 
     def _split(self, kind: str, need: int, by: int, wants: Asked | None = None) -> dict | None:
@@ -665,7 +666,8 @@ class Engine:
     def _service(self, row: dict, volts: float = service.VOLTS) -> tuple[float, dict | None]:
         """The amps to start from for a whole building, and the record they come from when it isn't just its size."""
         amps, record = self.records.service(row, float(service.usual_all(np.array([row["sqft"]]), is_factory(row))[0]))
-        return service.at_volts(amps, volts), record
+        # A number somebody wrote down stays exact, or a client who asks for just that would be a few amps short
+        return service.at_volts(amps, volts) if rough(record) else amps * service.VOLTS / volts, record
 
     def _read(
         self, row, kind, mw=None, amps=None, volts=service.VOLTS, space=None, main=None, wants=None, grown=False

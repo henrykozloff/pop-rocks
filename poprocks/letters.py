@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 
-from poprocks import power, waits
+from poprocks import waits
 from poprocks.owners import HELD
 from poprocks.plants import KINDS
 
@@ -186,14 +186,14 @@ def to_landlord(to: dict, its: list[dict], by: str | None) -> str:
     )
 
 
-def to_utility(where: str, plant: dict, need: str, has: str, ask: list[str], by: str | None) -> str:
+def to_utility(where: str, plant: dict, draws: str, has: str, ask: list[str], by: str | None) -> str:
     """The first email a new service desk gets. It says what they always ask back: where, how much and by when."""
     return paper(
         f"Subject: Power for {where}",
         "Hello,",
         f"I have a client who wants to run {KINDS[plant['kind']]['one']} on about {plant['sqft']:,} square feet at "
         f"{where}.{opens(by)}",
-        f"We expect it to draw up to {power.fmt_mw(plant['mw'])}{need}. {has}".strip(),
+        f"We expect it to draw up to {draws}. {has}".strip(),
         "Could you tell me:",
         listed(ask),
         "If you need a load form filled in for this, please send it and I will.",

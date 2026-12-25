@@ -6,6 +6,9 @@
 - That also works for a voicemail written out in words, a row of a table, a line of notes and a client from abroad who thinks in square meters. What a client has today, or has ruled out, isn't taken for what they need
 - Name the power a client asks for, in amps, megawatts or kVA, and everything answers that instead of an estimate from the floor: the search, a pasted list, a landlord's page, the saved buildings, the client's book, the letters and the spreadsheets. It stays in the client's own words, so a letter asks for 1,200 amps at 208 volts and not for the same power at 480
 - A list says at what voltage a building's amps are, wherever that isn't 480
+- Letters, lists and spreadsheets quote a city permit or a power contract in its own numbers, like 4,000 amps at 208 volts, and say so when it gives no volts. Until now they gave what that comes to at 480 volts, which nobody finds on the permit
+- A building whose permit names exactly what a client asks for has all of it. At another voltage it used to come out a few amps short
+- 2,500 kVA is a service of 3,007 amps everywhere, for a client, a transformer and a contract alike. A transformer used to count for a quarter more
 - The search knows what brokers call their markets, like the Inland Empire, DFW, NoVA or the Lehigh Valley, and takes the Carolinas and New England as a place to look
 - The spreadsheets tell the amps each building would likely get for the space, all at 480 volts, so rows with other voltages compare
 

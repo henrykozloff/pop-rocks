@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
 import type { Asked, Compared, Fit, Fix, Site, Start } from "../api";
-import { ampsAt, askedOf, count, inFull, isAll, miles, percent, spell, tight } from "../format";
+import { ampsAt, askedOf, count, inFull, isAll, miles, percent, spell, tight, toYou } from "../format";
 import type { Mark } from "../three/map";
 import type { Stage } from "../three/stage";
 import { MADE, MAP, unsure } from "./building";
@@ -192,10 +192,10 @@ const FROM = {
   typed: "",
   share: "an even share",
   permit: "from a city permit",
-  part: "from a city permit, or more",
+  part: "or more, from a city permit",
   listing: "from its listing",
   contract: "from its power contract",
-  least: "from its power deal, or more",
+  least: "or more, from its power deal",
   meter: "from its meter",
   size: "a guess from its size",
 };
@@ -210,12 +210,12 @@ const WHOLE = {
   meter: " its meter points to",
 };
 const size = ({ building: b }: Leaf["row"]) => (b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft));
-const from = ({ service: { by, main }, share_of }: Leaf["row"]) =>
+const from = ({ service: { by, known, main, paper }, share_of }: Leaf["row"]) =>
   share_of
     ? `an even share of ${count(share_of)}`
     : main && by !== "size"
-      ? `an even share of the ${count(main.amps)}${WHOLE[by]}`
-      : FROM[by];
+      ? `an even share of the ${count(main.amps)}${WHOLE[by]}${paper}`
+      : `${FROM[by]}${known ? "" : paper}`;
 
 export function BookPages({ book, facts }: { book: Book; facts: Start }) {
   const { leaves, asked } = book,
@@ -373,7 +373,7 @@ function BuildingPage({ no, leaf: { name, row }, page: { site, picture } }: { no
           ) : (
             service.by !== "typed" && <p>{unsure(service)}</p>
           )}
-          <p>{tight(site.answer.why.replace("Your client asks", "You ask"))}</p>
+          <p>{tight(toYou(site.answer.why))}</p>
         </div>
         <dl>
           {facts.map(([what, value]) => (
@@ -392,7 +392,7 @@ function BuildingPage({ no, leaf: { name, row }, page: { site, picture } }: { no
               <strong>
                 {f.what}. Then {percent(f.share).toLowerCase()} of {it} runs.
               </strong>{" "}
-              {tight(f.text.replace("what they ask for", "what you ask for"))}
+              {tight(toYou(f.text))}
               {took(f)}
             </p>
           ))}

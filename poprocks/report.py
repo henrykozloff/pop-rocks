@@ -346,7 +346,7 @@ def call(facts: dict, supply: dict | None, plant: dict) -> dict:
         ask.append(CHOOSE[facts["state"]][1])
     desk = "economic development or large load desk"
     where = f"{facts['place']}, {facts['state']}" if not facts["place"].endswith(facts["state"]) else facts["place"]
-    letter = letters.to_utility(f"{where} ({spot(facts)})", plant, "", "", ask, None)
+    letter = letters.to_utility(f"{where} ({spot(facts)})", plant, power.fmt_mw(plant["mw"]), "", ask, None)
     return to_call(facts["utility"], facts["state"], desk, [{"who": "utility", "ask": ask}], {"utility": letter})
 
 
@@ -472,8 +472,9 @@ def powered(
             "main": has.get("main"),
             "need_amps": round(need) if plan["wants"] else about(need, has["amps"]),
             "amps": stated(has),
-            "usual": service.said(has["usual"], has["volts"]),
+            "usual": service.said(has["usual"], has["volts"]) if has.get("main") else round(has["usual"]),
             "usual_by": has["usual_by"],
+            "paper": paper(has["record"], has["volts"]),
             "short_amps": round(max(0.0, need - has["amps"])) if share < service.ALL else 0,
             "cap_mw": round(plan["cap_mw"], 3),
             "share": share,
@@ -523,7 +524,7 @@ def building(
     need = needs(plan, volts, has["amps"])
     answer = asks(facts, plan, has, mw)
     part = sqft < row["sqft"]
-    known, main = usually(has, row, volts), has.get("main")
+    known, main = usually(has, row, volts, mixed(plan, volts)), has.get("main")
     sure = firm(has)
     one, told_by = KINDS[kind]["one"], recorded(on_file, row, kind)
     floor = f"all {sqft:,} square feet" if part else "the whole floor"
@@ -581,7 +582,7 @@ def building(
             {"title": "The building", "rows": inside_rows(row, zoning, flood)},
             {"title": "People and freight", "rows": other_rows(facts)},
         ],
-        "why_mw": "The size comes from the amps your client asks for. The split between systems is still the estimate for this kind of plant."
+        "why_mw": "The size comes from the service your client asks for. The split between systems is still the estimate for this kind of plant."
         if plan["wants"]
         else why_mw(kind),
         "call": ring(facts, has, for_letter(row, facts, plant, has, plan, owner, suite), by),
@@ -650,17 +651,22 @@ def stands(row: dict, state: str) -> str:
 def its_power(has: dict) -> str:
     """What to tell the utility about the service. It feeds the whole building, whatever part of it a client takes."""
     main, by = has.get("main"), has["by"]
-    told = lambda amps: f"{count_amps(amps)} at {has['volts']:,.0f} volts"
+    told = lambda amps, volts=has["volts"]: f"{count_amps(amps)} at {volts:,.0f} volts"
     if has["known"]:
         return f"{'That space' if main else 'It'} has {told(has['amps'])}."
-    whole = told(main["amps"] if main else has["amps"])
-    papers = {"permit": " by its city permit", "listing": " by its listing", "contract": " by its power contract"}
-    if main and main["known"] or by in papers:
-        now = f"The building has {whole}{papers.get(by, '')}."
+    whole, record = told(main["amps"] if main else has["amps"]), has["record"]
+    # They can look these up, so each one stays in its own numbers
+    if main and main["known"]:
+        now = f"The building has {whole}."
+    elif by == "permit":
+        now = f"The building has {approved(record)} by its city permit{'' if record['volts'] else ', which gives no volts'}."
     elif by == "part":
-        now = f"A city permit names {whole}, which may be for only a part of the building."
-    elif by == "least":
-        now = f"Its power contract points to a service of at least {whole}."
+        now = f"A city permit names {approved(record)}{'' if record['volts'] else ' and no volts'}, and it may be for only a part of the building."
+    elif by == "listing":
+        silent = "volts not given" in record["words"]
+        now = f"The building has {count_amps(record['amps']) if silent else told(record['amps'], service.VOLTS)} by its listing{', which gives no volts' if silent else ''}."
+    elif by in ("contract", "least"):
+        now = f"{dealt(record)}."
     elif by == "meter":
         now = f"Its meter records point to a service of about {whole}."
     else:
@@ -706,14 +712,18 @@ def ring(facts: dict, has: dict, told: dict, by: tuple | None) -> dict:
     where, plant, day = letters.alone(told["place"]), told["plant"], by and by[0]
     if told["suite"]:
         where = f"{told['suite']}, {where}"
-    takes_ = f", which takes about {count_amps(told['amps'])} at {told['volts']:,.0f} volts"
-    if told["wants"]:
-        takes_ = f". They asked for a service of {told['wants']}"
+    draws, wants = power.fmt_mw(plant["mw"]), told["wants"]
+    if not wants:
+        draws += f", which takes about {count_amps(told['amps'])} at {told['volts']:,.0f} volts"
+    elif wants.endswith(("MW", "kW")):  # that is what it draws, and a service of so many amps or kVA carries it
+        draws = f"{wants}, which is what they asked for"
+    else:
+        draws += f". They asked for a service of {wants}"
     asks = next(a["ask"] for a in told["asks"] if a["who"] == "utility")
     sent = {
         "landlord": letters.to_owner(told, day),
         "utility": letters.to_utility(
-            where.replace("A building", "a building", 1), plant, takes_, its_power(has), asks, day
+            where.replace("A building", "a building", 1), plant, draws, its_power(has), asks, day
         ),
     }
     return to_call(facts["utility"], facts["state"], "new service or load desk", told["asks"], sent, told["owner"])
@@ -773,8 +783,36 @@ def to_type(has: dict, factory: bool, silent: str = "") -> str:
     return f"We found no public record of this one. The real number {nameplate}."
 
 
-def usually(has: dict, row: dict, volts: float) -> str:
-    """What is known, or guessed, about the service of a building and of the part someone would take."""
+def paper(record: dict | None, volts: float) -> str:
+    """What a record says in its own numbers when those aren't the amps on the page, to go right after its name: "for
+    4,000 amps at 208 volts". Anyone who looks it up finds that and not what it comes to at another voltage."""
+    if not record:
+        return ""
+    by, at_usual = record["by"], volts == service.VOLTS
+    if by in ("permit", "part"):
+        if not record["volts"]:
+            same = by == "permit" and record["count"] == 1 and at_usual
+            return " that gives no volts" if same else f" for {approved(record)}, with no volts given"
+        return "" if record["volts"] == volts and record["count"] == 1 else f" for {approved(record)}"
+    if by in ("contract", "least"):
+        return f" for {record['power']:,} {record['unit']}"
+    if by == "listing":
+        silent = "volts not given" in record["words"]
+        if at_usual:
+            return " that gives no volts" if silent else ""
+        return f" for {count_amps(record['amps'])}{', with no volts given' if silent else f' at {service.VOLTS} volts'}"
+    return ""
+
+
+def mixed(plan: dict, volts: float) -> bool:
+    """Whether two voltages are in play, so that every number of amps has to name its own."""
+    asked = plan.get("wants")
+    return volts != service.VOLTS or bool(asked) and (asked.unit != "amps" or asked.volts != volts)
+
+
+def usually(has: dict, row: dict, volts: float, named: bool = False) -> str:
+    """What is known, or guessed, about the service of a building and of the part someone would take. The volts are only
+    `named` when it takes them to tell these amps from others on the page."""
     main, plant = has.get("main"), buildings.is_factory(row)
     # Its own service is many times that, and nobody publishes it
     ordinary = ""
@@ -784,10 +822,10 @@ def usually(has: dict, row: dict, volts: float) -> str:
         )
     elif ROBOTS_IN.search(row["name"] or ""):
         ordinary = " That is for an ordinary building. If robots already run through this one, it has far more."
-    amps_ = count_amps
+    amps_ = (lambda a: f"{count_amps(a)} at {volts:,.0f} volts") if named else count_amps
     whole = main["amps"] if main else has["amps"]
     if has["known"]:
-        return f"{'Your space' if main else 'It'} has {amps_(has['amps'])} at {volts:,.0f} volts."
+        return f"{'Your space' if main else 'It'} has {count_amps(has['amps'])} at {volts:,.0f} volts."
     if main and main["known"]:
         told = f"The building has {amps_(whole)}"
     elif has["by"] == "permit":
@@ -795,14 +833,14 @@ def usually(has: dict, row: dict, volts: float) -> str:
     elif has["by"] == "part":
         told = on_part(has["record"], whole, volts)
     elif has["by"] in ("contract", "least"):
-        told = on_contract(has["record"], has["by"], whole)
+        told = on_contract(has["record"], has["by"], amps_(whole))
     elif has["by"] == "listing":
         told = on_listing(has["record"], whole, volts)
     elif has["by"] == "meter":
         m = has["record"]
         told = f"The {million(m['kwh'])} kWh on record for {m['year']} usually takes a service of about {amps_(whole)}"
     elif volts != service.VOLTS:
-        told = f"A building this size would need about {amps_(whole)} at {volts:,.0f} volts to match the power it usually has"
+        told = f"A building this size would need about {count_amps(whole)} at {volts:,.0f} volts to match the power it usually has"
     elif plant:
         told = f"Pop Rocks guesses a factory this size has about {amps_(whole)}, from 2.4 times the average use in EIA's survey"
         if whole > 3 * service.SIZES[-1]:
@@ -836,10 +874,15 @@ def promised(deal: dict) -> str:
     return f"its {deal['year']} contract with the utility"
 
 
-def on_contract(deal: dict, by: str, whole: float) -> str:
-    """What someone promised to bring here, and the service that takes."""
-    much, who = f"{deal['power']:,} {deal['unit']}", promised(deal)
-    told = f"{who[0].upper()}{who[1:]} {'comes to' if deal['is'] == 'share' else 'is for'} {much}. That takes about {count_amps(whole)}"
+def dealt(deal: dict) -> str:
+    """How much power it is for, in its own numbers."""
+    who = promised(deal)
+    return f"{who[0].upper()}{who[1:]} {'comes to' if deal['is'] == 'share' else 'is for'} {deal['power']:,} {deal['unit']}"
+
+
+def on_contract(deal: dict, by: str, whole: str) -> str:
+    """What someone promised to bring here, and the service that takes, which is the `whole` in words."""
+    told = f"{dealt(deal)}. That {'takes about' if records.rough(deal) else 'is'} {whole}"
     return told if by == "contract" else f"{told}, so it likely has that many or more"
 
 
@@ -1025,14 +1068,17 @@ def holds(has: dict) -> str:
 
 def stated(has: dict) -> float:
     """The amps to print: round for an even share of a building's, and as they are for anything else."""
-    return service.said(has["amps"], has["volts"]) if has.get("main") and not has["known"] else has["amps"]
+    if has["known"]:
+        return has["amps"]
+    return service.said(has["amps"], has["volts"]) if has.get("main") else round(has["amps"])
 
 
 def bigger(has: dict, plan: dict) -> str:
     """The service to ask for, in the sizes it is sold in. New ones this big come at 480 volts, or higher still."""
     mw, named = plan["need_mw"], plan.get("wants")
     n = service.order(service.amps_for(mw))[0]
-    now = f"{stated(has):,.0f} amps at {has['volts']:,.0f} volts it {holds(has)}"
+    quoted = paper(has["record"], has["volts"]) if firm(has) and not has["known"] and not has.get("main") else ""
+    now = f"{stated(has):,.0f} amps at {has['volts']:,.0f} volts it {holds(has)}{quoted}"
     if has["volts"] > 600:
         return f"Ask the utility to raise the {now} to about {service.raised(mw, has['volts']):,}. The transformers after it may need to grow too."
     if n > service.MANY:
@@ -1164,9 +1210,11 @@ def leased(plan: dict, has: dict, own: float) -> list[dict]:
         return []
     enough = main["share"] >= service.ALL
     ask = needs(plan, has["volts"]) if enough else f"about {amps(main['left'])}"
+    if not (enough and plan.get("wants")):  # what a client asked for has its volts already
+        ask += f" at {has['volts']:,.0f} volts"
     text = (
         f"The rest of the building likely leaves enough unused to run {of_it(main['share'])}. "
-        f"Ask the landlord to promise this space {ask} in the lease"
+        f"Ask the landlord for a lease that promises this space {ask}"
         f"{'' if enough else ', which is all there is to spare'}."
     )
     what = "Get more of the building's power in the lease"
@@ -1200,7 +1248,7 @@ def leaner(plan: dict, has: dict) -> str:
     n, size = service.order(service.amps_for(plan["need_mw"]))
     if not lean or lean >= n * size or has["volts"] > 600:  # a high voltage feed is built to fit, not picked from sizes
         return ""
-    return f" With the roof and battery, {lean:,} amps would do."
+    return f" With the roof and battery, {lean:,} amps{f' at {service.VOLTS} volts' if mixed(plan, has['volts']) else ''} would do."
 
 
 def outside_rows(facts: dict, mw: float, supply, way, answer) -> list[dict]:
@@ -1271,7 +1319,7 @@ def questions(has: dict, part: bool, more: bool, mw: float, need: str) -> list[d
             f"How many amps can the lease promise this space, after what the other tenants have? It needs {need}."
         )
     elif not has["known"]:
-        still = f" The city's permit says {count_amps(has['amps'])}." if has["by"] == "permit" else ""
+        still = f" The city's permit says {approved(has['record'])}." if has["by"] == "permit" else ""
         landlord.append(f"How many amps is the main switchgear rated for, and at what volts?{still}")
     if more:
         utility += [

@@ -585,7 +585,7 @@ def letters_for(web, **at):
         ({"lon": -117.28062, "lat": 33.90403, "space": 50_000, "amps": 400}, "That space has 400 amps at 480 volts."),
         ({"lon": -117.28062, "lat": 33.90403, "amps": 400}, "It has 400 amps at 480 volts."),
         ({"lon": -121.19078, "lat": 37.91416}, "Its meter records point to a service of about 10,500 amps"),
-        ({"lon": -73.59276, "lat": 43.26944}, "Its power contract points to a service of at least 13,400 amps"),
+        ({"lon": -73.59276, "lat": 43.26944}, "The power New York State set aside for it comes to 8,000 kW."),
         ({"lon": -84.61346, "lat": 33.59964}, "Buildings like it usually have about 5,300 amps"),
     ],
 )

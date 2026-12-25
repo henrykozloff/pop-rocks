@@ -151,7 +151,7 @@ SIZED = re.compile(
     rf"|(?<![\d.,$/-])(?P<low3>\d{{2,3}})(?P<lk3>k)\b(?!\s*(?:amps?|a\b|k?w\b|k?va?\b|lbs?|pallets?|units?|people|employees))",
     re.I,
 )
-COUNT = r"(?:\(?(?P<times>\d|one|two|three|four|dual|twin)\)?\s*(?:x|×|@|at|of|services? of)?\s*)?"
+COUNT = r"(?:\(?(?P<times>\d|one|two|three|four|dual|twin)\)?\s*(?:x|×|@|at|of|services?(?: of)?)?\s*)?"
 POWER = re.compile(
     rf"(?:(?<![\w.$/-])(?<!\d,)|(?<=v/)|(?<=volts/)){COUNT}(?<![\d.])(?<!\d,)(?P<low>{N})\s*(?P<lk>k|thousand)?(?:{TO}(?P<high>{N})\s*(?P<hk>k|thousand)?)?\s*(?:\+/-|±|\+)?\s*-?\s*"
     r"(?P<unit>amperes?|amps?|amsp|ampss|a|mw|mega\s?watts?|kw|kilo\s?watts?|kva|mva)\b(?!\s*-?h\b|\s*(?:needed|required|min\w*)?\s*[:=])"
@@ -175,9 +175,11 @@ VOLTS = re.compile(
     r"(?<![\d.,])(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600|4[,.]?160|12[,.]?470|13[,.]?[28]00)(?:\s*y?\s*[/-]\s*(?:120|277))?\s*-?\s*v(?:olts?|ac)?\b",
     re.I,
 )
-# Right beside the amps it needs no V: "2000A/208/3ph", "4,000 amps @ 120/208"
+# Right beside the amps it needs no V: "2000A/208/3ph", "4,000 amps @ 120/208", "two 2000A services at 208 for a line"
 BARE = re.compile(
-    r"\s*(?:,|at|@|/|-|\()?\s*(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600)(?:\s*y?\s*[/-]\s*(?:120|277))?(?=\s*(?:v|y|[/;)]|,(?!\d)|\.(?!\d)|3|ph|and\b|\n|\Z))",
+    r"\s*(?:(?:services?|feeds?|panels?|each|total)\s*)?(?:,|at|on|of|@|/|-|\()?\s*(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600|4,?160|12,?470|13,?[28]00)"
+    r"(?:\s*y?\s*[/-]\s*(?:120|277))?"
+    r"(?=\s*(?:v|y|[/;)]|,(?!\d)|\.(?!\d)|3|ph|(?:and|or|for|in|with|by|service)\b|\n|\Z))",
     re.I,
 )
 VOLTAGE = re.compile(
@@ -280,7 +282,7 @@ def amps_in(text: str) -> int | None:
 def volts_near(text: str, m: re.Match) -> float:
     """The volts told right behind the amps, or in front of them. A bare "4,000 amps" is at 480."""
     if v := BARE.match(text, m.end()):
-        return float(v[1])
+        return float(v[1].replace(",", ""))
     near = lambda pattern: (
         pattern.search(text, m.end(), m.end() + 40) or pattern.search(text, max(0, m.start() - 30), m.start())
     )

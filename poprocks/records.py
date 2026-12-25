@@ -17,6 +17,7 @@ from poprocks.plants import SWING
 FILE = APP_DATA / "records.json"
 HOURS = 8760
 ROUGH = ("contract", "least", "meter")  # these name power and not amps, so the amps are rounded up to the next hundred
+SIZED = "kVA"  # but not when the power is the size of a service, which is so many amps
 # Watts for each square foot of roof. Only 1 in 100 plants the Department of Energy visited draws more, so a contract for
 # more than this is for a site with other buildings on it too
 DENSE = 50
@@ -44,7 +45,12 @@ def average_mw(meter: dict, row: dict) -> float:
 
 def deal_mw(deal: dict) -> float:
     """What a power contract is for, in MW. Some count in kVA, which is a little more than the work it does."""
-    return deal["power"] / 1000 * (service.FACTOR if deal["unit"] == "kVA" else 1)
+    return deal["power"] / 1000 * (service.FACTOR if deal["unit"] == SIZED else 1)
+
+
+def rough(record: dict | None) -> bool:
+    """Whether the amps are only about right, because nobody named them."""
+    return not record or record["by"] in ROUGH and record.get("unit") != SIZED
 
 
 class Records:
@@ -90,7 +96,7 @@ class Records:
         permits, deal, meter = self.permits(row), self.contract(row), self.meter(row)
         whole = next((p for p in permits if p["covers"] == "building"), None)
         said = self.listing(row)
-        promised = service.amps_for(deal_mw(deal)) if deal and deal["here"] else 0
+        promised = service.Asked(deal["power"], deal["unit"]).amps if deal and deal["here"] else 0
         if whole:
             amps, record = at_480(whole), {"by": "permit", **whole}
         elif said:
@@ -109,7 +115,7 @@ class Records:
                 amps, record = promised, {"by": "least", **deal}
         if meter and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:
             amps, record = least, {"by": "meter", **meter}
-        return (math.ceil(amps / 100) * 100.0 if record and record["by"] in ROUGH else amps), record
+        return (math.ceil(amps / 100) * 100.0 if record and rough(record) else amps), record
 
     def spots(self) -> set[tuple[float, float]]:
         """The buildings whose records can say something about their amps."""

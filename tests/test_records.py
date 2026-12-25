@@ -118,11 +118,11 @@ def test_a_contract_is_the_number_or_the_least_there_is(tmp_path):
     (tmp_path / "records.json").write_text(json.dumps(told))
     r = records.Records(tmp_path / "records.json")
     here = lambda i, sqft=100_000: {"lon": -80 - i, "lat": 38, "sqft": sqft}
-    takes = 1e6 * 3 * 0.9 / (480 * 3**0.5 * 0.8 * 0.9)  # 3,000 kVA at 80% of a service of 480 volts
+    takes = 1e6 * 3 / (480 * 3**0.5)  # a service of 480 volts is sold as so many kVA
     # All the utility keeps ready is the number, also when the guess is higher
     for guess in (1000.0, 9000.0):
         amps, record = r.service(here(0), guess)
-        assert takes <= amps < takes + 100 and record["by"] == "contract"
+        assert amps == pytest.approx(takes) and record["by"] == "contract"
     # A part of what it draws only helps when the guess is lower
     for i in (1, 2):
         assert r.service(here(i), 1000.0)[1]["by"] == "least"

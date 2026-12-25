@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from poprocks.api import create
 from poprocks.engine import Engine
+from poprocks.power import fmt_mw
 
 
 @pytest.fixture(scope="module")
@@ -41,7 +42,9 @@ def test_a_listed_site_reports_in_full(web):
 
 
 def test_any_spot_in_the_country_can_be_checked(web):
-    assert web.get("/api/site", params={"lon": -81.69, "lat": 41.3}).json()["name"].endswith("OH")
+    land = web.get("/api/site", params={"lon": -81.69, "lat": 41.3, "kind": "robotics"}).json()
+    assert land["name"].endswith("OH")
+    assert f"We expect it to draw up to {fmt_mw(land['mw'])}." in land["call"]["ask"][0]["letter"]
 
 
 @pytest.mark.parametrize("spot", [(-150.0, 61.2), (-60.0, 35.0), (2.3, 48.8)])

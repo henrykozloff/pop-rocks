@@ -103,7 +103,7 @@ export function Finder(p: Props) {
                 <span className={`level ${LEVEL[b.says]}`}>
                   {need.wants ? tight(HAS[b.says](b, need.wants)) : SAYS[b.says](b)}
                 </span>
-                {GOING[b.by] && `, going by its ${GOING[b.by]}`}. {then(b)}
+                {GOING[b.by] && `, going by its ${GOING[b.by]}${b.paper}`}. {then(b)}
                 {stands(b)} {more(b)}
                 {b.owner && ` Owned by ${landlord(b.owner)}.`}
               </span>
@@ -194,8 +194,8 @@ const SAYS: Record<Match["says"], (b: Match) => string> = {
 // that is an even share of its amps
 const own = (b: Match, wants: string) =>
   b.main > b.amps
-    ? `${ampsAt(b.main, 480, wants)}, ${count(b.amps)} of them as an even share`
-    : ampsAt(b.amps, 480, wants);
+    ? `${ampsAt(b.main, 480, wants, b.paper)}, ${count(b.amps)} of them as an even share`
+    : ampsAt(b.amps, 480, wants, b.paper);
 const HAS: Record<Match["says"], (b: Match, wants: string) => string> = {
   runs: (b, wants) => `Likely has ${own(b, wants)}`,
   just: (b, wants) => `Likely has about ${own(b, wants)}, just what they ask for`,
@@ -241,7 +241,7 @@ function told(f: Matches, need: Need) {
   const runs = !f.does
     ? f.poor
       ? `On ${usual}, ${count(f.poor)} ${likely(f.poor)}, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}${last}.`
-      : `None likely has ${them || `the ${mw(f.mw)} it takes`} on ${usual}.`
+      : `On ${usual}, none is likely to have ${them || `the ${mw(f.mw)} it takes`}.`
     : need.wants
       ? `On ${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : `none likely has more than ${them}`}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}${f.just === 1 ? "has" : "have"} just about that` : ""}.`
       : `On ${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;

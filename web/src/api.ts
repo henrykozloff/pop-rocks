@@ -282,6 +282,7 @@ export type Service = {
   note: string; // what to do about them, under the box
   usual: number; // and what it goes back to when someone clears the number they typed
   usual_by: Exclude<Service["by"], "typed">;
+  paper: string; // what the record behind those says in its own numbers, like " for 4,000 amps at 208 volts", or nothing
   main: { amps: number; known: boolean; share: number } | null; // the whole building's, when someone takes part of it
   ifs: { amps: number; share: number; says: string }[]; // the answer at half the guess, and at twice it
   need_amps: number;
@@ -468,6 +469,7 @@ export type Match = {
   amps: number; // what the client likely gets of its service, and `main` is all of it
   main: number;
   by: Service["by"];
+  paper: string;
   day: Day | null;
   level: Level;
   label: string;

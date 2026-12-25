@@ -72,12 +72,16 @@ def test_other_kinds_keep_their_own_estimate(web):
 
 def test_the_spreadsheets_say_what_was_asked(web):
     where = {"lon": NEAR[0], "lat": NEAR[1], "kind": KIND, "need": NEED}
-    asks = "Amps your client asks for, at 480 volts"
-    row = next(csv.DictReader(io.StringIO(web.get("/api/find.csv", params={**where, "wants": 4000}).text)))
-    assert float(row[asks]) == 4000 and int(row["Amps they'd likely get, at 480 volts"]) >= 3900
+    asks, rows = "Your client asks for", lambda got: list(csv.DictReader(io.StringIO(got.text)))
+    row = rows(web.get("/api/find.csv", params={**where, "wants": 4000}))[0]
+    assert row[asks] == "4,000 amps at 480 volts" and row["In amps at 480 volts"] == "4000"
+    assert int(row["Amps they'd likely get, at 480 volts"]) >= 3900
     assert asks not in web.get("/api/find.csv", params=where).text
-    pasted = {"text": "3800 E Philadelphia St, Ontario, CA, 248,738 SF, 2000 amps", "kind": KIND}
-    assert asks in web.post("/api/list.csv", json={**pasted, "wants": 4000}).text
+    # In a list each building has its own volts, so what they ask for is in amps at those
+    pasted = {"text": "3800 E Philadelphia St, Ontario, CA, 248,738 SF, 2000 amps at 208 volts", "kind": KIND}
+    row = rows(web.post("/api/list.csv", json={**pasted, "wants": "1,200 amps at 208 volts"}))[0]
+    assert (row["Amps it has"], row["Volts"]) == ("2000", "208")
+    assert (row[asks], row["In amps at the volts it has"]) == ("1,200 amps at 208 volts", "1200")
     assert asks not in web.post("/api/list.csv", json=pasted).text
 
 
@@ -129,7 +133,9 @@ def test_a_service_stays_in_the_clients_own_words(web, said, amps):
     full = said if "volts" in said or "amps" not in said else f"{said} at 480 volts"
     assert page["wants"] == said and f"Your client asks for {full}" in page["answer"]["why"]
     letters = {a["who"]: a["letter"] for a in page["call"]["ask"]}
-    assert f"They asked for a service of {full}." in letters["utility"]
+    drawn = said.endswith("W")
+    says = f"draw up to {said}, which is what they asked for." if drawn else f"They asked for a service of {full}."
+    assert says in letters["utility"]
     assert page["service"]["need_amps"] == amps
 
 

@@ -15,6 +15,8 @@ def test_it_reads_what_real_listings_say(row):
     got = listing.read(f"{row['address']}, {row['city']}, {row['state']}\n{int(row['sqft']):,} SF\n{row['quote']}")
     want = float(row["mw"] or 0) or service.mw_of(float(row["amps"]), float(row["volts"]))
     read = service.mw_of(got["amps"], got["volts"])
+    if row["mw"] and "kva" in row["quote"].lower():  # the size of the transformers, and not what they carry all day
+        want *= service.mw_of(service.amps_of(1))
     if row["quote"].startswith("Building 1"):  # two buildings with a service each, and the reader takes the bigger one
         assert want / 2 < read < want
     else:

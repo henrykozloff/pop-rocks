@@ -230,7 +230,9 @@ const pairs = ({ service: s, building: b, outside, supply, owner, day, wants }: 
         `By ${spell(day.by)}`,
         `${percent(day.share)}${day.maybe > day.share + 0.005 ? `, or ${percent(day.maybe).toLowerCase()} at best` : ""}`,
       ],
-    [s.main && !s.known ? IT.share : IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
+    s.paper && !s.known && !s.main
+      ? ["Electrical service", holds(s, wants)]
+      : [s.main && !s.known ? IT.share : IT[s.by], `${count(s.amps)} amps at ${count(s.volts)} volts`],
     wants
       ? ["They ask for", askedOf(wants, s.need_amps, s.volts)]
       : [b.space ? "That space takes" : "The whole floor takes", `${count(s.need_amps)} amps`],
@@ -253,7 +255,10 @@ const rest = ({ service: s, outside, mw: need, wants }: Compared) => {
       `${wants ? `They ask for ${wants}, so` : "For the whole floor,"} ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
   const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
-  return tight(`${wants ? "They ask for" : "The whole floor takes about"} ${count(s.need_amps)} of them.${half}`);
+  const asked = wants && askedOf(wants, s.need_amps, s.volts);
+  return tight(
+    `${asked ? `They ask for ${asked}` : `The whole floor takes about ${count(s.need_amps)} of them`}.${half}`,
+  );
 };
 
 // Many have no name on the map: "The substation is 1.3 miles southwest, 138 kV."

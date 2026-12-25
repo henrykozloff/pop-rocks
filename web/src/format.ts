@@ -68,19 +68,35 @@ export const carries = (amps: number) => (amps * 480 * Math.sqrt(3) * 0.8 * 0.9)
 // A client says it in their own way: "4,000 amps", "two 2000A services at 208", "3 MW" or "2,500 kVA". Of a range this
 // takes the first number. poprocks/needs.py reads an email the same way, and poprocks/service.py has the same words
 const TIMES: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, dual: 2, twin: 2 };
-const MEGA = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?[\s-]*(mw|megawatts?|kw|kilowatts?|mva|kva)\b/;
-const AMPS =
-  /(?:\(?(\d|one|two|three|four|dual|twin)\)?\s*(?:x|×|@|services? of)?\s*)?(?<![\d.])(\d+(?:\.\d+)?)\s*(k?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*(k?))?[\s-]*a(?:mps?|mperes?)?\b/;
-// Right behind the amps a voltage needs no V
-const BARE = /^\s*(?:at|@|\/|-|\()?\s*(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600)(?![\d.])/;
+const EACH = "(?:services?|feeds?|transformers?|panels?)";
+const MANY = `(?:(?<![\\d.])\\(?(\\d{1,2}|one|two|three|four|dual|twin)\\)?\\s*(?:x|×|@|${EACH}(?: (?:of|at))?)?\\s*)?`;
+const RANGE = (more = "") => `(?:\\s*(?:-|–|to)\\s*\\d+(?:\\.\\d+)?${more})?`;
+const NUMBER = "(?<![\\d.])(\\d+(?:\\.\\d+)?)";
+const MEGA = new RegExp(`${MANY}${NUMBER}${RANGE()}[\\s-]*(mw|megawatts?|kw|kilowatts?|mva|kva)\\b`);
+const AMPS = new RegExp(`${MANY}${NUMBER}\\s*(k?)${RANGE("\\s*(k?)")}[\\s-]*a(?:mps?|mperes?)?\\b`);
+// Right behind the amps a voltage needs no V, and after "at" it can be any
+const BARE = new RegExp(
+  `^(?:\\s*(?:${EACH}|each|total))*\\s*(?:(?:at|@|on|of)\\s*(?:(?:120|277)\\s*[/-]\\s*)?(\\d{3,5})|(?:[/(,-])?\\s*(?:(?:120|277)\\s*[/-]\\s*)?(208|240|480|600))(?![\\d.]|\\s*(?:sf|sq|feet|ft))`,
+);
 const UNITS: Record<string, string> = { mva: "MVA", kva: "kVA", m: "MW", k: "kW" };
+// "4,000" and "4 000" are thousands and "2,5" is two and a half. "Between 2,000 and 3,000" is a range like any other
+const plainly = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\b0,(?=\d)/g, "0.")
+    .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+    .replace(/(\d),(?=\d{1,2}(?!\d))/g, "$1.")
+    .replace(/(?<![\d.])(\d{1,3}) (?=\d{3}(?!\d))(?!.*(?:services|feeds|transformers|panels))/g, "$1")
+    .replace(/between (\S+) and (?=\d)/, "$1 to ");
 function serviceIn(text: string): { n: number; unit: string; volts: number } {
-  const said = text.toLowerCase().replaceAll(",", ""),
-    power = said.match(MEGA);
-  if (power) return { n: Number(power[1]), unit: UNITS[power[2]] ?? UNITS[power[2][0]], volts: 480 };
+  const said = plainly(text),
+    power = said.match(MEGA),
+    times = (n = "1") => TIMES[n] ?? Number(n);
+  if (/^\s*[-–−]/.test(said)) return { n: NaN, unit: "amps", volts: 480 };
+  if (power) return { n: times(power[1]) * Number(power[2]), unit: UNITS[power[3]] ?? UNITS[power[3][0]], volts: 480 };
   const amps = said.match(AMPS);
-  if (!amps) return { n: typed(text), unit: "amps", volts: 480 };
-  const [all, times = "1", n, k, later] = amps;
+  if (!amps) return { n: typed(said), unit: "amps", volts: 480 };
+  const [all, many, n, k, later] = amps;
   const kv = said.match(/(\d+(?:\.\d+)?)\s*kv\b/),
     v = said.match(/(\d{3,5})y?(?:\s*\/\s*(\d{3,5}))?\s*v/),
     bare = said.slice(amps.index! + all.length).match(BARE);
@@ -89,9 +105,9 @@ function serviceIn(text: string): { n: number; unit: string; volts: number } {
     : v
       ? Math.max(Number(v[1]), Number(v[2] ?? 0))
       : bare
-        ? Number(bare[1])
+        ? Number(bare[1] ?? bare[2])
         : 480;
-  return { n: (TIMES[times] ?? Number(times)) * Number(n) * (k || later ? 1000 : 1), unit: "amps", volts };
+  return { n: times(many) * Number(n) * (k || later ? 1000 : 1), unit: "amps", volts };
 }
 
 // The amps at 480 volts that bring the same power. A service is sold in kVA, and 2,500 of them is one of 3,000 amps. MW is
@@ -114,15 +130,24 @@ export function asService(text: string) {
 const PLAIN = /^[\d,]+ amps$/;
 export const inFull = (wants: string) => (PLAIN.test(wants) ? `${wants} at 480 volts` : wants);
 
-// What a building has. The volts only go without saying when both that and what the client asks for are at 480
-export const ampsAt = (amps: number, volts: number, wants?: string | null) =>
-  `${count(amps)} amps${volts === 480 && (!wants || PLAIN.test(wants)) ? "" : ` at ${count(volts)} volts`}`;
+// What a building has. The volts only go without saying when that, what the client asks for and the `paper` it comes
+// from are all at 480
+export const ampsAt = (amps: number, volts: number, wants?: string | null, paper = "") =>
+  `${count(amps)} amps${volts === 480 && (!wants || PLAIN.test(wants)) && !/ at [\d,]+ volts$/.test(paper) ? "" : ` at ${count(volts)} volts`}`;
+
+// The engine writes about a client. In that client's own book it is about them
+export const toYou = (text: string) =>
+  text
+    .replaceAll("Your client asks", "You ask")
+    .replaceAll("your client asks", "you ask")
+    .replaceAll("they ask for", "you ask for")
+    .replaceAll("volts they use", "volts you use");
 
 // What the client asks for, and the amps that takes at the volts this building has
 export const askedOf = (wants: string, amps: number, volts: number) =>
   asService(`${amps} amps at ${volts} volts`) === wants
     ? inFull(wants)
-    : `${inFull(wants)}, which is ${count(amps)} amps at ${count(volts)}`;
+    : `${inFull(wants)}, which is ${count(amps)} amps at ${count(volts)} volts`;
 
 export const miles = (mi: number) =>
   mi < 0.1 ? "under 0.1\u00a0miles" : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)}\u00a0miles`;

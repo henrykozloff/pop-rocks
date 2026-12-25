@@ -732,9 +732,8 @@ def power(text: str) -> dict:
 
     def transformers() -> list:
         mva = lambda m: (times(m) or 1) * number(m[2]) / (1 if m[3].lower() == "mva" else 1000)
-        # A transformer carries its rating all day
         return [
-            (service.amps_for(0.9 * mva(m), v), v, m)
+            (service.amps_of(mva(m), v), v, m)
             for m in filter(real, KVA.finditer(text))
             if not STEP_DOWN.match(text, m.end())
         ]

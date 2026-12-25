@@ -556,15 +556,15 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
 }
 
 // What it has, and how sure that is
-export function holds({ amps, volts, known, main, by }: Service, wants: string | null = null) {
-  const all = ampsAt(amps, volts, wants);
+export function holds({ amps, volts, known, main, by, paper }: Service, wants: string | null = null) {
+  const all = ampsAt(amps, volts, wants, known || main ? "" : paper);
   if (known) return `Has ${all}`;
   if (main) return `Gets ${all} as an even share`;
-  if (by === "permit") return `Has ${all} on a city permit`;
-  if (by === "part") return `Likely has ${all} or more, going by a city permit`;
-  if (by === "listing") return `Has ${all}, going by its listing`;
-  if (by === "contract") return `Has ${all}, going by its power contract`;
-  if (by === "least") return `Likely has ${all} or more, going by its power deal`;
+  if (by === "permit") return `Has ${all}, going by a city permit${paper}`;
+  if (by === "part") return `Likely has ${all} or more, going by a city permit${paper}`;
+  if (by === "listing") return `Has ${all}, going by its listing${paper}`;
+  if (by === "contract") return `Has ${all}, going by its power contract${paper}`;
+  if (by === "least") return `Likely has ${all} or more, going by its power deal${paper}`;
   return by === "meter" ? `Likely has ${all}, going by its meter` : `Likely has ${all}`;
 }
 
@@ -702,7 +702,7 @@ function Box<T>({ label, value, says, read, needs, more, long, onSet, onClear }:
       <input
         id={id}
         type="text"
-        inputMode="numeric"
+        inputMode={long ? "text" : "numeric"}
         value={text}
         placeholder={onClear && "Not said"}
         onChange={(e) => setText(e.target.value)}
