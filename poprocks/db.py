@@ -102,11 +102,16 @@ def own_folder() -> Path:
 LOG = own_folder() / "poprocks.log"
 
 
-def open_db(path: Path, tables: MetaData):
+def connect(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(URL.create("sqlite", database=str(path)), connect_args={"check_same_thread": False})
     # Big pages pack the ground pictures much tighter. It only takes hold on a new file.
     event.listen(engine, "connect", lambda conn, _: conn.execute("PRAGMA page_size = 32768"))
+    return engine
+
+
+def open_db(path: Path, tables: MetaData):
+    engine = connect(path)
     tables.create_all(engine)
     return engine
 
@@ -156,15 +161,18 @@ class Saved:
     def _start(self, path: Path) -> None:
         """Opens the file, or puts it aside for a new one when what is in it is no list."""
         try:
-            self._open(path)
+            return self._open(path)
         except (OSError, OperationalError):
             raise  # nothing says the file itself is bad: it can be busy, or out of reach
         except Exception:
-            path.rename(path.with_name(f"saved-unreadable-{datetime.now():%Y-%m-%d-%H%M%S}.db"))
-            self._open(path)
+            pass
+        self.engine.dispose()  # Windows won't rename a file that is still open
+        path.rename(path.with_name(f"saved-unreadable-{datetime.now():%Y-%m-%d-%H%M%S}.db"))
+        self._open(path)
 
     def _open(self, path: Path) -> None:
-        self.engine = open_db(path, personal)
+        self.engine = connect(path)
+        personal.create_all(self.engine)
         # A list from before a column was added gets it now
         have = {c["name"] for c in inspect(self.engine).get_columns("saved")}
         with self.engine.begin() as conn:

@@ -18,7 +18,7 @@ from poprocks.buildings import Buildings  # noqa: E402
 from poprocks.records import Records, at_480, average_mw  # noqa: E402
 from poprocks.service import VOLTS, mw_of, usual_amps  # noqa: E402
 
-rows = list(csv.DictReader((ROOT / "data" / "truth" / "services.csv").open()))
+rows = list(csv.DictReader((ROOT / "data" / "truth" / "services.csv").open(encoding="utf-8")))
 print(f"{'Building':<34}{'Square feet':>12}{'Has, amps':>11}{'Guess':>8}{'Guess / has':>13}")
 off: dict[str, list[float]] = {}
 for r in rows:

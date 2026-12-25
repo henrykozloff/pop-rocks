@@ -46,7 +46,7 @@ NAICS = {
 
 
 def load(name: str, folder: str = "clean") -> list[dict]:
-    rows = list(csv.DictReader((ROOT / "data" / folder / f"{name}.csv").open()))
+    rows = list(csv.DictReader((ROOT / "data" / folder / f"{name}.csv").open(encoding="utf-8")))
     for r in rows:
         for k in ("sqft", "floors_sqft", "kwh", "peak_kw"):
             r[k] = float(r[k]) if r.get(k) else np.nan

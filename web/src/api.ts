@@ -487,11 +487,20 @@ export const rankCsv = async (text: string, kind: string, by: string | null) => 
   return r.blob();
 };
 export const exampleList = () => get<{ text: string }>("api/list/example");
+// What a file says. Most are UTF-8, but Excel on Windows still saves a CSV the old way, and its text files as UTF-16
+const wordsOf = (bytes: Uint8Array<ArrayBuffer>) => {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+};
 // Rows out of a file. Only Excel's own format needs the engine to open it, and that says which sheet it read
 export const rowsOf = async (file: File) => {
   if (/\.xls[xm]$/i.test(file.name))
     return get<{ text: string; sheet: string }>("api/sheet", { method: "POST", body: file });
-  const text = await file.text();
+  const text = wordsOf(new Uint8Array(await file.arrayBuffer()));
   // An old workbook or a picture has empty bytes in it, which no typed list has
   if (text.includes("\0") || text.startsWith("%PDF"))
     throw new Error("Pop Rocks can't read that kind of file. Save it as .xlsx or .csv, or paste the rows.");
