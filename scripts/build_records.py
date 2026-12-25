@@ -139,7 +139,7 @@ def main():
                 if r["source"] in OTHERS:
                     reports[r["source"]] = {"name": r["source"], "url": r["meter_url"], "said": OTHERS[r["source"]]}
     listings = {
-        r["building"]: {"amps": round(r["amps"]), "words": r["quote"], "url": r["url"]}
+        r["building"]: {"amps": round(r["amps"]), "words": r["quote"], "url": r["url"], "list": r["list"]}
         for r in comps.listings()
         if r["building"] and here(r)
     }

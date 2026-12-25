@@ -43,8 +43,9 @@ What each part of the engine decides:
   The rest of the floor counts as a plain warehouse. The guess is in amps at 480 volts, and another voltage keeps the power
   and changes the amps. `scripts/benchmark.py` checks the guess against real listings.
 - `records.py`: what is on file about one building's own power, by its spot on the map: city permits that name the service,
-  the amps on its own listing and a year on its meter. A permit for the whole building beats a listing, either beats the
-  guess, a permit for some of it or a meter only raises it, and typed amps beat them all.
+  the amps on its own listing, the power in its contract, the solar on its roof and a year on its meter. A permit for the
+  whole building beats a listing, a listing beats a contract for all of its power, and each of them beats the guess. A permit
+  or contract for some of it or a meter only raises the guess, and typed amps beat them all.
   `has["by"]` says which one an answer rests on. `scripts/build_records.py` makes the file.
 - `plants.py`: MW for each kind of plant. Five kinds of factory use the middle peak of real plants that never stop (Department of
   Energy visits), at 200,000 square feet, less for each one in a bigger plant. Robot warehouses use the meters of nine real ones,

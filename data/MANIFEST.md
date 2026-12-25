@@ -197,7 +197,7 @@ All of these can be reached from the cloud without an account.
 | Overture Maps street addresses beside those buildings | `s3://overturemaps-us-west-2/release/2026-12-16.0/theme=addresses/` (from the National Address Database and OpenAddresses) | GeoParquet | December 16, 2026 release | Mostly public domain, each source listed by Overture |
 | EIA Commercial Buildings Energy Consumption Survey: electricity a square foot in warehouses, distribution centers and cold storage (table C22) and by end use (table E6) | https://www.eia.gov/consumption/commercial/data/2018/ce/pdf/c22.pdf and https://www.eia.gov/consumption/commercial/data/2018/ce/pdf/e6.pdf | Tables, typed into `poprocks/plants.py` | 2018 | Public domain |
 | Hines on the electrical service warehouses were built with, by size | https://www.hines.com/the-point/product-types/do-industrial-tenants-need-more-power | Web page, typed into `poprocks/service.py` | 2026 | Quoted |
-| 51 real buildings and the service their listings say they have, to test the guess and to show beside it | Each row of `data/truth/services.csv` names its own listing | Listing pages and PDFs, typed by hand, with the exact words kept and anything added up said in `note`. `building` is the spot of the 20 that are surely on the map | 2025 and 2026 | Quoted |
+| 70 real buildings and the service their listings say they have, to test the guess and to show beside it | Each row of `data/truth/services.csv` names its own listing | 51 listing pages and PDFs, typed by hand, and 19 buildings from lists that a state or a town publishes (`list` says whose), with the exact words kept and anything added up said in `note`. `building` is the spot of the 39 that are surely on the map | 2019 to 2026 | Quoted |
 | National Grid's average time to connect a customer in Massachusetts, by size | https://www.nationalgridus.com/media/pdfs/your-account/cm10810-ma-electric-connections-project-durations-chart.pdf | PDF, typed into `poprocks/waits.py` | September 2025 | Quoted |
 | EPRI on how long utilities quote for a megawatt or more, and for lines and substations | https://restservice.epri.com/publicdownload/000000003002030647/0/Product | PDF, typed into `poprocks/waits.py` | July 2024 | Quoted |
 | PG&E's average days from application to power on, by kind of job, and to finish a new or upgraded circuit or a substation upgrade (433 days when the grid behind a customer had to grow), as filed with California's utility commission (pages 5 to 7) | https://docs.cpuc.ca.gov/PublishedDocs/Efile/G000/M621/K646/621646142.PDF | PDF, typed into `poprocks/waits.py` | September 30, 2026, for January 2023 to June 2026 | Quoted |
@@ -371,6 +371,39 @@ Read them with these in mind:
   the guess at its amps stays as it is.
 - Left out: the lists of Illinois, Connecticut and Pennsylvania, whose pages say nothing about reuse, and New York's, which
   doesn't say what is on a roof and what is in a field.
+
+## Power contracts (added December 25, 2026)
+
+`data/truth/contracts.csv`: 184 buildings and the power that a utility or New York State promised someone there, each with
+the exact words, the year and a link. Typed and matched by hand from public papers. `is` says what the number covers.
+
+| Source | URL | Coverage | Date | Terms |
+| --- | --- | --- | --- | --- |
+| Kentucky Public Service Commission, special contracts filed by the utilities | https://psc.ky.gov/tariffs/Electric/ | 19 plants. For 10 the contract covers all of the plant's power (`all`), for 9 a part of it or a lowest amount (`least`) | 2003 to 2025 | None stated. Public filings, quoted in a few words with a link to each |
+| New York Power Authority, ReCharge NY and the other programs that sell state power to businesses | https://data.ny.gov/d/mkqe-r4dx and https://data.ny.gov/d/fu56-qujc | 165 buildings (`share`) | 2026 | OPEN-NY Terms of Use, may be reused |
+
+Read them with these in mind:
+
+- A contract is about power, not about amps. The app turns it into amps at 480 volts, leaving the same room a service needs.
+- A contract for all of a plant's power sets the amps. The ones for a part only raise the guess.
+- New York's share is a piece of what a business draws, and the state notes that power set aside is not always under contract or
+  used. It is a fact on the page and changes nothing else.
+- New York's files name a business and a town, not a building. The street comes from the EPA's Facility Registry or from the
+  Power Authority's own papers. A business with several buildings in reach was left out, and so were requests still pending.
+- Left out in Kentucky: contracts from before 2003, ones for backup power or an expansion, and ones whose numbers are blacked out.
+
+## Official lists of available buildings (added December 25, 2026)
+
+These name the amps of whole buildings and are quoted in `data/truth/services.csv` like any listing.
+
+| Source | URL | Buildings used | Terms |
+| --- | --- | --- | --- |
+| Kentucky Cabinet for Economic Development | https://services9.arcgis.com/r4aajfZmrISDq9aM/arcgis/rest/services/EconDev_SitesBuildings/FeatureServer/0 | 12 | None stated. The state publishes the same list without the amps as public domain |
+| City of Denton, Texas | https://services.arcgis.com/9dTWrhPzuDPnUVXr/arcgis/rest/services/survey123_304f0144f09649a4999d823990b304b3/FeatureServer/0 | 5 | None stated |
+| South Suburban Mayors and Managers Association, Illinois | https://services1.arcgis.com/kZsOWCED80XbRyJ0/arcgis/rest/services/SSMMA_Property_Lister_Master/FeatureServer/0 | 2 | None stated |
+
+Left out: spaces that are only a part of a building, buildings whose size doesn't match the map, West Virginia's list from 2008,
+and every list that runs on ZoomProspector, LocationOne or AIR CRE, whose terms forbid copying.
 
 ## Utility load capacity (the part that matters most)
 

@@ -34,6 +34,7 @@ def listings(path: Path = LISTINGS) -> list[dict]:
             "url": r["url"],
             "quote": r["quote"],
             "building": r["building"],  # the one on the map it is, where that is sure
+            "list": r["list"],  # the official list it is on, when that isn't a broker's page
         }
         for r in rows
     ]

@@ -789,7 +789,7 @@ def recorded(on_file: dict, r: dict, kind: str) -> list[dict]:
                 "What its listing says",
                 at_480,
                 f"“{re.sub(r' [(]volts not given.*?[)]', '', listing['words']).strip()}”",
-                "The broker's page",
+                listing["list"] or "The broker's page",
                 url=listing["url"],
             )
         )
@@ -833,8 +833,10 @@ def filed(on_file: dict) -> list[dict]:
         }
         for p in on_file["permits"]
     }
-    page = {"short": "Its listing", "as_of": "2026", "name": "The broker's page for this building"}
-    said = [*cities.values(), *([{**page, "url": listing["url"]}] if listing else [])]
+    said = [*cities.values()]
+    if listing:
+        name = listing["list"] or "The broker's page for this building"
+        said.append({"short": "Its listing", "as_of": "2026", "name": name, "url": listing["url"]})
     if deal:
         said.append({k: deal["to"][k] for k in ("short", "as_of", "name")} | {"url": deal["url"]})
     if solar:
