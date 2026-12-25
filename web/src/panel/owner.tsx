@@ -98,7 +98,7 @@ export function OwnerPage(p: Props) {
           `These are the ${held.rows.length} easiest to power. ${left === 1 ? "One more is" : `The other ${count(left)} are`} on the map. `}
         The owner comes from public parcel maps, which can lag a sale by some months. Most landlords keep each building
         in a company of its own, so Pop Rocks goes by where the tax bill is mailed. A tax agent's address can mix a few
-        landlords. {robots(asked.kind)}
+        landlords. {!asked.wants && robots(asked.kind)}
       </p>
       {held.rows.length > 0 && (
         <>

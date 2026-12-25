@@ -9,13 +9,14 @@ type Props = {
   text: string;
   lost: string; // what to say when nothing matched
   placesOnly?: boolean; // leaves out buildings and owners
+  more?: RegExp; // what says more than a place, like "150,000 sf in Reno", so the town alone isn't offered
   onText: (t: string) => void;
   onPick: (p: Place) => void;
   onPaste?: (text: string) => void; // something longer than an address
 };
 
 // A box that finds places and buildings while you type
-export function Find({ label, hint, help, text, lost, placesOnly, onText, onPick, onPaste }: Props) {
+export function Find({ label, hint, help, text, lost, placesOnly, more, onText, onPick, onPaste }: Props) {
   const [hits, setHits] = useState<Place[]>([]);
   const [at, setAt] = useState(0);
   const typing = useRef(false);
@@ -23,7 +24,7 @@ export function Find({ label, hint, help, text, lost, placesOnly, onText, onPick
     open = hits.length > 0;
 
   useEffect(() => {
-    if (!text.trim() || !typing.current) return;
+    if (!text.trim() || !typing.current || more?.test(text)) return;
     let live = true;
     const wait = setTimeout(
       () =>
@@ -40,7 +41,7 @@ export function Find({ label, hint, help, text, lost, placesOnly, onText, onPick
       live = false;
       clearTimeout(wait);
     };
-  }, [text, placesOnly]);
+  }, [text, placesOnly, more]);
 
   const pick = (p: Place) => {
     typing.current = false;

@@ -90,3 +90,11 @@ def test_a_letter_asks_for_the_clients_own_number(engine):
     picks = engine.find(KIND, NEED, near=(-84.39, 33.75), wants=4000)["picks"]
     told = engine.letters(picks, KIND, None, NEED, 4000)
     assert told and all("4,000 amps at 480 volts" in t for t in told)
+
+
+def test_smaller_buildings_share_what_was_asked(engine):
+    """Four of 50,000 square feet were promised once, and then each was held against all of the amps."""
+    found = engine.find(KIND, NEED, near=(-96.8067, 32.7831), wants=3000)
+    split = found["split"]
+    assert found["does"] == 0 and split == {"count": 4, "sqft": 50_000, "wants": 750}
+    assert engine.find(KIND, split["sqft"], near=(-96.8067, 32.7831), wants=split["wants"])["does"] > 4

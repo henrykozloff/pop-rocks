@@ -282,7 +282,7 @@ function Ranking({
         {aside > 0 &&
           `${said(aside)} ${aside === 1 ? "row has" : "rows have"} no address, so Pop Rocks left ${aside === 1 ? "it" : "them"} out. `}
         The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
-        {robots(kind) && ` ${robots(kind)}`}
+        {!wants && robots(kind) && ` ${robots(kind)}`}
       </p>
       <Letters
         owners={sure.map((r) => r.owner)}

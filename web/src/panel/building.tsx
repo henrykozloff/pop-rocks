@@ -82,6 +82,9 @@ export function BuildingReport({
   const service = site.service!,
     building = site.building!,
     kind = useId();
+  // The amps a client asked for belong to one kind of automation, so they come back with it after a look at others
+  const theirs = useRef(asked);
+  if (asked.wants || asked.kind === theirs.current.kind) theirs.current = asked;
   const helped = moment.solar && moment.battery,
     on = switchedOn(moment),
     now = site.energy.cases[caseOf(moment)].share, // follows the switches under the blueprint, like the lit floor
@@ -143,7 +146,7 @@ export function BuildingReport({
         )}
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
-        {robots(site.kind) && <p>{robots(site.kind)}</p>}
+        {!site.wants && robots(site.kind) && <p>{robots(site.kind)}</p>}
         <Amps service={service} read={read} onFit={onFit} />
       </section>
       {site.record && <Facts {...site.record} />}
@@ -192,7 +195,10 @@ export function BuildingReport({
             <li key={o.id}>
               <button
                 aria-pressed={o.id === site.kind}
-                onClick={() => o.id !== site.kind && onFit({ kind: o.id, wants: null })}
+                onClick={() =>
+                  o.id !== site.kind &&
+                  onFit({ kind: o.id, wants: o.id === theirs.current.kind ? theirs.current.wants : null })
+                }
               >
                 <span>
                   {o.name} <small>{count(rounded(o.amps, service.amps))} amps</small>
@@ -242,7 +248,7 @@ export function BuildingReport({
               ...(service.by === "typed" ? [] : [`An estimate. ${unsure(service)}`]),
               `How much of the floor its power can run: ${service.says}. ${site.answer.why}`,
               ...(site.day ? [`${site.day.says} ${site.day.ask}`.trim()] : []),
-              ...(robots(site.kind) ? [robots(site.kind)!] : []),
+              ...(!site.wants && robots(site.kind) ? [robots(site.kind)!] : []),
               ...site.fixes!.map(
                 (f) =>
                   `${f.what}: ${percent(f.share)}. ${f.text}${f.wait ? ` How long: ${f.wait.says}. ${f.wait.text}` : ""}`,

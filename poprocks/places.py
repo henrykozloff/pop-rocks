@@ -105,8 +105,8 @@ MARKETS = {
 }
 
 # What brokers write for short
-NICKNAMES = {"vegas": "Las Vegas, NV", "phx": "Phoenix, AZ", "philly": "Philadelphia, PA", "indy": "Indianapolis, IN"}
-NICKNAMES |= {"slc": "Salt Lake City, UT", "kc": "Kansas City, MO", "nola": "New Orleans, LA"}
+SLANG = {"vegas": "Las Vegas, NV", "phx": "Phoenix, AZ", "philly": "Philadelphia, PA", "indy": "Indianapolis, IN"}
+SLANG |= {"slc": "Salt Lake City, UT", "kc": "Kansas City, MO", "nola": "New Orleans, LA"}
 
 
 def plain(text: str) -> str:
@@ -246,7 +246,7 @@ class Places:
     def market(self, name: str) -> dict | None:
         """The town to look around for what brokers call a market, like DFW."""
         name = plain(re.sub(r"[/-]", " ", name)).removeprefix("the ")
-        called, town = self._markets.get(name, ("", NICKNAMES.get(name, "")))
+        called, town = self._markets.get(name, ("", SLANG.get(name, "")))
         its = town and self.named(plain(town[:-4]), town[-2:])
         return self._town(its[0], f"The middle of {called}" if called else f"{its[0][5]:,} people") if its else None
 

@@ -174,7 +174,7 @@ def test_solar_is_sized_for_a_dull_day():
 
 def test_big_services_are_counted_at_a_higher_voltage():
     has = {"amps": 700, "volts": 12_470, "known": True}
-    said = report.bigger(has, 20)
+    said = report.bigger(has, {"need_mw": 20})
     assert "12,470 volts" in said and "raise" in said
 
 

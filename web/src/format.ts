@@ -65,20 +65,35 @@ export const typed = (text: string) => {
 // What a service of so many amps at 480 volts carries around the clock, in MW. poprocks/service.py has the same rule
 export const carries = (amps: number) => (amps * 480 * Math.sqrt(3) * 0.8 * 0.9) / 1e6;
 
-// The amps at 480 volts behind the way a client says it: "4,000 amps", "2 x 2000A, 120/208V", "3 MW" or "2,500 kVA"
+// The amps at 480 volts behind the way a client says it: "4,000 amps", "two 2000A services at 208", "3 MW" or "2,500 kVA".
+// Of a range it takes the first number. poprocks/needs.py reads an email the same way
+const TIMES: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, dual: 2, twin: 2 };
+const MEGA = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?[\s-]*(mw|megawatts?|kw|kilowatts?|mva|kva)\b/;
+const AMPS =
+  /(?:\(?(\d|one|two|three|four|dual|twin)\)?\s*(?:x|×|@|services? of)?\s*)?(?<![\d.])(\d+(?:\.\d+)?)\s*(k?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*(k?))?[\s-]*a(?:mps?|mperes?)?\b/;
+// Right behind the amps a voltage needs no V
+const BARE = /^\s*(?:at|@|\/|-|\()?\s*(?:(?:120|277)\s*[/-]\s*)?(208|240|480|600)(?![\d.])/;
 export function serviceFor(text: string) {
-  const said = text.toLowerCase().replaceAll(",", "");
-  const power = said.match(/(\d+(?:\.\d+)?)[\s-]*(mw|megawatts?|kw|kilowatts?|mva|kva)\b/);
+  const said = text.toLowerCase().replaceAll(",", ""),
+    power = said.match(MEGA);
   if (power) {
     const mega = Number(power[1]) / (power[2][0] === "k" ? 1000 : 1);
     return (power[2].endsWith("va") ? 0.9 * mega : mega) / carries(1);
   }
-  const amps = said.match(/(?:(\d+)\s*(?:x|services? of)\s*)?(\d+(?:\.\d+)?)[\s-]*(k?)\s*a(?:mps?|mperes?)?\b/);
+  const amps = said.match(AMPS);
   if (!amps) return typed(text);
+  const [all, times = "1", n, k, later] = amps;
   const kv = said.match(/(\d+(?:\.\d+)?)\s*kv\b/),
-    v = said.match(/(\d{3,5})y?(?:\s*\/\s*(\d{3,5}))?\s*v/);
-  const volts = kv ? Number(kv[1]) * 1000 : v ? Math.max(Number(v[1]), Number(v[2] ?? 0)) : 480;
-  return (Number(amps[1] ?? 1) * Number(amps[2]) * (amps[3] ? 1000 : 1) * volts) / 480;
+    v = said.match(/(\d{3,5})y?(?:\s*\/\s*(\d{3,5}))?\s*v/),
+    bare = said.slice(amps.index! + all.length).match(BARE);
+  const volts = kv
+    ? Number(kv[1]) * 1000
+    : v
+      ? Math.max(Number(v[1]), Number(v[2] ?? 0))
+      : bare
+        ? Number(bare[1])
+        : 480;
+  return ((TIMES[times] ?? Number(times)) * Number(n) * (k || later ? 1000 : 1) * volts) / 480;
 }
 
 export const miles = (mi: number) =>

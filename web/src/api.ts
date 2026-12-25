@@ -371,6 +371,7 @@ export type Listing = {
   space: number | null; // when it is for a suite, whose own amps those are
   by: "address" | "maybe" | "size" | "list" | "need"; // "maybe" is close to the address, with something about it off
   buildings: Place[];
+  theirs?: boolean; // whether the amps are those of a building, and not what somebody asks for
   need?: Message; // when it has no building at all, only what a client is looking for
 };
 
@@ -383,7 +384,7 @@ export type Message = {
   by: string | null;
   where: Place | null;
   also: Place[];
-  land: boolean; // they are after acres, not a building
+  land: boolean; // they are after acres, not a building, and `sqft` is the plant that fits on them
 };
 
 // What a pasted listing says of its power, for the page of its building
@@ -486,7 +487,7 @@ export type Matches = {
   does: number;
   just: number; // of those, how many only just
   lease: number; // how many more would with more than an even share of the building's service
-  split: { count: number; sqft: number } | null;
+  split: { count: number; sqft: number; wants: number | null } | null;
   picks: Match[];
 };
 export type Spot = { id?: number | null; lon?: number; lat?: number };

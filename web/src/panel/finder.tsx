@@ -1,4 +1,4 @@
-import { Fragment, useId } from "react";
+import { Fragment, useId, useRef } from "react";
 import * as api from "../api";
 import type { Match, Matches, Message, Need, Place, Start } from "../api";
 import { count, isAll, miles, mw, spell, tight } from "../format";
@@ -70,9 +70,14 @@ export function Finder(p: Props) {
         <p role="status">{told(found, need)}</p>
         {found.split && (
           <p>
-            {found.split.count} buildings of about {count(found.split.sqft)} would likely work, because each brings its
-            own service.{" "}
-            <button type="button" className="link" onClick={() => onNeed({ sqft: found.split!.sqft })}>
+            {found.split.count} buildings of about {count(found.split.sqft)}
+            {found.split.wants && ` with ${count(found.split.wants)}\u00a0amps each`} would likely work, because each
+            brings its own service.{" "}
+            <button
+              type="button"
+              className="link"
+              onClick={() => onNeed({ sqft: found.split!.sqft, wants: found.split!.wants })}
+            >
               Find those
             </button>
           </p>
@@ -111,7 +116,7 @@ export function Finder(p: Props) {
           <p className="fine">
             Unless it names a permit or a meter, what each one runs is a guess from its size, or from being a factory,
             so ask for the amps on the main switchgear before a tour. A plant that still works may already use its
-            power. {robots(need.kind) && `${robots(need.kind)} `}
+            power. {!need.wants && robots(need.kind) && `${robots(need.kind)} `}
             Sizes are measured from the roof, and some roofs cover more than one building. Pop Rocks can't tell which
             ones are for lease or sale.
           </p>
@@ -132,12 +137,18 @@ export function Finder(p: Props) {
 // How a client's message was read, for whatever the boxes below don't show
 function Said({ message, need, onNeed }: { message: Message; need: Need; onNeed: Props["onNeed"] }) {
   const { sqft, most, kind, where, also } = message;
-  const missing = [!sqft && "how big", !kind && "what they'd run"].filter(Boolean);
+  const was = useRef(need).current; // what it was first filled in with, since each of these is over once its box is changed
+  const missing = [
+    !sqft && need.sqft === was.sqft && "how big",
+    !kind && need.kind === was.kind && "what they'd run",
+  ].filter(Boolean);
   const others = [where, ...also].filter((p): p is Place => !!p && p.label !== need.where?.label);
   return (
     <p className="lead">
       Filled in from your text.
-      {most && ` They'd take ${count(sqft!)} to ${count(most)} square feet, and this goes by the smaller one.`}
+      {most &&
+        need.sqft === sqft &&
+        ` They'd take ${count(sqft!)} to ${count(most)} square feet, and this goes by the smaller one.`}
       {!where && !need.where && " It names no town or state, so this looks at the whole country."}
       {missing.length > 0 && ` It doesn't say ${missing.join(" or ")}, so check that below.`}
       {others.length > 0 && " It also names "}
@@ -176,12 +187,11 @@ const SAYS: Record<Match["says"], (b: Match) => string> = {
 };
 
 // The same for a client who asks for a service, next to what each building likely has of it
-const amps = (n: number) => count(n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
 const HAS: Record<Match["says"], (b: Match, wants: number) => string> = {
-  runs: (b) => `Likely has ${amps(b.amps)} amps`,
-  just: (b) => `Likely has about ${amps(b.amps)} amps, just what they ask for`,
-  lease: (b) => `Likely has ${amps(b.amps)} amps as an even share, and all they ask for if the lease promises more`,
-  some: (b, wants) => `Likely has ${amps(b.amps)} of the ${count(wants)} amps`,
+  runs: (b) => `Likely has ${count(b.amps)} amps`,
+  just: (b) => `Likely has about ${count(b.amps)} amps, just what they ask for`,
+  lease: (b) => `Likely has ${count(b.amps)} amps as an even share, and all they ask for if the lease promises more`,
+  some: (b, wants) => `Likely has ${count(b.amps)} of the ${count(wants)} amps`,
 };
 
 // By the date, for one that would need more power first. What it runs today is already said

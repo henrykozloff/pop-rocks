@@ -9,6 +9,7 @@ from datetime import date
 
 from poprocks import service
 from poprocks.listing import FEET, STREET, WORDS, messages, number
+from poprocks.plants import BUILDING_SHARE, SQFT_PER_ACRE
 from poprocks.places import KNOWN_TOWN, REGIONS, Places, abroad, plain
 
 N = r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?"
@@ -624,7 +625,10 @@ def read(text: str, places: Places, today: date | None = None) -> dict | None:
             continue
         size = size or size_in(said)
         power = min([p for p in powers if p[1] >= end] or powers, default=(0, 0, None))[2]
-        land = not size and bool(ACRES.search(said))
+        land = None if size else ACRES.search(said)
+        if land:  # the plant that fits on that much of it
+            acres = number(land["n"])
+            size = (int(round(acres * SQFT_PER_ACRE * BUILDING_SHARE, -4)),) * 2
         if (size or power or land) and (where or size and power):
             return {
                 "kind": kind_in(said),
@@ -634,13 +638,13 @@ def read(text: str, places: Places, today: date | None = None) -> dict | None:
                 "by": month_in(said, today),
                 "where": where[0] if where else None,
                 "also": where[1:4],
-                "land": land,
+                "land": bool(land),
                 "abroad": not where and any(abroad(m[1]) for m in ELSEWHERE.finditer(said)),
             }
     return None
 
 
-ACRES = re.compile(r"\d\s*\+?-?\s*acres?\b", re.I)
+ACRES = re.compile(rf"(?<![\d.,])(?P<n>{N})\s*(?:\+/?-?|-)?\s*acres?\b", re.I)
 ELSEWHERE = re.compile(
     r"\b(?:in|near|around|outside|area:|location:)\s+([A-Z][A-Za-z.]*(?: [A-Z][a-z]+)*(?:, ?[A-Z][A-Za-z]+)?)"
 )

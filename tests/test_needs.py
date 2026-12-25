@@ -362,11 +362,11 @@ MORE = [
     ("Phoenix 200k SF", (None, 200000, None, None, None, "Phoenix, AZ")),
     ("100,000 square feet Memphis TN 2500 amps", (None, 100000, None, 2500, None, "Memphis, TN")),
     ("Phoenix, 4000 amps, 200k", (None, 200000, None, 4000, None, "Phoenix, AZ")),
-    ("10 acres near Reno, 5 MW", (None, None, None, 8353, None, "Reno, NV")),
+    ("10 acres near Reno, 5 MW", (None, 130_000, None, 8353, None, "Reno, NV")),
     ("150,000 sf in Reno, 2000A at 208", (None, 150000, None, 867, None, "Reno, NV")),
     (
         "Client wants 10 acres near Reno for a new plant with 5 MW of power, what do you have around there that would work? They make car parts.",
-        ("vehicles", None, None, 8353, None, "Reno, NV"),
+        ("vehicles", 130_000, None, 8353, None, "Reno, NV"),
     ),
     (
         "Our landlord wants us out by June, so we need 80,000 SF in Reno with 2,000 amps",
@@ -420,6 +420,13 @@ def test_a_client_is_understood(places, text, want):
 @pytest.mark.parametrize("text", OTHERS + NOT_ASKING)
 def test_other_text_is_no_need(places, text):
     assert needs.read(text, places, TODAY) is None
+
+
+def test_amps_somebody_only_asks_for_are_nobodys_yet(engine):
+    """They went to the next building that was opened once, over the permit it had."""
+    asks = "my client says 3,000 amps is what he needs, no idea about the rest"
+    has = "A nice building with 3,000 amps, 100% air conditioned"
+    assert [engine.read(t)["theirs"] for t in (asks, has)] == [False, True]
 
 
 def test_land_and_other_countries(places, engine):

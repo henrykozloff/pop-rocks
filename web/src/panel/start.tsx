@@ -1,11 +1,12 @@
 import { useId, useState } from "react";
 import * as api from "../api";
 import type { Fit, Listing, Message, Place, Read, Skyline, Start } from "../api";
-import { count, percent } from "../format";
+import { count, percent, spell } from "../format";
 import { Credits } from "./credits";
 import { Find } from "./find";
 import { Kinds, Waiting, type Heard } from "./parts";
 
+type Told = Pick<Fit, "by" | "wants">;
 type Props = {
   facts: Start;
   kind: string;
@@ -13,13 +14,15 @@ type Props = {
   busy: string;
   heard: Heard | null;
   onHeard: (h: Heard | null) => void;
+  client: Told; // what is left of the last search, for somebody who tries another town
+  onForget: () => void;
   onKind: (kind: string) => void;
   onLook: <T>(work: () => Promise<T>, then: (t: T) => void) => void;
   onBuilding: (at: { lon: number; lat: number }, told?: Omit<Fit, "by" | "wants">, read?: Read) => void;
   onPlace: (p: Place) => void;
   onNeed: (said: Message) => void; // what a client wrote they are looking for
   onOwner: (id: number) => void;
-  onLand: () => void;
+  onLand: (said?: Message) => void;
   onList: (text?: string) => void; // a whole list of buildings, or an empty page to put one in
 };
 
@@ -35,7 +38,7 @@ const PLAIN = (kind: string): Omit<Fit, "by" | "wants"> => ({
 });
 
 // "200k SF near Phoenix, 4,000 amps" says more than a place
-const MEASURED = /\d\s*k?\s*-?\s*(?:sf|sq\.?\s*f|square f|amps?\b|mw\b|kva\b)/i;
+const MEASURED = /\d\s*k?\s*-?\s*(?:sf|sq\.?\s*f|square f|amps?\b|mw\b|kva\b|acres?\b)|\d\s*k\b/i;
 
 // What to ask when a listing could mean more than one building
 const WHICH: Record<Exclude<Listing["by"], "list" | "need"> | "street" | "number" | "town", string> = {
@@ -56,6 +59,8 @@ export function StartPanel(p: Props) {
     busy,
     heard,
     onHeard,
+    client,
+    onForget,
     onKind,
     onLook,
     onBuilding,
@@ -85,22 +90,21 @@ export function StartPanel(p: Props) {
       (got) => {
         if (got.by === "list") return onList(listing);
         if (got.by === "need") {
-          if (!got.need!.land) return onNeed(got.need!);
-          setText("");
-          return setSaid("They ask for land. Search open land, below, finds some with enough grid close by.");
+          return got.need!.land ? onLand(got.need!) : onNeed(got.need!);
         }
         const { amps, main, space } = got,
           volts = got.volts === 480 ? null : got.volts,
-          told = amps ? { amps, volts } : null;
-        setText("");
+          told = amps && got.theirs ? { amps, volts } : null;
         setLost("");
         if (got.by === "address" && got.buildings.length === 1)
           return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space }, got);
         onHeard(told);
         setCould(got.buildings);
+        // Whatever it couldn't read stays in the box, to be mended there
+        setText(told || got.buildings.length ? "" : listing);
         if (got.buildings.length) return setSaid(WHICH[got.by]);
         if (told) return setSaid("That address isn't on the map, so type the town and click the building.");
-        setLost("No address or amps found in that. Paste the part with the address, or type it.");
+        setLost("Pop Rocks couldn't read that. Type an address, or a size and a town, like 150,000 sq ft in Reno.");
       },
     );
   const go = () => {
@@ -140,8 +144,19 @@ export function StartPanel(p: Props) {
         onText={(t) => (setText(t), setLost(""), setSaid(""), setCould([]))}
         onPick={pick}
         onPaste={read}
+        more={MEASURED}
       />
       <Waiting heard={heard} onHeard={onHeard} />
+      {(client.wants || client.by) && (
+        <p className="or">
+          {client.wants
+            ? `Still looking for ${count(client.wants)}\u00a0amps${client.by ? ` by ${spell(client.by)}` : ""}.`
+            : `Still looking for one that runs by ${spell(client.by!)}.`}{" "}
+          <button type="button" className="link" onClick={onForget}>
+            Start fresh
+          </button>
+        </p>
+      )}
       {!could.length && (
         <p className="or">
           Got several?{" "}
@@ -181,7 +196,7 @@ export function StartPanel(p: Props) {
           <button type="button" className="text" onClick={() => (onHeard(null), onBuilding(EXAMPLE, PLAIN(kind)))}>
             Show me an example
           </button>
-          <button type="button" className="text" onClick={onLand}>
+          <button type="button" className="text" onClick={() => onLand()}>
             Search open land
           </button>
         </p>

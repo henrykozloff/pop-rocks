@@ -948,6 +948,9 @@ input[type="range"]::-webkit-slider-thumb {
   width: 110px;
   text-align: right;
 }
+.ask.long input {
+  width: 190px;
+}
 .ask .lost {
   width: 100%;
   text-align: right;

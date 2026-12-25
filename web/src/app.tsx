@@ -24,7 +24,7 @@ import type {
   Spot,
   Start,
 } from "./api";
-import { count, isAll, isDark } from "./format";
+import { carries, count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
 import { bind, BookPages, draw, publish, type Book, type OnBook } from "./panel/book";
 import { BuildingReport } from "./panel/building";
@@ -89,6 +89,7 @@ const forget = async (ids: number[]) => {
 };
 // What the client wants, out of anything that says it
 const clientOf = ({ kind, by, wants }: Client): Client => ({ kind, by, wants });
+const USUAL_FLOOR = 200_000;
 const USUAL = { amps: null, volts: null, space: null, main: null, suite: null }; // nothing typed in yet
 // A new plant is planned with a roof full of panels. A building is first shown the way it stands
 const usual = (view: Page["view"]): Switches => ({ solar: view === "site", battery: view === "site", bigger: false });
@@ -104,7 +105,7 @@ export function App() {
   const [by, setBy] = useState<string | null>(null); // and the month it has to be running, once someone gives one
   const [wants, setWants] = useState<number | null>(null); // and the amps the client asked for
   const [heard, setHeard] = useState<Heard | null>(null); // amps in a listing whose building isn't found yet
-  const [floor, setFloor] = useState(200_000); // square feet a client wants to automate
+  const [floor, setFloor] = useState(USUAL_FLOOR); // square feet a client wants to automate
   const [sky, setSky] = useState<Skyline | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -435,6 +436,13 @@ export function App() {
     if (page.view === "saved") line(said);
     if (page.view === "owner") openOwner(page.held.id, said);
   }, [page]);
+  // A client who wants "10 acres near Reno, 5 MW" has a plant in mind that fits on them
+  const plotFor = ({ kind: runs, wants, where, sqft }: Message): Ask => ({
+    kind: runs ?? kind,
+    sqft: Math.min(Math.max(sqft ?? ask.sqft, facts!.min_sqft), facts!.max_sqft),
+    mw: wants ? Math.round(carries(wants) * 10) / 10 : null,
+    where,
+  });
   const act = useRef({
     site: (_: number) => {},
     spot: (_: number, __: number) => {},
@@ -797,6 +805,8 @@ export function App() {
               busy={busy}
               heard={heard}
               onHeard={setHeard}
+              client={client}
+              onForget={() => (setBy(null), setWants(null), setFloor(USUAL_FLOOR))}
               onKind={setKind}
               onLook={look}
               onBuilding={(at, told, read) => openBuilding(at, told && { ...told, by, wants }, read)}
@@ -805,7 +815,7 @@ export function App() {
                 find({ kind: m.kind ?? kind, by: m.by, wants: m.wants, sqft: m.sqft ?? floor, where: m.where }, m)
               }
               onOwner={openOwner}
-              onLand={() => goTo("land")}
+              onLand={(said) => (said && setAsk(plotFor(said)), goTo("land"))}
               onList={(text) =>
                 text ? rank(text) : show({ view: "ranked", ...client, need: null, text: remembered(), roster: null })
               }

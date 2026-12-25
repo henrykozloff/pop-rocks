@@ -464,8 +464,10 @@ export function Power({ site, moment, onFocus }: { site: Site; moment: Moment; o
       )}
       <p>
         It runs at about {mw(energy.mw)} in its busy hours
-        {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest ones`}. Asking the
-        utility for {mw(site.mw)} leaves room for motors starting up.
+        {mw(energy.mw) !== mw(energy.need_mw) && ` and climbs to ${mw(energy.need_mw)} in the hottest ones`}.{" "}
+        {site.wants
+          ? `The ${count(site.wants)} amps they ask for carry that.`
+          : `Asking the utility for ${mw(site.mw)} leaves room for motors starting up.`}
         {!site.building && ` Over a whole year, quiet hours included, it averages about ${mw(energy.used_mwh / 8760)}.`}
       </p>
       {!site.building && now.own_share > 0 && (
@@ -674,10 +676,11 @@ type BoxProps = {
   most: number;
   needs: string; // what to type instead
   more?: string; // what there is to say about the number
+  long?: boolean; // room for words like "2,000 amps at 208 volts"
   onSet: (n: number) => void;
   onClear?: () => void;
 };
-function Box({ label, value, says = count, read = typed, least, most, needs, more, onSet, onClear }: BoxProps) {
+function Box({ label, value, says = count, read = typed, least, most, needs, more, long, onSet, onClear }: BoxProps) {
   const now = value ? says(value) : "",
     id = useId();
   const [text, setText] = useState(now);
@@ -693,7 +696,7 @@ function Box({ label, value, says = count, read = typed, least, most, needs, mor
     if (ok && n !== value) onSet(n);
   };
   return (
-    <div className="ask">
+    <div className={long ? "ask long" : "ask"}>
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
@@ -728,6 +731,7 @@ type WantsProps = { wants: number | null; onWants: (wants: number | null) => voi
 export function Wants({ wants, onWants }: WantsProps) {
   return (
     <Box
+      long
       label="Power they ask for"
       value={wants}
       says={(n) => `${count(n)} amps`}
@@ -735,7 +739,7 @@ export function Wants({ wants, onWants }: WantsProps) {
       least={50}
       most={400_000}
       needs="Type amps, like 4,000 amps or 2,000 amps at 208 volts. MW and kVA work too."
-      more={wants ? tight(`At 480 volts, which carries ${mw(carries(wants))} around the clock.`) : undefined}
+      more={wants ? tight(`That is at 480 volts, and carries ${mw(carries(wants))} around the clock.`) : undefined}
       onSet={onWants}
       onClear={() => onWants(null)}
     />

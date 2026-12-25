@@ -360,6 +360,8 @@ class Engine:
             "main": told["amps"] if whole or own and (told["amps"] or 0) > own else None,
             "space": space if part else None,
             "by": "address" if sure else "maybe" if maybe else "size",
+            # In "my client needs 3,000 amps" those are nobody's yet, and not the next building's either
+            "theirs": bool(streets) or not needs.WANTED.search(text),
             "buildings": [as_place(r) for r in [*found, *near][:5]],
         }
 

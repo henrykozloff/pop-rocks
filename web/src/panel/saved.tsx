@@ -35,6 +35,7 @@ export function SavedSites(props: Props) {
   const [problem, setProblem] = useState("");
   const [answered, setAnswered] = useState(""); // what the comparison on the screen goes by
   const buildings = rows.length - land.length;
+  const now = `${kind} ${by} ${wants}`;
   useEffect(() => {
     let live = true;
     if (buildings)
@@ -249,7 +250,7 @@ const has = ({ service: s }: Compared) =>
 const rest = ({ service: s, outside, mw: need, wants }: Compared) => {
   if (s.short_amps > 0)
     return tight(
-      `For the whole floor, ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
+      `${wants ? `They ask for ${count(wants)} amps, so` : "For the whole floor,"} ask the utility for ${mw(need)}. Can the grid outside bring it? ${outside.label}. ${outside.why} It usually takes ${outside.wait}.`,
     );
   const half = s.ifs[0] && !isAll(s.ifs[0].share) ? ` With half as many it would run ${percent(s.ifs[0].share)}.` : "";
   return tight(`${wants ? "They ask for" : "The whole floor takes about"} ${count(s.need_amps)} of them.${half}`);

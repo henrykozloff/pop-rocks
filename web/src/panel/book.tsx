@@ -306,7 +306,7 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
               "Where there is time, its page says by when to ask for it. "}
             {guessed > 0 &&
               `For ${guessed === n ? (n === 1 ? "this building" : "all of them") : `${said(guessed).toLowerCase()} of them`} the service is a guess from the building's size, so ask for the number on the main switchgear before counting on it. `}
-            {robots(asked.kind)}
+            {!asked.wants && robots(asked.kind)}
           </p>
           <p>
             {leaves.some((l) => l.row.listed) &&
