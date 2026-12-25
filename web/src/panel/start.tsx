@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import * as api from "../api";
 import type { Fit, Listing, Message, Place, Read, Skyline, Start } from "../api";
-import { count, percent, spell } from "../format";
+import { count, percent, spell, tight } from "../format";
 import { Credits } from "./credits";
 import { Find } from "./find";
 import { Kinds, Waiting, type Heard } from "./parts";
@@ -38,7 +38,8 @@ const PLAIN = (kind: string): Omit<Fit, "by" | "wants"> => ({
 });
 
 // "200k SF near Phoenix, 4,000 amps" says more than a place
-const MEASURED = /\d\s*k?\s*-?\s*(?:sf|sq\.?\s*f|square f|amps?\b|mw\b|kva\b|acres?\b)|\d\s*k\b/i;
+const MEASURED =
+  /\d\s*k?\s*-?\s*(?:sf|sq\.?\s*f|square f|amps?\b|[mk]w\b|[mk]va\b|acres?\b)|\d\s*k\b|\d00\s?k?a\b(?!\s+(?:[nsew]\b|\w+\s+(?:st|ave|rd|dr|blvd|way|ln|ct|pkwy|hwy)))/i;
 
 // What to ask when a listing could mean more than one building
 const WHICH: Record<Exclude<Listing["by"], "list" | "need"> | "street" | "number" | "town", string> = {
@@ -150,7 +151,7 @@ export function StartPanel(p: Props) {
       {(client.wants || client.by) && (
         <p className="or">
           {client.wants
-            ? `Still looking for ${count(client.wants)}\u00a0amps${client.by ? ` by ${spell(client.by)}` : ""}.`
+            ? `Still looking for ${tight(client.wants)}${client.by ? ` by ${spell(client.by)}` : ""}.`
             : `Still looking for one that runs by ${spell(client.by!)}.`}{" "}
           <button type="button" className="link" onClick={onForget}>
             Start fresh
