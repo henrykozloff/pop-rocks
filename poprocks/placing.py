@@ -48,12 +48,16 @@ WAYS = STREETS | {
 }
 ENDS = {*SHORT, *SHORT.values(), "way", "bl", "circle", "terrace", "trail"} - SIDES - {"north", "south", "east", "west"}
 BY_NAME = {name.lower(): state for state, name in STATES.items()}
-# A state is in capitals, and it isn't the start of a name: "LA MIRADA, CA" is in California
-CODE = re.compile(rf"\b(?:{'|'.join(STATES)})\b(?!\.?\s+[A-Za-z])")
+# A state is in capitals, and it isn't the start of a name: "LA MIRADA, CA" is in California. "Home Depot DC" is a
+# distribution center
+CAPITALS = (
+    rf"\b(?:{'|'.join(s for s in STATES if s != 'DC')}|(?:(?<=[Ww]ashington )|(?<=WASHINGTON )|(?<=, )|(?<=\t)|^)DC)\b"
+)
+CODE = re.compile(rf"{CAPITALS}(?!\.?\s+[A-Za-z])")
 SPELLED = re.compile(rf"\b(?:{'|'.join(sorted(BY_NAME, key=len, reverse=True))})\b(?!\s+[a-z])", re.I)
 # In small letters it comes after a comma and ends something: "columbus, ga - 200,000 SF"
 SMALL = re.compile(rf"(?<=, )(?:{'|'.join(STATES)})\b(?=\.?\s*(?:$|[,;:|()–-]|\d{{5}}\b))", re.I)
-LOOSE = re.compile(rf"\b(?:{'|'.join(STATES)})\b")  # "Dallas TX Industrial"
+LOOSE = re.compile(CAPITALS)  # "Dallas TX Industrial"
 ZIP = re.compile(r"(?<![\d,.])(\d{5})(?:-\d{4})?(?![\d,.]*\d)")
 
 
