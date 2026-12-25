@@ -193,7 +193,6 @@ export class BlueprintView {
     grid.rotation.z = (this.turn * Math.PI) / 180; // squared up with the walls
     this.root.add(grid);
     this.addGround(site);
-    this.addStreets(site);
     this.addWires(site);
     this.addBuilding(site, plant);
     this.addYard(site, plant);
@@ -211,6 +210,7 @@ export class BlueprintView {
     if (site.building) this.addFront(site, plant);
     this.addSun(site);
     this.addSizes(site, plant);
+    this.addStreets(site);
     this.addNeighbors(site);
     for (const m of this.fat) m.resolution.set(this.size.w, this.size.h);
 
@@ -558,13 +558,36 @@ export class BlueprintView {
       if (room > 0.95) continue;
       // The spot on it closest to the building that still leaves room for the whole name
       const [ux, uz] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long],
-        k = clamp(-(a[0] * ux + a[1] * uz) / long, room / 2, 1 - room / 2),
-        [x, z] = [a[0] + ux * long * k, a[1] + uz * long * k],
+        near = clamp(-(a[0] * ux + a[1] * uz) / long, room / 2, 1 - room / 2),
+        spot = (k: number) => [a[0] + ux * long * k, a[1] + uz * long * k],
+        // Slides along the street until it is clear of the building's own feet
+        k =
+          [0, 1, -1, 2, -2, 3, -3]
+            .map((step) => near + (step * room) / 2)
+            .find((k) => k >= room / 2 && k <= 1 - room / 2 && this.clear(spot(k), ux, uz, room * long, tall)) ?? near,
+        [x, z] = spot(k),
         far = Math.hypot(x, z);
       if (far < size / 2 + 520 && far < (named.get(name)?.far ?? Infinity)) named.set(name, { far, x, z, ux, uz });
     }
     for (const [name, { x, z, ux, uz }] of [...named].sort((a, b) => a[1].far - b[1].far).slice(0, 9))
       this.paint(name, tall, x, z, ux, uz, "#b9e6d2", 0.62);
+  }
+
+  // Whether words this wide and tall would miss the ones already on the ground
+  private clear([x, z]: number[], ux: number, uz: number, wide: number, tall: number) {
+    const along = [-0.5, -0.25, 0, 0.25, 0.5];
+    return this.words.every(({ mesh, ...w }) =>
+      along.every((i) =>
+        along.every(
+          (j) =>
+            Math.hypot(
+              x + ux * wide * i - mesh.position.x - w.ux * w.wide * j,
+              z + uz * wide * i - mesh.position.z - w.uz * w.wide * j,
+            ) >
+            (tall + w.tall) * 0.6,
+        ),
+      ),
+    );
   }
 
   // Words painted flat on the ground, along (ux, uz). Whichever way someone walks around the building, they read the
