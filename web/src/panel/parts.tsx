@@ -263,6 +263,7 @@ export function holds({ amps, known, main, by }: Service) {
   if (known) return `Has ${all}`;
   if (main) return `Gets ${all} as an even share`;
   if (by === "permit") return `Has ${all} on a city permit`;
+  if (by === "part") return `Likely has ${all} or more, going by a city permit`;
   if (by === "listing") return `Has ${all}, going by its listing`;
   return by === "meter" ? `Likely has ${all}, going by its meter` : `Likely has ${all}`;
 }

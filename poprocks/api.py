@@ -167,6 +167,7 @@ FROM = {
     "typed": "Your list",
     "share": "Even share of the amps in your list",
     "permit": "A city permit",
+    "part": "A city permit, maybe for a part of it",
     "listing": "Its own listing",
     "meter": "What its meter points to",
     "size": "Guessed from its size",
@@ -175,6 +176,7 @@ FROM = {
 # The same for a tenant, who gets a part of what the whole building has
 PART = {
     "permit": "the amps on a city permit",
+    "part": "the amps on a city permit",
     "listing": "the amps on its listing",
     "meter": "the amps its meter points to",
 }

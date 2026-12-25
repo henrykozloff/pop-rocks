@@ -169,6 +169,7 @@ const IT = {
   typed: "It has",
   share: "An even share gives it",
   permit: "A city permit gives it",
+  part: "A city permit gives it at least",
   listing: "Its listing gives it",
   meter: "Its meter points to",
   size: "It likely has",

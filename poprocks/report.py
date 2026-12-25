@@ -590,6 +590,8 @@ def rests_on(has: dict, row: dict) -> str:
         return "An even share of the building's own amps"
     if has["by"] == "permit":
         return f"{has['record']['city']} permit {has['record']['number']}"
+    if has["by"] == "part":
+        return f"{has['record']['city']} permit {has['record']['number']}, which may be for only a part of it"
     if has["by"] == "listing":
         return "Its own listing"
     if has["by"] == "meter":
@@ -608,6 +610,8 @@ def to_type(has: dict, factory: bool, silent: str = "") -> str:
         return f"From its own listing. What is there today {nameplate}."
     if has["by"] == "permit":
         return f"From {rests_on(has, {})}. What is there today {nameplate}."
+    if has["by"] == "part":
+        return f"The least it has if {has['record']['city']} permit {has['record']['number']} was built. The real number {nameplate}."
     if has["by"] == "meter":
         return f"About what its meter points to. The real number {nameplate}."
     if silent:
@@ -636,6 +640,11 @@ def usually(has: dict, row: dict, volts: float) -> str:
         told = f"The building has {amps_(whole)}"
     elif has["by"] == "permit":
         told = on_permit(has["record"], whole, volts)
+    elif has["by"] == "part":
+        year = f"A {has['record']['year']} city permit" if has["record"]["year"] else "A city permit"
+        told = (
+            f"{year} was for {amps_(whole)}, maybe for only a part of the building, so it likely has that many or more"
+        )
     elif has["by"] == "listing":
         told = on_listing(has["record"], whole, volts)
     elif has["by"] == "meter":

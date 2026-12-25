@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 from poprocks import service
@@ -15,6 +16,7 @@ from poprocks.plants import SWING
 
 FILE = APP_DATA / "records.json"
 HOURS = 8760
+APART = re.compile(r"\b(?:EV charg|PV\b|PDU)|design phase", re.I)  # chargers and panels stand on their own service
 
 
 def spot(lon: float, lat: float) -> str:
@@ -59,6 +61,12 @@ class Records:
         permit = next((p for p in self.permits(row) if p["covers"] == "building"), None)
         said = None if permit else self.listing(row)
         amps = at_480(permit) if permit else said["amps"] if said else guess
+        # A new service for some part of the building is the least there is. One that leaves the volts out could be 208
+        real = lambda p: 208 <= (p["volts"] or 0) <= 600 and not APART.search(p["words"])
+        parts = [] if permit or said else [p for p in self.permits(row) if real(p) and at_480(p) > guess]
+        if parts:
+            permit = {"by": "part", **max(parts, key=at_480)}
+            amps = at_480(permit)
         if (meter := self.meter(row)) and (least := service.amps_for(average_mw(meter, row) * SWING)) > amps:
             return math.ceil(least / 100) * 100.0, {"by": "meter", **meter}
         return amps, (permit and {"by": "permit", **permit}) or (said and {"by": "listing", **said})

@@ -74,6 +74,33 @@ def test_a_permit_beats_the_guess_and_a_meter_beats_a_small_one(filed, tmp_path)
     assert said["by"] == "permit" and amps == pytest.approx(2 * 2000 * 208 / 480)
 
 
+def test_a_permit_for_some_of_it_is_the_least_there_is(tmp_path):
+    permit = {"city": "Boston", "number": "1", "year": 2022, "amps": 3000, "count": 1, "volts": 480, "covers": ""}
+    its = {
+        "-97.00000,33.00000": [{**permit, "words": "additional 3000 amp 277/480 volt service"}],
+        "-98.00000,33.00000": [{**permit, "words": "(1) 3000A service for EV charging stations"}],
+        "-99.00000,33.00000": [{**permit, "volts": None, "words": "3000 amp service"}],
+        "-96.00000,33.00000": [{**permit, "volts": 13200, "words": "13.2 kV, 3000 amps"}],
+    }
+    (tmp_path / "records.json").write_text(json.dumps({"permits": its, "meters": {}, "listings": {}, "reports": {}}))
+    r = records.Records(tmp_path / "records.json")
+    row = lambda lon: {"lon": lon, "lat": 33.0, "sqft": 100_000}
+    amps, said = r.service(row(-97.0), 1400)
+    assert (amps, said["by"]) == (3000, "part")
+    assert r.service(row(-97.0), 5000) == (5000, None)  # it says nothing about the rest
+    assert {r.service(row(lon), 1400) for lon in (-98.0, -99.0, -96.0)} == {(1400, None)}
+
+
+def test_a_page_says_when_its_permit_may_be_for_some_of_it(web, engine):  # noqa: F811
+    row = engine.buildings.at(
+        *next(
+            s for s in engine.records.spots() if (engine._service(engine.buildings.at(*s))[1] or {}).get("by") == "part"
+        )
+    )
+    said = web.get("/api/building", params={"lon": row["lon"], "lat": row["lat"]}).json()
+    assert said["service"]["by"] == "part" and "maybe for only a part of the building" in said["answer"]["why"]
+
+
 def test_a_building_starts_from_its_permit(web, filed):  # noqa: F811
     spot, its = next(
         (s, p)

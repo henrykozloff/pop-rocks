@@ -401,6 +401,8 @@ const rounded = (amps: number) => {
 const unsure = ({ by, ifs: [half, twice] }: Service) => {
   if (by === "share") return "This rests on an even share of the building's amps. The lease can promise more or less.";
   if (by === "permit") return "This rests on a real number, the amps on a city permit.";
+  if (by === "part")
+    return "This rests on a city permit that may be for only a part of the building, so it could have more.";
   if (by === "listing") return "This rests on the amps its own listing gives.";
   if (by === "meter")
     return "This rests on what its meter points to, a yearly total, and the real number may be a little lower or higher.";
@@ -412,6 +414,7 @@ const unsure = ({ by, ifs: [half, twice] }: Service) => {
 const CAME = {
   share: "an even share",
   permit: "the city permit",
+  part: "a city permit",
   listing: "its listing",
   meter: "what its meter shows",
   size: "our guess",

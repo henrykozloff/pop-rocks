@@ -211,7 +211,7 @@ export type Service = {
   amps: number;
   volts: number;
   known: boolean;
-  by: "typed" | "share" | "permit" | "listing" | "meter" | "size"; // where the amps come from. A share is an even part
+  by: "typed" | "share" | "permit" | "part" | "listing" | "meter" | "size"; // where the amps come from. A share is an even part
   // of the amps someone gave for the whole building, and the last one is a guess
   note: string; // what to do about them, under the box
   usual: number; // and what it goes back to when someone clears the number they typed
