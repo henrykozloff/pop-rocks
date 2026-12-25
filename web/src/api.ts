@@ -298,11 +298,15 @@ export type Listing = {
   amps: number | null;
   volts: number | null;
   quote: string; // the words in it that say how much power there is
+  also: number[]; // the other amounts it names, like the one after an upgrade
   main: number | null; // the whole building's amps, when it is for a part of one and says how big both are
   space: number | null; // when it is for a suite, whose own amps those are
   by: "address" | "maybe" | "size" | "list"; // "maybe" is close to the address, with something about it off
   buildings: Place[];
 };
+
+// What a pasted listing says of its power, for the page of its building
+export type Read = { quote: string; also: number[] };
 
 // One saved building beside the others, all running the same thing. `ids` are the saved rows it stands for.
 export type Compared = {

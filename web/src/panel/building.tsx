@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import * as api from "../api";
-import type { Day, Easier, Fit, Fix, Service, Site, Start } from "../api";
+import type { Day, Easier, Fit, Fix, Read, Service, Site, Start } from "../api";
 import { count, isAll, mw, percent, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
 import {
@@ -32,7 +32,7 @@ type Props = {
   site: Site;
   suite: string | null;
   by: string | null; // the month it has to be running
-  read: string; // what a pasted listing says of its amps
+  read: Read | null; // what a pasted listing says of its amps
   facts: Start;
   moment: Moment;
   kept: boolean;
@@ -419,7 +419,7 @@ const CAME = {
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
-type AmpsProps = { service: Service; read: string; onFit: (change: Partial<Fit>) => void };
+type AmpsProps = { service: Service; read: Read | null; onFit: (change: Partial<Fit>) => void };
 function Amps({ service, read, onFit }: AmpsProps) {
   const { main, known, usual, usual_by, amps, volts } = service;
   return (
@@ -461,7 +461,25 @@ function Amps({ service, read, onFit }: AmpsProps) {
           Go back to {main ? CAME.share : CAME[usual_by]}, {count(usual)} amps
         </button>
       )}
-      {read && <small>Read from your listing: {read}</small>}
+      {read && (read.quote || read.also.length > 0) && (
+        <small>
+          {read.quote && `Read from your listing: ${read.quote}. `}
+          {read.also.length > 0 && "Use "}
+          {read.also.map((n, i) => (
+            <Fragment key={n}>
+              {i > 0 && (i === read.also.length - 1 ? " or " : ", ")}
+              <button
+                type="button"
+                className="link"
+                onClick={() => onFit(main && !known ? { main: n, amps: null } : { amps: n })}
+              >
+                {count(n)} amps
+              </button>
+            </Fragment>
+          ))}
+          {read.also.length > 0 && " instead."}
+        </small>
+      )}
       {service.note && <small>{service.note}</small>}
     </div>
   );

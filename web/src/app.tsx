@@ -10,6 +10,7 @@ import type {
   Matches,
   Need,
   Place,
+  Read,
   Roster,
   Saved,
   Site,
@@ -43,7 +44,7 @@ type Page = { from?: Page["view"]; scroll?: number; row?: number; on?: Switches 
   | { view: "find"; need: Need; matches: Matches }
   | { view: "ranked"; kind: string; by: string | null; text: string; roster: Roster | null }
   | { view: "site"; ask: Ask; site: Site }
-  | { view: "building"; fit: Fit; site: Site; dated?: boolean; read?: string } // `read` is what a listing says of its amps
+  | { view: "building"; fit: Fit; site: Site; dated?: boolean; read?: Read | null } // `read` is what a listing says of its amps
 );
 type Switches = Pick<Moment, "solar" | "battery" | "bigger">;
 type Clicked = { lon: number; lat: number; near: string | null };
@@ -228,7 +229,11 @@ export function App() {
   };
   // A service that was typed in belongs to one building, so the next one starts from what is usual. Only the amps of
   // a listing whose building wasn't found go to the building that gets opened next, and the page says so until then
-  const openBuilding = (at: { lon: number; lat: number }, with_: Fit = { kind, by, ...USUAL, ...heard }, read = "") => {
+  const openBuilding = (
+    at: { lon: number; lat: number },
+    with_: Fit = { kind, by, ...USUAL, ...heard },
+    read?: Read,
+  ) => {
     stage.current?.map.light(null);
     run(
       READING.building,
@@ -276,7 +281,7 @@ export function App() {
           fit: next,
           site,
           dated: page.dated || "by" in change,
-          read: "amps" in change || "main" in change ? "" : page.read, // someone knows better than the listing
+          read: "amps" in change || "main" in change ? null : page.read, // someone knows better than the listing
         }),
     );
   };
@@ -761,7 +766,7 @@ export function App() {
             site={page.site}
             suite={suite}
             by={page.fit.by}
-            read={page.read ?? ""}
+            read={page.read ?? null}
             facts={facts}
             moment={shown}
             kept={!!kept}
