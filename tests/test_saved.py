@@ -293,11 +293,12 @@ def test_every_column_it_writes_is_known_when_it_comes_back(web):
     text = web.get("/api/list/example").json()["text"]
     owner = web.get("/api/find", params=ROW_1).json()["picks"]
     owner = next(p["owner"]["id"] for p in owner if p["owner"])
+    client = {"by": "2028-03", "wants": 4000}
     files = [
-        web.get("/api/find.csv", params={**ROW_1, "by": "2028-03"}),
-        web.get("/api/compare.csv", params={"by": "2028-03"}),
-        web.get(f"/api/owner/{owner}/list.csv", params={"by": "2028-03"}),
-        web.post("/api/list.csv", json={"text": text, "kind": "robotics", "by": "2028-03"}),
+        web.get("/api/find.csv", params={**ROW_1, **client}),
+        web.get("/api/compare.csv", params=client),
+        web.get(f"/api/owner/{owner}/list.csv", params=client),
+        web.post("/api/list.csv", json={"text": text, "kind": "robotics", **client}),
     ]
     read = {"Building", "Town", "Note", "Notes", "Latitude", "Longitude", "Volts", "Square feet"}
     read |= {"Square feet they'd take", "Square feet to automate", *text.splitlines()[0].split("\t")}

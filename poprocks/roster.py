@@ -303,7 +303,8 @@ UNIT = re.compile(r"\b(kva|mva|mw|kw)\b", re.I)
 ANSWERS = re.compile(
     r"rank|found|building on the map|name on the map|marked (?:as|on the map as)|square feet of roof|feet to the roof"
     r"|roof height in feet|share of the floor its power can run.*|floor its power could run|with roof solar and a battery"
-    r"|amps it (?:has|takes)|amps the whole floor takes|where (?:its|those) amps come from|does its power cover it"
+    r"|amps it (?:has|takes)|amps (?:the whole floor takes|they'd likely get|your client asks for)(?:, at 480 volts)?"
+    r"|where (?:its|those) amps come from|does its power cover it"
     r"|square feet it likely runs on an even share of its power|can the grid (?:outside )?bring more \(estimated\)"
     r"|how long that usually takes|why|by [a-z]+ \d{4}|spare room the utility publishes \(mw\)|supply voltage \(kv\)"
     r"|miles to (?:it|supply)|closest substation or line|utility|automation|mw that takes|owner|landlord behind it"
@@ -313,7 +314,8 @@ ANSWERS = re.compile(
 # and the ones that nobody else has
 ONLY_OURS = re.compile(
     r"building on the map|share of the floor its power can run.*|floor its power could run|with roof solar and a battery"
-    r"|amps it (?:has|takes)|amps the whole floor takes|where (?:its|those) amps come from|does its power cover it"
+    r"|amps it (?:has|takes)|amps (?:the whole floor takes|they'd likely get|your client asks for)(?:, at 480 volts)?"
+    r"|where (?:its|those) amps come from|does its power cover it"
     r"|square feet it likely runs on an even share of its power|can the grid (?:outside )?bring more \(estimated\)",
     re.I,
 )
