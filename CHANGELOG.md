@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 (December 2026)
 
 - Letters to every owner on a list at once, as a Word file. It works for a search, a pasted list, the saved buildings and a landlord's page, and an owner with several buildings gets one letter about all of them
 - The letters now ask if the space is free, and go to the landlord behind a company when Pop Rocks knows who that is
