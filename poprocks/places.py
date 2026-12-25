@@ -82,7 +82,7 @@ MARKETS = {
     "Stockton, CA": "the Central Valley|Northern California|NorCal",
     "Irving, TX": "DFW|Dallas Fort Worth|the Metroplex|the DFW Metroplex",
     "Austin, TX": "Central Texas",
-    "Elk Grove Village, IL": "Chicagoland",
+    "Elk Grove Village, IL": "Chicagoland|O'Hare",
     "Minneapolis, MN": "the Twin Cities",
     "Columbus, OH": "Central Ohio",
     "Indianapolis, IN": "Central Indiana",
@@ -95,7 +95,7 @@ MARKETS = {
     "Norfolk, VA": "Hampton Roads",
     "Morrisville, NC": "the Research Triangle|Raleigh Durham",
     "High Point, NC": "the Triad|the Piedmont Triad",
-    "Greer, SC": "Upstate South Carolina|Upstate SC",
+    "Greer, SC": "Upstate South Carolina|Upstate SC|Greenville Spartanburg",
     "Atlanta, GA": "Metro Atlanta",
     "Orlando, FL": "Central Florida",
     "Doral, FL": "South Florida",
@@ -103,6 +103,10 @@ MARKETS = {
     "Salt Lake City, UT": "the Wasatch Front",
     "Kent, WA": "the Puget Sound|Puget Sound|the Kent Valley",
 }
+
+# What brokers write for short
+NICKNAMES = {"vegas": "Las Vegas, NV", "phx": "Phoenix, AZ", "philly": "Philadelphia, PA", "indy": "Indianapolis, IN"}
+NICKNAMES |= {"slc": "Salt Lake City, UT", "kc": "Kansas City, MO", "nola": "New Orleans, LA"}
 
 
 def plain(text: str) -> str:
@@ -241,9 +245,10 @@ class Places:
 
     def market(self, name: str) -> dict | None:
         """The town to look around for what brokers call a market, like DFW."""
-        called, town = self._markets.get(plain(re.sub(r"[/-]", " ", name)).removeprefix("the "), ("", ""))
+        name = plain(re.sub(r"[/-]", " ", name)).removeprefix("the ")
+        called, town = self._markets.get(name, ("", NICKNAMES.get(name, "")))
         its = town and self.named(plain(town[:-4]), town[-2:])
-        return self._town(its[0], f"The middle of {called}") if its else None
+        return self._town(its[0], f"The middle of {called}" if called else f"{its[0][5]:,} people") if its else None
 
     def search(self, query: str, limit: int = 6) -> list[dict]:
         if c := coordinates(query):
