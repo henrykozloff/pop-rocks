@@ -61,8 +61,12 @@ Everything stays on your computer. There is no account and no API key, and it wo
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Goes to a client.** The report prints as a clean document with the blueprint on top, and the blueprint saves as a picture with the answer written on it, ready for an email or a slide.
 - **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. The whole comparison copies out as text for an email.
-- **Tells you who to call.** Each report gives the utility's phone number and its page for new or bigger business service, both read on the utility's own website and linked. Under them are the few questions worth asking the utility, the landlord and an electrician. All of it copies out as plain text and prints with the page. 98% of the buildings have a number. Where none could be confirmed the card says so, and it never has the owner's. In 21 states, except for NV Energy's part of Nevada, the utility's name comes from the state's own map of who serves where.
+- **Tells you who to call.** Each report gives the utility's phone number and its page for new or bigger business service, both read on the utility's own website and linked. Under them are the few questions worth asking the utility, the landlord and an electrician. All of it copies out as plain text and prints with the page. 98% of the buildings have a number. Where none could be confirmed the card says so. An email to the utility is already written, with the address, the load and the questions in it. In 21 states, except for NV Energy's part of Nevada, the utility's name comes from the state's own map of who serves where.
+- **Knows who owns it.** For 80,928 buildings, 37 in 100, the page names the owner and the address its tax bill goes to, from the parcel maps states and counties publish, and has a letter ready to send there. Private people stay unnamed, and nobody publishes an owner's phone number. Most of the rest are in places that publish no such map, or that don't allow copying it.
+- **Shows everything a landlord has.** Type Prologis or Link Logistics and see all of their buildings on the map, the easiest to automate first. Landlords keep most buildings in companies of their own, so Pop Rocks goes by where the tax bills are mailed: Prologis has 1,058 here, under 332 names. The list downloads as a spreadsheet.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
+
+<p align="center"><img src="docs/owner.jpg" alt="Everything Prologis has on the map: 1,058 buildings in 12 states, each one marked by how much of its floor its own power could run"></p>
 
 ## How it works
 
@@ -99,10 +103,11 @@ Every line in the app says where it came from, and anything Pop Rocks worked out
 | Lines, substations and their voltage, power plants | Whether the grid can likely feed the load |
 | Spare capacity in two utility areas (Southern California Edison and Con Edison) | The power the automation needs, from real meters, power bills and the EIA surveys |
 | Each utility's average industrial price, or the state's where factories pick their own supplier | Hourly load, roof solar and battery |
+| Who owns 80,928 buildings and where the tax bill goes | Which of those names are the same landlord |
 | Who serves where, in the 21 states that publish a map of it | Who most likely serves the spot in the others |
 | Land cover, height, freeways, rail, pipelines, jobs and pay | The score, and which land counts as open and flat |
 
-It is a screen, not a utility study. A likely yes means the wires nearby are the kind that usually serve a load this size. Only the utility knows what is already promised to someone else. Pop Rocks doesn't know who owns a site or what they want for it, and its zoning and flood maps cover ten metro areas.
+It is a screen, not a utility study. A likely yes means the wires nearby are the kind that usually serve a load this size. Only the utility knows what is already promised to someone else. Pop Rocks doesn't know who owns open land, what anyone wants for a building or whether it is for lease, and its zoning and flood maps cover ten metro areas.
 
 ## Does the guess at a building's power hold up?
 
@@ -246,6 +251,8 @@ python scripts/build_buildings.py         # outlines and addresses of big buildi
 python scripts/data/fetch_land.py streets # the streets around those buildings
 python scripts/build_streets.py           # writes data/app/streets.npz
 python scripts/build_records.py           # city permits and meters, writes data/app/records.json
+python scripts/build_owners.py fetch      # asks the parcel maps who owns each building, a few hours
+python scripts/build_owners.py            # writes data/owners.db from the answers
 python scripts/build_mix.py               # what each part of the grid makes its power from, writes data/app/mix.json
 python scripts/build_map.py               # packs the map for three.js
 ```

@@ -55,6 +55,15 @@ What each part of the engine decides:
   report's "Who to call next". `data/truth/contacts.csv` holds every row with the words around the number and the page it was
   read on, always the utility's own. `scripts/build_contacts.py` packs it, and `--check` opens every page again. A number
   nobody could read there stays empty, and the app says so.
+- `owners.py`: who owns a building and everything that owner has, from `data/owners.db`. Landlords keep each building in a
+  company of its own, so owners meet by `desk`, which is the address their landlord gets its tax bills at, and `known` is the
+  name people know there. Every owner is in exactly one such group. Never add sale prices or values.
+- `scripts/build_owners.py` asks every map in `scripts/owner_sources.json` which parcel lies under each building (`fetch`),
+  then packs the answers. `scripts/owner_names.py` cleans them: a private person's name never leaves the fetch, and such a
+  building only gets `person` and its parcel number. `scripts/landlords.py` puts the names together. Tax advisers and
+  registered agents share one address among many landlords, so there the name has to match too (`ADVISER`, `SHARED`), and
+  `scripts/landlords.json` holds the big landlords that were checked by hand, with their addresses.
+- `letters.py`: the letter to the owner and the email to the utility, filled in from the report.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
@@ -118,6 +127,9 @@ What each part of the engine decides:
 - 31% of the buildings have no address on the map, so a search for one offers the buildings on that street, then the ones in
   its town. Most are called by the street they stand on. Their town is a neighbor's (right 94 times in 100) or, with none
   within 3 km, the closest ZIP code's (75 in 100).
+- Owners are missing for more than half of the buildings. No map of California or New Jersey names owners, and some
+  places forbid copying them or using them to sell to people. `data/MANIFEST.md` lists
+  which and why. The maps can lag a sale by months, and Ohio's statewide one is from 2023.
 - The two robot warehouse loads rest on nine buildings, eight of them Amazon's. Nothing public says which buildings are for lease.
 - Spare capacity covers Southern California Edison and Con Edison only. National Grid and Rhode Island Energy publish theirs, but
   their terms forbid passing it on without written permission. PG&E and SDG&E need free accounts.
@@ -126,7 +138,7 @@ What each part of the engine decides:
   cities have zoning, each from its own open data: Dallas, Fort Worth, Arlington, Grand Prairie and Garland. The zoning
   readings in `data/zoning_districts.csv` are all `verified=no`, and the app says so.
 - Land cover is from 2021. `build_sites.py` drops land with a big building on it since (Overture, December 2026), but a site
-  that was only graded still counts as open. It misses small wetlands, and there is nothing on soil, owners or asking prices.
+  that was only graded still counts as open. It misses small wetlands, and there is nothing on soil, owners or asking prices of open land.
 - Chip plants are sized from a survey average, so the newest fabs draw far more than the app says. No fab has published both
   its load and its floor space.
 - The transmission lines come from an undated copy of HIFLD.

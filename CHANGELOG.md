@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0 (December 2026)
+
+- Who owns it. 80,928 of the 219,145 buildings now say who the owner is, from the parcel maps that states and counties publish, with the address its tax bill goes to and the parcel number. A private person's name is left out, and the page gives the parcel number instead
+- Everything one landlord has, on one page. Most keep each building in a company of its own, so Pop Rocks goes by where the tax bill is mailed: 1,058 buildings under 332 names turn out to be Prologis. They are ranked by how much automation they could power, on the map and in a spreadsheet
+- Type a landlord into the search box, by the name people know. Link Logistics finds 483 buildings, all of them under other names
+- A letter to the owner and an email to the utility, already filled in with the address, the load and the questions
+- The owner is in every list, comparison and spreadsheet
+- Where a development authority holds the title, the page says to ask it who has the lease
+
 ## 2.2.0 (December 2026)
 
 - Pop Rocks now runs on Windows 10 and 11, with an installer of its own. It is the same app with the same data
