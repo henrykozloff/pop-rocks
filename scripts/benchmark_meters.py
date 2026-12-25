@@ -25,10 +25,14 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from poprocks.buildings import Buildings  # noqa: E402
-from poprocks.plants import KINDS, MARGIN, RUN_FACTOR, SIZE, SLOPE, STORAGE_WATTS, SWING, ask_watts, run_watts  # noqa: E402
-from poprocks.service import FACTORY_WATTS, mw_of, usual_all  # noqa: E402
+from poprocks.plants import KINDS, RUN_FACTOR, SIZE, SLOPE, STORAGE_WATTS, SWING, ask_watts, run_watts  # noqa: E402
+from poprocks.service import mw_of, usual_all  # noqa: E402
 
 HOURS = 8760
+# All of the country's factories together in EIA's 2022 manufacturing survey, in million kWh (table 11.1) over million
+# square feet (table 9.1)
+SURVEY = 932_709 / 12_387
+SURVEY_PEAK = SURVEY * 1000 / HOURS * RUN_FACTOR  # watts
 NONSTOP = 8000  # hours a year. Three shifts, seven days, and a couple of weeks off
 THREE_SHIFTS = 6000  # hours a year, five days a week, for a kind with fewer than FEW plants that never stop
 FEW = 50
@@ -143,7 +147,6 @@ def main():
     never = [r for r in made if float(r["hours"] or 0) >= NONSTOP]
     fit(plants)
     storage = STORAGE_WATTS / RUN_FACTOR * HOURS / 1000  # what the app takes a plain warehouse to use
-    factory = FACTORY_WATTS / RUN_FACTOR / MARGIN * HOURS / 1000
     cold, kinds = KINDS["coldstore"]["kwh_sqft"], [k for k in NAICS if k != "coldstore"]
     warehouse_peaks = {
         "Ordinary warehouses, from plant visits": stored,
@@ -170,8 +173,8 @@ def main():
             ("Cold storage, national survey", asked(["Cold storage"], new=True), cold),
             ("Cold storage, from plant visits", made_by(plants, "coldstore"), cold),
             *((called(k), made_by(plants, k), KINDS[k]["kwh_sqft"]) for k in kinds),
-            ("All plants visited", made, factory),
-            ("Buildings owners call a factory", of(["Factory"]), factory),
+            ("All plants visited, against EIA's survey", made, SURVEY),
+            ("Buildings owners call a factory", of(["Factory"]), SURVEY),
         ],
     )
     table(
@@ -182,7 +185,7 @@ def main():
             *((name, rows, STORAGE_WATTS) for name, rows in warehouse_peaks.items()),
             *((name, rows, run_watts("coldstore")) for name, rows in cold_peaks.items()),
             *((called(k), made_by(plants, k), run_watts(k)) for k in kinds),
-            ("All plants visited", made, FACTORY_WATTS / MARGIN),
+            ("All plants visited, against EIA's survey", made, SURVEY_PEAK),
         ],
     )
     table(
@@ -191,7 +194,7 @@ def main():
         PEAK,
         [
             *((called(k), made_by(never, k), run_watts(k)) for k in kinds),
-            ("All of them", never, FACTORY_WATTS / MARGIN),
+            ("All of them, against EIA's survey", never, SURVEY_PEAK),
         ],
     )
     table(

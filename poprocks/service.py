@@ -14,7 +14,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from poprocks.plants import MARGIN, RUN_FACTOR
 
 VOLTS = 480
 STEADY = 0.8  # the electrical code keeps a load that runs for hours to 80% of what a breaker is rated for
@@ -28,10 +27,10 @@ MANY = 3  # past this many of the biggest, a building gets its own feed at a hig
 # guess gets there at a million. Each further million then gets about one more service of 4,000. (square feet, amps)
 USUAL = ((50_000, 1000), (200_000, 2000), (400_000, 3000), (600_000, 4000), (1_000_000, 5000), (9_000_000, 36_000))
 
-# Factories were wired for their machines. EIA's 2022 manufacturing survey has all of them together at 932,709 million kWh
-# (table 11.1) over 12,387 million square feet (table 9.1). By the rule Pop Rocks sizes every plant with, that is about
-# 21 watts a square foot, and a factory's guess never falls below it.
-FACTORY_WATTS = 932_709 / 12_387 * 1000 / 8760 * RUN_FACTOR * MARGIN
+# Factories were wired for their machines, and the bigger the floor, the more of them. In the middle one of the 63 real
+# factories in data/truth/services.csv it is 23 amps for every 1,000 square feet. All of the country's factories together
+# would need 34 by EIA's survey, but that counts the steel mills and chip plants that nobody finds on the market
+FACTORY_AMPS = 23 / 1000
 
 
 ALL = 0.995  # of a floor: from here on people would call it all of it, on every page and list
@@ -104,7 +103,7 @@ def asked(text: str) -> Asked:
 def usual_all(sqft: np.ndarray, factory: np.ndarray | bool = False) -> np.ndarray:
     """What buildings of these sizes usually have, in amps, to the nearest hundred."""
     amps = np.interp(sqft, *zip(*USUAL))
-    machines = np.asarray(sqft) * FACTORY_WATTS / 1e6 / mw_of(1)
+    machines = np.asarray(sqft) * FACTORY_AMPS
     return np.round(np.where(factory, np.maximum(amps, machines), amps) / 100) * 100
 
 

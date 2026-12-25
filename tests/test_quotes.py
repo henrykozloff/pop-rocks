@@ -70,8 +70,8 @@ def test_a_kva_is_as_many_amps_on_both_sides(web):
 def test_amps_name_their_volts_when_two_are_on_the_page(web):
     plain = {"lon": -117.74146, "lat": 34.02067}
     first = lambda **q: web(**plain, **q)["answer"]["why"].split(", from")[0]
-    assert first(wants="4,000 amps").endswith("8,200 amps")
-    assert first(wants="1,200 amps at 208 volts").endswith("8,200 amps at 480 volts")
+    assert first(wants="4,000 amps").endswith("5,400 amps")
+    assert first(wants="1,200 amps at 208 volts").endswith("5,400 amps at 480 volts")
     lease = web(lon=-85.70523, lat=38.1202, space=80_000, wants="2,500 kVA")["fixes"][0]["text"]
     assert "a lease that promises this space about 2,700 amps at 480 volts, which is all there is to spare." in lease
 

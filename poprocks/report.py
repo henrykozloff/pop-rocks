@@ -378,7 +378,7 @@ def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
 # ---------- a building that already stands ----------
 
 HOSTS = "Hines, on what warehouses were built with"
-MAKERS = "Pop Rocks' own guess, from EIA's 2022 manufacturing survey"
+MAKERS = "Pop Rocks' own guess, from what the listings of real factories say"
 SCALED = "Pop Rocks' own guess, scaled down from what Hines says bigger warehouses were built with"
 
 

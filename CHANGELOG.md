@@ -6,6 +6,9 @@
 - The sheet says what each plate on site would mean. Read 1,600 amps off the main breaker, or 1,000 kVA off the transformer outside, and it tells how much of that floor it runs
 - Back from the tour, type what the plate said right under the building in your saved list, as amps or as the kVA of its transformer, and the list sorts itself again. The kVA also works on a building's own page
 - Every list of buildings also downloads as a map for Google Earth or Google My Maps: a search, a pasted list, the saved buildings and everything a landlord has. Each building is there in its own outline, colored by its answer, without the owners and your notes
+- 140 more real buildings with the service their listing states, 210 in all, so more of the examples beside a guess are close to the building you look at. 113 buildings on the map now start from their own listing, up from 39
+- Factories start from a lower guess, because 63 real ones show that the old one was half again too high. The guess for warehouses held up on 102 new ones
+- Flyers and pasted listings: two services count as two when they are written like "2 each - 2,000 amps", "Two (2) independent 4,000-amp" or "2,500/AMP & 800 AMP", another company's warehouse in the text isn't taken for this one, and neither is the land under it
 
 ## 2.6.0 (December 2026)
 

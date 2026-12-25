@@ -87,7 +87,7 @@ What each part of the engine decides:
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.
 - `scout.py`: the score. Power 35, land 15, workers 15, price 15, freight 10, looks like factory land 10. Cut in half when the
   land or the power fails.
-- `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 70 real quotes in
+- `listing.py`: reads a pasted listing for its address, size and power with plain rules. Checked against the 210 real quotes in
   `data/truth/services.csv`.
 - `waits.py`: how long more power takes, in months, from what others publish. A quote goes in only after it was read on
   the page itself. A month a client has to be running by travels as `by`, with the months left (`waits.when`), and
@@ -147,8 +147,8 @@ What each part of the engine decides:
 
 ## Known gaps
 
-- A building's amps are a guess until someone types them. Against 70 listings, 34 of 45 warehouses and 15 of 25
-  factories fall between half and twice the guess. More listings in `data/truth/services.csv` would sharpen it.
+- A building's amps are a guess until someone types them. Against 210 listings, 112 of 147 warehouses and 38 of
+  63 factories fall between half and twice the guess. More listings in `data/truth/services.csv` would sharpen it.
 - 31% of the buildings have no address on the map, so a search for one offers the buildings on that street, then the ones in
   its town. Most are called by the street they stand on. Their town is a neighbor's (right 94 times in 100) or, with none
   within 3 km, the closest ZIP code's (75 in 100).
