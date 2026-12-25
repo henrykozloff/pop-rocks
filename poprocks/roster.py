@@ -8,6 +8,7 @@ import io
 import re
 import zipfile
 from bisect import bisect_right
+from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 from xml.etree import ElementTree
@@ -24,11 +25,12 @@ TOP = 40  # how far down the names of the columns can be
 
 BULLET = re.compile(r"^\s*(?:[-*•‣▪]|\d{1,3}[.)])\s+")
 NUMBERED = re.compile(r"^\W*(\d{1,3})\s+(?=\d{1,6}(?:-\d+)?\s+\S*[A-Za-z])")  # "1 6207 Cajon Blvd", out of a PDF
-PLAIN = re.compile(r"^\s*(\d{1,6}\s+[A-Za-z][A-Za-z0-9 .'’-]{2,40}?)\s*(?:,|\t|$)")  # "1300 S Campus"
+# "1300 S Campus", and only the start of "8500 Mercury - 71,000 SF"
+PLAIN = re.compile(r"^\s*(\d{1,6}\s+[A-Za-z](?:(?!\s-\s*\d)[A-Za-z0-9 .'’-]){2,40}?)\s*(?:,|\t|$)")
 STATED = re.compile(r",?\s([A-Z]{2})\b(?:\s+\d{5})?")  # what has to follow one of those outside a table
 # "3 miles from Highway 60", "4 drive-in doors" and "200,000 SF on Main Street" aren't addresses
 NOT_ONE = re.compile(
-    r"\d+\s+(?:miles?|mi|min(?:ute)?s?|blocks?|acres?|sf|sq|square|feet|foot|ft|dock|doors?|trailer|car|amps?|volts?|v|x"
+    r"\d+\s+(?:miles?|mi|min(?:ute)?s?|blocks?|acres?|sf|sq|square|feet|foot|ft|docks?|doors?|trailers?|cars?|trucks?|(?:ex|in)terior|offices?|days?|weeks?|months?|amps?|volts?|v|x"
     r"|drive[\s-]?(?:ins?|thrus?|ups?)|grade|overhead|level\w*|ramps?|rail|bays?|units?|suites?|spaces|stalls?|parking"
     r"|years?|buildings?|stor(?:y|ies)|tons?|cranes?|phase|percent|employees|pounds|lbs|(?:million|billion)\s+sq\w*)\b",
     re.I,
@@ -134,11 +136,21 @@ A_ROAD = re.compile(
 )
 
 
+# "The 405 Freeway", "22 and 405 Freeway" and "Exit 2 of Route 3" are what a building is near
+A_FREEWAY = re.compile(
+    r"\d+\s+(?:(?:freeway|fwy|expressway|expy|interstate|toll\s*(?:road|way))\b\.?(?:\s+[NSEW]\b)?\Z"
+    r"|(?:and|&)\s+(?:i-?)?\d+\s+(?:freeway|fwy|expressway|expy)\b|(?:and|of|or|to|from)\s+(?!\d{3})"
+    r"|(?:[a-z-]+\s+){1,3}drive[\s-]?(?:ins?|thrus?|ups?)\b)",  # and "1 oversized drive-in door" is what it has
+    re.I,
+)
+
+
 def is_street(words: str, after: str = "") -> bool:
     """Whether a number and some words can be an address, given what comes after them: "2 drive" isn't before "ins"."""
     if YEAR.match(words) or re.match(r"\d+\s+sq\w*\.?$", words, re.I) and re.match(r"\s*f(?:ee|oo)?t\b", after, re.I):
         return False  # "2005 construction" and the end of "100,000 Square Feet"
-    if A_FEATURE.match(words + after) and not A_ROAD.match(words):
+    near = A_FREEWAY.match(words) or A_FREEWAY.match(words + after[:9])
+    if (near or A_FEATURE.match(words + after)) and not A_ROAD.match(words):
         return False
     return not NOT_ONE.match(words + after) or bool(NAMED.match(words))
 
@@ -341,7 +353,7 @@ def tables(text: str) -> list[dict]:
     for mark, text in [*((mark, text) for mark in "\t,;|"), ("\t", spaced(text))]:
         if mark not in text:
             continue
-        rows, found = [r for r in cut(text, mark) if any(r)], []
+        rows, found = two_rows([r for r in cut(text, mark) if any(r)]), []
         heads = [i for i, r in enumerate(rows) if _names_columns(r, mark == ",")][:TOP]
         for i, end in zip(heads, [*heads[1:], len(rows)]):
             under = rows[i + 1 : end]
@@ -368,6 +380,16 @@ def tables(text: str) -> list[dict]:
             above = "\n".join(map(line, rows[: found[0]["from"]]))
             best = [{**t, "above": above, "mark": mark} for t in found]
     return best
+
+
+def two_rows(rows: list[list[str]]) -> list[list[str]]:
+    """The rows, with names that take two of them in one: "Available" over "SF" and "Power" over "Amps"."""
+    out = [*rows]
+    for i, (a, b) in enumerate(zip(rows[:TOP], rows[1:])):
+        named = all(not c or PLAIN_NAME.fullmatch(c) for c in [*a, *b]) and (_names_columns(a) or _names_columns(b))
+        if named and len(a) == len(b) and sum(bool(x and y) for x, y in zip(a, b)) > 1:
+            out[i], out[i + 1] = [f"{x} {y}".strip() for x, y in zip(a, b)], []
+    return [r for r in out if r]
 
 
 def upright(text: str) -> str:
@@ -527,7 +549,7 @@ COUNT = r"(?:\(?(\d{1,2})\)?\s*[x×@]\s*|\((\d{1,2})\)\s*)?"
 BARE = re.compile(
     rf"^\W*{COUNT}(\d{{1,3}}(?:,\d{{3}})+|\d+(?:\.\d+)?)\s*(k)?\s*\+?\s*(?:a\b)?[\s/,;@-]*(\d{{3}})?\W*$", re.I
 )
-VOLTS_THEN_AMPS = re.compile(r"\W*(\d{3})\s*/\s*(\d,\d{3}|[1-9]\d{2,3}00)\W*")
+VOLTS_THEN_AMPS = re.compile(r"\W*(\d{3})\s*/\s*(\d{1,2},\d{3}|[1-9]\d{0,2}00)\W*")
 PHASES = re.compile(r"\b(?:3|three|1|single)\W*(?:phase|ph|p|ø)\b\.?|\b[34]\W*w(?:ires?)?\b|\bheavy\b|\bpower\b", re.I)
 
 
@@ -582,9 +604,16 @@ def nameless(text: str) -> str:
     return next((m[1].strip() for m in NAMELESS.finditer(text) if re.search(r"\d{3}|\d,", m[1])), "")
 
 
+# "35,000 / 71,000" and "35,000 of 71,000 SF" are what is for lease and the whole building
+A_PART = re.compile(
+    rf"\W*({listing.N[1:-1]})\s*(?:{listing.FEET})?\s*(?:/|(?:out )?of)\s*({listing.N[1:-1]})\s*(?:{listing.FEET})?\W*",
+    re.I,
+)
+
+
 def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[str, ...]]:
     """`under` is the town in the last heading, for the rows below it that don't name one."""
-    at, out, last, sums = t["at"], [], {}, Sums(t)
+    at, out, last, sums, over = t["at"], [], {}, Sums(t), False
     get = lambda cells, i: cells[i] if i < len(cells) else ""
     taken = {i for role in ("address", "suite", "sqft", "space", "zip") for i in at.get(role, ())}
     head = t["head"]
@@ -596,7 +625,17 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
         first = lambda role: next((c for i in at.get(role, ()) if (c := get(cells, i))), "")
         sized = lambda role: next((s for i in at.get(role, ()) if (s := size(get(cells, i), get(head, i)))), None)
         line, sqft, space = get(cells, at["address"][0]), sized("sqft"), sized("space")
+        for i in (*at.get("sqft", ()), *at.get("space", ())):
+            if (m := A_PART.fullmatch(get(cells, i))) and min(
+                both := [round(listing.number(n)) for n in m.groups()]
+            ) >= 1000:
+                space, sqft = sorted(both)
         full = [c for c in cells if c]
+        # What follows a goodbye is about whoever wrote it
+        over = over or bool(out) and len(full) == 1 and bool(GOODBYE.match(full[0]) or LEGAL.match(full[0]))
+        if over:
+            out.append({"text": " ".join(full)[:90], "street": "", "cells": cells, "aside": True})
+            continue
         if len(full) == 1 and not street(full[0], True) and (TOWN.match(full[0]) or A_NAME.match(full[0])):
             if TOWN.match(full[0]):  # "TOLEDO, OH" over the buildings in it
                 under = (full[0].strip(" :"),)
@@ -637,6 +676,9 @@ def from_table(t: dict, under: tuple[str, ...] = ()) -> tuple[list[dict], tuple[
                 if got["amps"]:
                     break
                 unread = unread or got["unread"]
+        if told and told["amps"] and not re.search(r"\d\s*k?v\b|\d{3}\s*/\s*\d{3}", told["quote"], re.I):
+            low = [v for i in at["amps"] for v in listing.volts(get(cells, i)) if v <= 600]  # "480V 3Ph" beside "1,600"
+            told["volts"] = max(low, default=told["volts"])
         if not told or not told["amps"]:
             words = without_address("; ".join(get(cells, i) for i in speaks if get(cells, i)))
             got = listing.power(words)
@@ -733,8 +775,10 @@ def lead(line: str) -> str:
     if alone(line):
         return line.strip()
     told = listing.sizes(line), listing.amps_in(line)
-    start = re.split(r",|\s[-–|]\s|\t|:", line)[0].strip()
-    if (all(told) or any(told) and STATED.search(line)) and re.match(r"[NSEW]?\d{2,6}\s+\S*[A-Za-z]{3}", start):
+    start = re.split(r",|\s[-–|]\s|\t|:|\s\(", line)[0].strip()
+    if (all(told) or any(told) and STATED.search(line)) and re.match(
+        r"[NSEW]?\d{2,6}\s+(?:[NSEW]\.?\s+)?\S*[A-Za-z]{3}", start
+    ):
         return start if is_street(start) and len(start) <= 45 and not is_size(start) else ""
     return ""
 
@@ -813,8 +857,11 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
             parts[-1].append((line, under, office))
         elif parts[-1]:
             parts.append([])
-    found, above, loose = [], [], []
+    found, above, loose, over = [], [], [], False  # `over` is whether the details stand over their address
     sized = lambda lines: any(map(listing.sizes, lines))
+    powered = lambda lines: any(map(listing.amps_in, lines))
+    flat = lambda parts: sum(parts, [])
+    last = lambda: next((g for g in reversed(found) if not g["office"]), None)
     for part in filter(None, parts):
         said = [line for line, _, _ in part]
         on = owners(part)
@@ -822,15 +869,16 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
             on = owners(part, heading=False)
         if not on:
             # Details set apart by an empty line go to the building over them, unless it already has its own
-            if found and not sized(found[-1]["lines"]):
-                found[-1]["lines"] += said
+            if (g := last()) and not sized(g["lines"]):
+                g["lines"] += said
             else:
-                loose += said
+                loose.append(said)
             continue
-        top, heads, start = on[0], headed(said, on), len(found)
+        top, heads, start, before = on[0], headed(said, on), len(found), last()
         for a, b in zip(on, [*on[1:], len(part) + heads]):
             mine = [said[a], *said[a + 1 : b - heads], *said[a - heads : a]]
-            found.append({"lines": mine, "under": part[a][1], "office": part[a][2] and not tells(mine)})
+            called = part[a][2] or found and CONTACT.search("\n".join(mine))
+            found.append({"lines": mine, "under": part[a][1], "office": bool(called) and not tells(mine)})
         if heads:
             above += said[: top - heads]
         elif top and (start or len(on) == 1 and sized(said[:top])):
@@ -838,17 +886,20 @@ def groups(text: str) -> tuple[list[dict], list[str]]:
         else:
             above += said[:top]
         if loose:
-            if sized(loose) and not sized(found[start]["lines"]):
-                found[start]["lines"] += loose
-            elif start:
-                found[start - 1]["lines"] += loose
-            else:
-                above += loose
+            # Details between two buildings are about the one over them, unless the first one had its own over it too.
+            # Then what has the size and all that follows is about the next one, but not amps the one before still lacks
+            new, i = found[start], max((i for i, x in enumerate(loose) if sized(x)), default=None)
+            its = i is not None and not sized(new["lines"]) and not new["office"]
+            if its and before:
+                lacking = powered(flat(loose[i:])) and not powered(before["lines"] + flat(loose[:i]))
+                its = over and not lacking
+            i = (i if before else 0) if its else len(loose)
+            over = over or its
+            (before["lines"] if before else above).extend(flat(loose[:i]))
+            new["lines"] += flat(loose[i:])
             loose = []
-    if found:
-        found[-1]["lines"] += loose
-    else:
-        above += loose
+    g = last()
+    (g["lines"] if g else above).extend(flat(loose))
     return without_sums(found), above
 
 
@@ -987,6 +1038,10 @@ def from_lines(text: str) -> tuple[list[dict], str]:
             whole = "\n".join(lines)
             about = without_address(lines[0]) + "\n" + "\n".join(map(without_address, lines[1:]))
             sizes, told, named = listing.sizes(whole), listing.power(about), lead(lines[0])
+            if len(split) > 1 and told["amps"] and not told["own"]:  # the building's amps on top, and the suite's here
+                here = [without_address(x) for x in lines[1:] if not all(x in part for part in split)]
+                amps = listing.power("\n".join(here))["amps"]
+                told["own"] = amps if amps and amps < told["amps"] else None
             office = g["office"] or CONTACT.search(whole) or alone(lines[0])  # "1290 Broadway" under a name
             if some and not sizes and not told["amps"] and office:  # the broker's own
                 out.append({"text": lines[0][:90], "street": "", "cells": [" ".join(whole.split())], "aside": True})
@@ -1119,14 +1174,23 @@ def side_by_side(text: str) -> str:
 
 
 BARE_CELL = re.compile(r"[\d,/ ]+")
+# "Suite Size Office Loading Power Rate" over "100 14,400 SF 2,100 SF 2 docks 400 amps $9.25", out of a PDF
+SUITE_NAMES = re.compile(
+    r"\s*(?:suite|unit|space|bay)s?\b[ #]*(?:(?:size|sf|s\.f\.|sq\.? ?ft\.?|area|office|clear|height|docks?|doors?|loading"
+    r"|power|amps|volts|rate|rent|price|available|availability|dh|gl|grade|level|nnn|type|use)\b\W*){2,}",
+    re.I,
+)
+SUITE_ROW = re.compile(
+    rf"\s*#?([A-Z]{{0,2}}\d{{0,4}}(?:-?[A-Z\d]{{1,3}})?)\s+(\d{{1,3}},\d{{3}})\b(?:\s*{listing.FEET}(?!\w))?", re.I
+)
 
 
 def suite_rows(text: str) -> str:
     """A table of suites under the address of their building, with what each number is written behind it, so that every
     row reads by itself: "Suite 100 - 44,000 SF - 800 amps"."""
-    out, at = [], None
+    out, at, spaced_out = [], None, False
     for line in text.splitlines():
-        cells = [c.strip() for c in line.split("\t")]
+        cells = [c.strip() for c in (line if "\t" in line else line.strip(" |").replace("|", "\t")).split("\t")]
         if (
             len(cells) > 1
             and any(p.search(cells[0]) for p in NAMES["suite"])
@@ -1153,8 +1217,10 @@ def suite_rows(text: str) -> str:
             )
             size = cells[at[0]] + " SF" * (not listing.IN_FEET.search(cells[at[0]]))
             line = f"{named} - {size}{says(at[1], ' amps')}{says(at[2], ' volts')}"
+        elif spaced_out and (m := SUITE_ROW.match(line)):
+            line = f"Suite {m[1]} - {m[2]} SF{line[m.end() :]}"
         elif line.strip():
-            at = None
+            at, spaced_out = None, bool(SUITE_NAMES.fullmatch(line) and AREA.search(line))
         out.append(line)
     return "\n".join(out)
 
@@ -1191,6 +1257,47 @@ def one_a_line(line: str) -> str:
     return "\n".join(filter(None, [first, *own])) if whole and alone else line
 
 
+OVER_VOLTS = re.compile(r"\s*\n\s*volts?\b(?!\s*\n\s*(?:\d{3}\s*/\s*)?\d{3}\b)", re.I)
+# The columns of a header line out of a PDF, "Address City SF Clear Height Docks Amps", where only spaces part them
+COLUMN = re.compile(
+    r"(?:(?:building|bldg|total|rentable)\s+)?(?:sq\.?\s*ft\.?|square\s+(?:feet|footage)|s\.?f\.?|size|rba|gla)(?=\s|$)"
+    r"|(?:clear|ceiling|dock|drive-?in|lease|asking|year|lot|land)\s+(?:height|ht\.?|doors?|rate|rent|price|built|size|acres?)"
+    r"|\S+",
+    re.I,
+)
+THE_SIZE = re.compile(rf"(?:(?:building|bldg|total|rentable)\s+)?(?:{listing.FEET}|size|rba|gla)", re.I)
+THE_AMPS = re.compile(r"amps?|amperage|power", re.I)
+LAST_NUMBERS = re.compile(r"(?:(?<=\s)(?:[$±]?\d[\d,.]*['’\"%]?|-|–|n/a|tbd)\s*)+$", re.I)
+
+
+def under_names(text: str) -> str:
+    """Rows out of a PDF that end in as many numbers as the header's last columns: "8500 Mercury Ln 71,000 24 1,600" under
+    "Address SF Clear Amps". The size and the amps get their words, and the other numbers are left alone."""
+    lines = text.splitlines()
+    ends = {i: m for i, x in enumerate(lines) if "\t" not in x and (m := LAST_NUMBERS.search(x)) and lead(x)}
+    many = Counter(len(m[0].split()) for m in ends.values()).most_common(1)
+    if not many or many[0][1] < 2 or many[0][0] < 2:
+        return text
+    for i, line in enumerate(lines[: max(ends)]):
+        names = COLUMN.findall(line.strip())
+        if re.search(r"\d", line) or len(names) <= many[0][0] or not any(p.search(line) for p in NAMES["address"]):
+            continue
+        last = names[-many[0][0] :]
+        where = lambda what: [k for k, name in enumerate(last) if what.fullmatch(name)]
+        size_at, amps_at = where(THE_SIZE), where(THE_AMPS)
+        rows = {j: cells for j, m in ends.items() if j > i and len(cells := m[0].split()) == len(last)}
+        value = lambda cell: listing.number(re.sub(r"[^\d.]", "", cell) or "0")
+        if len(size_at) != 1 or len(amps_at) > 1 or any(value(cells[size_at[0]]) < 1000 for cells in rows.values()):
+            continue
+        for j, cells in rows.items():
+            cells[size_at[0]] += " SF"
+            if amps_at and 100 <= value(cells[amps_at[0]]) <= 10_000:
+                cells[amps_at[0]] += " amps"
+            lines[j] = lines[j][: ends[j].start()] + ", ".join(cells)
+        break
+    return "\n".join(lines)
+
+
 def tidy(text: str) -> str:
     """Cells copied without the row that names them: a bare "200,000" between tabs is a size, unless the only other cell
     says what it is: "Amps", then "2,000". The same goes for "Building SF" with "121,000" behind it or on the next line."""
@@ -1202,11 +1309,11 @@ def tidy(text: str) -> str:
             return f"{cells[0].strip(' :')}: {cells[1].strip()}"
         return ", ".join(map(bare, line.split("\t")))
 
-    text = suite_rows(side_by_side(text))
+    text = suite_rows(under_names(side_by_side(text)))
     text = "\n".join(joined_up(line) if "\t" in line else one_a_line(line) for line in text.splitlines())
     named = lambda m: AREA.search(m[1]) or re.search(r"\bamp", m[1], re.I)
     # but in "120,000", "SF Available", "2,000", "amps" every number stands over its own words
-    over = lambda m: re.match(r"\s*\n\s*(?:amps?|volts?)\b", text[m.end() :], re.I)
+    over = lambda m: listing.CALLOUT.match(text, m.end()) or OVER_VOLTS.match(text, m.end())
     plainly = lambda m: f"{m[1]}: {m[2]}" if PLAIN_NAME.fullmatch(m[1]) and named(m) and not over(m) else m[0]
     text = NAME_THEN_NUMBER.sub(plainly, text)
     return SHORTHAND.sub(r"\1k SF", text)
@@ -1223,7 +1330,11 @@ def is_one(text: str) -> bool:
     if len({r["suite"] for r in rows if r["suite"] and r["sqft"] and r["amps"]}) > 1:
         return False  # a flyer with several suites is a list of them, each with its own size and power
     lines = [line for line in text.splitlines() if line.strip()]
-    return sum(bool(lead(line)) and not alone(line) for line in lines) < max(2, 0.3 * len(lines))
+    on = [line for line in lines if lead(line) and not alone(line)]
+    said = {re.sub(r"\b(?:[nsew]|north|south|east|west)\b\.?\s*", "", lead(line).lower()) for line in on}
+    if len({" ".join(street.split()[:2]) for street in said}) == len({suite(line) for line in on}) == 1:
+        return True  # said twice, in the subject and in the text
+    return len(on) < max(2, 0.3 * len(lines))
 
 
 # ---------- what a row means for the building it is about ----------
@@ -1238,6 +1349,8 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
     roof, amps, notes = row["sqft"], r["amps"], []
     fit = {"amps": amps, "volts": r["volts"] if r["volts"] != service.VOLTS else None, "space": None, "main": None}
     whole, space, share_of = r["sqft"], r["space"], None
+    if space and whole and whole > 3 * roof:
+        whole = roof  # a park or a portfolio, named beside this building's own size
     if space and whole and space >= WHOLE * whole:
         space = None
     if not whole or (not space and 5000 <= whole < WHOLE * roof):
