@@ -6,6 +6,10 @@
 
 **How much automation can this building power?**
 
+<a href="https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="docs/download-mac.svg" alt="Download now for Mac"></a>&nbsp;&nbsp;<picture><img src="docs/windows-soon.svg" alt="Windows is coming soon"></picture>
+
+The Mac button is for Apple chips, M1 or newer. An older Mac with an Intel chip needs [this one](https://github.com/hkozloff4/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg).
+
 </div>
 
 <p align="center"><img src="docs/blueprint.jpg" alt="A holographic blueprint of a real building in Ontario, California. The floor its own service can run glows green, what a roof of solar and a battery add glows amber, and the rest is gray pencil"></p>
