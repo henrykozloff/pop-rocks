@@ -207,6 +207,30 @@ def test_a_factory_town_the_post_office_files_under_a_neighbor(engine, typed, la
 
 
 @pytest.mark.parametrize(
+    "typed, label, sub",
+    [
+        ("Franklin Township, NJ", "Franklin Township, NJ", "Somerset County, 131 buildings"),
+        ("Moon Township, PA", "Moon Township, PA", "Allegheny County, 24 buildings"),
+        ("Hazle Twp, PA", "Hazle Township, PA", "Luzerne County, 53 buildings"),
+        ("Orion Charter Township, MI", "Orion Township, MI", "Oakland County, 33 buildings"),
+        ("Canton Township, MI", "Canton, MI", "86,825 people"),  # not Clinton Township, across Detroit
+        ("Shelby Township, MI", "Shelby, MI", "74,099 people"),
+        ("Elk Grove, IL", "Elk Grove Village, IL", "33,238 people"),
+    ],
+)
+def test_a_township_is_found_by_its_real_name(engine, typed, label, sub):
+    """Brokers in these states say the township, and the post office has never heard of it."""
+    best = engine.search(typed)[0]
+    assert (best["label"], best["sub"]) == (label, sub)
+
+
+@pytest.mark.parametrize("typed", ["Clay, NY", "White, GA", "Union, NY", "York, PA", "Clinton, MI", "Franklin, NJ"])
+def test_the_exact_name_and_state_always_come_first(engine, typed):
+    """Clay is where Micron is building. It has no population in the list of towns, so Clayton used to win."""
+    assert engine.search(typed)[0]["label"] == typed
+
+
+@pytest.mark.parametrize(
     "typed, lat, lon",
     [
         ("Jackson, NJ", 40.09, -74.36),  # was at another Jackson, two counties away
@@ -231,7 +255,7 @@ def test_no_town_is_on_the_map_twice_far_apart():
     assert far == ["Nocatee"]
 
 
-@pytest.mark.parametrize("typed, state", [("Hanover Township, PA", "Pennsylvania"), ("Nowhereville, OH", "Ohio")])
+@pytest.mark.parametrize("typed, state", [("Nowhere Township, PA", "Pennsylvania"), ("Nowhereville, OH", "Ohio")])
 def test_a_town_the_map_does_not_know_says_so(engine, typed, state):
     """Its state is still an answer, but never as if it were the town."""
     hit = engine.search(typed)[0]

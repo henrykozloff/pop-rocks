@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 from functools import cached_property, lru_cache
 from pathlib import Path
@@ -130,6 +131,7 @@ class Places:
             z["zip"][5 * i : 5 * i + 5]: (z["cities"][c], z["xy"][2 * i] / 1000, z["xy"][2 * i + 1] / 1000)
             for i, c in enumerate(z["city"])
         }
+        self.townships = read("townships")["townships"]
 
     def _add(self, label: str, state: str, lon: float, lat: float, pop: int, sub: str) -> None:
         town = (plain(label), label, state, lon, lat, pop, sub)
@@ -165,6 +167,10 @@ class Places:
         for city, state, lon, lat, count in b.towns():
             if city and not city[0].isdigit() and not self.named(plain(city), state):
                 self._add(city, state, lon, lat, 0, f"{count} building{'s' * (count > 1)}")
+        known = {(name, t[2]) for name, towns in self.by_name.items() for t in towns}
+        for count, name, state, county, lon, lat in self.townships:  # the ones with the most buildings first
+            if (plain(name).replace(" ", ""), state) not in known:
+                self._add(name, state, lon, lat, 0, f"{county}, {count} building{'s' * (count > 1)}")
         post = {}
         for label, *spot in self.zips.values():
             post.setdefault(label, []).append(spot)
@@ -176,8 +182,11 @@ class Places:
 
     def named(self, name: str, state: str = "", whole: bool = True) -> list[tuple]:
         """The towns of that name, the biggest first. The map's "Ogden City" is Ogden and "Bossier" is Bossier City, but
-        only when it's the `whole` name: the "Park" at the end of "Foo Park" isn't Park City."""
-        ways = [name, re.sub(r" (?:city|town)$", "", name), f"{name} city" if state else name]
+        only when it's the `whole` name: the "Park" at the end of "Foo Park" isn't Park City. Canton Township is on the
+        map as Canton, and what it calls Edison is Edison Township."""
+        name = re.sub(r"(?: charter)? (?:township|twp)$", " township", name)
+        short = re.sub(r" (?:city|town|township|borough|boro)$", "", name)
+        ways = [name, short, f"{short} city" if state else name]
         for way in ways if whole else ways[:1]:
             found = [
                 t
@@ -224,10 +233,8 @@ class Places:
             if s["id"].lower() == q or (len(q) > 2 and plain(s["name"]).startswith(q))
         ]
         name, state = self.split_state(q)
-        if state == "NJ" and not self.named(name, state):  # what the map calls Edison is Edison Township
-            name = re.sub(r" (?:township|twp|borough|boro)$", "", name)
-        elif state:
-            name = next((plain(t) for t, s in FILED_ELSEWHERE if s == state and name == f"{plain(t)} township"), name)
+        if state and (its := self.named(name, state)):
+            name = its[0][0]  # Canton for Canton Township
         county = name.removesuffix(" county").removesuffix(" parish")
         if county == name:
             found = []
@@ -235,9 +242,13 @@ class Places:
                 key, _, st, _, _, pop, sub = town
                 if name not in key or state and st != state:
                     continue
-                # An exact name counts for more, but a tiny one shouldn't push a big city off the top
+                # An exact name counts for more, but without its state a tiny one shouldn't push a big city off the top
                 weight = (
-                    20
+                    math.inf
+                    if key == name and state
+                    else 20_000
+                    if key == f"{name} township" and state
+                    else 20
                     if key == name
                     else 1
                     if key.startswith(name)

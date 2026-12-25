@@ -583,12 +583,14 @@ def egrid():
 
 
 def gazetteer():
-    """Where the middle of every city, town and township is (US Census Bureau, 2024)."""
+    """Where the middle of every city, town and township is, and the outlines of the townships (US Census Bureau, 2024)."""
     site = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer"
     for kind in ("place", "cousubs"):
         name, d = f"2024_Gaz_{kind}_national", RAW / "towns"
         get(f"{site}/{name}.zip", d / f"{name}.zip")
         zipfile.ZipFile(d / f"{name}.zip").extractall(d)
+    name = "cb_2024_us_cousub_500k"
+    get(f"https://www2.census.gov/geo/tiger/GENZ2024/shp/{name}.zip", d / f"{name}.zip")
 
 
 def rates():

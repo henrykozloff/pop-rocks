@@ -10,7 +10,7 @@ The Pop Rocks code is under the [MIT License](LICENSE). The data and the package
 
 **Land cover.** © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. CC BY 4.0, summed up into larger squares.
 
-**Towns and ZIP codes.** [GeoNames](https://www.geonames.org), CC BY 4.0, shortened to the lower 48 states, with the towns checked against the US Census Bureau's gazetteer.
+**Towns and ZIP codes.** [GeoNames](https://www.geonames.org), CC BY 4.0, shortened to the lower 48 states, with the towns checked against the US Census Bureau's gazetteer. The townships are the Census Bureau's own.
 
 **Terrain.** United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
 
