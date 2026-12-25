@@ -162,7 +162,7 @@ def lease() -> dict:
 
 
 def roof(mw: float, state: str) -> dict:
-    """The same for panels and a battery that together can push out `mw`. In a state with a number of its own, that one
+    """The same for `mw` of panels, counted by their rating like on the page. In a state with a number of its own, that one
     comes first. All the lab gives is the middle project, and half of them took longer, so no date makes this likely."""
     big = mw > 1
     known = {code: both[big] for code, both in ROOF.items() if both[big]}

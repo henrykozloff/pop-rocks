@@ -829,7 +829,7 @@ def snug(plan: dict, has: dict) -> bool:
 def waited(plan: dict, has: dict, answer: dict, state: str, utility: str | None) -> dict:
     """How long others have waited for each way to more power, where that way brings any."""
     own, both = (plan["cases"][c]["share"] for c in ("grid", "both"))
-    roof = both - own > 0.005 and waits.roof(plan["solar_peak_mw"] + plan["battery_mw"], state)
+    roof = both - own > 0.005 and waits.roof(plan["solar_mwp"], state)
     return {"roof": roof or None, "service": waits.wait(way_to(plan, has, answer), utility)}
 
 

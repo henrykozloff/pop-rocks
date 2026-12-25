@@ -255,3 +255,10 @@ def test_sentences_read_well():
 def test_amps_that_take_two_services_are_never_said_as_one():
     """4,007 amps take two services of 4,000, so "about 4,000" would read as asking for double."""
     assert report.amps(4007) == "4,010 amps" and report.amps(3960) == "4,000 amps" and report.amps(8020) == "8,020 amps"
+
+
+def test_a_roof_waits_by_the_size_the_page_gives_it():
+    """1.3 MW of panels never push out more than about 1 MW, but it goes by what is on the roof."""
+    plan, ways = bought(amps=1200, sqft=130_000)
+    assert plan["solar_mwp"] > 1 > plan["solar_peak_mw"]
+    assert "more than a megawatt" in str(ways["roof"]["wait"])

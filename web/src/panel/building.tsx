@@ -77,11 +77,13 @@ export function BuildingReport({
     on = switchedOn(moment),
     now = site.energy.cases[caseOf(moment)].share, // follows the switches under the blueprint, like the lit floor
     title = [site.name, suite].filter(Boolean).join(", ");
-  // What the picture says in its corner
+  // What the picture says in its corner. It goes to people who never see this page, so a tenant's part is named as one
+  const whole = service.main,
+    evenly = whole ? `, an even share of the building's ${whole.known ? "" : "likely "}${count(whole.amps)}` : "";
   const caption = () => [
     title,
-    `${percent(now)} of its ${count(building.space ?? building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
-    `On ${count(service.amps)} amps at ${service.volts} volts${{ typed: "", share: ", an even share of the building's", size: ", our guess from its size", permit: ", from a city permit", listing: ", from its listing", meter: ", from what its meter shows" }[service.by]}${on && `, with ${on}`}`,
+    `${percent(now)} of ${building.space ? `${count(building.space)} of its` : "its"} ${count(building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
+    `On ${count(service.amps)} amps at ${service.volts} volts${["share", "size"].includes(service.by) && whole ? evenly : FROM[service.by]}${on && `, with ${on}`}`,
     ...(site.day ? [site.day.says] : []),
     MADE,
     MAP,
@@ -176,7 +178,7 @@ export function BuildingReport({
             <li key={o.id}>
               <button aria-pressed={o.id === site.kind} onClick={() => onFit({ kind: o.id })}>
                 <span>
-                  {o.name} <small>{count(rounded(o.amps))} amps</small>
+                  {o.name} <small>{count(rounded(o.amps, service.amps))} amps</small>
                 </span>
                 <span>{percent(o.share)}</span>
                 {!isAll(o.share) && (
@@ -391,10 +393,22 @@ function Space({ whole, space: taken, service, onFit }: SpaceProps) {
   return <Sqft label="Square feet to use" sqft={taken ?? whole} least={5000} most={Infinity} onSet={set} />;
 }
 
-// Amps the way people say them
-const rounded = (amps: number) => {
-  const step = amps < 100 ? 1 : amps < 1000 ? 10 : 100;
-  return Math.max(1, Math.round(amps / step) * step);
+// Where the amps on a saved picture come from
+const FROM = {
+  typed: "",
+  share: "",
+  size: ", our guess from its size",
+  permit: ", from a city permit",
+  part: ", from a city permit for some of it",
+  listing: ", from its listing",
+  meter: ", from what its meter shows",
+};
+
+// Amps the way people say them, but never on the other side of the amps there are
+const rounded = (amps: number, has: number) => {
+  const to = (step: number) => Math.max(1, Math.round(amps / step) * step),
+    near = to(amps < 100 ? 1 : amps < 1000 ? 10 : 100);
+  return near > has === amps > has ? near : to(10) > has === amps > has ? to(10) : Math.ceil(amps);
 };
 
 // How far off the answer could be, since real services run from about half the guess to twice it
