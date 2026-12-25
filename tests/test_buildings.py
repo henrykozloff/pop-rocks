@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from poprocks import energy, report, service
-from poprocks.buildings import Buildings, buildings, clash, is_factory, key, matches
+from poprocks.buildings import Buildings, buildings, clash, is_factory, key, matches, spelled
 from poprocks.db import ROOT
 from poprocks.plants import KINDS, STORAGE_WATTS, ask_mw
 from poprocks.service import FACTOR, STEADY
@@ -184,3 +184,31 @@ def test_every_town_is_put_where_its_buildings_are(known):
     assert all(-125 < lon < -66 and 24 < lat < 50 for _, _, lon, lat, _ in towns)
     medley = next(t for t in towns if t[:2] == ("Medley", "FL"))
     assert medley[2:4] == pytest.approx((-80.35, 25.86), abs=0.05)
+
+
+def test_every_address_starts_with_a_number_and_every_town_has_a_name(engine):
+    """ "(14741) Ave" and "Hwy 11 N Highway 11 North" were titles once, and "03" was a town in Iowa."""
+    b = engine.buildings
+    with b.engine.connect() as conn:
+        rows = conn.exec_driver_sql("select address, city from buildings where address != ''").all()
+    assert not [a for a, _ in rows if not re.match(r"[NSEW]?\d", a)]
+    assert not [
+        a for a, _ in rows if re.search(r"\d(?:ST|ND|RD|TH|St|Nd|Rd|Th)\b|^\d+ 0 ", a)
+    ]  # "209TH Ave", "750 0 Main St"
+    towns = {c or "" for _, c in rows}
+    assert not [c for c in towns if re.search(r"\d|\(", c)]
+    assert not towns & {"Baton Rouge City", "Leesburg Town", "District Four", "Uninc Doug", "Rural"}
+    assert towns >= {"Baton Rouge", "Leesburg", "Salt Lake City", "Culver City", "Kansas City"}
+
+
+@pytest.mark.parametrize(
+    "city, said",
+    [
+        ("Winston-salem", "Winston-Salem"),
+        ("Fuquay-varina", "Fuquay-Varina"),
+        ("Croton-on-hudson", "Croton-on-Hudson"),
+        ("Mckinney", "McKinney"),
+    ],
+)
+def test_a_town_is_spelled_the_way_its_people_do(city, said):
+    assert spelled(city) == said

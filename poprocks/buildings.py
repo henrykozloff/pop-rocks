@@ -280,7 +280,8 @@ class Buildings:
 
 
 def spelled(city: str) -> str:
-    """The map writes Mckinney, Dfw Airport and Nellis Afb."""
+    """The map writes Mckinney, Dfw Airport, Nellis Afb and Winston-salem."""
+    city = re.sub(r"-(?!(?:on|the|of|by)\b)[a-z]", lambda m: m[0].upper(), city)
     return re.sub(
         r"\b(?:Dfw|Afb)\b", lambda m: m[0].upper(), re.sub(r"\bMc[a-z]", lambda m: "Mc" + m[0][2].upper(), city)
     )

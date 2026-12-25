@@ -121,7 +121,8 @@ def main():
         if x1 < LOWER48[0] or x0 > LOWER48[2] or y1 < LOWER48[1] or y0 > LOWER48[3]:
             continue
         p = f["properties"]
-        groups[(int(p.get("FCLASS") or 2), route_name(p))].append(g)
+        name = route_name(p).replace("Ponoma", "Pomona")  # their typing mistake
+        groups[(int(p.get("FCLASS") or 2), name)].append(g)
 
     names, idx = [], {}
 

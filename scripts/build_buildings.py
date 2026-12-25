@@ -12,6 +12,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -189,14 +190,28 @@ def zip_towns() -> dict[str, str]:
     return {z["zip"][i * 5 : i * 5 + 5]: z["cities"][c] for i, c in enumerate(z["city"])}
 
 
+# Tax districts and open country: "03", "District Four", "Unorganized Territory 2"
+NO_TOWN = re.compile(r"\d|^(?:district (?:three|four|six)|rural|uninc .*)$", re.I)
+
+
+@lru_cache
+def known_towns() -> frozenset[str]:
+    """ "Baton Rouge, LA" and every other town that the place search or the post office knows."""
+    t = json.loads((APP_DATA / "towns.json").read_text())
+    return frozenset(f"{name}, {t['states'][s]}" for name, s in zip(t["names"], t["st"])) | set(zip_towns().values())
+
+
 def town(city: str, state: str, zip_: str, towns: dict[str, str]) -> str:
     """The town as people write it. New Jersey's files give the county, and others say "Loudoun County"."""
-    if not city or state == "NJ" or COUNTY.search(city):
+    code = len(city) < 4 and f"{city}, {state}" not in known_towns()  # "Gol" for Goleta
+    if not city or code or NO_TOWN.search(city) or state == "NJ" or COUNTY.search(city):
         name, _, where = towns.get(zip_, "").partition(", ")
         return name if where == state else ""
-    if state == "VA":
-        city = re.sub(r" City$", "", city)
-    return re.sub(r"^(?:city|village|town) of ", "", city, flags=re.I)
+    city = re.sub(r"^(?:city|village|town) of ", "", city, flags=re.I)
+    city = re.sub(r" \(.+\)$", "", city)  # "Draper City (sl Co)"
+    # "Baton Rouge City" and "Leesburg Town", but not "Culver City" or "Salt Lake City"
+    short, known = re.sub(r" (?:City|Town|Unincorporated)$", "", city), known_towns()
+    return short if f"{short}, {state}" in known and f"{city}, {state}" not in known else city
 
 
 def borrowed(lon, lat, state, city) -> np.ndarray:
@@ -220,10 +235,16 @@ def borrowed(lon, lat, state, city) -> np.ndarray:
 
 
 def street(number: str, name: str) -> str:
+    """The address as people write it. "(14741) Ave" and "Hwy 11 N Highway 11 North" aren't one."""
     text = " ".join(f"{number} {name}".split())
+    text = re.sub(r"^[NSEW] (\d+ .+? (\w+)) \2$", r"\1", text, flags=re.I)  # "N 1120 N. Florida Ave Ave"
+    text = re.sub(r"^(\d+\S*) 0+ ", r"\1 ", text)  # "750 0 Industrial Ave"
+    if not re.match(r"[NSEW]?\d", text, re.I):
+        return ""
     words = [w if re.search(r"\d", w) and not w[0].isalpha() else w.capitalize() for w in text.split()]
     keep = {"Ne", "Nw", "Se", "Sw", "Us", "Cr", "Fm", "Sr"}
-    return " ".join(w.upper() if w in keep else w for w in words)
+    text = " ".join(w.upper() if w in keep else w for w in words)
+    return re.sub(r"(\d)(st|nd|rd|th)\b", lambda m: m[0].lower(), text, flags=re.I)  # "209th", not "209TH"
 
 
 def main():
