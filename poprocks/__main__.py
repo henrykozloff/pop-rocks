@@ -1,10 +1,12 @@
 """Starts Pop Rocks on this computer:  python -m poprocks [--port 47615] [--open]"""
 
 import argparse
+import contextlib
 import logging
 import os
 import sys
 import threading
+import time
 import webbrowser
 from logging.handlers import RotatingFileHandler
 
@@ -15,8 +17,20 @@ from poprocks.db import LOG
 
 def follow():
     """Stops the engine when the window that started it is gone, even if it crashed. The shell holds the other end of
-    this pipe, so the read only comes back once nobody does."""
-    sys.stdin.buffer.read()
+    this pipe, so the read only comes back once nobody does.
+    On Windows a read that waits also holds up every library that looks at the pipe while it loads, and the engine would
+    never start. There it asks once a second if somebody is still on the other end."""
+    if sys.platform == "win32":
+        import _winapi
+        import msvcrt
+
+        pipe = msvcrt.get_osfhandle(sys.stdin.fileno())
+        with contextlib.suppress(OSError):
+            while True:
+                _winapi.PeekNamedPipe(pipe, 0)
+                time.sleep(1)
+    else:
+        sys.stdin.buffer.read()
     os._exit(0)
 
 
