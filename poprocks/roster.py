@@ -27,8 +27,8 @@ TOP = 40  # how far down the names of the columns can be
 BULLET = re.compile(r"^\s*(?:[-*•‣▪]|\d{1,3}[.)])\s+")
 NUMBERED = re.compile(r"^\W*(\d{1,3})\s+(?=\d{1,6}(?:-\d+)?\s+\S*[A-Za-z])")  # "1 6207 Cajon Blvd", out of a PDF
 # "1300 S Campus", and only the start of "8500 Mercury - 71,000 SF"
-PLAIN = re.compile(r"^\s*(\d{1,6}\s+[A-Za-z](?:(?!\s-\s*\d)[A-Za-z0-9 .'’-]){2,40}?)\s*(?:,|\t|$)")
-STATED = re.compile(r",?\s([A-Z]{2})\b(?:\s+\d{5})?")  # what has to follow one of those outside a table
+PLAIN = re.compile(r"^\s*(\d{1,6}\s+[A-Za-z](?:(?!\s-\s*\d)[A-Za-z0-9 .'’-]){2,40}?)\s*(?:,(?!\d)|\t|$)")
+STATED = re.compile(r",?\s(?!SF\b)([A-Z]{2})\b(?:\s+\d{5})?")  # what has to follow one of those outside a table
 # "3 miles from Highway 60", "4 drive-in doors" and "200,000 SF on Main Street" aren't addresses
 NOT_ONE = re.compile(
     r"\d+\s+(?:miles?|mi|min(?:ute)?s?|blocks?|acres?|sf|sq|square|feet|foot|ft|docks?|doors?|trailers?|cars?|trucks?|(?:ex|in)terior|offices?|days?|weeks?|months?|amps?|volts?|v|x"
@@ -144,16 +144,25 @@ A_ROAD = re.compile(
 
 # "The 405 Freeway", "22 and 405 Freeway" and "Exit 2 of Route 3" are what a building is near
 A_FREEWAY = re.compile(
-    r"\d+\s+(?:(?:freeway|fwy|expressway|expy|interstate|toll\s*(?:road|way))\b\.?(?:\s+[NSEW]\b)?\Z"
-    r"|(?:and|&)\s+(?:i-?)?\d+\s+(?:freeway|fwy|expressway|expy)\b|(?:and|of|or|to|from)\s+(?!\d{3})"
+    r"\d+\s+(?:(?:freeway|fwy|expressway|expy|interstate|toll\s*(?:road|way))\b\.?(?:\s+[NSEW]\b)?\Z|minutes?\s+drive\b"
+    r"|(?:and|&)\s+(?:i-?)?\d+\s+(?:freeway|fwy|expressway|expy)\b|(?:and|of|or|to|from|between)\s+(?!\d{3})"
     # and "1 oversized drive-in door" and "6 docks and 2 drive-ins" are what it has. "1200 Commerce Drive in Dallas" isn't
-    r"|(?<!\d\d\d )(?:[\w&-]+\s+){1,6}?drive[\s-]?(?:ins?|thrus?|ups?)\b)",
+    r"|(?<!\d\d\d )(?:[\w&-]+\s+){0,6}?drive[\s-]?(?:ins?|thrus?|ups?)\b)",
     re.I,
 )
 
 
+# "2 way", "3 drive" and the "30 ST. S.E." of a site plan have no name in them
+NO_NAME = re.compile(rf"\d{{1,2}}\s+{listing.WAY}\b\.?(?:\s+[NSEW.]{{1,4}})?", re.I)
+TWO_LABELS = re.compile(
+    r"\d+\s+(?:rd|ln|blvd|pkwy|cir)\b\.?\s+(?!\d)\S", re.I
+)  # "Unnamed 39 Rd", "Chenault Rd" on a map
+
+
 def is_street(words: str, after: str = "") -> bool:
     """Whether a number and some words can be an address, given what comes after them: "2 drive" isn't before "ins"."""
+    if NO_NAME.fullmatch(words) or TWO_LABELS.match(words):
+        return False
     if YEAR.match(words) or re.match(r"\d+\s+sq\w*\.?$", words, re.I) and re.match(r"\s*f(?:ee|oo)?t\b", after, re.I):
         return False  # "2005 construction" and the end of "100,000 Square Feet"
     near = A_FREEWAY.match(words) or A_FREEWAY.match(words + after[:9])
@@ -252,7 +261,7 @@ AREA = re.compile(
     r"\bs\.?f\b|\br\.?s\.?f\b|sq\.? ?f|square f|size|\barea\b|footage|\brba\b|\bgla\b" rf"|\b{listing.METERS}\b", re.I
 )
 NOT_AREA = re.compile(
-    r"acre|\blot\b|\bland\b|office|clear|parking|\bsite\b|parcel|yard|mezz|\bbays?\b|market|truck|ratio|\bfar\b|typical|\bmin|divi[sd]|demis",
+    r"(?<!sf/)acre|\blot\b|\bland\b|office|clear|parking|\bsite\b|parcel|yard|mezz|\bbays?\b|market|truck|ratio|\bfar\b|typical|\bmin|divi[sd]|demis",
     re.I,
 )
 # How well the name of a column fits what we look for, the best fit first
@@ -263,7 +272,7 @@ NAMES = {
     "market": [r"\bmarket\b"],
     "volts": [r"\bvolt"],
     "amps": [r"\bamp", r"\bk\.?v\.?a\b|\bmw\b", r"power|electric", r"switchgear", r"\bservice\b", r"\bpanel"],
-    "suite": [r"^\W*(?:suite|ste|unit|space|bay)\W*(?:#|no|num\w*|name|id|/)?\W*(?:suite|unit)?\W*$"],
+    "suite": [r"^\W*(?:suite|ste|unit|space|bay)\W*(?:#|no|num\w*|name|id|/)?\W*(?:suite|unit|bay)?\W*$"],
     "address": [r"address", r"\bstreet\b", r"location", r"propert|building|\bsite\b|premises"],
 }
 NAMES = {role: [re.compile(p, re.I) for p in ways] for role, ways in NAMES.items()}
@@ -1710,21 +1719,26 @@ def tidy(text: str) -> str:
     return SHORTHAND.sub(r"\1k SF", text)
 
 
-def is_one(text: str, known=nobody) -> bool:
+def is_one(text: str, known=nobody, single: bool = False) -> bool:
     """A single listing names one building, and maybe the broker's own office. A list is mostly addresses, or has two
-    that each say their own size or amps."""
+    that each say their own size or amps. `single` is for a text that surely has one address, and maybe suites."""
     if tables(text):
         return False
     rows = [
         r for r in from_lines(tidy(text), known)[0] if not r.get("aside") and (r["sqft"] or r["amps"] or r["listed"])
     ]
     rows = [r for r in rows if r["street"] or not r["text"].lstrip().startswith(">")]  # what an older email asked for
-    if len({r["name"] if r["listed"] else (r["street"] or r["text"]).split()[0].lower() for r in rows}) > 1:
+    if (
+        not single
+        and len({r["name"] if r["listed"] else (r["street"] or r["text"]).split()[0].lower() for r in rows}) > 1
+    ):
         return False
     offices = re.search(r"(?im)^\W*(?:suite|unit|building|bldg)\b.*\boffice", text)
     whole = offices or any(r["amps"] for r in rows)  # what one building says about itself, suite by suite
     if len({r["suite"] for r in rows if r["suite"] and (r["sqft"] or r["space"]) and (r["amps"] or not whole)}) > 1:
         return False  # a flyer with several suites is a list of them. Its offices and its warehouse are one building
+    if single:
+        return True
     lines = [line for line in text.splitlines() if line.strip()]
     on = [line for line in lines if lead(line) and not alone(line)]
     said = {re.sub(r"\b(?:[nsew]|north|south|east|west)\b\.?\s*", "", lead(line).lower()) for line in on}

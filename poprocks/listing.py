@@ -18,7 +18,7 @@ FIRST = re.compile(r"(?:(?:^|[\n,;|(])[^\w\n]*|\b(?:power|electric\w*|services?)
 MANY = re.compile(r"[^.,;\n]{0,25}?\b(?:services|feeds|mains|panels|transformers)\b", re.I)
 # "4k amps" counts. "65kA" is a fuse's rating, not a service
 AMPS = re.compile(
-    rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}(?:\s*(k)\s*(?=amp))?\s*(?:\(?(?:\+/-|±)\)?\s*|\+\s*)?(?:-\s*)?(?:amperes?|amps?|a)\b(?!\s?&\s?b\b)",  # "1690-A&B" is two suites
+    rf"(?<![\d.,]){SERVICES}(?<![\d.,])(?!0\d){N}(?:\s*(k)\s*(?=amp))?\s*(?:\(?(?:\+/-|±)\)?\s*|\+\s*)?(?:-\s*)?(?:amperes?|amps?|a)\b(?!\s?&\s?b\b)",  # "1690-A&B" is two suites
     re.I,
 )
 # "Amps: 4,000" and "Power: 4,000", with no unit after it. "Power: 480" is volts
@@ -37,6 +37,7 @@ AMPS_LEAD = re.compile(
     re.I,
 )
 KVA = re.compile(rf"(?<![\d.,]){SERVICES}(?<![\d.,]){N}\s*(?:-\s*)?(kva|mva)\b", re.I)
+A_RANGE = re.compile(rf"(?<![\d.,]){N}\s*(?:[mk]w\s*)?(?:to|-|–)\s*\Z", re.I)
 MW = re.compile(rf"(?<![\d.,]){N}\s*(?:-\s*)?(mw|mega\s?watts?|kw|kilo\s?watts?)\b(?!\s*-?h)", re.I)
 VOLTS = re.compile(
     rf"(?<![\d.,]){N}(?:\s*(?:v(?:olts?)?\s*)?(?:/|&|and|y/?|-)\s*{N})?\s*(?:-\s*)?(kv|volts?|v)\b"
@@ -57,7 +58,7 @@ VOLTS_FIRST = re.compile(rf"\bvolt(?:s|age)\s*[:=]\s*{N}(?:\s*[/&-]\s*{N})?(?![\
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "dual": 2, "twin": 2}
 # Power that isn't there yet, or isn't the building's service
 NOT_YET = re.compile(
-    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|(?:to|will|being|is)\W+(?:be\W+)?(?:upgraded|increased)|exp(?:and\w*)?|upgrad(?!ed)\w*"
+    r"\b(can\W+(?:go|be)|could\W+(?:go|be)|(?:to|will|being|is)\W+(?:be\W+)?(?:upgraded|increased)|exp(?:and\w*|ansion\W+(?:up\W+)?to)?|upgrad(?!ed)\w*"
     r"|increas(?!ed)\w*|(?<!truck )scal(?:able|es?)|room\W+to\W+grow|ability|on\W+order|capable\W+of|appl(?:ied|ying|ication)\W+for"
     r"|will-serve(?:\W+letter)?"
     r"|(?<!-)up|back-?up(?![^:\d]*,\s)|potential|planned|future|proposed|additional"
@@ -168,6 +169,9 @@ APART, ONLY_AFTER = re.compile(NEXT, re.I), re.compile(NEXT.replace("with|w/|", 
 GEAR = re.compile(
     r"^(?:\s*(?:units?|transformers?)\b|[^.;,(\n]{0,25}?(?:panel|switch ?gear|breaker|disconnect|buss?\b))", re.I
 )
+SUB_PANEL = re.compile(
+    r"[^.;(\n]{0,40}?\bsub[ -]?panel", re.I
+)  # "200 amps, 120/240 volt on sub-panel" is never all of it
 # but the main one carries it all, and a panel after "1,600A main + " is fed by it
 MAIN = re.compile(
     r"\s*main\b[^.;,(\n]{0,14}(?:[+&]|\b(?:plus|with|and)\b|w/)"
@@ -267,9 +271,12 @@ LETTERED = (
 NAME = r"(?:[A-Za-z0-9.'’&-]+\s+)"
 # "FM 2148", "CR 124A", "State Hwy 48", "US 31" and "County Road H"
 ROUTE = (
-    r"(?:old\s+)?(?:(?:(?:u\.?s\.?|state|st|county|co\.?|cty\.?|texas)\s+)?(?:hwy|highway|road|rd|route|rte|rt)\.?"
+    r"(?:old\s+)?(?:(?:(?:u\.?s\.?|state|st\.?|county|co\.?|cty\.?|texas)\s+)?(?:hwy|highway|road|rd|route|rte|rt)\.?"
     r"|fm|rm|cr|sh|sr|us|farm\s+to\s+market)\s+(?:(?:hwy|highway|road|rd)\s+)?(?:\d{1,4}|(?-i:[A-Z])\d{1,2})[A-Z]?\b(?!\s+(?:docks?|doors?|acres?)\b)"
     r"|(?:county|co\.?|cty\.?)\s+(?:road|rd|hwy|highway)\.?\s+[A-Z]{1,2}\b"
+    # "1376 OH 598" and "N4365 Wisconsin 73", but not "400 OR 600"
+    r"|(?<=\d\d\d )(?-i:OH|WI|MI|MN|IL|PA|NY|NJ|TX|FL|GA|NC|SC|TN|KY|MO|MS|VA|WV|Ohio|Wisconsin|Michigan|Minnesota|Illinois|Pennsylvania"
+    r"|Texas|Florida|Georgia|Tennessee|Kentucky|Missouri|Mississippi|Virginia|Indiana|Iowa|Kansas)\s+\d{1,3}\b"
 )
 # What can follow it: "Highway 60", "Main St N", "Highway 79 Bypass South". A side in full letters has to end the address,
 # since "100 Main Street North Las Vegas" is in North Las Vegas. In "12 Oak Ave. 6 docks" a new sentence starts
@@ -280,10 +287,10 @@ TAIL = (
     r"(?:\s+(?:(?:north|south)(?:east|west)?|east|west)\b(?=\s*(?:[,;|\t\n(–-]|\Z)))?"
 )
 STREET = re.compile(
-    rf"(?<![\w-])(?<!\d\.)(?!(?<=\d,)\d{{3}}\b)(\d{{1,6}}\s+{SIDE}\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N"
+    rf"(?<![\w$#-])(?<!\d\.)(?<!interstate )(?!(?<=\d,)\d{{3}}\b)(\d{{1,6}}\s+{SIDE}\.?\s+\d{{2,5}}\s+{SIDE}\b"  # Utah's "8080 West 1400 N."
     rf"|{HOUSE}\s+(?:{SIDE}\s+)?(?:{ROUTE}|(?:avenue|ave|road|rd|highway|hwy)\s+[A-Z]\b(?![’']))(?:\s+(?:road|rd)\b)?{TAIL}"
     rf"|{HOUSE}\s+(?:(?:old|[ns][ew]|{SIDE})\.?\s+){{0,2}}(?:st|saint)\.?\s+[a-z'’-]{{3,}}\s+(?:{SIDE}\s+)?(?:{WAY}|wy)\b\.?{TAIL}"
-    rf"|{HOUSE}\s+(?:{SIDE}\s+)?{WAY}\b\.?\s+(?:[A-Za-z.'’-]+\s+){{1,4}}?{WAY}\b\.?{TAIL}"  # Dr King, St Louis
+    rf"|{HOUSE}\s+(?:{SIDE}\s+)?{WAY}\b\.?[ \t]+(?:[A-Za-z.'’-]+\s+){{1,4}}?{WAY}\b\.?{TAIL}"  # Dr King, St Louis
     rf"|{HOUSE}\s+(?:avenue|ave)\s+(?:of\s+)?(?:the\s+)?[A-Za-z]{{3,}}"  # "Avenue of Industries"
     rf"|{LETTERED}"
     # and a name can end in a way of its own: "16725 West Park Circle Drive"
@@ -368,8 +375,10 @@ DIVISIBLE = re.compile(
 A_LOT = re.compile(rf"(?:(?:total|approx\w*|gross|net|overall)\.?[ \t]+){{0,2}}{LOTS}", re.I)
 # "Can expand to 400,000 SF" is a building that isn't there yet. "Expanded to 400,000 SF in 2019" is
 NOT_BUILT = re.compile(
-    r"\b(?:expandable|(?:can|could|may|will|to)[ \t]+(?:be[ \t]+)?expand(?:ed)?|for[ \t]+expansion"
-    r"|expansion[ \t]+(?:potential|possible|option|up))[ \t]+(?:[a-z]+[ \t]+){0,2}?(?:to|by|of|additional|another)[ \t]+[±+/~-]*\Z"
+    r"\b(?:expandable|(?:can|could|may|will|to)[ \t]+(?:(?:be|easily)[ \t]+){0,2}expand(?:ed)?|for[ \t]+expansion"
+    r"|expansion[ \t]+(?:potential|possible|option|up))[ \t]+(?:[a-z]+[ \t]+){0,2}?(?:to|by|of|additional|another)[ \t]+"
+    r"(?:(?:over|about|nearly|approx\w*\.?|more[ \t]+than)[ \t]+)?[±+/~-]*\Z"
+    r"|\bexpansion[ \t]+of[ \t]+up[ \t]+to[ \t]+[±+/~-]*\Z"
     r"|\bexpan(?:dable|sion)(?:[ \t]+(?:potential|possible|option|up|to))?[ \t]*:[^\n\d]{0,20}\Z"
     r"|\b(?:possible|potential|future)[ \t]+expansion[ \t]+(?:up[ \t]+)?to[ \t]+[±+/~-]*\Z"
     r"|\bexpansion\b(?:(?!\.\s)[^\n]){0,40}\bfor[ \t]+a[ \t]+total[ \t]+of[ \t]+[±+/~-]*\Z"
@@ -420,7 +429,8 @@ NEIGHBORS = re.compile(
     r"[ \t]*(?::|(?:are|include|including|such[ \t]+as|like)\b)(?:(?!\.\s)[^\n])*\Z",
     re.I,
 )
-BIGGEST = 16_000_000  # square feet. No building in the country is this big
+A_ZIP = re.compile(r"\b[A-Z]{2}[ \t]+\d{5}\Z")
+BIGGEST = 10_000_000  # square feet. No building in the country is this big
 
 
 def number(s: str) -> float:
@@ -455,6 +465,8 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
     found = sorted([*SIZE.finditer(text), *SIZE_FIRST.finditer(text)], key=re.Match.start)
     for m in found:
         start = max(0, m.start() - 30)
+        if m.re is SIZE and A_ZIP.search(text, start, m.end("n")) and re.match(r"[ \t]*:", text[m.end() :]):
+            continue  # "Tazewell, TN 37879 Square Feet: 34,500"
         if "\n" in m[0] and m.re is SIZE and FIELD_NAME.match(text, m.end()):
             # "Indianapolis, IN 46268", with "SF Available: 60,000" on the next line, and not a size over its own words
             if re.fullmatch(r"\d{5}", m["n"]) or re.match(r"[^\n]*\d", text[m.end() :]):
@@ -474,7 +486,7 @@ def sizes(text: str) -> list[tuple[int, re.Match]]:
         if NEEDED.search(text[max(0, m.start() - 60) : m.start()]) and not SUITED.search(text[: m.start()][-120:]):
             continue
         near = text[max(0, m.start() - 50) : m.start()]
-        if n > BIGGEST or NEIGHBOR.search(near) or NEIGHBORS.search(text[max(0, m.start() - 200) : m.start()]):
+        if n >= BIGGEST or NEIGHBOR.search(near) or NEIGHBORS.search(text[max(0, m.start() - 200) : m.start()]):
             continue
         if (
             PLANNED.search(near)
@@ -700,7 +712,8 @@ def power(text: str) -> dict:
             )
             part = GEAR.search(after) and not MAIN.match(after) or PULL.match(after) or before.endswith("each with ")
             one = number(m[2]) * (1000 if m[3] else 1)
-            if one < 100 or word or part and not gear or BUS.match(after) and not bus:  # the small ones are outlets
+            part = part and not gear or SUB_PANEL.match(after)
+            if one < 100 or word or part or BUS.match(after) and not bus:  # the small ones are outlets
                 continue
             many = int(x[1]) if (x := TWICE.match(after)) else times(m) or 1
             among = SUITES_OF.search(before)
@@ -727,7 +740,9 @@ def power(text: str) -> dict:
         return out
 
     def megawatts() -> list:
-        mw = lambda m: number(m[1]) / (1 if m[2].lower().startswith("m") else 1000)
+        # The first number of "2 MW to 10 MW" and "2-10 MW" is all that is sure
+        least = lambda m: r[1] if (r := A_RANGE.search(text[max(0, m.start() - 16) : m.start()])) else m[1]
+        mw = lambda m: number(least(m)) / (1 if m[2].lower().startswith("m") else 1000)
         return [(service.amps_for(mw(m), v), v, m) for m in filter(real, MW.finditer(text))]
 
     def transformers() -> list:
