@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from poprocks import buildings, comps, energy, mix, power, records, scout, service, unfit, waits
+from poprocks import buildings, comps, contacts, energy, mix, power, records, scout, service, unfit, waits
 from poprocks.plants import KINDS, MARGIN, acres_needed, ask_mw, sized_by, why as why_mw
 from poprocks.sources import SOURCES, served_by, tag
 
@@ -295,10 +295,18 @@ def other_rows(facts: dict) -> list[dict]:
     return out
 
 
-def to_call(util: dict, desk: str, ask: list[str]) -> dict:
-    """The utility, how sure that is and who says so, which desk to ring and what to ask it."""
-    said = {k: util[k] for k in ("sure", "others")}
-    return {"utility": util["name"], **said, "map": bool(util["map"]), "desk": desk, "ask": ask}
+def to_call(util: dict, state: str, desk: str, ask: list[dict]) -> dict:
+    """The utility, how sure that is and who says so, how to reach it, and what to ask everyone who can answer."""
+    others = [{"name": name, "contact": contacts.of(name, state)} for name in util["others"]]
+    return {
+        "utility": util["name"],
+        "sure": util["sure"],
+        "map": bool(util["map"]),
+        "contact": contacts.of(util["name"], state),
+        "others": others,
+        "desk": desk,
+        "ask": ask,
+    }
 
 
 def call(facts: dict, supply: dict | None, mw: float) -> dict:
@@ -311,14 +319,14 @@ def call(facts: dict, supply: dict | None, mw: float) -> dict:
         where = f"the {re.sub(r' substation$', '', supply['name'], flags=re.I)} substation"
     ask = [
         f"Does {where} have room for {power.fmt_mw(mw)} of new load, and what is the earliest date it could flow?",
-        "How much new load is already promised to others ahead of us?",
+        "How much new load is ahead of us, and what does the study cost and how long does it take?",
         "What voltage would you serve us at, and who pays for the line and the transformer?",
-        "What does the study cost, and how long does it take?",
         "If a battery on site covers your busiest hours, could the plant connect sooner?",
     ]
     if facts["state"] in CHOOSE and mw >= CHOOSE[facts["state"]][0]:
         ask.append(CHOOSE[facts["state"]][1])
-    return to_call(facts["utility"], "economic development or large load desk", ask)
+    desk = "economic development or large load desk"
+    return to_call(facts["utility"], facts["state"], desk, [{"who": "utility", "ask": ask}])
 
 
 def gaps(kind: str, zoning: dict, flood: dict) -> list[dict]:
@@ -529,7 +537,9 @@ def building(
         "why_mw": "You set this number yourself. The split between systems is still the estimate for this kind of plant."
         if plant["own_mw"]
         else why_mw(kind),
-        "call": to_call(util, "new service or load desk", questions(has, part, short or tight, mw, need)),
+        "call": to_call(
+            util, facts["state"], "new service or load desk", questions(has, part, short or tight, mw, need)
+        ),
         "gaps": [
             {
                 "what": "The service it has",
@@ -1021,27 +1031,29 @@ def inside_rows(r: dict, zoning: dict, flood: dict) -> list[dict]:
     return out
 
 
-def questions(has: dict, part: bool, more: bool, mw: float, need: float) -> list[str]:
-    """`part` when they'd take only some of the building, `more` when it needs more power than it surely has."""
-    ask = []
-    if not has["known"]:
-        where = "serve this space" if part else "are on the main switchgear"
-        still = f" The city's permit says {count_amps(has['amps'])}." if has["by"] == "permit" and not part else ""
-        ask.append(f"For the landlord: how many amps {where}, and at what volts?{still}")
-    ask += [
-        "For the landlord: is any of that power promised to another tenant?",
-        "For the landlord: what was the highest demand on the last twelve power bills, in kW?",
-    ]
+def questions(has: dict, part: bool, more: bool, mw: float, need: float) -> list[dict]:
+    """What to ask whom, the question that changes the answer most first. `part` when they'd take only some of the
+    building, `more` when it needs more power than it surely has."""
+    utility, landlord, electrician = [], [], []
     if part:
-        ask.insert(1, f"For the landlord: can the lease promise this space about {amps(need)}?")
+        landlord.append(
+            f"How many amps can the lease promise this space, after what the other tenants have? It needs about {amps(need)}."
+        )
+    elif not has["known"]:
+        still = f" The city's permit says {count_amps(has['amps'])}." if has["by"] == "permit" else ""
+        landlord.append(f"How many amps is the main switchgear rated for, and at what volts?{still}")
     if more:
-        ask += [
-            "For the landlord: may a tenant put solar on the roof and a battery in the yard, and how old is the roof?",
-            "For the landlord: who pays for new switchgear, who owns it, and does it have to come out when the lease ends?",
-            f"For the utility: can the lines on this street carry {power.fmt_mw(mw)} at this address, and what is the earliest date?",
-            "For the utility: who pays for the transformer and the line work, and does the building have to go dark for the switch?",
+        utility += [
+            f"Can the lines on this street carry {power.fmt_mw(mw)} at this address, and what is the earliest date?",
+            "Who pays for the transformer and the line work?",
         ]
-    ask.append("For an electrician: is there room for new switchgear, and what is the delivery time on it today?")
-    if more:
-        ask.append("For an electrician: how much solar and battery can the switchgear take before it needs changes?")
-    return ask
+        landlord.append(
+            "May a tenant put in bigger switchgear or solar on the roof, and who owns it when the lease ends?"
+        )
+        electrician.append("Is there room for new switchgear, and how long is the wait for it today?")
+    else:
+        utility.append("Can the transformer outside carry the whole service around the clock, or would it need a swap?")
+        landlord.append("What was the highest demand on the last twelve power bills, in kW?")
+        electrician.append("What does the label on the main switchgear say, and what shape is it in?")
+    asked = {"utility": utility, "landlord": landlord, "electrician": electrician}
+    return [{"who": who, "ask": ask} for who, ask in asked.items()]

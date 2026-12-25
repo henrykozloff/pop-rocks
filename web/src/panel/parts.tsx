@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import type { Fit, Row, Service, Site, Start } from "../api";
 import { count, isAll, MONTHS, money, mw, percent, quarters, spell, tight } from "../format";
 import { caseOf, type Moment } from "../three/blueprint";
@@ -47,27 +47,124 @@ export function Facts({ title, rows, note }: { title: string; rows: Row[]; note?
   );
 }
 
+// Everyone worth a call and what to ask them. Only the utility has a number, since nobody publishes the owner's
+const WHO = { utility: "The utility", landlord: "The landlord", electrician: "An electrician" };
+const LINE = {
+  "new service": "Its line for new service",
+  "business customers": "Its line for business customers",
+  "customer service": "Its main customer line",
+  "main office": "Its main office",
+  "": "",
+};
+const PAGE = {
+  "new business service": "Its page for new or bigger business service",
+  "new service": "Its page for new service",
+  "business customers": "Its page for business customers",
+  contact: "Its contact page",
+  "": "",
+};
+const UNOWNED = "Pop Rocks doesn't have the owner's number. The listing or the county assessor should.";
+const NO_NUMBER = "Pop Rocks couldn't confirm a phone number for it.";
+const NOBODY = "No utility is mapped here. The state's utility commission can say who serves it.";
+const host = (url: string) => new URL(url).host.replace(/^www\./, "");
+
 export function Call({ call }: { call: Site["call"] }) {
   return (
-    <section className="card">
+    <section className="card call">
       <h2>Who to call next</h2>
-      <p>
-        {call.utility ? (
-          <>
-            The utility is {!call.sure && "most likely "}
-            <strong>{call.utility}</strong>
-            {call.sure && call.map && ", by the state's own map"}. Ask for the {call.desk}.
-            {call.others.length > 0 && ` If it isn't theirs, try ${call.others.join(" or ")}.`}
-          </>
-        ) : (
-          "No utility is mapped here. The state's utility commission can say who serves it."
-        )}
-      </p>
-      {call.ask.map((q) => (
-        <blockquote key={q}>{tight(q)}</blockquote>
+      {call.ask.map(({ who, ask }) => (
+        <Fragment key={who}>
+          {call.ask.length > 1 && <h3>{WHO[who]}</h3>}
+          {who === "utility" && <Utility call={call} />}
+          {who === "landlord" && <p>{UNOWNED}</p>}
+          <blockquote>
+            {ask.map((q) => (
+              <p key={q}>{tight(q)}</p>
+            ))}
+          </blockquote>
+        </Fragment>
       ))}
     </section>
   );
+}
+
+function Utility({ call: { utility, sure, map, contact, others, desk } }: { call: Site["call"] }) {
+  if (!utility) return <p>{NOBODY}</p>;
+  return (
+    <>
+      <p>
+        {!sure && "Most likely "}
+        <strong>{utility}</strong>
+        {sure && map && ", by the state's own map"}
+      </p>
+      {contact?.phone ? (
+        <p className="ring">
+          <Phone number={contact.phone} />
+          {LINE[contact.phone_for]}.{!desk.startsWith(contact.phone_for) && ` Ask for the ${desk}.`}
+        </p>
+      ) : (
+        <p>
+          {NO_NUMBER} Ask for the {desk}.
+        </p>
+      )}
+      {(contact?.page || contact?.site) && (
+        <p>
+          <a className="page" href={contact.page || contact.site} target="_blank" rel="noreferrer">
+            {contact.page ? PAGE[contact.page_about] : "Its website"}
+          </a>
+        </p>
+      )}
+      {contact?.phone && (
+        <small>
+          Read on{" "}
+          <a href={contact.phone_page} target="_blank" rel="noreferrer">
+            {host(contact.phone_page)}
+          </a>
+          , {contact.read}
+        </small>
+      )}
+      {others.length > 0 && (
+        <p>
+          If it isn't theirs, try{" "}
+          {others.map(({ name, contact }, i) => (
+            <Fragment key={name}>
+              {i > 0 && " or "}
+              {name}
+              {contact?.phone && (
+                <>
+                  {" at "}
+                  <Phone number={contact.phone} />
+                </>
+              )}
+            </Fragment>
+          ))}
+          .
+        </p>
+      )}
+    </>
+  );
+}
+
+const Phone = ({ number }: { number: string }) => <a href={`tel:+1${number.replaceAll("-", "")}`}>{number}</a>;
+
+// The same as plain text
+function callText({ utility, sure, contact, others, desk, ask }: Site["call"]) {
+  const who = {
+    landlord: UNOWNED,
+    electrician: "",
+    utility: !utility
+      ? NOBODY
+      : [
+          `${sure ? "" : "Most likely "}${utility}, ${desk}`,
+          contact?.phone ? `${contact.phone} (${LINE[contact.phone_for].toLowerCase()})` : NO_NUMBER,
+          contact?.page || contact?.site,
+          others.length > 0 &&
+            `If it isn't theirs: ${others.map((o) => [o.name, o.contact?.phone].filter(Boolean).join(", ")).join(" or ")}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+  };
+  return ask.flatMap((g) => [`${WHO[g.who]}: ${who[g.who]}`.replace(/: $/, ""), ...g.ask.map((q) => `- ${q}`)]);
 }
 
 export function Gaps({ gaps }: { gaps: Site["gaps"] }) {
@@ -240,10 +337,7 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
     `Power plants in ${s.mix.place} made theirs in ${s.mix.year} from ${s.mix.made.map((r) => `${r.name.toLowerCase()} ${percent(r.share)}`).join(", ")}`,
     "",
     "Who to call",
-    s.call.utility
-      ? `${s.call.sure ? "" : "Most likely "}${[s.call.utility, ...s.call.others].join(" or ")}, ${s.call.desk}`
-      : "No utility mapped",
-    ...s.call.ask,
+    ...callText(s.call),
   ];
   for (const g of [s.record, ...s.groups].filter((g) => !!g))
     lines.push(

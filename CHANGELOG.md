@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+- "Who to call next" now has a number to call: the utility's phone and its page for new or bigger business service, both read on the utility's own website. 98% of the 219,145 buildings get a number. When it isn't sure whose lines they are, the second utility to try gets its number too
+- Four or five questions to ask instead of up to nine, grouped by who can answer them
+- No more double period after "Read from your listing"
+
 ## 2.0.0 (December 2026)
 
 ### A new app

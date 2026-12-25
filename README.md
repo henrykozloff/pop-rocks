@@ -38,7 +38,7 @@ It is a personal project, built to show how far public data, Python and three.js
 - **Fits the lease.** Taking 100,000 of its 580,000 square feet? Type that in, and the blueprint shows your end of the building with the rest of it standing beside you.
 - **Goes to a client.** The report prints as a clean document with the blueprint on top, and the blueprint saves as a picture with the answer written on it, ready for an email or a slide.
 - **Compares a shortlist.** Save the buildings a client is weighing and read them against each other, all running the same thing, easiest to power first. The whole comparison copies out as text for an email.
-- **Tells you who to call.** Each report names the utility and the questions worth asking the landlord, the utility and an electrician, and copies out as plain text. In 21 states, except for NV Energy's part of Nevada, the name comes from the state's own map of who serves where.
+- **Tells you who to call.** Each report gives the utility's phone number and its page for new or bigger business service, both read on the utility's own website and linked. Under them are the few questions worth asking the utility, the landlord and an electrician. All of it copies out as plain text and prints with the page. 98% of the buildings have a number. Where none could be confirmed the card says so, and it never has the owner's. In 21 states, except for NV Energy's part of Nevada, the utility's name comes from the state's own map of who serves where.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
 
 ## How it works

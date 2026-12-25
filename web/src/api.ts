@@ -167,6 +167,17 @@ export type Around = {
   streets?: Road[];
   ground: { cells: number; size: number; cover: string; rows: number; height: number[] } | null;
 };
+// How to reach a utility, read on its own website. Whatever isn't confirmed there is empty
+export type Contact = {
+  phone: string;
+  phone_for: "new service" | "business customers" | "customer service" | "main office" | "";
+  phone_page: string; // where the number is printed
+  page: string;
+  page_about: "new business service" | "new service" | "business customers" | "contact" | "";
+  site: string;
+  read: string; // the month it was read
+};
+
 export type Site = {
   id: number | null;
   lon: number;
@@ -189,7 +200,15 @@ export type Site = {
   record?: { title: string; rows: Row[] } | null; // what permits and its meter say about a building's own power
   groups: { title: string; rows: Row[] }[];
   why_mw: string;
-  call: { utility: string | null; sure: boolean; others: string[]; map: boolean; ask: string[]; desk: string };
+  call: {
+    utility: string | null;
+    sure: boolean;
+    map: boolean; // the name comes from the state's own map
+    contact: Contact | null;
+    others: { name: string; contact: Contact | null }[];
+    desk: string;
+    ask: { who: "utility" | "landlord" | "electrician"; ask: string[] }[];
+  };
   gaps: { what: string; text: string }[];
   energy: Energy;
   mix: Mix;

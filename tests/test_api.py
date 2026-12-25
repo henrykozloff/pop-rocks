@@ -89,7 +89,11 @@ def test_a_tenant_can_take_part_of_a_building(web):
     assert part["service"]["amps"] == round(whole["service"]["amps"] * 100_000 / 581_500 / 10) * 10
     floor = lambda b: shapely.Polygon(b["layout"]["outline"]).area * 10.7639
     assert floor(part) == pytest.approx(100_000, rel=0.03)
-    assert len(part["around"]["buildings"]) >= 1 and "that power" in " ".join(part["call"]["ask"])
+    assert len(part["around"]["buildings"]) >= 1
+    landlord = next(g["ask"] for g in part["call"]["ask"] if g["who"] == "landlord")
+    assert "promise this space" in landlord[0] and "promise" not in " ".join(
+        sum((g["ask"] for g in whole["call"]["ask"]), [])
+    )
     too_big = web.get("/api/building", params={**at, "space": 5_000_000}).json()
     assert too_big["building"]["space"] is None and too_big["service"] == whole["service"]
 
