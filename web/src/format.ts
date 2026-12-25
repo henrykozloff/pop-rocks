@@ -78,7 +78,8 @@ export function serviceFor(text: string) {
     power = said.match(MEGA);
   if (power) {
     const mega = Number(power[1]) / (power[2][0] === "k" ? 1000 : 1);
-    return (power[2].endsWith("va") ? 0.9 * mega : mega) / carries(1);
+    // A service is sold in kVA, and 2,500 of them is one of 3,000 amps. MW is what the plant takes all day
+    return power[2].endsWith("va") ? (mega * 1e6) / (480 * Math.sqrt(3)) : mega / carries(1);
   }
   const amps = said.match(AMPS);
   if (!amps) return typed(text);

@@ -136,10 +136,11 @@ export function Finder(p: Props) {
 
 // How a client's message was read, for whatever the boxes below don't show
 function Said({ message, need, onNeed }: { message: Message; need: Need; onNeed: Props["onNeed"] }) {
-  const { sqft, most, kind, where, also } = message;
+  const { sqft, most, kind, by, where, also } = message;
   const was = useRef(need).current; // what it was first filled in with, since each of these is over once its box is changed
   const missing = [
-    !sqft && need.sqft === was.sqft && "how big",
+    !sqft && need.sqft === was.sqft && "a size",
+    !by && need.by === was.by && "a date",
     !kind && need.kind === was.kind && "what they'd run",
   ].filter(Boolean);
   const others = [where, ...also].filter((p): p is Place => !!p && p.label !== need.where?.label);
@@ -149,9 +150,12 @@ function Said({ message, need, onNeed }: { message: Message; need: Need; onNeed:
       {most &&
         need.sqft === sqft &&
         ` They'd take ${count(sqft!)} to ${count(most)} square feet, and this goes by the smaller one.`}
-      {!where && !need.where && " It names no town or state, so this looks at the whole country."}
-      {missing.length > 0 && ` It doesn't say ${missing.join(" or ")}, so check that below.`}
-      {others.length > 0 && " It also names "}
+      {!where &&
+        !need.where &&
+        ` It ${others.length ? "doesn't say where they want to be" : "names no town or state"}, so this looks at the whole country.`}
+      {missing.length > 0 &&
+        ` Pop Rocks didn't find ${missing.join(", ").replace(/, ([^,]*)$/, " or $1")} in it, so check that below.`}
+      {others.length > 0 && (where ? " It also names " : " It names ")}
       {others.map((p, i) => (
         <Fragment key={p.label}>
           {i > 0 && (i === others.length - 1 ? " and " : ", ")}

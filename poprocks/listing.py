@@ -291,7 +291,7 @@ STREET = re.compile(
     re.I,
 )
 LETTERED = re.compile(LETTERED, re.I)
-FEET = r"(?:sq\.?[\s/-]*f(?:ee|oo)?t(?:age)?|[rgu]?\.?s\.?[\s/]?f|square[\s-]+(?:f(?:ee|oo)t(?:age)?|ft)|ft[ \t]?[2²])"
+FEET = r"(?:sq\.?[\s/-]*f(?:ee|oo)?t(?:age)?|[rgu]?\.?s\.?[\s/]?f|sq[ua]{2}re[\s-]+(?:f(?:ee|oo)t(?:age)?|ft)|ft[ \t]?[2²])"
 METERS = r"(?:sq\.?\s*m(?:t?rs?|et(?:er|re)s?)?|s\.?m|m\s?[2²]|square\s+met(?:er|re)s?)"
 IN_FEET, IN_METERS = (re.compile(rf"(?<![A-Za-z]){unit}\b", re.I) for unit in (FEET, METERS))
 SQFT_IN_SQM = 10.7639
