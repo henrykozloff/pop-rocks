@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 2.2.0 (December 2026)
 
 - Pop Rocks now runs on Windows 10 and 11, with an installer of its own. It is the same app with the same data
 - 6,445 buildings have a public record of their own power, up from 4,841, and every page links to what it found
