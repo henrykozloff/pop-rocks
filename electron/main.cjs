@@ -75,6 +75,8 @@ async function open() {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
+  // Closing it while the page still loads stops the page, which would otherwise count as a failed start
+  win.on("close", () => (quitting = true));
   win.loadFile(path.join(__dirname, "starting.html"));
   const url = `http://127.0.0.1:${await freePort()}`;
   engine = startEngine(new URL(url).port);

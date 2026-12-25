@@ -26,7 +26,8 @@ foreach ($second in 1..20) {
   if (-not (Get-Process "Pop Rocks", pop-rocks-engine -ErrorAction SilentlyContinue)) { break }
   Start-Sleep 1
 }
-if (Get-Process "Pop Rocks", pop-rocks-engine -ErrorAction SilentlyContinue) { throw "Something kept running after the window closed" }
+$left = Get-Process "Pop Rocks", pop-rocks-engine -ErrorAction SilentlyContinue
+if ($left) { throw "Something kept running after the window closed: $($left | ForEach-Object { "$($_.Name) '$($_.MainWindowTitle)'" })" }
 "Nothing keeps running after the window closes"
 
 Start-Process "$folder\unins000.exe" $quiet -Wait
