@@ -48,6 +48,10 @@ What each part of the engine decides:
   Energy visits), at 200,000 square feet, less for each one in a bigger plant. Robot warehouses use the meters of nine real ones,
   battery cells the loads two real plants asked for, chips EIA's manufacturing survey, cold stores its commercial one. All times
   1.2 to ask the utility for. `scripts/benchmark_meters.py` prints the plan against the meters.
+- `contacts.py`: each utility's phone number and its page for new or bigger service, by its everyday name and state, for the
+  report's "Who to call next". `data/truth/contacts.csv` holds every row with the words around the number and the page it was
+  read on, always the utility's own. `scripts/build_contacts.py` packs it, and `--check` opens every page again. A number
+  nobody could read there stays empty, and the app says so.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.

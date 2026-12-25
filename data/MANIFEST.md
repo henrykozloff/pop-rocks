@@ -46,6 +46,7 @@ same day. The section below lists what came down, what failed and what needs a f
 | Utility and price | PNNL service territories, EIA-861 2025 industrial sales | `scripts/build_utilities.py` | `utilities.json` | Lower 48, 2,801 territories. 1,054 use the utility's own price, the rest their state's average. The outlines are from 2022, so the script holds them against EIA-861's 2025 list of the states each utility sells in: it cuts off what is drawn in any other state (PSE&G in Pennsylvania, Con Edison in New Jersey), drops 17 city utilities EIA no longer lists, like Murfreesboro's, and writes merged co-ops under their new name. It also fills in whole counties where EIA lists a big utility and no outline of it comes near: Liberty around Joplin, Indiana Michigan Power around Benton Harbor and Alliant around Sheboygan. Another 42 are left out: sellers to other utilities, ones with 1 to 3 customers, and city utilities drawn in the wrong state. Where a utility's own page contradicts an outline, the script redraws it: Puget Sound Energy sells only gas in [Snohomish and Lewis counties](https://www.pse.com/Customer-Service/pse-locations), Snohomish PUD serves [all of its county](https://www.economicalliancesc.org/site-selectors/infrastructure/utilities), and Salem belongs to [Portland General Electric](https://portlandgeneral.com/about/info/service-area). Vero Beach is out too, since the city [sold its wires to Florida Power & Light](https://newsroom.fpl.com/2018-06-05-FPL-receives-final-approval-to-purchase-the-City-of-Vero-Beach-electric-system-and-welcome-35-000-new-customers-this-fall) in December 2018, with parts left to Salem Electric |
 | Who serves where, by the states' own maps | 21 states, listed [below](#who-serves-where-the-states-own-maps) | `scripts/build_service_areas.py`, set up in `scripts/service_areas.json` | `service_areas.npz` (2.2 MB) | 7,382 outlines, a third of the buildings in the app. Shapes are drawn with fewer corners, to within about 40 meters. Every name on a map is matched to its EIA number by its words and its counties, and by hand where that fails. In these states the map decides who serves a spot, and nobody is called a safe answer within 200 meters of a border |
 | Who serves each spot | OpenStreetMap substation operators and the utilities' own capacity maps, matched to the PNNL territories, NREL's utilities by ZIP code (`rates` below), with EIA-861 2025 prices per utility and state | `scripts/build_serving.py` | `serving.json` (0.7 MB) | Lower 48, 21,498 points of proof for 853 utilities. With everything within a mile hidden, it names the owner of 13,165 local substations 87.9% of the time, and 94.0% when it says it's sure (`--check`). 615 cities that run their own utility come first inside their limits, where the big substations are often the neighbor's. Seven that only serve a few blocks, or are drawn far past their limits, are listed in the script and never do |
+| How to reach each utility | The utilities' own websites, listed [below](#how-to-reach-each-utility-added-december-25-2026) | `scripts/build_contacts.py`, from `data/truth/contacts.csv` | `contacts.json` (0.7 MB) | 2,498 pairs of a utility and a state, 2,214 with a phone number. 98.1% of the 219,145 buildings get a number |
 | What the grid makes its power from | EPA eGRID2023, revision 2, sheet SRL23, and its subregion borders | `scripts/build_mix.py` | `mix.json` (0.2 MB) | The 22 eGRID subregions of the lower 48, a year of generation by fuel. Region names are ours. The newest there is as of December 2026 |
 | Interconnection queue | Berkeley Lab, through 2025 | `scripts/build_queue.py` | `queue.json` | 1,771 counties, 1,720 GW active. 7.3 GW could not be placed in a county (Mexico entries and misspelled counties) |
 | Zoning | Each city's own zoning map | `scripts/build_zoning.py` | `zoning/<market>.json` | Ten preset markets plus unincorporated LA County and Houston's city limits, below. Dallas Fort Worth is five cities, each from its own open data |
@@ -150,6 +151,33 @@ box around each. The app names the park's utility as the most likely one, and th
 | Brunswick Landing, Maine | Midcoast Regional Redevelopment Authority | [Its 2025 report to the legislature](https://lldc.mainelegislature.org/Open/Rpts/hc107_m23m35_2025.pdf) |
 | MidAmerica Industrial Park, Oklahoma | Grand River Dam Authority | [The park's own sheet](https://maip.com/images/docs/MAIP-One-page-Updated-Sept-26-002.pdf) |
 | GlobalFoundries, Essex Junction, Vermont | GF Power | Its January 2025 talk to the Vermont legislature |
+
+## How to reach each utility (added December 25, 2026)
+
+`data/truth/contacts.csv` has a row for every utility the app can name, once per state it serves: a phone number, what the
+utility says the number is for, the words around it, the page that prints it, the page about new or bigger service, and the month
+it was read. Everything in it was read on the utility's own website, or its city's or parent company's. Those pages are the
+source, and each row names its own.
+
+| Of the 219,145 buildings | Share |
+| --- | --- |
+| Get a phone number for their utility | 98.1% (215,087) |
+| Get a line the utility gives for new service or for businesses | 74.3% (162,840) |
+| Get a page about new service or business service | 96.5% (211,524) |
+| Get at least a page or the utility's website | 99.9% (218,926) |
+
+- **How it was checked.** A second reader went over the 260 biggest rows and corrected them. For all of them, a script opened
+  the page again and looked for the number: 2,108 of the 2,214 were there. The other 106 are on pages a script
+  can't open or that need a browser to show their text, so those were only seen by a reader. A number that was only
+  found in a search result or an undated copy of a page was left out.
+- **What is left.** 168 utilities have no number, 4,058 buildings in all. The biggest are Duquesne Light in Pittsburgh (791
+  buildings), RG&E in Rochester (549) and Central Hudson (287), then small cities and co-ops. Most of their sites turn away
+  automated readers, so someone has to open them by hand. The app says it has no number and links the site.
+- **What only helped to look.** The websites in PNNL's copy of the national territories (`territories` below) and OpenEI's utility
+  pages, https://openei.org/wiki/Utility_Companies, gave a first address to try. Their phone numbers are years old and are not used.
+  Area codes were held against the list of the North American Numbering Plan, https://reports.nanpa.com/public/npa_report.csv.
+- **Staying right.** Numbers change. `python scripts/build_contacts.py --check` opens every page again and lists the ones that lost
+  their number.
 
 ## Land, sun and factory energy (added December 24, 2026)
 

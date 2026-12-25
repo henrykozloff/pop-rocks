@@ -46,6 +46,8 @@ The Pop Rocks code is under the [MIT License](LICENSE). The data and the package
 - Virginia Department of Energy
 - Washington Utilities and Transportation Commission
 
+**Utility phone numbers.** Each one is quoted from the utility's own website, with a link to the page that prints it.
+
 **Interconnection queues.** Lawrence Berkeley National Laboratory, CC BY 4.0, added up by county.
 
 **Spare capacity on local lines.** Southern California Edison and Con Edison. It is for information only, and no guarantee of a connection.
