@@ -415,6 +415,11 @@ export type Compared = {
   outside: { level: Level; label: string; why: string; wait: string }; // how long more power usually takes
   day: Day | null;
 };
+// The saved buildings as drives. `leg` is the miles from the stop before in a straight line, and the plates are the sizes
+// somebody may find on the main breaker, in amps, or on the transformer outside, in kVA
+export type Plate = { size: number; share: number };
+export type Stop = Compared & { note: string; leg: number | null; plates: { mains: Plate[]; transformers: Plate[] } };
+export type Drive = { miles: number; link: string; stops: Stop[] };
 // A saved building that a newer map no longer has
 export type Gone = { ids: number[]; name: string; gone: true };
 
@@ -607,6 +612,7 @@ export const holdsLetter = (owner: number, a: Asked, also: number | null) =>
   `api/owner/${owner}/letter.docx?${query({ ...a, also })}`;
 export const savedFile = (file: "compare.csv" | "compare/letters.docx", c: Client) => `api/${file}?${query(c)}`;
 export const compare = (c: Client) => get<(Compared | Gone)[]>(`api/compare?${query(c)}`);
+export const tour = (c: Client) => get<Drive[]>(`api/tour?${query(c)}`);
 export const save = (s: Omit<Saved, "id" | "saved_at">) => get<Saved[]>("api/saved", post(s));
 // It still goes out when the page is just being closed
 export const note = (ids: number[], words: string) =>

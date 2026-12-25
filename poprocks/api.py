@@ -711,6 +711,11 @@ def create(web: Path = WEB) -> FastAPI:
         """The saved buildings side by side, all running the same thing."""
         return engine.compare(saved.all(), client.kind, client.by, client.wants)
 
+    @app.get("/api/tour")
+    def tour(client: ClientQ):
+        """The same buildings in the order to drive past them, and what the plates on site would mean."""
+        return engine.tour(saved.all(), client.kind, client.by, client.wants)
+
     @app.get("/api/compare.csv")
     def compare_csv(client: ClientQ):
         rows, kind = compare(client), client.kind

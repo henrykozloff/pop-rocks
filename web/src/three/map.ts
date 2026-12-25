@@ -927,8 +927,8 @@ export class MapView {
   }
 
   // The names of the towns on it, and a number at every spot. Numbers that would cover each other move apart, with a
-  // line back to where they belong
-  sign(pen: CanvasRenderingContext2D, marks: Mark[]) {
+  // line back to where they belong. `joined` draws the way from each one to the next
+  sign(pen: CanvasRenderingContext2D, marks: Mark[], joined: boolean) {
     const v = new THREE.Vector3(),
       { w, h } = this.size,
       rim = MARK + 4;
@@ -958,6 +958,15 @@ export class MapView {
         }
       });
       for (const s of spots) ((s.x = clamp(s.x, rim, w - rim)), (s.y = clamp(s.y, rim, h - rim)));
+    }
+    if (joined) {
+      pen.strokeStyle = PINE;
+      pen.lineWidth = 1.6;
+      pen.setLineDash([5, 4]);
+      pen.beginPath();
+      for (const { x, y } of spots) pen.lineTo(x, y);
+      pen.stroke();
+      pen.setLineDash([]);
     }
     this.nameTowns(pen, at, spots);
     pen.textAlign = "center";

@@ -26,7 +26,8 @@ import type {
 } from "./api";
 import { ampsIn, carries, count, isAll, isDark } from "./format";
 import { fromLink, toBuilding, toLink } from "./link";
-import { bind, BookPages, draw, publish, type Book, type OnBook } from "./panel/book";
+import { bind, BookPages, draw, publish, type Book, type OnBook, type OnPage } from "./panel/book";
+import { plan, TourPages, type OnTour } from "./panel/tour";
 import { BuildingReport } from "./panel/building";
 import { MapCredit } from "./panel/credits";
 import { Deck } from "./panel/deck";
@@ -120,7 +121,7 @@ export function App() {
   const [close, setClose] = useState<Near>("far");
   const [dotted, setDotted] = useState(false); // the sites are on the map
   const [noMap, setNoMap] = useState(false);
-  const [book, setBook] = useState<Book | null>(null); // only while it is being made
+  const [sheets, setSheets] = useState<React.ReactNode>(null); // the pages of a PDF, only while it is being made
   const [moment, setMoment] = useState<Moment>({ month: 6, hour: 13, ...usual("start") });
   const host = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null),
@@ -740,15 +741,33 @@ export function App() {
     if (sources) sources.open = !!open;
   };
   // A whole list of buildings, as one PDF. It is on the page while it is made, where nobody sees it
-  const toBook: OnBook = async (leaves, what, line, onPage) => {
-    const lay = (made: Book) => (flushSync(() => setBook(made)), document.querySelector<HTMLElement>(".book")!);
-    try {
+  const toBook: OnBook = (leaves, what, line, onPage) => {
+    const pages = (made: Book) => lay(<BookPages book={made} facts={facts!} />);
+    return onPaper("pop-rocks-client-book.pdf", onPage, async () => {
       const read = await bind(!!stage.current, leaves, what, line, onPage);
-      const drawn = await draw(stage.current, read, lay(read), onPage);
+      return pages(await draw(stage.current, read, pages(read), onPage));
+    });
+  };
+  // And the sheet for a tour of the saved ones
+  const toTour: OnTour = (client, onPage) =>
+    onPaper("pop-rocks-tour.pdf", onPage, async () =>
+      lay(<TourPages tour={await plan(stage.current, client, onPage)} facts={facts!} />),
+    );
+  const lay = (pages: React.ReactNode) => (
+    flushSync(() => setSheets(pages)),
+    document.querySelector<HTMLElement>(".book")!
+  );
+  const making = useRef(false);
+  const onPaper = async (file: string, onPage: OnPage, pages: () => Promise<HTMLElement>) => {
+    if (making.current) throw new Error("Another PDF is still being made. Try again when it is done.");
+    making.current = true;
+    try {
+      const laid = await pages();
       onPage("Making the PDF");
-      await publish(lay(drawn));
+      await publish(laid, file);
     } finally {
-      setBook(null);
+      making.current = false;
+      setSheets(null);
     }
   };
   // The same picture to keep, for an email or a slide
@@ -942,6 +961,7 @@ export function App() {
               found={beside}
               onFound={setBeside}
               onBook={toBook}
+              onTour={toTour}
             />
           )}
           {facts && page.view === "building" && (
@@ -1019,7 +1039,7 @@ export function App() {
           </div>
         </div>
       </div>
-      {facts && book && <BookPages book={book} facts={facts} />}
+      {sheets}
     </>
   );
 }

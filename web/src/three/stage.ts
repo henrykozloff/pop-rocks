@@ -152,7 +152,7 @@ export class Stage {
   }
 
   // The map with a number at every spot, as a picture at its own size
-  atlas(marks: Mark[], w: number, h: number) {
+  atlas(marks: Mark[], w: number, h: number, joined = false) {
     const sharp = 2,
       { renderer, map } = this;
     renderer.setPixelRatio(sharp);
@@ -160,7 +160,7 @@ export class Stage {
     const undo = map.still(marks, w, h, sharp);
     renderer.render(map.scene, map.camera);
     const pen = this.copy("#e9f2ed", sharp);
-    map.sign(pen, marks);
+    map.sign(pen, marks, joined);
     undo();
     this.resize();
     return pen.canvas.toDataURL("image/jpeg", 0.92);

@@ -555,6 +555,19 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
   return lines.join("\n");
 }
 
+// How sure the amps of a building are, as the words before them
+export const IT = {
+  typed: "It has",
+  share: "An even share gives it",
+  permit: "A city permit gives it",
+  part: "A city permit gives it at least",
+  listing: "Its listing gives it",
+  contract: "Its power contract gives it",
+  least: "Its power deal gives it at least",
+  meter: "Its meter points to",
+  size: "It likely has",
+};
+
 // What it has, and how sure that is
 export function holds({ amps, volts, known, main, by, paper }: Service, wants: string | null = null) {
   const all = ampsAt(amps, volts, wants, known || main ? "" : paper);

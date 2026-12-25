@@ -28,6 +28,7 @@ from poprocks import (
     scout,
     service,
     shortlist,
+    tour,
 )
 from poprocks.albers import project
 from poprocks.around import M_PER_MI, Local, around
@@ -977,6 +978,34 @@ class Engine:
             ids = [*before["ids"], s["id"]]
             rows[spot] = {**got, **fit, "suite": s["suite"], "note": note, "shown": shown, "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
+
+    def tour(
+        self, saved: list[dict], kind: str, by: tuple[str, float] | None = None, wants: Asked | None = None
+    ) -> list[dict]:
+        """The saved buildings as drives, every stop with what its main breaker or its transformer would mean."""
+        rows = [r for r in self.compare(saved, kind, by, wants) if "gone" not in r]
+        at = [(r["lon"], r["lat"]) for r in rows]
+        out = []
+        for drive in tour.drives(at):
+            legs = [float(miles_between(*at[a], *at[b])) for a, b in zip(drive, drive[1:])]
+            stops = [
+                {**rows[i], "leg": leg, "plates": self._plates(rows[i], wants)} for i, leg in zip(drive, [None, *legs])
+            ]
+            out.append({"miles": sum(legs), "link": tour.directions([at[i] for i in drive]), "stops": stops})
+        return out
+
+    def _plates(self, r: dict, wants: Asked | None) -> dict:
+        """What the floor could run for every size of service somebody may find there. A tenant gets an even share."""
+        row, kind, volts = self.buildings.at(r["lon"], r["lat"]), r["kind"], r["service"]["volts"]
+        runs = self._read(row, *self._typed(row, kind, volts=volts, space=r["space"], wants=wants))["running"]
+        part = r["sqft"] / row["sqft"]
+        likely = r["service"]["amps"] / part
+        kva = service.amps_of(1 / 1000, volts)  # the amps in one
+        return {
+            # A service at a high voltage has no main breaker of a size that is sold
+            "mains": [] if volts > 600 else tour.table(tour.MAINS, lambda n: runs(kind, n * part), likely),
+            "transformers": tour.table(tour.TRANSFORMERS, lambda n: runs(kind, n * kva * part), likely / kva),
+        }
 
     def _powered(
         self, row: dict, kind: str, amps=None, volts=None, space=None, main=None, wants=None, by=None, placed=True

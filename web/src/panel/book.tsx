@@ -89,7 +89,7 @@ export async function draw(stage: Stage | null, book: Book, paper: HTMLElement, 
   );
   return { ...book, tight, leaves, map: stage.atlas(marks, 1200, Math.round((1200 * map) / WIDE)) };
 }
-const levelOf = (share: number) => (isAll(share) ? "yes" : share >= 0.5 ? "half" : "short");
+export const levelOf = (share: number) => (isAll(share) ? "yes" : share >= 0.5 ? "half" : "short");
 
 // Puts it on paper: as a file in the desktop app, and through the browser's own print window anywhere else
 declare global {
@@ -97,13 +97,13 @@ declare global {
     popRocks?: { savePdf: (name: string) => Promise<boolean> };
   }
 }
-export async function publish(paper: HTMLElement) {
+export async function publish(paper: HTMLElement, file: string) {
   const was = document.title,
     own = paper.querySelector("h1")!.textContent!; // a PDF is called what its page is called
   document.title = own;
   try {
     await Promise.all([...paper.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
-    if (window.popRocks) await window.popRocks.savePdf("pop-rocks-client-book.pdf");
+    if (window.popRocks) await window.popRocks.savePdf(file);
     else
       await new Promise((done) => {
         window.addEventListener("afterprint", done, { once: true });
@@ -126,34 +126,11 @@ type MakerProps = {
 };
 export function BookMaker({ count: all, paged, aside, busy, onMake }: MakerProps) {
   const [line, setLine] = useState(() => localStorage.getItem(LINE) ?? "");
-  const [says, setSays] = useState("");
-  const [wrong, setWrong] = useState("");
-  const [pressed, setPressed] = useState(false);
   const id = useId();
-  const here = useRef(true);
-  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
-  const start = () => {
-    localStorage.setItem(LINE, line);
-    setWrong("");
-    setSays("Reading the buildings");
-    setPressed(true);
-  };
-  const make = async () => {
-    const page = (says: string) => {
-      if (!here.current) throw new Error("They went to another page");
-      setSays(says);
-    };
-    if (paged) await onMake(line.trim(), page).catch((e) => setWrong((e as Error).message));
-    setSays("");
-  };
-  // Somebody who types a new date and presses right away wants the book for that date, so it waits for the answer
-  useEffect(() => {
-    if (pressed && !busy) (setPressed(false), void make());
-  }, [pressed, busy]);
   if (!paged) return null;
+  const make = (onPage: OnPage) => (localStorage.setItem(LINE, line), onMake(line.trim(), onPage));
   return (
-    <form className="maker" onSubmit={(e) => (e.preventDefault(), says || start())}>
-      <h2>A book for your client</h2>
+    <Maker title="A book for your client" button="Make the book" busy={busy} onMake={make}>
       <p>
         One PDF with a map, {all === 1 ? "the numbers" : "this ranking"} and a page with the blueprint for{" "}
         {paged > PAGES ? `the first ${PAGES} buildings` : all === 1 ? "the building" : "each building"}. The owners and
@@ -171,8 +148,47 @@ export function BookMaker({ count: all, paged, aside, busy, onMake }: MakerProps
         placeholder="Prepared for Acme Robotics by Dana Lee"
         onChange={(e) => setLine(e.target.value)}
       />
+    </Maker>
+  );
+}
+
+// One PDF to make. Its button says how far it is
+export type PressProps = {
+  title: string;
+  button: string;
+  busy: boolean;
+  onMake: (onPage: OnPage) => Promise<void>;
+  children: React.ReactNode;
+};
+export function Maker({ title, button, busy, onMake, children }: PressProps) {
+  const [says, setSays] = useState("");
+  const [wrong, setWrong] = useState("");
+  const [pressed, setPressed] = useState(false);
+  const here = useRef(true);
+  useEffect(() => ((here.current = true), () => void (here.current = false)), []);
+  const start = () => {
+    setWrong("");
+    setSays("Reading the buildings");
+    setPressed(true);
+  };
+  const make = async () => {
+    const page = (says: string) => {
+      if (!here.current) throw new Error("They went to another page");
+      setSays(says);
+    };
+    await onMake(page).catch((e) => setWrong((e as Error).message));
+    setSays("");
+  };
+  // Somebody who types a new date and presses right away wants the book for that date, so it waits for the answer
+  useEffect(() => {
+    if (pressed && !busy) (setPressed(false), void make());
+  }, [pressed, busy]);
+  return (
+    <form className="maker" onSubmit={(e) => (e.preventDefault(), says || start())}>
+      <h2>{title}</h2>
+      {children}
       <button className="line" aria-disabled={!!says}>
-        {says || "Make the book"}
+        {says || button}
       </button>
       <p role="status" className="hush">
         {says}
@@ -187,7 +203,7 @@ export function BookMaker({ count: all, paged, aside, busy, onMake }: MakerProps
 }
 
 const SMALL = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-const said = (n: number) => SMALL[n] ?? count(n);
+export const said = (n: number) => SMALL[n] ?? count(n);
 const FROM = {
   typed: "",
   share: "an even share",
@@ -210,7 +226,7 @@ const WHOLE = {
   meter: " its meter points to",
 };
 const size = ({ building: b }: Leaf["row"]) => (b.space ? `${count(b.space)} of ${count(b.sqft)}` : count(b.sqft));
-const from = ({ service: { by, known, main, paper }, share_of }: Leaf["row"]) =>
+export const from = ({ service: { by, known, main, paper }, share_of }: Leaf["row"]) =>
   share_of
     ? `an even share of ${count(share_of)}`
     : main && by !== "size"
@@ -242,13 +258,7 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
           {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
         </p>
         {book.map && <img src={book.map} alt="" />}
-        {book.map !== null && (
-          <p className="marks">
-            <span className="yes">Runs all of it on the power it has</span>
-            <span className="half">Runs half of it or more</span>
-            <span className="short">Runs less than half</span>
-          </p>
-        )}
+        {book.map !== null && <Marks />}
         <table>
           <thead>
             <tr>
@@ -317,6 +327,15 @@ export function BookPages({ book, facts }: { book: Book; facts: Start }) {
     </div>
   );
 }
+
+// What the numbers on the map look like
+export const Marks = () => (
+  <p className="marks">
+    <span className="yes">Runs all of it on the power it has</span>
+    <span className="half">Runs half of it or more</span>
+    <span className="short">Runs less than half</span>
+  </p>
+);
 
 function BuildingPage({ no, leaf: { name, row }, page: { site, picture } }: { no: number; leaf: Leaf; page: Page }) {
   const service = site.service!,

@@ -1887,6 +1887,9 @@ blockquote {
   border-radius: 10px;
   background: #fff;
 }
+.maker p + .line {
+  margin-top: 14px;
+}
 .maker .hush {
   position: absolute;
   clip-path: inset(50%);
@@ -2076,6 +2079,90 @@ blockquote {
 }
 :is(.fixes, .asks) p + p {
   margin-top: 5px;
+}
+
+/* The sheet for a tour: a page with the map for each drive, then two stops to a page with blanks to write in */
+.drive + .drive {
+  break-before: page;
+}
+.drive h1 + p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.drive td:last-child {
+  width: 90px;
+}
+.stop {
+  min-height: 470px; /* a long note takes more, and then the next stop goes on a page of its own */
+  break-inside: avoid;
+}
+.read + .stop,
+.stop:nth-of-type(odd) {
+  break-before: page;
+}
+.stop:nth-of-type(even) {
+  padding-top: 18px;
+  border-top: 1px solid var(--edge);
+}
+.stop h1 {
+  font-size: 19px;
+}
+.stop h1 span {
+  margin-right: 10px;
+  color: var(--deep);
+}
+.tour a {
+  color: var(--deep);
+}
+.stop .two {
+  margin: 10px 0 14px;
+}
+.plates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 22px;
+  align-content: start;
+  align-items: start;
+}
+.plates p {
+  grid-column: 1 / -1;
+}
+.plates :is(th, td) {
+  padding-block: 3px;
+}
+.plates :is(th, td):last-child {
+  width: auto;
+  padding-right: 0;
+  text-align: right;
+}
+.book .plates td:first-child {
+  width: auto;
+  color: inherit;
+}
+/* Every blank has its line, and the word for it at the end */
+.blanks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 26px;
+}
+.blanks > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 29px;
+}
+.blanks .whole {
+  grid-column: 1 / -1;
+}
+.blanks dt {
+  min-width: 82px;
+}
+.blanks dd {
+  flex: 1;
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--ink-2);
+  text-align: right;
+  color: var(--ink-2);
 }
 
 @media print {

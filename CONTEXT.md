@@ -76,6 +76,10 @@ What each part of the engine decides:
   it never shows an owner or a note, not even one typed right behind an address (`roster.for_client`
   only prints names the map has, streets that exist and parts like "Suite 200", never what was typed), and closest
   matches stay out.
+- `tour.py`: the saved buildings as drives. Stops more than 60 miles from all the others get a drive of their own, and a drive
+  has at most ten, which is what a Google Maps link takes. `table` picks the sizes of switchgear and transformers worth
+  printing for a building. `web/src/panel/tour.tsx` lays it out on the same paper as the book. It has owners and notes in
+  it, so it is the broker's own and never the client's.
 - `mix.py`: what the power plants around a site run on, from EPA's eGRID. True of a region, never of one building.
 - `power.py`: Likely yes, Possibly or Unlikely. A utility's published spare capacity wins for loads up to 10 MW. Otherwise a rule on
   voltage and distance. Nothing past 300 MW is ever a likely yes. `/api/check` runs it on every site for the map.

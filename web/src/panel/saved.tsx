@@ -3,7 +3,8 @@ import * as api from "../api";
 import type { Client, Compared, Fit, Gone, Saved, Start } from "../api";
 import { askedOf, count, isAll, miles, mw, percent, spell, tight } from "../format";
 import { BookMaker, type OnBook } from "./book";
-import { By, Copy, holds, Kinds, landlord, Letters, Note, part, Reach, Wants } from "./parts";
+import { TourMaker, type OnTour } from "./tour";
+import { By, Copy, holds, IT, Kinds, landlord, Letters, Note, part, Reach, Wants } from "./parts";
 
 const SAYS = { yes: "Likely yes", maybe: "Possibly", no: "Unlikely" };
 
@@ -22,10 +23,12 @@ type Props = {
   found: (Compared | Gone)[]; // the last answer about them, so coming back finds the page the way it was
   onFound: (found: (Compared | Gone)[]) => void;
   onBook: OnBook;
+  onTour: OnTour;
 };
 
 export function SavedSites(props: Props) {
-  const { facts, rows, client, onClient, onOpen, onBuilding, onForget, onNote, onLight, onFound, onBook } = props;
+  const { facts, rows, client, onClient, onOpen, onBuilding, onForget, onNote, onLight, onFound, onBook, onTour } =
+    props;
   const { dropped, onPutBack } = props;
   const { kind, by, wants } = client;
   const land = rows.filter((s) => !s.building);
@@ -158,6 +161,7 @@ export function SavedSites(props: Props) {
                   )
                 }
               />
+              <TourMaker count={found.length} busy={answered !== now} onMake={(onPage) => onTour(client, onPage)} />
             </>
           )}
         </Versus>
@@ -209,18 +213,6 @@ function Versus({ facts, client: { kind, by, wants }, onClient, children }: Vers
 const called = (b: Compared) => [b.name, b.suite].filter(Boolean).join(", ");
 const size = ({ building: b }: Compared) =>
   b.space ? `${count(b.space)} of ${count(b.sqft)} sq ft` : `${count(b.sqft)} sq ft`;
-
-const IT = {
-  typed: "It has",
-  share: "An even share gives it",
-  permit: "A city permit gives it",
-  part: "A city permit gives it at least",
-  listing: "Its listing gives it",
-  contract: "Its power contract gives it",
-  least: "Its power deal gives it at least",
-  meter: "Its meter points to",
-  size: "It likely has",
-};
 
 // The same few facts for every building in the same order, so an eye can run down them
 const pairs = ({ service: s, building: b, outside, supply, owner, day, wants }: Compared) =>
