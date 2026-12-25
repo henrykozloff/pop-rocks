@@ -67,7 +67,7 @@ Everything stays on your computer. There is no account and no API key, and it wo
 - **Writes to every owner at once.** A search, a pasted list, the saved buildings and a landlord's page all turn into a Word file with one letter for each owner. Someone with four buildings on the list gets one letter about all four. Each asks if the space is free and what its main switchgear is rated for, with your client's floor, automation and date filled in. You add your name and how to reach you, and check what it says. Where no map has a full address for the owner, the letter leaves that spot open.
 - **Finds open land too.** With no building yet, it ranks 9,000 open, flat sites across the country by whether the grid could feed a new plant.
 
-<p align="center"><img src="docs/owner.jpg" alt="Everything Prologis has on the map: 1,063 buildings in 12 states, each one marked by how much of its floor its own power could run"></p>
+<p align="center"><img src="docs/owner.jpg" alt="The Prologis page: 1,063 buildings in 12 states under 335 names, and the 205 with room for a 300,000 square foot robot warehouse marked on the map"></p>
 
 ## How it works
 
