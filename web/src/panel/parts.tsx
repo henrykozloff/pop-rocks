@@ -587,7 +587,7 @@ export function holds({ amps, volts, known, main, by, paper }: Service, wants: s
 }
 
 // Amps out of a pasted listing whose building isn't found yet. They go to the next one that gets opened
-export type Heard = Pick<Fit, "amps" | "volts">;
+export type Heard = Pick<Fit, "amps" | "volts" | "loose">;
 const heardSays = ({ amps, volts }: Heard) =>
   tight(`The listing says ${count(amps!)} amps at ${count(volts ?? 480)} volts`);
 export function Waiting({ heard, onHeard }: { heard: Heard | null; onHeard: (h: null) => void }) {

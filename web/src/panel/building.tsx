@@ -133,7 +133,7 @@ export function BuildingReport({
           <label htmlFor={kind}>Automation</label>
           <Kinds id={kind} facts={facts} kind={asked.kind} onKind={(kind) => onFit({ kind })} />
         </div>
-        <Space whole={building.sqft} space={building.space} service={service} onFit={onFit} />
+        <Space whole={building.sqft} space={building.space} service={service} asked={asked} onFit={onFit} />
         <Wants wants={asked.wants} onWants={(wants) => onFit({ wants })} />
         <By by={asked.by} onBy={(by) => onFit({ by })} />
         <h2>
@@ -150,7 +150,7 @@ export function BuildingReport({
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {!site.wants && robots(site.kind) && <p>{robots(site.kind)}</p>}
-        <Amps service={service} suite={suite} read={read} onFit={onFit} onJot={onJot} />
+        <Amps service={service} asked={asked} read={read} onFit={onFit} onJot={onJot} />
       </section>
       {site.record && <Facts {...site.record} />}
 
@@ -414,14 +414,15 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
 }
 
 // A tenant may only want one end of it. All of it means the whole building
-type SpaceProps = { whole: number; space: number | null; service: Service; onFit: (change: Partial<Fit>) => void };
-function Space({ whole, space: taken, service, onFit }: SpaceProps) {
+type SpaceProps = { whole: number; space: number | null } & Pick<Props, "asked" | "onFit"> & { service: Service };
+function Space({ whole, space: taken, service, asked: { suite, loose }, onFit }: SpaceProps) {
   const set = (sqft: number) => {
     const space = sqft === whole ? null : sqft;
     if (space === taken) return;
+    if (suite && !taken) return onFit({ space }); // its amps are its own, whatever its size
     // What is known about the whole building stays true, and amps typed for one space say nothing about another
     const real = taken ? service.main?.known && service.main.amps : service.known && service.amps;
-    onFit({ space, amps: space ? null : real || null, main: space ? real || null : null });
+    onFit({ space, amps: space ? null : real || null, main: space ? real || null : null, loose });
   };
   return <Sqft label="Square feet to use" sqft={taken ?? whole} least={5000} most={whole} onSet={set} />;
 }
@@ -479,12 +480,12 @@ const CAME = {
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
-type AmpsProps = { service: Service; suite: string | null; read: Read | null } & Pick<Props, "onFit" | "onJot">;
-function Amps({ service, suite, read, onFit, onJot }: AmpsProps) {
+type AmpsProps = { service: Service } & Pick<Props, "asked" | "read" | "onFit" | "onJot">;
+function Amps({ service, asked: { suite, loose }, read, onFit, onJot }: AmpsProps) {
   const { main, known, usual, usual_by, amps, volts, paper, noted } = service;
   // What they know about all of it. A suite's own amps, or a whole park's, say nothing certain about this building
-  const whole = main ? main.known && main.amps : known && !suite && !read?.part && amps,
-    fresh = whole && !(noted?.amps === whole && noted.volts === volts);
+  const whole = !loose && (main ? main.known && main.amps : known && !suite && amps),
+    same = !!whole && noted?.amps === whole && noted.volts === volts;
   const jot = (on: boolean) => (box.current!.focus(), onJot(on)); // the button goes away
   const box = useRef<HTMLInputElement>(null);
   return (
@@ -527,12 +528,12 @@ function Amps({ service, suite, read, onFit, onJot }: AmpsProps) {
           Go back to {main ? CAME.share : `${CAME[usual_by]}${paper}`}, {ampsAt(usual, volts, null, main ? "" : paper)}
         </button>
       )}
-      {fresh && (
+      {whole && !same && (
         <button type="button" className="text" onClick={() => jot(true)}>
           Remember {main ? `the building's ${count(whole)} amps` : "these amps"} in every search
         </button>
       )}
-      {service.by === "noted" && (
+      {(service.by === "noted" || same) && (
         <button type="button" className="text" onClick={() => jot(false)}>
           Forget the amps you noted
         </button>
@@ -576,10 +577,12 @@ function Typed({ label, amps, known, volts, onSet, box, children }: TypedProps) 
   const [text, setText] = useState(now);
   const [wrong, setWrong] = useState(false);
   const id = useId();
-  useEffect(() => (setText(now), setWrong(false)), [now]);
+  const typing = useRef(false); // leaving the box only counts when somebody typed in it
+  useEffect(() => (setText(now), setWrong(false), void (typing.current = false)), [now]);
   // Pressing Return on the guess says it is the real number. Only passing through the box doesn't
   const set = (sure: boolean) => {
     const amps = plated(text, volts);
+    typing.current = false;
     if (!(amps >= least && amps <= MOST_AMPS)) return setWrong(text !== now);
     setWrong(false);
     if (String(amps) !== now || (sure && !known)) onSet(amps);
@@ -594,8 +597,8 @@ function Typed({ label, amps, known, volts, onSet, box, children }: TypedProps) 
           type="text"
           inputMode="numeric"
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => set(false)}
+          onChange={(e) => (setText(e.target.value), (typing.current = true))}
+          onBlur={() => typing.current && set(false)}
           onFocus={(e) => e.target.select()}
         />
         {children}

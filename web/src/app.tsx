@@ -34,7 +34,7 @@ import { Deck } from "./panel/deck";
 import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
 import { OwnerPage } from "./panel/owner";
-import { keep as remember, kept as remembered, RankedList, wholeOf, type Answered } from "./panel/ranked";
+import { keep as remember, kept as remembered, RankedList, isLoose, type Answered } from "./panel/ranked";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
@@ -91,7 +91,7 @@ const forget = async (ids: number[]) => {
 // What the client wants, out of anything that says it
 const clientOf = ({ kind, by, wants }: Client): Client => ({ kind, by, wants });
 const USUAL_FLOOR = 200_000;
-const USUAL = { amps: null, volts: null, space: null, main: null, suite: null }; // nothing typed in yet
+const USUAL = { amps: null, volts: null, space: null, main: null, suite: null, loose: null }; // nothing typed in yet
 // A new plant is planned with a roof full of panels. A building is first shown the way it stands
 const usual = (view: Page["view"]): Switches => ({ solar: view === "site", battery: view === "site", bigger: false });
 const wide = () => window.innerWidth > 860;
@@ -292,7 +292,7 @@ export function App() {
   // A client's need comes along to the building, so the list and the page answer the same question
   const openFor = (at: At, whole: number, sqft: number, client: Client) => {
     const space = whole > sqft * 1.02 ? sqft : null,
-      told = heard && (space ? { volts: heard.volts, main: heard.amps } : heard); // a listing names the whole service
+      told = heard && (space ? { ...heard, amps: null, main: heard.amps } : heard); // a listing names the whole service
     openBuilding(at, { ...client, ...USUAL, space, ...told });
   };
   const openMatch = (b: Match) => page.view === "find" && openFor(b, b.sqft, page.need.sqft, clientOf(page.need));
@@ -314,7 +314,8 @@ export function App() {
   // `first` is what has to be written down before the new numbers can come
   const refit = (change: Partial<Fit>, first?: () => Promise<unknown>) => {
     if (page.view !== "building") return;
-    const next = (want.current = { ...want.current, ...change });
+    const typed = "amps" in change || "main" in change; // someone knows better than the listing
+    const next = (want.current = { ...want.current, ...(typed && { loose: null }), ...change });
     setKind(next.kind);
     setBy(next.by);
     setWants(next.wants);
@@ -330,13 +331,22 @@ export function App() {
           fit: next,
           site,
           told: { ...page.told, ...told },
-          read: "amps" in change || "main" in change ? null : page.read, // someone knows better than the listing
+          read: typed ? null : page.read,
         }),
     );
   };
   // What somebody noted counts everywhere from now on, so every screen from before has old numbers
   const old = useRef(new Set<Page>());
   const [news, setNews] = useState(0);
+  const [notes, setNotes] = useState(0); // how many buildings that is by now
+  useEffect(
+    () =>
+      void api.noted().then(
+        (n) => setNotes(n.length),
+        () => {},
+      ),
+    [news],
+  );
   const learned = () => ((old.current = new Set(trail.current.values())), setNews((n) => n + 1));
   // The amps of the whole building go into every search, or out of them again. They come from what was typed last, which
   // the page may still be working out
@@ -344,9 +354,12 @@ export function App() {
     if (page.view !== "building") return;
     const { lon, lat } = page.site,
       { volts, space, main, amps } = want.current,
-      all = space ? main : amps;
+      all = space ? main : amps,
+      note = page.site.service!.noted;
     if (on && !all) return;
-    refit(on ? (space ? { main: null } : { amps: null }) : {}, async () => {
+    const change: Partial<Fit> = space ? { main: null } : { amps: null };
+    // Taken back, nothing of the note stays, not even its volts
+    refit(on ? change : { ...change, ...(volts === note?.volts && { volts: null }) }, async () => {
       await (on
         ? api.jot([{ lon, lat, amps: all!, volts, source: page.read?.quote ? "listing" : undefined }])
         : api.strike({ lon, lat }));
@@ -410,21 +423,21 @@ export function App() {
     );
   };
   const openLine = (r: Answered) =>
-    openBuilding(
-      r,
-      {
-        ...(page.view === "ranked" ? clientOf(page) : client),
-        amps: r.amps,
-        volts: r.volts,
-        space: r.space,
-        main: r.main,
-        suite: r.suite || null,
-      },
-      wholeOf(r) ? undefined : { quote: "", also: [], part: true },
-    );
+    openBuilding(r, {
+      ...(page.view === "ranked" ? clientOf(page) : client),
+      amps: r.amps,
+      volts: r.volts,
+      space: r.space,
+      main: r.main,
+      suite: r.suite || null,
+      loose: isLoose(r) || null,
+    });
   const openSaved = (s: Saved) =>
     s.building
-      ? openBuilding(s, { ...client, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
+      ? openBuilding(s, {
+          ...client,
+          ...{ amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite, loose: s.loose },
+        })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
           { kind: s.kind, sqft: s.sqft, mw: s.own_mw ? s.mw : null, where: null },
@@ -473,7 +486,8 @@ export function App() {
     if (aged && page.view === "building") refit({});
     if (!was || !(aged || Object.entries(said ?? {}).some(([k, v]) => was[k as keyof Told] !== v))) return;
     if (page.view === "find") find({ ...page.need, ...said });
-    if (page.view === "ranked") rank(page.text, said ?? {}, true);
+    if (page.view === "ranked" && page.roster) rank(page.text, said ?? {}, true);
+    else if (page.view === "ranked") (settle({ ...page, ...said }), swap({ ...page, ...said }));
     if (page.view === "saved") line(said ?? {});
     if (page.view === "owner") openOwner(page.held.id, said ?? {});
   }, [page]);
@@ -698,11 +712,16 @@ export function App() {
   useEffect(() => {
     const title = panel.current?.querySelector<HTMLElement>("h1");
     document.title = page.view === "start" || !title ? "Pop Rocks" : `${title.textContent}, Pop Rocks`;
-    if (stays.current === page) return; // whoever changed a number is still working there
+    const row = () => rowsOn(panel.current)[page.row ?? -1] ?? title;
+    if (stays.current === page) {
+      // Whoever changed a number is still working there, unless what they were on is gone
+      if (document.activeElement === document.body) row()?.focus({ preventScroll: true });
+      return;
+    }
     if (!page.from && page.view === "start" && page.scroll === undefined) return;
     title?.setAttribute("tabindex", "-1");
     // Coming back to a list picks up at the row that was opened, which lights its ring on the map too
-    (rowsOn(panel.current)[page.row ?? -1] ?? title)?.focus({ preventScroll: true });
+    row()?.focus({ preventScroll: true });
     panel.current?.scrollTo(0, page.scroll ?? 0);
   }, [page]);
 
@@ -723,7 +742,8 @@ export function App() {
           (s.suite ?? null) === suite &&
           (s.amps ?? null) === (site.service?.known ? site.service.amps : null) &&
           (s.main ?? null) === (site.service?.main?.known ? site.service.main.amps : null) &&
-          (s.volts ?? 480) === (site.service?.volts ?? 480),
+          // One without amps of its own goes by the note, at whatever volts
+          ((s.volts ?? 480) === (site.service?.volts ?? 480) || (!!site.service?.noted && !s.amps && !s.main)),
       ),
     [saved, site, suite],
   );
@@ -833,6 +853,7 @@ export function App() {
       volts: service && service.volts !== 480 ? service.volts : null,
       space: building?.space ?? null,
       main: service?.main?.known ? service.main.amps : null,
+      loose: (page.view === "building" && want.current.loose) || null,
       suite,
       note,
     });
@@ -856,9 +877,9 @@ export function App() {
                 Close
               </button>
             ) : (
-              saved.length > 0 && (
+              (saved.length > 0 || notes > 0) && (
                 <button className="quiet" onClick={() => goTo("saved")}>
-                  Saved, {saved.length}
+                  {saved.length ? `Saved, ${saved.length}` : "Saved"}
                 </button>
               )
             )}
@@ -914,7 +935,11 @@ export function App() {
               onOpen={openLine}
               onLight={(id) => stage.current?.map.light(id)}
               onBook={toBook}
-              onLearned={learned}
+              onLearned={() => {
+                learned();
+                api.saved().then(setSaved, () => {}); // a saved one goes by the note as well
+                rank(page.text, {}, true); // and so does another row about the same building
+              }}
               onBack={() => goTo("start")}
             />
           )}
@@ -996,6 +1021,8 @@ export function App() {
           )}
           {facts && page.view === "building" && (
             <BuildingReport
+              // A box somebody typed in never outlives its building
+              key={[page.site.lon, page.site.lat, suite].join()}
               onOpen={(at) => openBuilding(at)}
               onOwner={openOwner}
               onFind={() => find({ ...clientOf(page.fit), sqft: page.site.sqft, where: near(page.site) })}

@@ -139,8 +139,8 @@ export function SavedSites(props: Props) {
                 <button
                   className="pick"
                   onClick={() => {
-                    const { amps, volts, space, main, suite } = b;
-                    onBuilding(b, { ...client, amps, volts, space, main, suite });
+                    const { amps, volts, space, main, suite, loose } = b;
+                    onBuilding(b, { ...client, amps, volts, space, main, suite, loose });
                   }}
                   {...point(b.ids[0])}
                 >
@@ -264,8 +264,9 @@ function Versus({ facts, client: { kind, by, wants }, onClient, children }: Vers
 // Somebody back from a tour types what the plate said right here, and the list goes by it. A tenant's plate is about the
 // whole building
 type PlateProps = { b: Compared; about: string; onKeep: (said: Plated) => Promise<boolean> };
-function Plate({ b: { service, amps, main, space }, about, onKeep }: PlateProps) {
-  const has = service.by === "noted" ? (service.main ?? service).amps : space ? main : amps;
+function Plate({ b: { service, amps, main, space, suite }, about, onKeep }: PlateProps) {
+  const own = space ? main : amps,
+    has = service.by === "noted" ? (service.main ?? service).amps : own;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [volts, setVolts] = useState(service.volts);
@@ -313,9 +314,9 @@ function Plate({ b: { service, amps, main, space }, about, onKeep }: PlateProps)
       </small>
       <div className="under">
         <button className="text">Keep it</button>
-        {has && (
+        {(own || (has && (space || !suite))) && (
           <button type="button" className="text" onClick={() => keep({ amps: null, volts: null, main: null })}>
-            Go back to our number
+            Go back to {own && service.noted ? "the amps you noted" : "our number"}
           </button>
         )}
         <button type="button" className="text" onClick={() => setOpen(false)}>

@@ -53,6 +53,8 @@ What each part of the engine decides:
   into the running engine and drops the cached answers. In the panel `learned` in `app.tsx` marks every earlier screen as
   old, so going back works it out again. A number keeps where it was read, and never words out of a list, since those name
   people and a building's page goes to clients. Every answer cached with `kept` belongs to the notes it was asked under.
+  Amps that may be one suite's or a whole park's are `loose` (`read` in `engine.py`, `isLoose` in `ranked.tsx`). They stay on
+  their page and never become a note.
 - `plants.py`: MW for each kind of plant. Five kinds of factory use the middle peak of real plants that never stop (Department of
   Energy visits), at 200,000 square feet, less for each one in a bigger plant. Robot warehouses use the meters of nine real ones,
   battery cells the loads two real plants asked for, chips EIA's manufacturing survey, cold stores its commercial one. All times
