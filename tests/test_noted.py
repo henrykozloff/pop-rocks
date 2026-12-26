@@ -169,7 +169,7 @@ def test_the_newest_number_wins_in_the_saved_list(web):
 
 
 def test_the_amps_of_a_suite_stay_its_own(web):
-    web.post("/api/saved", json={**ROW, "building": True, "amps": 400, "suite": "Suite 200"})
+    web.post("/api/saved", json={**ROW, "building": True, "amps": 400, "suite": "Suite 200", "whose": "suite"})
     note(web, 6000)
     assert compared(web)["service"]["amps"] == 400
     web.post("/api/saved/power", json={"ids": [compared(web)["ids"][0]], "amps": 600})
@@ -300,18 +300,63 @@ def test_nobody_asks_the_owner_what_they_read_off_the_plate(web):
 
 
 BROKER = "Contact: Acorn Realty, 100 Main Street, Suite 500, Riverside, CA 92501"
+AT, TOWN = "14600 Innovation Dr", "March Air Reserve Base, CA 92518"
+GLOBE = "25300 Globe St, Moreno Valley, CA 92551"
 
 
 @pytest.mark.parametrize(
-    "said, suite, loose",
+    "said, whose",
     (
-        ("14600 Innovation Dr, Suite 200, March Air Reserve Base, CA, 400 amps", "Suite 200", True),
-        ("14600 Innovation Dr, March Air Reserve Base, CA, 800,000 SF, 12,000 amps", None, True),
-        ("14600 Innovation Dr, March Air Reserve Base, CA, 575,000 SF, 6,000 amps", None, False),
-        ("14600 Innovation Dr, March Air Reserve Base, CA 92518\n6,000 amps\n" + BROKER, None, False),
-        ("14600 Innovation Dr, Suite 200\nMarch Air Reserve Base, CA 92518\n400 amps\n" + BROKER, "Suite 200", True),
+        (f"{AT}, Suite 200, {TOWN}, 400 amps", "suite"),
+        (f"{AT}, {TOWN}, Suite 200, 400 amps", "suite"),
+        (f"{AT} #200, {TOWN}, 400 amps", "suite"),
+        (f"Suite 200 at {AT}, {TOWN}. 400 amps at 480V", "suite"),
+        (f"{AT}, Suite 200\n{TOWN}\n400 amps\n{BROKER}", "suite"),
+        (f"{GLOBE}. For Lease - Suite 200. Power: 400 amps", "suite"),
+        (f"{GLOBE}, 4,500 SF, 400 amps", "suite"),
+        (f"{GLOBE}, 800,000 SF, 12,000 amps", "other"),
+        (f"{AT}\n{TOWN}\n6,000 amps\n{BROKER}", None),
+        (f"{AT}, Building 2, {TOWN}, 581,500 SF warehouse, 6,000 amps", None),
+        (f"{AT}, {TOWN}, Total 700,000 SF including mezzanine, 6,000 amps", None),
+        (f"{GLOBE}. Building 32' clear, 408,400 SF, 4,000 amps", None),
+        (f"{GLOBE}. Industrial building M-1 zoned. Number of Units 1. #1 in class. 4,000 amps", None),
     ),
 )
-def test_a_listing_says_when_the_amps_may_not_be_the_buildings(engine, said, suite, loose):
+def test_a_listing_says_when_the_amps_may_not_be_the_buildings(engine, said, whose):
     got = engine.read(said, single=True)
-    assert (len(got["buildings"]), got["suite"], got["loose"]) == (1, suite, loose)
+    assert (len(got["buildings"]), got["whose"]) == (1, whose)
+
+
+@pytest.mark.parametrize("need", (None, 100_000))
+@pytest.mark.parametrize(
+    "said, whose",
+    (
+        (f"{AT}, Suite 200, {TOWN}, 400 amps", "suite"),
+        (f"{AT}, {TOWN}, 400 amps for the suite", "suite"),
+        (f"{AT}, {TOWN}, 1,200,000 SF, 12,000 amps", "other"),
+        (f"{AT}, Building 2, {TOWN}, 6,000 amps", "other"),
+        (f"{AT}, Building 2, {TOWN}, 581,500 SF, 6,000 amps", None),
+        (f"{AT}, {TOWN}, 6,000 amps", None),
+    ),
+)
+def test_a_list_does_too(engine, said, whose, need):
+    [row] = engine.roster(said, "robotics", need=need)["rows"]
+    assert row["whose"] == whose
+
+
+def test_suites_saved_before_keep_their_amps(tmp_path, monkeypatch):
+    monkeypatch.setenv("POP_ROCKS_HOME", str(tmp_path))
+    old = db.Saved()
+    row = {**HERE, "name": "A warehouse", "kind": "robotics", "sqft": 581_500, "building": True, "amps": 400}
+    for more in ({"suite": "Suite 200"}, {"suite": "Suite 300", "space": 60_000}, {"suite": None}):
+        old.add(**row, **more)
+    with old.engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE saved DROP COLUMN whose")
+    old.engine.dispose()
+    assert [r["whose"] for r in db.Saved().all()] == [None, None, "suite"]
+
+
+def test_a_plate_makes_the_amps_the_buildings_own(web):
+    save(web, amps=12_000, whose="other")
+    plate(web, compared(web)["ids"][0], amps=5000)
+    assert compared(web)["whose"] is None and page(web)["service"]["amps"] == 5000

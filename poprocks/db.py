@@ -88,7 +88,7 @@ saved = Table(
     Column("volts", Float),
     Column("space", Integer),  # the square feet a tenant would take, when it isn't the whole building
     Column("main", Float),  # the amps of the whole building, when someone who takes part of it knows them
-    Column("loose", Boolean),  # those amps may be a whole park's, so they say nothing certain about this building
+    Column("whose", String),  # "suite" or "other" when those amps may not be this building's, see `roster.whose`
     Column("suite", String),  # what a broker's list calls the space
     Column("note", String),  # whatever they want to remember, like what the owner said
 )
@@ -199,6 +199,9 @@ class Saved:
             for c in saved.columns:
                 if c.name not in have:
                     conn.execute(text(f'ALTER TABLE saved ADD COLUMN "{c.name}" {c.type.compile(self.engine.dialect)}'))
+            if "whose" not in have:  # nobody knew the size of these
+                alone = saved.c.suite.is_not(None) & saved.c.space.is_(None)
+                conn.execute(update(saved).where(alone).values(whose="suite"))
         self.all(), self.noted()  # a file that was cut short only shows it when every row is read
 
     def all(self) -> list[dict]:
@@ -244,7 +247,7 @@ class Saved:
         with self._change() as conn:
             for s in self._at(conn, rows):
                 new = rows[spot(s["lon"], s["lat"])]
-                told = {"main": None, "loose": None} if s["space"] else {"amps": None, "loose": None}
+                told = {"main": None} if s["space"] else {"amps": None, "whose": None}
                 if not s["space"] or not s["amps"]:  # else the volts are those of the space's own amps
                     told["volts"] = new["volts"] if new["volts"] != VOLTS else None
                 conn.execute(update(saved).where(saved.c.id == s["id"]).values(**told))
@@ -263,9 +266,9 @@ class Saved:
 
     @staticmethod
     def _at(conn, spots) -> list:
-        """The saved buildings at some spots. Not the suites of no known size, whose amps are only their own."""
+        """The saved buildings at some spots, without the suites of no known size, whose amps are only their own."""
         rows = conn.execute(select(saved).where(saved.c.building)).mappings().all()
-        return [s for s in rows if spot(s["lon"], s["lat"]) in spots and (s["space"] or not s["suite"])]
+        return [s for s in rows if spot(s["lon"], s["lat"]) in spots and (s["space"] or s["whose"] != "suite")]
 
     def power(self, ids: list[int], **said) -> None:
         with self._change() as conn:

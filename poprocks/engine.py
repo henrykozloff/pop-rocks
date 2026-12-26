@@ -377,19 +377,16 @@ class Engine:
         part = len(sure) == 1 and space and 5000 <= space < roster.WHOLE * found[0]["sqft"]
         own = part and (told["own"] or told["each"])
         whole = part and part_of and not own
-        # "Suite 200" behind the address of the building, and not behind the broker's own further down
         house = found[0]["address"].partition(" ")[0] if sure else ""
-        line = next((s for s in streets if s.partition(" ")[0] == house), streets[0] if streets else "")
-        suite = roster.suite(" ".join(["", *named.get(line, [])]))
-        its = not part and (suite or not size and (told["own"] or told["each"]))
-        big = len(sure) == 1 and size and size > found[0]["sqft"] / roster.WHOLE
+        street = next((s for s in streets if s.partition(" ")[0] == house), streets[0] if streets else "")
+        roof = found[0]["sqft"] if len(sure) == 1 else size or 0
+        suite = roster.speaks_of_a_suite(text, street, named, bool(size)) or told["own"] or told["each"]
         return {
             **{k: told[k] for k in ("volts", "quote", "also")},
             "amps": own or (None if whole else told["amps"]),
             "main": told["amps"] if whole or own and (told["amps"] or 0) > own else None,
             "space": space if part else None,
-            "suite": suite or None,
-            "loose": bool(its or big),  # a suite's own amps, or a whole park's, say nothing certain of the building
+            "whose": roster.whose(roof, size, part, bool(suite)),
             "by": "address" if sure else "maybe" if maybe else "size",
             # In "my client needs 3,000 amps" those are nobody's yet, and not the next building's either
             "theirs": bool(streets) or not needs.WANTED.search(text),
@@ -411,7 +408,7 @@ class Engine:
         if got["by"] == "need":
             return {**got, "lines": []}
         if got["by"] != "list":
-            own = bool(got["amps"] and got["space"])
+            own = bool(got["amps"] and (got["space"] or got["whose"] == "suite"))
             line = flyers.line(
                 {**got, "space": got["space"] or got["open"], "amps": got["amps"] or got["main"], "own": own}
             )
@@ -1031,7 +1028,7 @@ class Engine:
             note = s["note"] or before["note"]
             shown = self._for_client(got["name"], roster.part_for_client(s["suite"] or ""), row, got["owner"])
             ids = [*before["ids"], s["id"]]
-            its = {"suite": s["suite"], "loose": s.get("loose")}
+            its = {"suite": s["suite"], "whose": s.get("whose")}
             rows[spot] = {**got, **fit, **its, "note": note, "shown": shown, "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
 
@@ -1213,7 +1210,7 @@ class Engine:
             small = taking(fit, row["sqft"], need)
             if small:
                 more.insert(0, f"Too small for the {need:,} sq ft they need.")
-            extra = {k: fit.pop(k) for k in ("share_of", "listed")}
+            extra = {k: fit.pop(k) for k in ("share_of", "listed", "whose")}
             called = roster.for_client(r["street"] or r["name"], row, how, title(row), self.streets.known)
             part = roster.part_for_client(r["suite"], r["cells"], r["street"])
             if (got := self._tried(row, kind, **fit, by=by, wants=wants, placed=how != "town")) is None:

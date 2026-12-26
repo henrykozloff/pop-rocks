@@ -72,6 +72,14 @@ def test_the_line_it_makes_finds_the_same_building_in_a_list(web, read):
     assert (row["how"], row["amps"], row["volts"], row["building"]["sqft"]) == ("address", 4000, None, 826_000)
 
 
+def test_a_suite_is_the_same_alone_and_in_a_list(web, read):
+    at = ["FOR LEASE", "14600 Innovation Dr, Suite 200", "March Air Reserve Base, CA 92518"]
+    got = read([*at, "Available: 60,000 SF", "Building Size: 581,500 SF", "Power: 6,000 amps, 277/480V"])
+    alone = [got[k] for k in ("amps", "main", "space")]
+    [row] = web.post("/api/list", json={"text": got["lines"][0]}).json()["rows"]
+    assert alone == [row[k] for k in ("amps", "main", "space")] == [None, 6000, 60_000]
+
+
 def test_a_suite_keeps_the_size_of_the_building(read):
     got = read([HEAD, "Available: 200,000 SF", "Building size: 830,750 SF", "Power: 4,000 amps at 480 volts"])
     assert got["lines"] == ["6207 Cajon Blvd, San Bernardino, CA, 200,000 of 830,750 SF, 4,000 amps at 480 volts"]

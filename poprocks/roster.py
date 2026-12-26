@@ -1752,6 +1752,38 @@ def is_one(text: str, known=nobody, single: bool = False) -> bool:
 # ---------- what a row means for the building it is about ----------
 
 WHOLE = 0.85  # a size this close to the roof's means the whole building
+PARK = 1.5  # and one this many times as big means more buildings than this one. Up to that it can be an upper floor
+# "Suite 200", "Ste B" and "Unit 4", but not "Units 1", "unit heaters" or "Building 2"
+A_SUITE = re.compile(
+    r"\b(?:suites?|ste\.?|unit)\s*#?\s*(?:\d{1,4}[A-Z]?|(?-i:[A-Z])(?:-?\d{1,4})?)"
+    r"(?![\w'’]|[.,]\d|\s*(?:amps?|sf|sq|volts?|kva|mw|k|x|docks?|doors?|months?)\b)",
+    re.I,
+)
+ONE_OF_SEVERAL = re.compile(r"\W*(?:bldgs?|buildings?|tower)\b", re.I)
+
+
+def whose(roof: int, size: int | None, space: int | None, suite: bool, building: bool = False) -> str | None:
+    """Whose amps a listing gives when they may not be this building's: those of one "suite", or of an "other" building
+    or a whole park. `suite` is whether it speaks of one, and `building` whether it names one of several."""
+    if size and size > PARK * roof or building and not size:
+        return "other"
+    if space:
+        return None  # its amps and the building's are apart already
+    return "suite" if suite or size and size < 5000 else None
+
+
+def speaks_of_a_suite(text: str, street: str, streets: dict[str, list[str]], sized: bool) -> bool:
+    """Whether a listing is about one suite at a `street`. The broker's own one behind another address doesn't count, and
+    when the listing gives the size of a whole building, only one right beside its address does."""
+    apart = lambda words: r"\s*".join(map(re.escape, " ".join(words).split()))
+    for other in streets.keys() - {street}:
+        text = re.sub(apart([other, *streets[other]]), " ", text)
+    at = re.search(apart([street]), text)
+    if sized and at:
+        text = text[max(0, at.start() - 20) : at.end() + 60]
+    return bool(A_SUITE.search(text) or at and re.search(apart([street]) + r"\W{0,3}#\s*\d{1,4}[A-Z]?\b", text))
+
+
 SMALL = 50_000  # square feet. Under this nobody publishes what a building usually has
 
 
@@ -1764,6 +1796,7 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
     whole, space, share_of = r["sqft"], r["space"], None
     if space and whole and whole > 3 * roof:
         whole = roof  # a park or a portfolio, named beside this building's own size
+    size = whole or space
     if space and whole and space >= WHOLE * whole:
         space = None
     if not whole or (not space and 5000 <= whole < WHOLE * roof):
@@ -1794,7 +1827,11 @@ def terms(r: dict, row: dict, how: str) -> tuple[dict, list[str]]:
         elif amps:
             fit.update(amps=None, main=amps)
     listed = whole if how != "town" and abs(whole - roof) > 0.03 * roof else None
-    return {**fit, "share_of": share_of, "listed": listed}, notes
+    called = r.get("suite") or ""
+    building = bool(ONE_OF_SEVERAL.match(called))
+    suite = not building and bool(called or r["own"] or r.get("each"))
+    its = whose(roof, size, fit["space"], suite, building) if how == "address" else "other"
+    return {**fit, "share_of": share_of, "listed": listed, "whose": its}, notes
 
 
 # What a client may read. Brokers write about an owner, or for themselves, right beside an address or a suite, and no list

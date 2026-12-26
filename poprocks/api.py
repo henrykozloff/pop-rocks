@@ -106,7 +106,7 @@ class Save(Typed):
     sqft: Sqft
     mw: MW
     own_mw: bool = False
-    loose: bool | None = None  # the amps came with a bigger size than this roof has, so they may be a whole park's
+    whose: Literal["suite", "other"] | None = None  # when the amps may not be this building's, see `roster.whose`
     score: int = Field(ge=0, le=100)
     level: str = Field(max_length=10)
     building: bool = False  # one that already stands, and not open land
@@ -891,10 +891,11 @@ def create(web: Path = WEB) -> FastAPI:
         """Off a plate, so every search goes by it as well. Going back takes the row's own number away, and only when it
         has none, the one that is noted for every search."""
         before, notes = saved.all(), saved.noted()
-        saved.power(told.ids, amps=told.amps, volts=told.volts, main=told.main, loose=None)
+        saved.power(told.ids, amps=told.amps, volts=told.volts, main=told.main)
         for s in (s for s in before if s["id"] in told.ids and s["building"]):
-            if s["suite"] and not s["space"]:
+            if s["whose"] == "suite" and not s["space"]:
                 continue  # what a suite has of its own says nothing about the building
+            saved.power([s["id"]], whose=None)
             its, note = "main" if s["space"] else "amps", notes.get(records.spot(s["lon"], s["lat"]))
             if amps := getattr(told, its):
                 write_down([Known(lon=s["lon"], lat=s["lat"], amps=amps, volts=told.volts)])
