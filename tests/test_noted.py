@@ -236,3 +236,82 @@ def test_a_search_can_leave_out_the_guesses(web):
     every, sure = (web.get("/api/find", params={**ask, "filed": filed}).json() for filed in (False, True))
     assert 0 < every["known"] == sure["fit"] < every["fit"] and sure["picks"]
     assert all(p["by"] != "size" for p in sure["picks"]) and sure["split"] is None
+
+
+def save(web, **more):
+    row = {**HERE, "name": "A warehouse", "kind": "robotics", "sqft": 581_500, "mw": 5, "score": 50, "level": "maybe"}
+    return web.post("/api/saved", json={**row, "building": True, **more}).json()[0]["id"]
+
+
+def plate(web, *ids, **said):
+    return web.post("/api/saved/power", json={"ids": ids, **said}).json()
+
+
+def rows_of(web):
+    return web.get("/api/compare", params={"kind": "robotics"}).json()
+
+
+def test_every_building_without_a_guess_is_listed(web, engine):
+    """Two of a town are enough when thousands go by a guess. The ones that don't are few, and the button counts them."""
+    b = engine.buildings
+    ids = [i for i in b.near(-117.24, 33.88, 15_000) if 200_000 <= b.sqft[i] <= 400_000][:8]
+    rows = [{"lon": r["lon"], "lat": r["lat"], "amps": 8000} for r in b.get(ids)]
+    web.post("/api/noted", json={"rows": rows})
+    found = web.get("/api/find", params={"kind": "robotics", "need": 200_000, "states": "CA", "filed": True}).json()
+    listed = {(p["lon"], p["lat"]) for p in found["picks"] if p["by"] == "noted"}
+    assert len(listed) == len(rows) == 8
+
+
+@pytest.mark.parametrize("space", (None, 100_000))
+@pytest.mark.parametrize("volts", (208, 12_470))
+def test_a_note_taken_back_leaves_no_volts_behind(web, space, volts):
+    save(web, space=space)
+    before = rows_of(web)
+    note(web, 1200, volts=volts)
+    assert compared(web)["service"]["volts"] == volts
+    web.delete("/api/noted", params=HERE)
+    assert rows_of(web) == before
+
+
+def test_the_volts_of_a_tenant_follow_the_newest_number(web):
+    save(web, space=100_000, main=2500, volts=208)
+    save(web, space=50_000, amps=300, volts=208)  # its own amps keep their volts
+    note(web, 6000)
+    volts = {r["space"]: r["service"]["volts"] for r in rows_of(web)}
+    assert volts == {100_000: 480, 50_000: 208}
+
+
+def test_going_back_from_a_number_they_tried_keeps_the_note(web):
+    note(web, 6000, volts=208)
+    tried = save(web, amps=3000)
+    plate(web, tried)
+    row = compared(web)
+    assert (row["service"]["by"], row["service"]["amps"], row["service"]["volts"]) == ("noted", 6000, 208)
+    plate(web, tried)  # and once more takes the note back too
+    assert compared(web)["service"]["by"] == "size" and web.get("/api/noted").json() == []
+
+
+def test_nobody_asks_the_owner_what_they_read_off_the_plate(web):
+    asks = lambda **more: page(web, **more)["call"]
+    typed = asks(amps=6000)
+    assert "How many amps" in str(asks()) and "How many amps" not in str(typed)
+    note(web)
+    assert "How many amps is the main" not in str(asks())
+
+
+BROKER = "Contact: Acorn Realty, 100 Main Street, Suite 500, Riverside, CA 92501"
+
+
+@pytest.mark.parametrize(
+    "said, suite, loose",
+    (
+        ("14600 Innovation Dr, Suite 200, March Air Reserve Base, CA, 400 amps", "Suite 200", True),
+        ("14600 Innovation Dr, March Air Reserve Base, CA, 800,000 SF, 12,000 amps", None, True),
+        ("14600 Innovation Dr, March Air Reserve Base, CA, 575,000 SF, 6,000 amps", None, False),
+        ("14600 Innovation Dr, March Air Reserve Base, CA 92518\n6,000 amps\n" + BROKER, None, False),
+        ("14600 Innovation Dr, Suite 200\nMarch Air Reserve Base, CA 92518\n400 amps\n" + BROKER, "Suite 200", True),
+    ),
+)
+def test_a_listing_says_when_the_amps_may_not_be_the_buildings(engine, said, suite, loose):
+    got = engine.read(said, single=True)
+    assert (len(got["buildings"]), got["suite"], got["loose"]) == (1, suite, loose)

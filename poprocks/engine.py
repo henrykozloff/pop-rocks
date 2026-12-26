@@ -377,11 +377,19 @@ class Engine:
         part = len(sure) == 1 and space and 5000 <= space < roster.WHOLE * found[0]["sqft"]
         own = part and (told["own"] or told["each"])
         whole = part and part_of and not own
+        # "Suite 200" behind the address of the building, and not behind the broker's own further down
+        house = found[0]["address"].partition(" ")[0] if sure else ""
+        line = next((s for s in streets if s.partition(" ")[0] == house), streets[0] if streets else "")
+        suite = roster.suite(" ".join(["", *named.get(line, [])]))
+        its = not part and (suite or not size and (told["own"] or told["each"]))
+        big = len(sure) == 1 and size and size > found[0]["sqft"] / roster.WHOLE
         return {
             **{k: told[k] for k in ("volts", "quote", "also")},
             "amps": own or (None if whole else told["amps"]),
             "main": told["amps"] if whole or own and (told["amps"] or 0) > own else None,
             "space": space if part else None,
+            "suite": suite or None,
+            "loose": bool(its or big),  # a suite's own amps, or a whole park's, say nothing certain of the building
             "by": "address" if sure else "maybe" if maybe else "size",
             # In "my client needs 3,000 amps" those are nobody's yet, and not the next building's either
             "theirs": bool(streets) or not needs.WANTED.search(text),
@@ -612,7 +620,7 @@ class Engine:
             mw[: len(ids)],
             np.broadcast_to(carries, hot.shape)[: len(ids)],
             self.atlas.grid_facts,
-            wide=not near,
+            wide=not near and not filed,  # there are so few of those that every one counts
             wants=wants and wants.mw,
         )
         picks, days = found["picks"], {}
@@ -1023,7 +1031,8 @@ class Engine:
             note = s["note"] or before["note"]
             shown = self._for_client(got["name"], roster.part_for_client(s["suite"] or ""), row, got["owner"])
             ids = [*before["ids"], s["id"]]
-            rows[spot] = {**got, **fit, "suite": s["suite"], "note": note, "shown": shown, "ids": ids}
+            its = {"suite": s["suite"], "loose": s.get("loose")}
+            rows[spot] = {**got, **fit, **its, "note": note, "shown": shown, "ids": ids}
         return [*sorted(rows.values(), key=easiest), *gone]
 
     def tour(

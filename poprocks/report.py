@@ -705,7 +705,7 @@ def for_letter(
         "volts": has["volts"],
         "part": part,
         "more": more,
-        "known": has["known"],
+        "known": has["known"] or has["by"] == "noted",
     }
 
 
@@ -1361,7 +1361,7 @@ def questions(has: dict, part: bool, more: bool, mw: float, need: str) -> list[d
         landlord.append(
             f"How many amps can the lease promise this space, after what the other tenants have? It needs {need}."
         )
-    elif not has["known"]:
+    elif not has["known"] and has["by"] != "noted":  # nobody asks what they wrote down themselves
         still = f" The city's permit says {approved(has['record'])}." if has["by"] == "permit" else ""
         landlord.append(f"How many amps is the main switchgear rated for, and at what volts?{still}")
     if more:

@@ -88,6 +88,7 @@ saved = Table(
     Column("volts", Float),
     Column("space", Integer),  # the square feet a tenant would take, when it isn't the whole building
     Column("main", Float),  # the amps of the whole building, when someone who takes part of it knows them
+    Column("loose", Boolean),  # those amps may be a whole park's, so they say nothing certain about this building
     Column("suite", String),  # what a broker's list calls the space
     Column("note", String),  # whatever they want to remember, like what the owner said
 )
@@ -241,18 +242,30 @@ class Saved:
         """Notes the amps of some buildings, by their spot. The newest number wins, so what was typed for the whole of a
         saved building before goes, and it starts from the note like everywhere else."""
         with self._change() as conn:
-            for s in conn.execute(select(saved).where(saved.c.building)).mappings().all():
-                if not (new := rows.get(spot(s["lon"], s["lat"]))) or s["suite"] and not s["space"]:  # its own amps
-                    continue
-                volts = new["volts"] if new["volts"] != VOLTS else None
-                told = {"main": None} if s["space"] else {"amps": None, "volts": volts}
+            for s in self._at(conn, rows):
+                new = rows[spot(s["lon"], s["lat"])]
+                told = {"main": None, "loose": None} if s["space"] else {"amps": None, "loose": None}
+                if not s["space"] or not s["amps"]:  # else the volts are those of the space's own amps
+                    told["volts"] = new["volts"] if new["volts"] != VOLTS else None
                 conn.execute(update(saved).where(saved.c.id == s["id"]).values(**told))
             conn.execute(delete(noted).where(noted.c.spot.in_(rows)))
             conn.execute(insert(noted), [{"spot": at, **r} for at, r in rows.items()])
 
     def strike(self, spots: list[str]) -> None:
+        """Takes the notes of some buildings back. A saved one that only had its volts from there is a guess again."""
+        was = self.noted()
         with self._change() as conn:
+            for s in self._at(conn, spots):
+                new = was.get(spot(s["lon"], s["lat"]))
+                if new and s["volts"] == new["volts"] and not s["amps"] and not s["main"]:
+                    conn.execute(update(saved).where(saved.c.id == s["id"]).values(volts=None))
             conn.execute(delete(noted).where(noted.c.spot.in_(spots)))
+
+    @staticmethod
+    def _at(conn, spots) -> list:
+        """The saved buildings at some spots. Not the suites of no known size, whose amps are only their own."""
+        rows = conn.execute(select(saved).where(saved.c.building)).mappings().all()
+        return [s for s in rows if spot(s["lon"], s["lat"]) in spots and (s["space"] or not s["suite"])]
 
     def power(self, ids: list[int], **said) -> None:
         with self._change() as conn:
