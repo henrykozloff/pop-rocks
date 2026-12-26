@@ -369,14 +369,8 @@ function Ranking({
 }
 
 // The amps in their list that are about a whole building on the map. A suite's own amps, or those of a whole park, say
-// nothing certain about the building
-export const wholeOf = (r: Answered) =>
-  r.how !== "address" || r.listed ? null : r.building.space ? r.main : r.suite || r.share_of ? null : r.amps;
-
-// The same for one row that gets opened, where the page shows which building it is. Only a size a good bit over the roof's
-// means a park then
-export const isLoose = (r: Answered) =>
-  r.how !== "address" || (r.listed ?? 0) > r.building.sqft / 0.85 || (!r.building.space && !!(r.suite || r.share_of));
+// nothing certain about the building, and here nobody looks at each one
+const wholeOf = (r: Answered) => (r.whose || r.listed ? null : r.building.space ? r.main : r.share_of ? null : r.amps);
 
 // The buildings whose amps Pop Rocks doesn't start from yet, and how many it just took over. One that is in the list
 // twice counts once, and not at all when its rows disagree

@@ -34,7 +34,7 @@ import { Deck } from "./panel/deck";
 import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
 import { OwnerPage } from "./panel/owner";
-import { keep as remember, kept as remembered, RankedList, isLoose, type Answered } from "./panel/ranked";
+import { keep as remember, kept as remembered, RankedList, type Answered } from "./panel/ranked";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
@@ -91,7 +91,7 @@ const forget = async (ids: number[]) => {
 // What the client wants, out of anything that says it
 const clientOf = ({ kind, by, wants }: Client): Client => ({ kind, by, wants });
 const USUAL_FLOOR = 200_000;
-const USUAL = { amps: null, volts: null, space: null, main: null, suite: null, loose: null }; // nothing typed in yet
+const USUAL = { amps: null, volts: null, space: null, main: null, suite: null, whose: null }; // nothing typed in yet
 // A new plant is planned with a roof full of panels. A building is first shown the way it stands
 const usual = (view: Page["view"]): Switches => ({ solar: view === "site", battery: view === "site", bigger: false });
 const wide = () => window.innerWidth > 860;
@@ -138,6 +138,7 @@ export function App() {
     asked = useRef<Asked>({ ...client, need: null }); // an owner or a pasted list
   const switches = useRef<Switches>(moment);
   switches.current = moment;
+  const left = useRef<HTMLElement | null>(null); // where the focus was before the numbers changed
   const stays = useRef<Page | null>(null); // the newest page, when it is the same screen with other numbers
 
   // ---------- moving between screens ----------
@@ -274,9 +275,10 @@ export function App() {
   };
   // A service that was typed in belongs to one building, so the next one starts from what is usual. Only the amps of
   // a listing whose building wasn't found go to the building that gets opened next, and the page says so until then
+  const said = heard && { amps: heard.amps, volts: heard.volts, whose: heard.whose };
   const openBuilding = (
     at: { lon: number; lat: number },
-    with_: Fit = { ...client, ...USUAL, ...heard },
+    with_: Fit = { ...client, ...USUAL, ...said },
     read?: Read,
   ) => {
     stage.current?.map.light(null);
@@ -285,14 +287,18 @@ export function App() {
       () => api.building(at, with_),
       (site) => {
         setHeard(null);
-        show({ view: "building", fit: with_, site, read });
+        // A listing of another size than the building they picked for it may mean something else
+        const size = (with_.amps || with_.main) && !read && heard?.sqft,
+          times = size ? size / site.building!.sqft : 1,
+          whose = with_.whose ?? (times > 1.5 ? "other" : times < 0.85 ? "suite" : null);
+        show({ view: "building", fit: { ...with_, whose }, site, read });
       },
     );
   };
   // A client's need comes along to the building, so the list and the page answer the same question
   const openFor = (at: At, whole: number, sqft: number, client: Client) => {
     const space = whole > sqft * 1.02 ? sqft : null,
-      told = heard && (space ? { ...heard, amps: null, main: heard.amps } : heard); // a listing names the whole service
+      told = said && (space ? { ...said, amps: null, main: said.amps } : said); // a listing names the whole service
     openBuilding(at, { ...client, ...USUAL, space, ...told });
   };
   const openMatch = (b: Match) => page.view === "find" && openFor(b, b.sqft, page.need.sqft, clientOf(page.need));
@@ -302,6 +308,8 @@ export function App() {
   };
   // The same screen with other numbers on it
   const swap = (changed: Page, stay = true) => {
+    const on = document.activeElement as HTMLElement;
+    left.current = panel.current?.contains(on) ? on : null;
     trail.current.set(history.state, changed);
     history.replaceState(history.state, "", linkTo(changed));
     turn.current++;
@@ -314,8 +322,11 @@ export function App() {
   // `first` is what has to be written down before the new numbers can come
   const refit = (change: Partial<Fit>, first?: () => Promise<unknown>) => {
     if (page.view !== "building") return;
-    const typed = "amps" in change || "main" in change; // someone knows better than the listing
-    const next = (want.current = { ...want.current, ...(typed && { loose: null }), ...change });
+    const typed = "amps" in change || "main" in change, // someone knows better than the listing
+      { suite, space, whose } = want.current;
+    // And what they typed for the whole building is its own. A suite's stays the suite's
+    const its = "main" in change || ("amps" in change && !space && !(suite && whose === "suite"));
+    const next = (want.current = { ...want.current, ...(its && { whose: null }), ...change });
     setKind(next.kind);
     setBy(next.by);
     setWants(next.wants);
@@ -430,13 +441,13 @@ export function App() {
       space: r.space,
       main: r.main,
       suite: r.suite || null,
-      loose: isLoose(r) || null,
+      whose: r.whose,
     });
   const openSaved = (s: Saved) =>
     s.building
       ? openBuilding(s, {
           ...client,
-          ...{ amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite, loose: s.loose },
+          ...{ amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite, whose: s.whose },
         })
       : open(
           { id: s.site, lon: s.lon, lat: s.lat },
@@ -715,7 +726,8 @@ export function App() {
     const row = () => rowsOn(panel.current)[page.row ?? -1] ?? title;
     if (stays.current === page) {
       // Whoever changed a number is still working there, unless what they were on is gone
-      if (document.activeElement === document.body) row()?.focus({ preventScroll: true });
+      const on = left.current;
+      if (on && !on.isConnected) (on.matches(".pick") ? row() : title)?.focus({ preventScroll: true });
       return;
     }
     if (!page.from && page.view === "start" && page.scroll === undefined) return;
@@ -853,7 +865,7 @@ export function App() {
       volts: service && service.volts !== 480 ? service.volts : null,
       space: building?.space ?? null,
       main: service?.main?.known ? service.main.amps : null,
-      loose: (page.view === "building" && want.current.loose) || null,
+      whose: (page.view === "building" && want.current.whose) || null,
       suite,
       note,
     });

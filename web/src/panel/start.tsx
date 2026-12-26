@@ -109,12 +109,12 @@ export function StartPanel(p: Props) {
   const answer = (got: Listing, rows: string, typed: string) => {
     if (got.by === "list") return onList(rows);
     if (got.by === "need") return got.need!.land ? onLand(got.need!) : onNeed(got.need!);
-    const { amps, main, space, suite, loose } = got,
+    const { amps, main, space, whose, sqft } = got,
       volts = got.volts === 480 ? null : got.volts,
-      told = amps && got.theirs ? { amps, volts, loose } : null;
+      told = amps && got.theirs ? { amps, volts, whose, sqft } : null;
     setLost("");
     if (got.by === "address" && got.buildings.length === 1)
-      return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space, suite, loose }, got);
+      return onBuilding(got.buildings[0], { ...PLAIN(kind), amps, volts, main, space, whose }, got);
     onHeard(told);
     setCould(got.buildings);
     setText(told || got.buildings.length ? "" : typed);

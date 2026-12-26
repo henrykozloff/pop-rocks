@@ -8,7 +8,7 @@
 - The buildings you noted download as a list from the saved page. A colleague opens it in their Pop Rocks and keeps them with one press
 - A search can leave out the guesses. One press shows only the buildings whose power is on record or noted by you, and the spreadsheet, the map and the letters follow
 - A list you see after noting amps, or go back to, is worked out again with them
-- A listing for one suite, like "14600 Innovation Dr, Suite 200", opens under that name, the way a list already did
+- Amps in a listing that may belong to one suite, another building or a whole park say so, and never go into your searches until you say they are the building's
 - Going back with the browser no longer carries the amps you just typed over to the building you go back to
 
 ## 2.7.0 (December 2026)

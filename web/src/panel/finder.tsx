@@ -279,7 +279,10 @@ function told(f: Matches, need: Need) {
   const lease = f.lease
     ? ` ${f.does || f.poor ? `Another ${count(f.lease)}` : count(f.lease)} would if the lease promises more than an even share of the building's power.`
     : "";
-  const best = f.does + f.poor + f.lease > f.picks.length ? ` The ${count(f.picks.length)} best are below.` : "";
+  const best =
+    (need.filed ? f.fit : f.does + f.poor + f.lease) > f.picks.length
+      ? ` The ${count(f.picks.length)} best are below.`
+      : "";
   return tight(`${start}. ${runs}${filed}${others}${lease}${best}${byThen(f.picks, need.by)}`);
 }
 // Where the ones that run it but are a poor fit ended up in the list

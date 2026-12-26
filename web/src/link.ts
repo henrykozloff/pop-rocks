@@ -74,7 +74,7 @@ export function fromLink(search: string): Target | null {
         space: Number(q.get("space")) || null,
         main: Number(q.get("main")) || null,
         suite: q.get("suite"),
-        loose: q.has("loose") || null,
+        whose: (["suite", "other"] as const).find((w) => w === q.get("whose")) ?? null,
       },
     };
   }

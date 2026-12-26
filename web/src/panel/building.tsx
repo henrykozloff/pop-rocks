@@ -415,14 +415,14 @@ function Nearby({ site, onOpen, onFind }: { site: Site } & Pick<Props, "onOpen" 
 
 // A tenant may only want one end of it. All of it means the whole building
 type SpaceProps = { whole: number; space: number | null } & Pick<Props, "asked" | "onFit"> & { service: Service };
-function Space({ whole, space: taken, service, asked: { suite, loose }, onFit }: SpaceProps) {
+function Space({ whole, space: taken, service, asked: { whose }, onFit }: SpaceProps) {
   const set = (sqft: number) => {
     const space = sqft === whole ? null : sqft;
     if (space === taken) return;
-    if (suite && !taken) return onFit({ space }); // its amps are its own, whatever its size
+    if (whose === "suite" && !taken) return onFit({ space }); // its amps are its own, whatever its size
     // What is known about the whole building stays true, and amps typed for one space say nothing about another
     const real = taken ? service.main?.known && service.main.amps : service.known && service.amps;
-    onFit({ space, amps: space ? null : real || null, main: space ? real || null : null, loose });
+    onFit({ space, amps: space ? null : real || null, main: space ? real || null : null, whose });
   };
   return <Sqft label="Square feet to use" sqft={taken ?? whole} least={5000} most={whole} onSet={set} />;
 }
@@ -481,10 +481,10 @@ const CAME = {
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
 type AmpsProps = { service: Service } & Pick<Props, "asked" | "read" | "onFit" | "onJot">;
-function Amps({ service, asked: { suite, loose }, read, onFit, onJot }: AmpsProps) {
+function Amps({ service, asked: { suite, whose }, read, onFit, onJot }: AmpsProps) {
   const { main, known, usual, usual_by, amps, volts, paper, noted } = service;
   // What they know about all of it. A suite's own amps, or a whole park's, say nothing certain about this building
-  const whole = !loose && (main ? main.known && main.amps : known && !suite && amps),
+  const whole = !whose && (main ? main.known && main.amps : known && amps),
     same = !!whole && noted?.amps === whole && noted.volts === volts;
   const jot = (on: boolean) => (box.current!.focus(), onJot(on)); // the button goes away
   const box = useRef<HTMLInputElement>(null);
@@ -494,7 +494,7 @@ function Amps({ service, asked: { suite, loose }, read, onFit, onJot }: AmpsProp
         <Typed
           label="The building's electrical service"
           amps={main.amps}
-          known={main.known}
+          known={main.known && !whose}
           volts={volts}
           onSet={(main) => onFit({ main, amps: null })}
         >
@@ -504,7 +504,7 @@ function Amps({ service, asked: { suite, loose }, read, onFit, onJot }: AmpsProp
       <Typed
         label={main ? "What your space gets of it" : "Its electrical service"}
         amps={amps}
-        known={known}
+        known={known && !whose}
         volts={volts}
         onSet={(amps) => onFit({ amps })}
         box={box}
@@ -538,6 +538,14 @@ function Amps({ service, asked: { suite, loose }, read, onFit, onJot }: AmpsProp
           Forget the amps you noted
         </button>
       )}
+      {whose && (main ? main.known : known && !suite) && (
+        <small className="offpaper">
+          {whose === "suite"
+            ? "Those may be the amps of only one suite."
+            : "Those may be the amps of another building, or of more than this one."}{" "}
+          If this building has them, press Return on that number.
+        </small>
+      )}
       {read && (read.quote || read.also.length > 0) && (
         <small>
           {read.quote && `Read from your listing: ${read.quote.replace(/\.$/, "")}. `}
@@ -548,7 +556,7 @@ function Amps({ service, asked: { suite, loose }, read, onFit, onJot }: AmpsProp
               <button
                 type="button"
                 className="link"
-                onClick={() => onFit(main && !known ? { main: n, amps: null } : { amps: n })}
+                onClick={() => onFit({ ...(main && !known ? { main: n, amps: null } : { amps: n }), whose })}
               >
                 {count(n)} amps
               </button>

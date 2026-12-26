@@ -359,7 +359,7 @@ export type Saved = {
   volts: number | null;
   space: number | null;
   main: number | null;
-  loose: boolean | null;
+  whose: Fit["whose"];
   suite: string | null;
   note: string | null; // whatever they wrote down about it
 };
@@ -372,8 +372,8 @@ export type Listing = {
   also: number[]; // the other amounts it names, like the one after an upgrade
   main: number | null; // the whole building's amps, when it is for a part of one and says how big both are
   space: number | null; // when it is for a suite, whose own amps those are
-  suite: string | null; // what it calls that
-  loose: boolean; // see `Fit`
+  sqft: number | null; // the size it gives
+  whose: Fit["whose"];
   by: "address" | "maybe" | "size" | "list" | "need"; // "maybe" is close to the address, with something about it off
   buildings: Place[];
   theirs?: boolean; // whether the amps are those of a building, and not what somebody asks for
@@ -415,7 +415,7 @@ export type Compared = {
   space: number | null;
   main: number | null;
   suite: string | null;
-  loose?: boolean | null; // see `Fit`
+  whose?: Fit["whose"];
   service: Service;
   outside: { level: Level; label: string; why: string; wait: string }; // how long more power usually takes
   day: Day | null;
@@ -459,7 +459,7 @@ export type Fit = Client & {
   space: number | null;
   main: number | null;
   suite: string | null; // only a name, for telling two spaces in one building apart
-  loose?: boolean | null; // those amps may be one suite's or a whole park's, so they say nothing certain of the building
+  whose?: "suite" | "other" | null; // when the amps may be only one suite's, or another building's or a whole park's
 };
 // So many square feet of automation, somewhere: what a client has before there is a building
 // `filed` is only the buildings with a record of their power, without the guesses
@@ -540,7 +540,7 @@ export const check = (a: Ask) => get<Check>(`api/check?${scoutQuery(a)}`);
 export const place = (lon: number, lat: number) => get<{ name: string | null }>(`api/place?${query({ lon, lat })}`);
 export const scout = (a: Ask) => get<Found>(`api/scout?${scoutQuery(a)}`);
 export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spot, ...plantQuery(a) })}`);
-export const building = (at: { lon: number; lat: number }, { loose: _, ...f }: Fit) =>
+export const building = (at: { lon: number; lat: number }, { whose: _, ...f }: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
 export const needQuery = (n: Need) =>
   query({
