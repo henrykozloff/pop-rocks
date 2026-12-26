@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
 from sqlalchemy.exc import DatabaseError
 
-from poprocks import comps, db, earth, flyers, listing, plants, records, roster, rules, service, waits, word
+from poprocks import comps, db, earth, flyers, plants, records, report, roster, rules, service, waits, word
 from poprocks.atlas import APP_DATA
 from poprocks.buildings import BUILDINGS_DB
 from poprocks.engine import LISTING, Engine, NotCovered
@@ -127,13 +127,13 @@ class Plate(Typed):
 
 
 class Known(BaseModel):
-    """What a whole building has, which somebody read off its plate, a flyer or a list, and the words it came from."""
+    """What a whole building has, which somebody read off its plate, a flyer or a list."""
 
     lon: Lon
     lat: Lat
     amps: Amps
     volts: Volts | None = None
-    words: Text = Field("", max_length=300)
+    source: Literal["", "listing", "list"] = ""
 
 
 class Jotted(BaseModel):
@@ -228,7 +228,7 @@ ASKS_480 = "In amps at 480 volts"
 wanted = lambda answer: service.asked(answer["wants"])
 FROM = {
     "typed": "Your list",
-    "noted": "Noted by hand{}",
+    "noted": "A note{}",
     "share": "Even share of the amps in your list",
     "permit": "A city permit{}",
     "part": "A city permit{}, maybe for a part of it",
@@ -241,7 +241,7 @@ FROM = {
 
 # The same for a tenant, who gets a part of what the whole building has
 PART = {
-    "noted": "the amps noted for it{}",
+    "noted": "the amps in a note{}",
     "permit": "the amps on a city permit{}",
     "part": "the amps on a city permit{}",
     "listing": "the amps on its listing{}",
@@ -433,6 +433,13 @@ def as_csv(found: dict) -> str:
     return to_csv(out)
 
 
+def gets(p: dict) -> str:
+    """Where the amps come from that a client would get in one building of a search."""
+    if p["space"] and p["by"] in PART:
+        return f"Even share of {PART[p['by']].format(p['paper'])}"
+    return FROM[p["by"]].format(p["paper"])
+
+
 def picked(found: dict) -> list[dict]:
     """What to say about each building for a client's need, the best first, by the name of its column."""
     out = []
@@ -447,7 +454,7 @@ def picked(found: dict) -> list[dict]:
             "feet": round(p["height"] * 3.281) if p["height"] else "Not mapped",
             "marked": p["use"] or "Not marked",
             "told": SAYS[p["says"]],
-            "from": FROM[p["by"]].format(p["paper"]),
+            "from": gets(p),
             "spare": "Not in our data" if p["spare"] is None else p["spare"],
             "supply_kv": "None close" if p["supply_mi"] is None else p["supply_kv"] or "Not mapped",
         }
@@ -528,10 +535,11 @@ def noted_csv(rows: list[dict]) -> str:
         "City": lambda r: r["city"],
         "State": lambda r: r["state"],
         "Square feet": lambda r: r["sqft"],
-        "Amps": lambda r: round(r["amps"]),
+        "Amps it has": lambda r: round(r["amps"]),
         "Volts": lambda r: round(r["volts"]),
+        "Where those amps come from": lambda r: "A note",
         "Noted on": lambda r: r["day"],
-        "Words": lambda r: r["words"],
+        "Read from": lambda r: report.NOTED[r["source"]],
         "Map": aerial,
     }
     return to_csv([[*told], *([say(r) for say in told.values()] for r in rows)])
@@ -666,17 +674,18 @@ def create(web: Path = WEB) -> FastAPI:
         return engine.building(lon, lat, plan.kind, plan.mw, **typed.model_dump(), wants=wants, by=by, suite=suite)
 
     @app.get("/api/find")
-    def find(where: WhereQ, client: ClientQ, need: Sqft):
-        """Buildings for a client who wants to automate `need` square feet in some states or around a town."""
-        return engine.find(client.kind, need, **where.ask, by=client.by, wants=client.wants)
+    def find(where: WhereQ, client: ClientQ, need: Sqft, filed: bool = False):
+        """Buildings for a client who wants to automate `need` square feet in some states or around a town, or only
+        the ones with a record of their power."""
+        return engine.find(client.kind, need, **where.ask, by=client.by, wants=client.wants, filed=filed)
 
     @app.get("/api/find.csv")
-    def find_csv(where: WhereQ, client: ClientQ, need: Sqft):
-        return download(found_csv(find(where, client, need)), f"pop-rocks-buildings-{client.kind}-{need}.csv")
+    def find_csv(where: WhereQ, client: ClientQ, need: Sqft, filed: bool = False):
+        return download(found_csv(find(where, client, need, filed)), f"pop-rocks-buildings-{client.kind}-{need}.csv")
 
     @app.get("/api/find.kml")
-    def find_kml(where: WhereQ, client: ClientQ, need: Sqft):
-        found = find(where, client, need)
+    def find_kml(where: WhereQ, client: ClientQ, need: Sqft, filed: bool = False):
+        found = find(where, client, need, filed)
         skip = {"Rank", "Building", "Map", "Latitude", "Longitude"}
         rows = [
             {**p, "called": p["name"], "level": LEVEL[p["says"]], "told": {k: v for k, v in t.items() if k not in skip}}
@@ -686,9 +695,9 @@ def create(web: Path = WEB) -> FastAPI:
         return mapped(f"Buildings for {need:,} square feet", rows, engine.buildings, name)
 
     @app.get("/api/find/letters.docx")
-    def find_letters(where: WhereQ, client: ClientQ, need: Sqft):
+    def find_letters(where: WhereQ, client: ClientQ, need: Sqft, filed: bool = False):
         """A letter to the landlord of every building on that list. The amps in it are Pop Rocks' own, so it asks."""
-        rows = [{k: p[k] for k in ("lon", "lat", "space", "owner")} for p in find(where, client, need)["picks"]]
+        rows = [{k: p[k] for k in ("lon", "lat", "space", "owner")} for p in find(where, client, need, filed)["picks"]]
         return posted(engine.letters(rows, client.kind, client.by, need, client.wants))
 
     @app.get("/api/owner/{owner}")
@@ -845,30 +854,30 @@ def create(web: Path = WEB) -> FastAPI:
     def noted_list():
         return download(noted_csv(engine.known_here(saved.noted())), "pop-rocks-noted-amps.csv")
 
+    noting = threading.Lock()  # two notes at once would each forget the other's
+
+    def write_down(rows: list[Known]) -> bool:
+        """Goes by these amps from now on, wherever one of these buildings comes up. False when none is on the map."""
+        rows = [r for r in rows if (round(r.lon, 5), round(r.lat, 5)) in engine.buildings.middles]
+        day = date.today().isoformat()
+        keep = lambda r: {"amps": r.amps, "volts": r.volts or service.VOLTS, "source": r.source, "day": day}
+        if rows:
+            with noting:
+                saved.jot({records.spot(r.lon, r.lat): keep(r) for r in rows})
+                engine.learn(saved.noted())
+        return bool(rows)
+
     @app.post("/api/noted")
     def jot(told: Jotted):
-        """Goes by these amps from now on, wherever one of these buildings comes up."""
-        at = lambda r: records.spot(r.lon, r.lat)
-        rows = {at(r): r for r in told.rows if (round(r.lon, 5), round(r.lat, 5)) in engine.buildings.middles}
-        if not rows:
+        if not write_down(told.rows):
             raise HTTPException(404, "That building isn't on the map any more.")
-        day = date.today().isoformat()
-        # A building's page goes to clients, so it only quotes words that say this number and nothing else they came with
-        says = lambda r: r.words if listing.power(r.words)["amps"] == r.amps else ""
-        keep = lambda r: {
-            "amps": r.amps,
-            "volts": r.volts or service.VOLTS,
-            "words": " ".join(says(r).split()),
-            "day": day,
-        }
-        saved.jot({spot: keep(r) for spot, r in rows.items()})
-        engine.learn(saved.noted())
         return noted()
 
     @app.delete("/api/noted")
     def strike(lon: Lon, lat: Lat):
-        saved.strike([records.spot(lon, lat)])
-        engine.learn(saved.noted())
+        with noting:
+            saved.strike([records.spot(lon, lat)])
+            engine.learn(saved.noted())
         return noted()
 
     @app.post("/api/saved/note")
@@ -881,8 +890,10 @@ def create(web: Path = WEB) -> FastAPI:
         """Off a plate, so every search goes by it as well. Going back to our number takes it out of those again."""
         saved.power(told.ids, amps=told.amps, volts=told.volts, main=told.main)
         for s in (s for s in saved.all() if s["id"] in told.ids and s["building"]):
+            if s["suite"] and not s["space"]:
+                continue  # what a suite has of its own says nothing about the building
             if amps := told.main if s["space"] else told.amps:
-                jot(Jotted(rows=[Known(lon=s["lon"], lat=s["lat"], amps=amps, volts=told.volts, words="")]))
+                write_down([Known(lon=s["lon"], lat=s["lat"], amps=amps, volts=told.volts)])
             else:
                 strike(s["lon"], s["lat"])
         return saved.all()

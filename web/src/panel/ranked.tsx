@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Asked, Client, Noted, Ranked, Roster, Start } from "../api";
+import type { Asked, Client, Known, Noted, Ranked, Roster, Start } from "../api";
 import { ampsAt, count, isAll, percent, spell, tight } from "../format";
 import { BookMaker, type Leaf, type OnBook } from "./book";
 import { By, EARTH, holds, Kinds, landlord, Letters, Reach, robots, Sqft, Wants } from "./parts";
@@ -37,7 +37,7 @@ type Props = {
   onLearned: () => void; // they noted amps, so every other screen has old numbers
   onBack: () => void;
 };
-type Answered = Exclude<Ranked, { how: "lost" }>;
+export type Answered = Exclude<Ranked, { how: "lost" }>;
 const isAnswered = (r: Ranked): r is Answered => r.how !== "lost";
 const runsAll = (r: Answered) => isAll(r.service.share);
 
@@ -209,7 +209,7 @@ function Ranking({
   const onMap = answered.filter((r) => r.how === "address").length;
   const leaves = answered.filter((r) => r.how !== "street" && !r.small),
     out = answered.length - leaves.length;
-  const { news, remember, noted } = useNoted(answered, onLearned, setWrong);
+  const { news, remember, noted, line } = useNoted(answered, onLearned, setWrong);
   const save = async (file: Parameters<typeof api.rankFile>[0], name: string) => {
     setMaking(true);
     setWrong("");
@@ -314,7 +314,7 @@ function Ranking({
         </button>
       )}
       {noted > 0 && (
-        <p className="fine" role="status">
+        <p className="fine" role="status" ref={line} tabIndex={-1}>
           Every search now starts from the amps of {noted === 1 ? "that building" : `those ${count(noted)} buildings`}.
         </p>
       )}
@@ -369,23 +369,35 @@ function Ranking({
 
 // The amps in their list that are about a whole building on the map. A suite's own amps, or those of a whole park, say
 // nothing certain about the building
-const wholeOf = (r: Answered) =>
+export const wholeOf = (r: Answered) =>
   r.how !== "address" || r.listed ? null : r.building.space ? r.main : r.suite || r.share_of ? null : r.amps;
 
-// Which of those Pop Rocks doesn't start from yet, and how many it just took over
+// The buildings whose amps Pop Rocks doesn't start from yet, and how many it just took over. One that is in the list
+// twice counts once, and not at all when its rows disagree
 function useNoted(answered: Answered[], onLearned: () => void, onWrong: (why: string) => void) {
   const [known, setKnown] = useState<Noted[] | null>(null);
   const [noted, setNoted] = useState(0);
+  const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => void api.noted().then(setKnown, () => {}), []);
-  const has = (r: Answered) =>
-    known!.some((k) => k.lon === r.lon && k.lat === r.lat && k.amps === wholeOf(r) && k.volts === (r.volts ?? 480));
-  const news = known ? answered.filter((r) => wholeOf(r) && !has(r)) : [];
+  useEffect(() => line.current?.focus(), [noted]); // the button is gone
+  const said = new Map<string, Known[]>();
+  for (const r of answered) {
+    const { lon, lat } = r,
+      amps = wholeOf(r),
+      at = `${lon},${lat}`;
+    if (amps) said.set(at, [...(said.get(at) ?? []), { lon, lat, amps, volts: r.volts ?? 480, source: "list" }]);
+  }
+  const alike = (a: Known, b: Omit<Known, "source">) =>
+    a.lon === b.lon && a.lat === b.lat && a.amps === b.amps && a.volts === b.volts;
+  const news = [...said.values()]
+    .filter((all) => all.every((k) => alike(k, all[0])) && known && !known.some((k) => alike(all[0], k)))
+    .map(([k]) => k);
   const remember = () =>
-    api.jot(news.map((r) => ({ lon: r.lon, lat: r.lat, amps: wholeOf(r)!, volts: r.volts, words: r.quote }))).then(
-      (k) => (setNoted(news.length), setKnown(k), onLearned()),
+    api.jot(news).then(
+      (now) => (setNoted(news.length), setKnown(now), onLearned()),
       (e) => onWrong(e.message),
     );
-  return { news, remember, noted };
+  return { news, remember, noted, line };
 }
 
 // The address the way the broker typed it, so they can find the row in their own list

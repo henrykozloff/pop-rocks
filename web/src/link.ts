@@ -7,6 +7,7 @@ import type { Ask, Asked, Client, Fit, Need, Place, Site, Spot } from "./api";
 // or ?ranked&kind=robotics&need=150000, for the list this computer remembers, and ?saved&kind=robotics for the saved ones
 // or ?building=-117.61808,33.88447&kind=robotics&amps=3000
 // or ?owner=1204&kind=robotics&need=200000, for everything one owner has with room for that
+// where &filed=true leaves out the ones whose power is only a guess
 // Any of those last ones can have a month it must be running by and the service a client asked for, as &by=2027-10&wants=4,000+amps
 
 type Target =
@@ -36,6 +37,7 @@ export function toLink(view: string, ask?: Ask | Need, site?: Site) {
     if ("mw" in ask && ask.mw) q.set("mw", String(ask.mw));
     if ("by" in ask && ask.by) q.set("by", ask.by);
     if ("wants" in ask && ask.wants) q.set("wants", ask.wants);
+    if ("filed" in ask && ask.filed) q.set("filed", "true");
     if (ask.where) {
       q.set("in", ask.where.label);
       if (ask.where.states) q.set("states", ask.where.states.join(","));
@@ -89,7 +91,7 @@ export function fromLink(search: string): Target | null {
         states: q.get("states")?.split(","),
       }
     : null;
-  if (q.has("find")) return { view: "find", need: { ...client, sqft, where } };
+  if (q.has("find")) return { view: "find", need: { ...client, sqft, where, filed: q.has("filed") } };
   const at = q.get("at"),
     spot: Spot = { id: Number(q.get("site")) || null };
   if (at) [spot.lon, spot.lat] = split(at);

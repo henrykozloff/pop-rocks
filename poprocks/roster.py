@@ -334,10 +334,10 @@ LINES = "Your list"  # what a spreadsheet of ours calls the lines of a list that
 AMPS_OURS, SAID_BY = "amps it has", "where those amps come from"
 AMPS = re.compile(r"\d[\d,]*")
 TYPED = re.compile(
-    r"you typed them|even share of the (?:[\d,]+ )?amps (?:you typed|in your list|noted)|your list|noted by hand", re.I
+    r"you typed them|even share of the (?:[\d,]+ )?amps (?:you typed|in your list|in a note)|your list|a note", re.I
 )
 SAID = re.compile(
-    r"you typed them|your list|noted by hand.*|(?:an )?even share of .*|a city permit.*|its (?:own|power) .*|what its meter .*|guessed .*",
+    r"you typed them|your list|a note.*|(?:an )?even share of .*|a city permit.*|its (?:own|power) .*|what its meter .*|guessed .*",
     re.I,
 )
 # The link to the map that each of those rows has, which says exactly where the building is

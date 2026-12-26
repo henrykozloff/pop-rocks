@@ -7,7 +7,7 @@ import math
 import re
 import threading
 from collections import Counter
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, wraps
 
 import numpy as np
 import shapely
@@ -41,7 +41,7 @@ from poprocks.places import Places, abroad, closest, plain
 from poprocks.names import STATES
 from poprocks.owners import Owners
 from poprocks.placing import SAME, Placing, core, halves, off
-from poprocks.records import Records, rough
+from poprocks.records import Records, rough, spot
 from poprocks.service import Asked
 from poprocks.streets import Streets
 from poprocks.plants import (
@@ -128,12 +128,25 @@ def as_hit(owner: dict) -> dict:
     return {"kind": "owner", "label": owner["name"], "sub": sub, "owner": owner["id"], "lon": 0, "lat": 0}
 
 
+def kept(most: int):
+    """An `lru_cache` for answers that rest on the amps of the buildings. Each one belongs to what was noted when it was
+    asked for, so one that was still being worked out while somebody noted more isn't given again after that."""
+
+    def wrap(ask):
+        answers = lru_cache(most)(lambda self, news, *a, **k: ask(self, *a, **k))
+        return wraps(ask)(lambda self, *a, **k: answers(self, self.news, *a, **k))
+
+    return wrap
+
+
 class Engine:
     def __init__(self):
         self.sites = db.load_sites()
         self.by_id = {s["id"]: s for s in self.sites}
         self.places, self.climate, self.land, self.buildings = Places(), Climate(), Land(), Buildings()
         self.streets, self.records, self.owners = Streets(), Records(), Owners()
+        self.news = 0  # goes up with every note about a building's amps, so no answer from before is given again
+        self._numbers, self._noting = None, threading.RLock()
         self.placing = Placing(self.buildings, self.streets, self.places)
         self._lock = threading.Lock()
 
@@ -547,7 +560,7 @@ class Engine:
     def _words(self) -> set[str]:
         return self.buildings.words | {w for t in self.places.towns for w in t[0].split()}
 
-    @lru_cache(maxsize=16)
+    @kept(16)
     def _shares(self, kind: str) -> np.ndarray:
         """What share of every building's floor could run one kind of automation on its usual service."""
         if kind not in KINDS:
@@ -566,7 +579,7 @@ class Engine:
         lent = c["cell"][ids], c["air"], c["cap"][ids] * size / whole, wants and wants.mw
         return energy.shares(kind, size, *lent), energy.strain(kind, size, *lent)
 
-    @lru_cache(maxsize=64)
+    @kept(64)
     def find(
         self,
         kind: str,
@@ -575,13 +588,15 @@ class Engine:
         near: tuple[float, float] | None = None,
         by: tuple[str, float] | None = None,
         wants: Asked | None = None,
+        filed: bool = False,
     ) -> dict:
         """Buildings for a client who wants to automate `need` square feet somewhere, by a month if they gave one, and on
-        the service they `wants` if they named it."""
+        the service they `wants` if they named it. `filed` leaves out the ones whose power is only a guess."""
         if kind not in KINDS:
             raise ValueError(f"Pop Rocks doesn't know a plant called {kind}.")
         b, c = self.buildings, self._cells
         ids = shortlist.inside(b, states, near, FIND_MI)
+        ids = ids[c["filed"][ids]] if filed else ids
         share, strain = self._running(kind, ids, need, wants)
         hot = energy.hardest(kind, c["air"])[c["cell"][ids if len(ids) else slice(None)]]
         carries = wants.mw if wants else run_watts(kind, need) * need / 1e6 * hot
@@ -617,8 +632,10 @@ class Engine:
             "takes": wants.amps if wants else float(service.amps_for(np.median(carries))),
             "mw": float(np.median(mw)),
             "checked": len(ids),
-            **{k: found[k] for k in ("fit", "does", "filed", "just", "lease", "poor")},
-            "split": None if found["does"] >= FEW or not len(ids) else self._split(kind, need, int(ids[0]), wants),
+            **{k: found[k] for k in ("fit", "known", "does", "filed", "just", "lease", "poor")},
+            "split": None
+            if filed or found["does"] >= FEW or not len(ids)
+            else self._split(kind, need, int(ids[0]), wants),
             "picks": [
                 {
                     **p,
@@ -664,12 +681,19 @@ class Engine:
                 return {"count": n, "sqft": round(each / 1000) * 1000, "wants": part and str(part)}
         return None
 
-    @cached_property
+    @property
     def _cells(self) -> dict:
+        """The numbers every search runs on. They come up with the first one, or right after the start."""
+        with self._noting:
+            if self._numbers is None:
+                self._numbers = self._squares()
+            return self._numbers
+
+    def _squares(self) -> dict:
         """The country in squares, for the map: which one each building stands in, and what the weather there is."""
         b, g = self.buildings, self.climate.grid
         x, y = project(b.lon, b.lat)
-        spot, where, count = np.unique(
+        square, where, count = np.unique(
             np.column_stack([np.floor(x / CELL_KM), np.floor(y / CELL_KM)]).astype(int),
             axis=0,
             return_inverse=True,
@@ -680,7 +704,7 @@ class Engine:
         climate, cell = np.unique(row * g["cols"] + col, return_inverse=True)
         filed, firm = np.zeros((2, len(b.sqft)), bool)
         cells = {
-            "at": (spot + 0.5) * CELL_KM,
+            "at": (square + 0.5) * CELL_KM,
             "where": where.ravel(),
             "count": count,
             "cell": cell.ravel(),
@@ -704,14 +728,12 @@ class Engine:
 
     def learn(self, noted: dict[str, dict]) -> None:
         """Goes by these amps from now on, which somebody noted by hand, and forgets the ones that aren't in it."""
-        was, self.records.noted = self.records.noted, noted
-        changed = {tuple(map(float, at.split(","))) for at in {*was, *noted} if was.get(at) != noted.get(at)}
-        if not changed:
-            return
-        if "_cells" in self.__dict__:  # they come up with the first search, or right after the start
-            self._look_up(changed, self._cells)
-        for asked in (Engine._shares, Engine.find, Engine.skyline, Engine._building, Engine.easier, Engine.holds):
-            asked.cache_clear()
+        with self._noting:
+            was, self.records.noted = self.records.noted, noted
+            changed = {tuple(map(float, at.split(","))) for at in {*was, *noted} if was.get(at) != noted.get(at)}
+            if changed and self._numbers:
+                self._look_up(changed, self._numbers)
+            self.news += bool(changed)  # which leaves every answer from before behind
 
     def known_here(self, noted: dict[str, dict]) -> list[dict]:
         """The buildings somebody noted amps for, the newest first. One that a newer map has lost isn't there."""
@@ -719,7 +741,7 @@ class Engine:
         rows = {r["id"]: r for r in self.buildings.get([i for i in ids.values() if i is not None])}
         return [{**rows[i], **noted[at], "name": title(rows[i])} for at, i in ids.items() if i is not None]
 
-    @lru_cache(maxsize=16)
+    @kept(16)
     def skyline(self, kind: str) -> dict:
         """How much of the country's industrial floor could run one kind of automation on the power buildings that size
         usually have. By the square for the far view, and by the building, as a percent, for the near one."""
@@ -772,7 +794,8 @@ class Engine:
         usual = whole * sqft / row["sqft"]  # a tenant gets an even share
         found = "share" if main else record["by"] if record else "size"
         has = {"amps": amps or usual, "volts": volts, "known": bool(amps), "by": "typed" if amps else found}
-        has |= {"usual": usual, "usual_by": found, "record": record}
+        mine = self.records.noted.get(spot(lon, lat))
+        has |= {"usual": usual, "usual_by": found, "record": record, "noted": mine}
         cap = service.mw_of(has["amps"], has["volts"])
         running = lambda k, amps: energy.running(
             k, sqft, sun, air, ask(k), service.mw_of(amps, volts), named=named and k == kind
@@ -797,7 +820,7 @@ class Engine:
     def _facts(self, lon: float, lat: float, town: str = "") -> dict:
         return self.atlas.facts(lon, lat, True, town)
 
-    @lru_cache(maxsize=64)
+    @kept(64)
     def _building(
         self,
         building_id: int,
@@ -882,7 +905,7 @@ class Engine:
             suite,
         )
 
-    @lru_cache(maxsize=64)
+    @kept(64)
     def easier(
         self, lon: float, lat: float, kind=None, mw=None, amps=None, volts=None, space=None, main=None, wants=None
     ) -> list[dict]:
@@ -1053,7 +1076,7 @@ class Engine:
 
     # ---------- everything one owner has ----------
 
-    @lru_cache(maxsize=16)
+    @kept(16)
     def holds(
         self,
         owner: int,
@@ -1191,7 +1214,11 @@ class Engine:
                 got["day"]["says"] += " The grid outside wasn't checked."
             if r["unread"] and not fit["amps"]:
                 more.insert(
-                    0, f'"{r["unread"]}" doesn\'t say how many amps the building has now, so these are a guess.'
+                    0,
+                    f'"{r["unread"]}" doesn\'t say how many amps the building has now, so '
+                    + {"size": "these are a guess.", "noted": "this goes by the ones noted for it."}.get(
+                        got["service"]["by"], "this goes by the record of its power."
+                    ),
                 )
             line |= {"how": how, "notes": notes + more, "small": small}
             line["shown"] = self._for_client(called, part, row, got["owner"])
@@ -1332,6 +1359,11 @@ def easiest(r: dict) -> tuple:
     gets less credit for room than a number someone has read off the switchgear."""
     s, outside, day = r["service"], r["outside"], r.get("day")
     if s["share"] >= service.ALL:
-        return (0, -s["amps"] / max(s["need_amps"], 1) * (1 if s["known"] else shortlist.SNUG))
+        return (
+            0,
+            -s["amps"]
+            / max(s["need_amps"], 1)
+            * (1 if s["known"] or s["by"] == "noted" and not s["main"] else shortlist.SNUG),
+        )
     then = (-round(day["share"], 2), -round(day["maybe"], 2)) if day else (-round(s["share"], 2), 0)
     return (1, *then, -round(s["share"], 2), -round(s["helped"], 2), -power.RANK[outside["level"]] if outside else 0)

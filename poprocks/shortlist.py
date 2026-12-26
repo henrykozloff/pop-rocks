@@ -99,6 +99,7 @@ def pick(b, ids: np.ndarray, share, strain, filed, firm, need: float, mw, carrie
     rated.sort(key=lambda r: r.pop("order"))
     return {
         "fit": len(ids),
+        "known": int(filed.sum()),
         "does": int(((says < 2) & ~poor).sum()),
         "filed": int(((says < 2) & ~poor & filed).sum()),
         "just": int(((says == 1) & ~poor).sum()),

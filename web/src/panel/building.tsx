@@ -47,7 +47,7 @@ type Props = {
   onFocus: (system: string | null) => void;
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
   onFit: (change: Partial<Fit>) => void;
-  onJot: (amps: number | null) => void; // what the whole building has, for every search from now on
+  onJot: (on: boolean) => void; // what the whole building has, for every search from now on
   onOpen: (at: { lon: number; lat: number }) => void;
   onFind: () => void;
   onOwner: (id: number) => void;
@@ -93,11 +93,12 @@ export function BuildingReport({
     title = [site.name, suite].filter(Boolean).join(", ");
   // What the picture says in its corner. It goes to people who never see this page, so a tenant's part is named as one
   const whole = service.main,
-    evenly = whole ? `, an even share of the building's ${whole.known ? "" : "likely "}${count(whole.amps)}` : "";
+    firm = whole?.known || ["noted", "permit", "listing", "contract"].includes(service.by),
+    evenly = whole ? `, an even share of the building's ${firm ? "" : "likely "}${count(whole.amps)}` : "";
   const caption = () => [
     title,
     `${percent(now)} of ${building.space ? `${count(building.space)} of its` : "its"} ${count(building.sqft)} square feet has the power for ${facts.plants.find((p) => p.id === site.kind)!.one}`,
-    `On ${count(service.amps)} amps at ${service.volts} volts${["share", "size"].includes(service.by) && whole ? evenly : from(service)}${on && `, with ${on}`}`,
+    `On ${count(service.amps)} amps at ${service.volts} volts${service.known ? "" : evenly}${whole && service.by === "size" ? "" : from(service)}${on && `, with ${on}`}`,
     ...(site.day ? [site.day.says] : []),
     MADE,
     MAP,
@@ -149,7 +150,7 @@ export function BuildingReport({
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {!site.wants && robots(site.kind) && <p>{robots(site.kind)}</p>}
-        <Amps service={service} read={read} onFit={onFit} onJot={onJot} />
+        <Amps service={service} suite={suite} read={read} onFit={onFit} onJot={onJot} />
       </section>
       {site.record && <Facts {...site.record} />}
 
@@ -428,7 +429,7 @@ function Space({ whole, space: taken, service, onFit }: SpaceProps) {
 // Where the amps on a saved picture come from
 const FROM = {
   typed: "",
-  noted: ", as noted by hand",
+  noted: ", from a note",
   share: "",
   size: ", our guess from its size",
   permit: ", from a city permit",
@@ -478,10 +479,13 @@ const CAME = {
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
-type AmpsProps = { service: Service; read: Read | null } & Pick<Props, "onFit" | "onJot">;
-function Amps({ service, read, onFit, onJot }: AmpsProps) {
-  const { main, known, usual, usual_by, amps, volts, paper } = service;
-  const whole = main ? main.known && main.amps : known && amps; // what they typed for all of it
+type AmpsProps = { service: Service; suite: string | null; read: Read | null } & Pick<Props, "onFit" | "onJot">;
+function Amps({ service, suite, read, onFit, onJot }: AmpsProps) {
+  const { main, known, usual, usual_by, amps, volts, paper, noted } = service;
+  // What they know about all of it. A suite's own amps, or a whole park's, say nothing certain about this building
+  const whole = main ? main.known && main.amps : known && !suite && !read?.part && amps,
+    fresh = whole && !(noted?.amps === whole && noted.volts === volts);
+  const jot = (on: boolean) => (box.current!.focus(), onJot(on)); // the button goes away
   const box = useRef<HTMLInputElement>(null);
   return (
     <div className="amps">
@@ -523,13 +527,13 @@ function Amps({ service, read, onFit, onJot }: AmpsProps) {
           Go back to {main ? CAME.share : `${CAME[usual_by]}${paper}`}, {ampsAt(usual, volts, null, main ? "" : paper)}
         </button>
       )}
-      {whole && !(usual_by === "noted" && whole === usual) && (
-        <button type="button" className="text" onClick={() => onJot(whole)}>
+      {fresh && (
+        <button type="button" className="text" onClick={() => jot(true)}>
           Remember {main ? `the building's ${count(whole)} amps` : "these amps"} in every search
         </button>
       )}
       {service.by === "noted" && (
-        <button type="button" className="text" onClick={() => onJot(null)}>
+        <button type="button" className="text" onClick={() => jot(false)}>
           Forget the amps you noted
         </button>
       )}
@@ -552,7 +556,7 @@ function Amps({ service, read, onFit, onJot }: AmpsProps) {
           {read.also.length > 0 && " instead."}
         </small>
       )}
-      {service.note && <small>{service.note}</small>}
+      {service.note && <small className={service.by === "noted" ? "offpaper" : ""}>{service.note}</small>}
     </div>
   );
 }

@@ -798,7 +798,7 @@ def paper(record: dict | None, volts: float) -> str:
         return ""
     by, at_usual = record["by"], volts == service.VOLTS
     if by == "noted":
-        return "" if record["volts"] == volts else f" for {count_amps(record['amps'])} at {record['volts']:,.0f} volts"
+        return "" if record["volts"] == volts else f" of {count_amps(record['amps'])} at {record['volts']:,.0f} volts"
     if by in ("permit", "part"):
         if not record["volts"]:
             same = by == "permit" and record["count"] == 1 and at_usual
@@ -970,12 +970,15 @@ FEEDS = {
 }
 
 
+NOTED = {"": "", "listing": "From its listing or flyer", "list": "From a list of buildings"}
+
+
 def noted_row(mine: dict) -> dict:
-    """The amps somebody wrote down for this building, with the words they came from."""
+    """The amps somebody wrote down for this building."""
     return row(
         "Noted by hand",
         f"{count_amps(mine['amps'])} at {mine['volts']:,.0f} volts",
-        f"“{mine['words']}”" if mine["words"] else "",
+        NOTED[mine["source"]],
         f"Noted on {on_day(mine['day'])}",
     )
 
@@ -1096,9 +1099,14 @@ def holds(has: dict) -> str:
         return "has"
     if has.get("main"):
         return "likely has"
-    return {"permit": "has by its permit", "listing": "has by its listing", "contract": "has by its contract"}.get(
-        has["by"], "likely has"
-    )
+    if has["by"] == "noted" and has["record"]["volts"] == has["volts"]:
+        return "has"
+    return {
+        "noted": "has by a note",
+        "permit": "has by its permit",
+        "listing": "has by its listing",
+        "contract": "has by its contract",
+    }.get(has["by"], "likely has")
 
 
 def stated(has: dict) -> float:

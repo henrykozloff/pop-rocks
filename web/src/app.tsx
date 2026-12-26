@@ -34,7 +34,7 @@ import { Deck } from "./panel/deck";
 import { Finder } from "./panel/finder";
 import { LandPanel } from "./panel/land";
 import { OwnerPage } from "./panel/owner";
-import { keep as remember, kept as remembered, RankedList } from "./panel/ranked";
+import { keep as remember, kept as remembered, RankedList, wholeOf, type Answered } from "./panel/ranked";
 import { Results } from "./panel/results";
 import { SavedSites } from "./panel/saved";
 import { SiteReport } from "./panel/site";
@@ -338,15 +338,21 @@ export function App() {
   const old = useRef(new Set<Page>());
   const [news, setNews] = useState(0);
   const learned = () => ((old.current = new Set(trail.current.values())), setNews((n) => n + 1));
-  // The amps of the whole building on the page go into every search, or out of them again
-  const jot = (amps: number | null) => {
+  // The amps of the whole building go into every search, or out of them again. They come from what was typed last, which
+  // the page may still be working out
+  const jot = (on: boolean) => {
     if (page.view !== "building") return;
     const { lon, lat } = page.site,
-      { volts, main } = want.current,
-      words = page.read?.quote ?? "";
-    refit(amps ? (main ? { main: null } : { amps: null }) : {}, () =>
-      (amps ? api.jot([{ lon, lat, amps, volts, words }]) : api.strike({ lon, lat })).then(learned),
-    );
+      { volts, space, main, amps } = want.current,
+      all = space ? main : amps;
+    if (on && !all) return;
+    refit(on ? (space ? { main: null } : { amps: null }) : {}, async () => {
+      await (on
+        ? api.jot([{ lon, lat, amps: all!, volts, source: page.read?.quote ? "listing" : undefined }])
+        : api.strike({ lon, lat }));
+      setSaved(await api.saved()); // a saved one goes by the note as well
+      learned();
+    });
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
   const find = (need: Need, message?: Message) => {
@@ -403,15 +409,19 @@ export function App() {
           : show({ view: "owner", ...under, held, came: from && { lon: from.site.lon, lat: from.site.lat } }),
     );
   };
-  const openLine = (r: { lon: number; lat: number; suite: string } & Omit<Fit, keyof Client | "suite">) =>
-    openBuilding(r, {
-      ...(page.view === "ranked" ? clientOf(page) : client),
-      amps: r.amps,
-      volts: r.volts,
-      space: r.space,
-      main: r.main,
-      suite: r.suite || null,
-    });
+  const openLine = (r: Answered) =>
+    openBuilding(
+      r,
+      {
+        ...(page.view === "ranked" ? clientOf(page) : client),
+        amps: r.amps,
+        volts: r.volts,
+        space: r.space,
+        main: r.main,
+        suite: r.suite || null,
+      },
+      wholeOf(r) ? undefined : { quote: "", also: [], part: true },
+    );
   const openSaved = (s: Saved) =>
     s.building
       ? openBuilding(s, { ...client, amps: s.amps, volts: s.volts, space: s.space, main: s.main, suite: s.suite })
@@ -459,7 +469,7 @@ export function App() {
     const said = carry.current;
     carry.current = null;
     const was = page.view === "find" ? page.need : "by" in page ? page : null,
-      aged = old.current.delete(page);
+      aged = old.current.has(page); // until its new answer takes its place
     if (aged && page.view === "building") refit({});
     if (!was || !(aged || Object.entries(said ?? {}).some(([k, v]) => was[k as keyof Told] !== v))) return;
     if (page.view === "find") find({ ...page.need, ...said });
@@ -971,6 +981,7 @@ export function App() {
               onClient={line}
               onOpen={openSaved}
               onBuilding={openBuilding}
+              news={news}
               onForget={drop}
               dropped={dropped}
               onPutBack={putBack}

@@ -6,6 +6,7 @@
 - A list or a stack of flyers does it for every building in it at once. It only takes amps your list states for a whole building on the map, never a suite's own, a whole park's or a guess
 - A plate you type under a saved building counts in every search too
 - The buildings you noted download as a list from the saved page. A colleague opens it in their Pop Rocks and keeps them with one press
+- A search can leave out the guesses. One press shows only the buildings whose power is on record or noted by you, and the spreadsheet, the map and the letters follow
 - A list you see after noting amps, or go back to, is worked out again with them
 
 ## 2.7.0 (December 2026)

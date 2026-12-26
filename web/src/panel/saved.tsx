@@ -28,6 +28,7 @@ type Props = {
   onClient: (change: Partial<Client>) => void;
   onOpen: (s: Saved) => void;
   onBuilding: (at: { lon: number; lat: number }, fit: Fit) => void;
+  news: number; // goes up when somebody notes a building's amps
   onForget: (ids: number[]) => void;
   dropped: Saved[]; // the ones they just removed
   onPutBack: () => void;
@@ -48,6 +49,7 @@ export function SavedSites(props: Props) {
     onClient,
     onOpen,
     onBuilding,
+    news,
     onForget,
     onNote,
     onPower,
@@ -66,7 +68,7 @@ export function SavedSites(props: Props) {
   const [problem, setProblem] = useState("");
   const [answered, setAnswered] = useState(""); // what the comparison on the screen goes by
   const buildings = rows.length - land.length;
-  const said = rows.map((s) => [s.id, s.amps, s.volts, s.main].join(" ")).join();
+  const said = `${news} ${rows.map((s) => [s.id, s.amps, s.volts, s.main].join(" "))}`;
   const now = `${kind} ${by} ${wants} ${said}`;
   useEffect(() => {
     let live = true;
@@ -263,7 +265,7 @@ function Versus({ facts, client: { kind, by, wants }, onClient, children }: Vers
 // whole building
 type PlateProps = { b: Compared; about: string; onKeep: (said: Plated) => Promise<boolean> };
 function Plate({ b: { service, amps, main, space }, about, onKeep }: PlateProps) {
-  const has = space ? main : amps;
+  const has = service.by === "noted" ? (service.main ?? service).amps : space ? main : amps;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [volts, setVolts] = useState(service.volts);

@@ -51,8 +51,8 @@ What each part of the engine decides:
   `has["by"]` says which one an answer rests on. `scripts/build_records.py` makes the file.
   What somebody noted by hand (`noted` in `saved.db`, by the same spot) comes before all of that. `Engine.learn` puts it
   into the running engine and drops the cached answers. In the panel `learned` in `app.tsx` marks every earlier screen as
-  old, so going back works it out again. The words kept with a number are only the ones that say it, since a building's page
-  goes to clients.
+  old, so going back works it out again. A number keeps where it was read, and never words out of a list, since those name
+  people and a building's page goes to clients. Every answer cached with `kept` belongs to the notes it was asked under.
 - `plants.py`: MW for each kind of plant. Five kinds of factory use the middle peak of real plants that never stop (Department of
   Energy visits), at 200,000 square feet, less for each one in a bigger plant. Robot warehouses use the meters of nine real ones,
   battery cells the loads two real plants asked for, chips EIA's manufacturing survey, cold stores its commercial one. All times

@@ -283,6 +283,7 @@ export type Service = {
   usual: number; // and what it goes back to when someone clears the number they typed
   usual_by: Exclude<Service["by"], "typed">;
   paper: string; // what the record behind those says in its own numbers, like " for 4,000 amps at 208 volts", or nothing
+  noted: { amps: number; volts: number } | null; // what somebody noted for all of it, whether or not this goes by that
   main: { amps: number; known: boolean; share: number } | null; // the whole building's, when someone takes part of it
   ifs: { amps: number; share: number; says: string }[]; // the answer at half the guess, and at twice it
   need_amps: number;
@@ -389,7 +390,8 @@ export type Message = {
 };
 
 // What a pasted listing says of its power, for the page of its building
-export type Read = { quote: string; also: number[] };
+// `part` is when the amps that came along are a suite's own or those of a bigger site, and not this building's
+export type Read = { quote: string; also: number[]; part?: true };
 
 // One saved building beside the others, all running the same thing. `ids` are the saved rows it stands for.
 export type Compared = {
@@ -436,7 +438,6 @@ type Answered = Omit<Compared, "ids" | "suite"> & {
   share_of: number | null;
   listed: number | null;
   small: boolean;
-  quote: string; // the words in the list that say its amps
 };
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
@@ -457,7 +458,8 @@ export type Fit = Client & {
   suite: string | null; // only a name, for telling two spaces in one building apart
 };
 // So many square feet of automation, somewhere: what a client has before there is a building
-export type Need = Client & { sqft: number; where: Place | null };
+// `filed` is only the buildings with a record of their power, without the guesses
+export type Need = Client & { sqft: number; where: Place | null; filed?: boolean };
 export type Match = {
   id: number;
   name: string;
@@ -492,6 +494,7 @@ export type Matches = {
   mw: number;
   checked: number;
   fit: number;
+  known: number; // of those, how many have a record of their power
   filed: number; // of the ones that do it, how many go by a permit or a meter
   poor: number; // how many more do it with a low roof, a shop floor or a company's plant
   does: number;
@@ -536,7 +539,14 @@ export const site = (spot: Spot, a: Ask) => get<Site>(`api/site?${query({ ...spo
 export const building = (at: { lon: number; lat: number }, f: Fit) =>
   get<Site>(`api/building?${query({ lon: at.lon, lat: at.lat, ...f })}`);
 export const needQuery = (n: Need) =>
-  query({ kind: n.kind, need: n.sqft, by: n.by, wants: n.wants, ...whereQuery(n.where) });
+  query({
+    kind: n.kind,
+    need: n.sqft,
+    by: n.by,
+    wants: n.wants,
+    filed: n.filed ? "true" : null,
+    ...whereQuery(n.where),
+  });
 export const find = (n: Need) => get<Matches>(`api/find?${needQuery(n)}`);
 // Asks with everything someone typed on the building's page, so the two agree on how much of its floor runs
 export const easier = (s: Site, kind: string) => {
@@ -624,9 +634,9 @@ export const note = (ids: number[], words: string) =>
 export type Plated = { amps: number | null; volts: number | null; main: number | null };
 export const power = (ids: number[], said: Plated) => get<Saved[]>("api/saved/power", post({ ids, ...said }));
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });
-// The amps they know a building has, which every search goes by from then on. `words` is what the flyer or list said
-export type Known = { lon: number; lat: number; amps: number; volts: number | null; words: string };
-export type Noted = Omit<Known, "words"> & { name: string; city: string; state: string; sqft: number; day: string };
+// The amps they know a building has, which every search goes by from then on. `source` says if they came off its listing or a list
+export type Known = { lon: number; lat: number; amps: number; volts: number | null; source?: "listing" | "list" };
+export type Noted = Omit<Known, "source"> & { name: string; city: string; state: string; sqft: number; day: string };
 export const noted = () => get<Noted[]>("api/noted");
 export const jot = (rows: Known[]) => get<Noted[]>("api/noted", post({ rows }));
 export const strike = ({ lon, lat }: { lon: number; lat: number }) =>

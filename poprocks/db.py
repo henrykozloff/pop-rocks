@@ -36,6 +36,9 @@ from sqlalchemy import (
 from sqlalchemy.exc import DatabaseError, OperationalError
 from sqlalchemy.pool import StaticPool
 
+from poprocks.records import spot
+from poprocks.service import VOLTS
+
 ROOT = Path(__file__).resolve().parents[1]
 SITES_DB = ROOT / "data" / "sites.db"
 
@@ -97,7 +100,9 @@ noted = Table(
     Column("spot", String, primary_key=True),  # the building's middle, the way `records.spot` says it
     Column("amps", Float),
     Column("volts", Float),
-    Column("words", String),  # what the flyer or the list said
+    Column(
+        "source", String
+    ),  # "listing" or "list", when they didn't type it. Never words out of one, which name people
     Column("day", String),  # when, like 2026-12-26
 )
 
@@ -193,7 +198,7 @@ class Saved:
             for c in saved.columns:
                 if c.name not in have:
                     conn.execute(text(f'ALTER TABLE saved ADD COLUMN "{c.name}" {c.type.compile(self.engine.dialect)}'))
-        self.all()  # a file that was cut short only shows it when every row is read
+        self.all(), self.noted()  # a file that was cut short only shows it when every row is read
 
     def all(self) -> list[dict]:
         with self.engine.connect() as conn:
@@ -225,14 +230,23 @@ class Saved:
             conn.execute(update(saved).where(saved.c.id.in_(ids)).values(note=words))
 
     def noted(self) -> dict[str, dict]:
-        """The amps they noted, by the spot of the building."""
+        """The amps they noted, by the spot of the building, the newest first."""
         with self.engine.connect() as conn:
-            rows = [dict(r) for r in conn.execute(select(noted).order_by(noted.c.day.desc(), noted.c.spot)).mappings()]
+            rows = [
+                dict(r) for r in conn.execute(select(noted).order_by(noted.c.day.desc(), text("rowid DESC"))).mappings()
+            ]
         return {r.pop("spot"): r for r in rows}
 
     def jot(self, rows: dict[str, dict]) -> None:
-        """Notes the amps of some buildings, by their spot. The newest number wins."""
+        """Notes the amps of some buildings, by their spot. The newest number wins, so what was typed for the whole of a
+        saved building before goes, and it starts from the note like everywhere else."""
         with self._change() as conn:
+            for s in conn.execute(select(saved).where(saved.c.building)).mappings().all():
+                if not (new := rows.get(spot(s["lon"], s["lat"]))) or s["suite"] and not s["space"]:  # its own amps
+                    continue
+                volts = new["volts"] if new["volts"] != VOLTS else None
+                told = {"main": None} if s["space"] else {"amps": None, "volts": volts}
+                conn.execute(update(saved).where(saved.c.id == s["id"]).values(**told))
             conn.execute(delete(noted).where(noted.c.spot.in_(rows)))
             conn.execute(insert(noted), [{"spot": at, **r} for at, r in rows.items()])
 

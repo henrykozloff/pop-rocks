@@ -19,7 +19,8 @@ ROW = {"name": "A building", **HERE, "kind": "robotics", "sqft": 581_500, "mw": 
 def web(engine, tmp_path, monkeypatch):
     """The app with an empty saved list of its own."""
     monkeypatch.setenv("POP_ROCKS_HOME", str(tmp_path))
-    return opened(engine, monkeypatch)
+    yield opened(engine, monkeypatch)
+    engine.learn({})  # the other tests go by the public records alone
 
 
 def opened(engine, monkeypatch):
@@ -363,9 +364,9 @@ def test_the_amps_off_a_plate_go_right_into_the_list(web):
     ids = [save(web, note="Ask about the roof")]
     [before] = compare(web)
     now = web.post("/api/saved/power", json={"ids": ids, "amps": 9000, "volts": 480}).json()
-    assert [(s["amps"], s["volts"], s["note"]) for s in now] == [(9000, 480, "Ask about the roof")]
+    assert [s["note"] for s in now] == ["Ask about the roof"]
     [after] = compare(web)
-    assert after["service"]["known"] and after["service"]["amps"] == 9000
+    assert (after["service"]["by"], after["service"]["amps"]) == ("noted", 9000)
     assert after["service"]["share"] >= before["service"]["share"]
     web.post("/api/saved/power", json={"ids": ids})  # and back to the guess
     assert compare(web) == [before]
@@ -375,7 +376,7 @@ def test_a_tenant_gets_a_share_of_what_the_plate_says(web):
     ids = [save(web, space=100_000, suite="Suite B")]
     web.post("/api/saved/power", json={"ids": ids, "main": 4000})
     [row] = compare(web)
-    assert row["service"]["main"]["amps"] == 4000 and row["service"]["main"]["known"]
+    assert row["service"]["main"]["amps"] == 4000 and row["service"]["by"] == "noted"
     assert row["service"]["amps"] == pytest.approx(4000 * 100_000 / row["building"]["sqft"], abs=10)
 
 

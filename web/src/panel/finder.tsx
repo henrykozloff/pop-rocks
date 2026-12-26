@@ -68,6 +68,13 @@ export function Finder(p: Props) {
         <Wants wants={asked.wants} onWants={(wants) => onNeed({ wants })} />
         <By by={asked.by} onBy={(by) => onNeed({ by })} />
         <p role="status">{told(found, need)}</p>
+        {(need.filed || found.known > 0) && (
+          <button type="button" className="text" onClick={() => onNeed({ filed: !need.filed })}>
+            {need.filed
+              ? "Show the others too"
+              : `Show only the ${found.known === 1 ? "one" : count(found.known)} whose power isn't a guess`}
+          </button>
+        )}
         {found.split && (
           <p>
             {found.split.count} buildings of about {count(found.split.sqft)}
@@ -103,7 +110,7 @@ export function Finder(p: Props) {
                 <span className={`level ${LEVEL[b.says]}`}>
                   {need.wants ? tight(HAS[b.says](b, need.wants)) : SAYS[b.says](b)}
                 </span>
-                {GOING[b.by] && `, going by its ${GOING[b.by]}${b.paper}`}. {then(b)}
+                {GOING[b.by] && `, going by ${GOING[b.by]}${b.paper}`}. {then(b)}
                 {stands(b)} {more(b)}
                 {b.owner && ` Owned by ${landlord(b.owner)}.`}
               </span>
@@ -114,8 +121,10 @@ export function Finder(p: Props) {
       {found.picks.length > 0 ? (
         <>
           <p className="fine">
-            Unless it names a permit or a meter, what each one runs is a guess from its size, or from being a factory,
-            so ask for the amps on the main switchgear before a tour. A plant that still works may already use its
+            {need.filed
+              ? "A permit says what the city approved and a meter what was used"
+              : "Unless it names a permit or a meter, what each one runs is a guess from its size, or from being a factory"}
+            , so ask for the amps on the main switchgear before a tour. A plant that still works may already use its
             power. {!need.wants && robots(need.kind) && `${robots(need.kind)} `}
             Sizes are measured from the roof, and some roofs cover more than one building. Pop Rocks can't tell which
             ones are for lease or sale.
@@ -178,13 +187,13 @@ const about = (sqft: number) =>
   sqft < 1000 ? "none of it" : `about ${count(Math.floor(sqft / 1000) * 1000)} square feet`;
 
 const GOING: Partial<Record<Match["by"], string>> = {
-  noted: "noted amps",
-  permit: "city permit",
-  part: "city permit",
-  listing: "listing",
-  contract: "power contract",
-  least: "power deal",
-  meter: "meter",
+  noted: "a note",
+  permit: "its city permit",
+  part: "its city permit",
+  listing: "its listing",
+  contract: "its power contract",
+  least: "its power deal",
+  meter: "its meter",
 };
 const LEVEL = { runs: "yes", just: "maybe", lease: "maybe", some: "no" };
 const SAYS: Record<Match["says"], (b: Match) => string> = {
@@ -228,13 +237,17 @@ function stands(b: Match) {
 // The whole answer in a few sentences: how many there are, how many likely do it, and what to do when none would
 function told(f: Matches, need: Need) {
   const around = need.where && !need.where.states ? `within 15 miles` : "there";
+  if (!f.checked && need.filed) return `Pop Rocks only has guesses for the power of the buildings ${around}.`;
   if (!f.checked) return `Pop Rocks has no building of 50,000 square feet or more ${around}. Try a bigger town.`;
-  const one = f.fit === 1;
+  const one = f.fit === 1,
+    these = `${count(f.checked)} buildings ${around}${need.filed ? " whose power isn't a guess" : ""}`;
   const start = f.fit
-    ? `${count(f.fit)} of the ${count(f.checked)} buildings ${around} ${one ? "is" : "are"} the right size`
-    : `None of the ${count(f.checked)} buildings ${around} is the right size`;
+    ? `${count(f.fit)} of the ${these} ${one ? "is" : "are"} the right size`
+    : `None of the ${these} is the right size`;
   if (!f.fit) return `${start}.`;
-  const usual = `the power ${one ? "a building" : "buildings"} this size usually ${one ? "has" : "have"}`,
+  const usual = need.filed
+      ? "Going by that"
+      : `On the power ${one ? "a building" : "buildings"} this size usually ${one ? "has" : "have"}`,
     sure = f.does - f.just;
   // A low roof, a shop floor or a company's plant is a poor fit however good its power is, so those are counted apart
   const POOR = "a low roof, shops in it or a company's name on it",
@@ -244,14 +257,15 @@ function told(f: Matches, need: Need) {
       need.wants ? `likely ${n === 1 ? "has" : "have"} ${them}` : `likely run${n === 1 ? "s" : ""} it`;
   const runs = !f.does
     ? f.poor
-      ? `On ${usual}, ${count(f.poor)} ${likely(f.poor)}, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}${last}.`
-      : `On ${usual}, none is likely to have ${them || `the ${mw(f.mw)} it takes`}.`
+      ? `${usual}, ${count(f.poor)} ${likely(f.poor)}, but ${f.poor === 1 ? "it has" : "each has"} ${POOR}${last}.`
+      : `${usual}, none is likely to have ${them || `the ${mw(f.mw)} it takes`}.`
     : need.wants
-      ? `On ${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : `none likely has more than ${them}`}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}${f.just === 1 ? "has" : "have"} just about that` : ""}.`
-      : `On ${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
-  const filed = f.filed
-    ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a number on record, such as a city permit.`
-    : "";
+      ? `${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : `none likely has more than ${them}`}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}${f.just === 1 ? "has" : "have"} just about that` : ""}.`
+      : `${usual}, ${sure ? `${all(sure, f.fit)} ${likely(sure === f.fit ? 1 : sure)}` : "none runs it with room to spare"}${f.just ? `${sure ? ", and" : ", but"} ${count(f.just)} ${sure ? "more " : ""}would only just` : ""}.`;
+  const filed =
+    !need.filed && f.filed
+      ? ` ${f.filed === f.does ? (f.filed === 1 ? "That one goes" : "All of those go") : f.filed === 1 ? "One of those goes" : `${count(f.filed)} of those go`} by a real number, such as a city permit or one you noted.`
+      : "";
   const others =
     f.does && f.poor
       ? ` ${f.poor === 1 ? "One more has" : `Another ${count(f.poor)} have`} the power but also ${POOR}${last}.`
