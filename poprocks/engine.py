@@ -678,22 +678,46 @@ class Engine:
         row = np.clip(np.round(b.lat - g["lat0"]), 0, g["rows"] - 1).astype(int)
         col = np.clip(np.round(b.lon - g["lon0"]), 0, g["cols"] - 1).astype(int)
         climate, cell = np.unique(row * g["cols"] + col, return_inverse=True)
-        amps = service.usual_all(b.sqft, b.factory).astype(float)
         filed, firm = np.zeros((2, len(b.sqft)), bool)
-        for i in map(b.middles.get, self.records.spots() & b.middles.keys()):  # the few with a record
-            here = {"lon": b.lon[i], "lat": b.lat[i], "sqft": b.sqft[i]}
-            amps[i], record = self.records.service(here, amps[i])
-            filed[i], firm[i] = bool(record), bool(record) and record["by"] in report.FIRM
-        return {
+        cells = {
             "at": (spot + 0.5) * CELL_KM,
             "where": where.ravel(),
             "count": count,
             "cell": cell.ravel(),
             "air": g["air"].reshape(-1, 288)[climate],
-            "cap": service.mw_of(1) * amps,
+            "cap": service.mw_of(1) * service.usual_all(b.sqft, b.factory).astype(float),
             "filed": filed,
             "firm": firm,
         }
+        self._look_up(self.records.spots(), cells)  # the few with a record
+        return cells
+
+    def _look_up(self, spots: set[tuple[float, float]], cells: dict) -> None:
+        """Puts what is known about the power of some buildings into the numbers every search runs on."""
+        b = self.buildings
+        for i in map(b.middles.get, spots & b.middles.keys()):
+            here = {"lon": b.lon[i], "lat": b.lat[i], "sqft": b.sqft[i]}
+            guess = float(service.usual_all(b.sqft[[i]], b.factory[[i]])[0])
+            amps, record = self.records.service(here, guess)
+            cells["cap"][i] = service.mw_of(1) * amps
+            cells["filed"][i], cells["firm"][i] = bool(record), bool(record) and record["by"] in report.FIRM
+
+    def learn(self, noted: dict[str, dict]) -> None:
+        """Goes by these amps from now on, which somebody noted by hand, and forgets the ones that aren't in it."""
+        was, self.records.noted = self.records.noted, noted
+        changed = {tuple(map(float, at.split(","))) for at in {*was, *noted} if was.get(at) != noted.get(at)}
+        if not changed:
+            return
+        if "_cells" in self.__dict__:  # they come up with the first search, or right after the start
+            self._look_up(changed, self._cells)
+        for asked in (Engine._shares, Engine.find, Engine.skyline, Engine._building, Engine.easier, Engine.holds):
+            asked.cache_clear()
+
+    def known_here(self, noted: dict[str, dict]) -> list[dict]:
+        """The buildings somebody noted amps for, the newest first. One that a newer map has lost isn't there."""
+        ids = {at: self.buildings.middles.get(tuple(map(float, at.split(",")))) for at in noted}
+        rows = {r["id"]: r for r in self.buildings.get([i for i in ids.values() if i is not None])}
+        return [{**rows[i], **noted[at], "name": title(rows[i])} for at, i in ids.items() if i is not None]
 
     @lru_cache(maxsize=16)
     def skyline(self, kind: str) -> dict:

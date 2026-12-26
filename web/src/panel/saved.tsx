@@ -62,6 +62,7 @@ export function SavedSites(props: Props) {
   const all = props.found.filter((b) => rows.some((s) => b.ids.includes(s.id)));
   const found = all.filter((b): b is Compared => !("gone" in b)),
     gone = all.filter((b) => "gone" in b);
+  const [noted, setNoted] = useState(0); // how many buildings they know the amps of
   const [problem, setProblem] = useState("");
   const [answered, setAnswered] = useState(""); // what the comparison on the screen goes by
   const buildings = rows.length - land.length;
@@ -76,6 +77,15 @@ export function SavedSites(props: Props) {
       );
     return () => void (live = false);
   }, [now, buildings]);
+
+  useEffect(
+    () =>
+      void api.noted().then(
+        (n) => setNoted(n.length),
+        () => {},
+      ),
+    [said],
+  );
 
   const top = useRef<HTMLHeadingElement>(null); // the button goes away with its row, so the focus moves up here
   const point = (id: number) => ({
@@ -217,6 +227,13 @@ export function SavedSites(props: Props) {
             ))}
           </ol>
         </>
+      )}
+      {noted > 0 && (
+        <p className="fine">
+          Pop Rocks remembers the amps you noted for {noted === 1 ? "one building" : `${count(noted)} buildings`}, and
+          every search starts from them. <a href="api/noted.csv">Download them as a list</a>, which a colleague can open
+          here too.
+        </p>
       )}
     </section>
   );

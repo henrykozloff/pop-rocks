@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import date
 
 from poprocks import (
     buildings,
@@ -658,6 +659,8 @@ def its_power(has: dict) -> str:
     # They can look these up, so each one stays in its own numbers
     if main and main["known"]:
         now = f"The building has {whole}."
+    elif by == "noted":
+        now = f"As far as I know the building has {told(record['amps'], record['volts'])}."
     elif by == "permit":
         now = f"The building has {approved(record)} by its city permit{'' if record['volts'] else ', which gives no volts'}."
     elif by == "part":
@@ -731,6 +734,7 @@ def ring(facts: dict, has: dict, told: dict, by: tuple | None) -> dict:
 
 # What is still missing about its service, by where the amps come from
 NAMEPLATE = {
+    "noted": "Its amps were noted by hand. The main breaker or the switchgear nameplate says what is there today.",
     "permit": "A permit says what the city approved, and service can change after it. The main breaker or the switchgear nameplate says what is there today.",
     "listing": "A listing says what the broker was told. The main breaker or the switchgear nameplate says what is there today.",
     "contract": "A contract says how much power the utility keeps ready. The main breaker or the switchgear nameplate says what the building can take.",
@@ -744,6 +748,8 @@ def rests_on(has: dict, row: dict) -> str:
         return ""
     if has["by"] == "share":
         return "An even share of the building's own amps"
+    if has["by"] == "noted":
+        return f"Noted by hand on {on_day(has['record']['day'])}"
     if has["by"] == "permit":
         return f"{has['record']['city']} permit {has['record']['number']}"
     if has["by"] == "part":
@@ -763,6 +769,8 @@ def to_type(has: dict, factory: bool, silent: str = "") -> str:
         return ""
     if has["by"] == "share":
         return "The lease decides how many amps this space really gets."
+    if has["by"] == "noted":
+        return "Every search starts from these amps too."
     nameplate = "is on the main switchgear, so type it when you have it"
     if has["by"] == "listing":
         return f"From its own listing. What is there today {nameplate}."
@@ -789,6 +797,8 @@ def paper(record: dict | None, volts: float) -> str:
     if not record:
         return ""
     by, at_usual = record["by"], volts == service.VOLTS
+    if by == "noted":
+        return "" if record["volts"] == volts else f" for {count_amps(record['amps'])} at {record['volts']:,.0f} volts"
     if by in ("permit", "part"):
         if not record["volts"]:
             same = by == "permit" and record["count"] == 1 and at_usual
@@ -828,6 +838,8 @@ def usually(has: dict, row: dict, volts: float, named: bool = False) -> str:
         return f"{'Your space' if main else 'It'} has {count_amps(has['amps'])} at {volts:,.0f} volts."
     if main and main["known"]:
         told = f"The building has {amps_(whole)}"
+    elif has["by"] == "noted":
+        told = on_note(has["record"], whole, volts)
     elif has["by"] == "permit":
         told = on_permit(has["record"], whole, volts)
     elif has["by"] == "part":
@@ -852,6 +864,18 @@ def usually(has: dict, row: dict, volts: float, named: bool = False) -> str:
     if main:
         told += f". An even share of that for your space is about {amps_(service.said(has['amps']))}"
     return f"{told}.{ordinary if has['by'] == 'size' else ''}"
+
+
+def on_day(day: str) -> str:
+    """ "2026-12-26" the way people write it."""
+    d = date.fromisoformat(day)
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def on_note(said: dict, whole: float, volts: float) -> str:
+    """The amps somebody noted for a building, in their own numbers."""
+    told = f"This building has {count_amps(said['amps'])} at {said['volts']:,.0f} volts, noted on {on_day(said['day'])}"
+    return told if said["volts"] == volts else f"{told}. That is {count_amps(whole)} at {volts:,.0f} volts"
 
 
 def on_listing(said: dict, whole: float, volts: float) -> str:
@@ -946,11 +970,22 @@ FEEDS = {
 }
 
 
+def noted_row(mine: dict) -> dict:
+    """The amps somebody wrote down for this building, with the words they came from."""
+    return row(
+        "Noted by hand",
+        f"{count_amps(mine['amps'])} at {mine['volts']:,.0f} volts",
+        f"“{mine['words']}”" if mine["words"] else "",
+        f"Noted on {on_day(mine['day'])}",
+    )
+
+
 def recorded(on_file: dict, r: dict, kind: str) -> list[dict]:
     """What is on record about this one building's electricity: city permits, its own listing, its own meter and the
     solar on its roof."""
     listing, meter, solar, deal = (on_file[k] for k in ("listing", "meter", "solar", "contract"))
-    rows = [
+    rows = [noted_row(on_file["noted"])] if on_file["noted"] else []
+    rows += [
         row(
             f"Permit {p['number']}",
             approved(p),
@@ -1094,7 +1129,7 @@ def bigger(has: dict, plan: dict) -> str:
     return f"{close}Ask for {grown(mw, service.VOLTS)} at 480 volts, in place of the {now}.{down}"
 
 
-FIRM = ("permit", "listing", "contract")  # the records that name a service
+FIRM = ("noted", "permit", "listing", "contract")  # the records that name a service
 
 
 def firm(has: dict) -> bool:

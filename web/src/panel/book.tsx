@@ -206,6 +206,7 @@ const SMALL = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight
 export const said = (n: number) => SMALL[n] ?? count(n);
 const FROM = {
   typed: "",
+  noted: "as noted by hand",
   share: "an even share",
   permit: "from a city permit",
   part: "or more, from a city permit",
@@ -218,6 +219,7 @@ const FROM = {
 // Where the whole building's amps come from, when a space gets its share of them
 const WHOLE = {
   ...{ typed: "", share: "", size: "" },
+  noted: " noted for it",
   permit: " on a city permit",
   part: " on a city permit",
   listing: " in its listing",

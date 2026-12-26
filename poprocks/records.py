@@ -1,5 +1,6 @@
 """What is on record about a real building's own electricity: the service a city's permit or its own listing names, and
-the electricity its owner had to report. Built by scripts/build_records.py from the files in data/clean.
+the electricity its owner had to report. Built by scripts/build_records.py from the files in data/clean. What the person
+at this computer noted themselves comes on top.
 
 A record belongs to a spot on the map and not to a building's number, so it survives a rebuild of the buildings."""
 
@@ -58,6 +59,7 @@ class Records:
         told = json.loads(path.read_bytes())
         self._permits, self._meters, self._reports = told["permits"], told["meters"], told["reports"]
         self._listings, self._solar, self._deals = told["listings"], told["solar"], told["contracts"]
+        self.noted: dict[str, dict] = {}  # amps somebody noted by hand, by the spot of the building
 
     def permits(self, row: dict) -> list[dict]:
         """Every permit that names this building's main service, the newest first."""
@@ -84,7 +86,8 @@ class Records:
 
     def at(self, row: dict) -> dict:
         """Everything on record for one building."""
-        return {k: getattr(self, k)(row) for k in ("permits", "contract", "meter", "listing", "solar")}
+        told = {k: getattr(self, k)(row) for k in ("permits", "contract", "meter", "listing", "solar")}
+        return {**told, "noted": self.noted.get(spot(row["lon"], row["lat"]))}
 
     def service(self, row: dict, guess: float) -> tuple[float, dict | None]:
         """The amps at 480 volts to start from, and the record behind them. The newest permit for the whole building beats
@@ -92,7 +95,9 @@ class Records:
 
         The rest only counts when it shows those amps to be too small: a permit for a part of the building, a contract that
         isn't for all it draws, and its meter. A service has to carry the busy hours, which usually stand half again over
-        the yearly average."""
+        the yearly average. What somebody noted by hand beats all of it, because they have seen the plate or the flyer."""
+        if mine := self.noted.get(spot(row["lon"], row["lat"])):
+            return mine["amps"] * mine["volts"] / service.VOLTS, {"by": "noted", **mine}
         permits, deal, meter = self.permits(row), self.contract(row), self.meter(row)
         whole = next((p for p in permits if p["covers"] == "building"), None)
         said = self.listing(row)
@@ -119,5 +124,5 @@ class Records:
 
     def spots(self) -> set[tuple[float, float]]:
         """The buildings whose records can say something about their amps."""
-        told = {*self._permits, *self._meters, *self._listings, *self._deals}
+        told = {*self._permits, *self._meters, *self._listings, *self._deals, *self.noted}
         return {tuple(map(float, s.split(","))) for s in told}

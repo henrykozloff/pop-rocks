@@ -1,7 +1,7 @@
 """Storage through SQLAlchemy, in SQLite files.
 
 data/sites.db    the national list of sites, built by scripts/build_sites.py and read only in the app
-saved.db         the sites a person saved, in their own folder, so an update to the app keeps them
+saved.db         the sites a person saved and the amps they noted, in their own folder, so an update to the app keeps them
 """
 
 from __future__ import annotations
@@ -87,6 +87,18 @@ saved = Table(
     Column("main", Float),  # the amps of the whole building, when someone who takes part of it knows them
     Column("suite", String),  # what a broker's list calls the space
     Column("note", String),  # whatever they want to remember, like what the owner said
+)
+
+
+# The amps they know a building has, off its plate, a flyer or a list. Every search starts from these
+noted = Table(
+    "noted",
+    personal,
+    Column("spot", String, primary_key=True),  # the building's middle, the way `records.spot` says it
+    Column("amps", Float),
+    Column("volts", Float),
+    Column("words", String),  # what the flyer or the list said
+    Column("day", String),  # when, like 2026-12-26
 )
 
 
@@ -211,6 +223,22 @@ class Saved:
     def note(self, ids: list[int], words: str) -> None:
         with self._change() as conn:
             conn.execute(update(saved).where(saved.c.id.in_(ids)).values(note=words))
+
+    def noted(self) -> dict[str, dict]:
+        """The amps they noted, by the spot of the building."""
+        with self.engine.connect() as conn:
+            rows = [dict(r) for r in conn.execute(select(noted).order_by(noted.c.day.desc(), noted.c.spot)).mappings()]
+        return {r.pop("spot"): r for r in rows}
+
+    def jot(self, rows: dict[str, dict]) -> None:
+        """Notes the amps of some buildings, by their spot. The newest number wins."""
+        with self._change() as conn:
+            conn.execute(delete(noted).where(noted.c.spot.in_(rows)))
+            conn.execute(insert(noted), [{"spot": at, **r} for at, r in rows.items()])
+
+    def strike(self, spots: list[str]) -> None:
+        with self._change() as conn:
+            conn.execute(delete(noted).where(noted.c.spot.in_(spots)))
 
     def power(self, ids: list[int], **said) -> None:
         with self._change() as conn:

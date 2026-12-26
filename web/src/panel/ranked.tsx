@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as api from "../api";
-import type { Asked, Client, Ranked, Roster, Start } from "../api";
+import type { Asked, Client, Noted, Ranked, Roster, Start } from "../api";
 import { ampsAt, count, isAll, percent, spell, tight } from "../format";
 import { BookMaker, type Leaf, type OnBook } from "./book";
 import { By, EARTH, holds, Kinds, landlord, Letters, Reach, robots, Sqft, Wants } from "./parts";
@@ -34,6 +34,7 @@ type Props = {
   onOpen: (r: Answered) => void;
   onLight: (id: number | null) => void;
   onBook: OnBook;
+  onLearned: () => void; // they noted amps, so every other screen has old numbers
   onBack: () => void;
 };
 type Answered = Exclude<Ranked, { how: "lost" }>;
@@ -192,6 +193,7 @@ function Ranking({
   onOpen,
   onLight,
   onBook,
+  onLearned,
   onChange,
 }: Props & { found: Roster; onChange: () => void }) {
   const id = useId();
@@ -207,6 +209,7 @@ function Ranking({
   const onMap = answered.filter((r) => r.how === "address").length;
   const leaves = answered.filter((r) => r.how !== "street" && !r.small),
     out = answered.length - leaves.length;
+  const { news, remember, noted } = useNoted(answered, onLearned, setWrong);
   const save = async (file: Parameters<typeof api.rankFile>[0], name: string) => {
     setMaking(true);
     setWrong("");
@@ -304,6 +307,17 @@ function Ranking({
         The download is a spreadsheet with your own columns, the answers beside them and the easiest building on top.
         {!wants && robots(kind) && ` ${robots(kind)}`}
       </p>
+      {news.length > 0 && (
+        <button className="text" onClick={remember}>
+          Remember the amps of {news.length === 1 ? "this building" : `these ${count(news.length)} buildings`} in every
+          search
+        </button>
+      )}
+      {noted > 0 && (
+        <p className="fine" role="status">
+          Every search now starts from the amps of {noted === 1 ? "that building" : `those ${count(noted)} buildings`}.
+        </p>
+      )}
       {onMap > 0 && (
         <button
           className="text"
@@ -351,6 +365,27 @@ function Ranking({
       </div>
     </>
   );
+}
+
+// The amps in their list that are about a whole building on the map. A suite's own amps, or those of a whole park, say
+// nothing certain about the building
+const wholeOf = (r: Answered) =>
+  r.how !== "address" || r.listed ? null : r.building.space ? r.main : r.suite || r.share_of ? null : r.amps;
+
+// Which of those Pop Rocks doesn't start from yet, and how many it just took over
+function useNoted(answered: Answered[], onLearned: () => void, onWrong: (why: string) => void) {
+  const [known, setKnown] = useState<Noted[] | null>(null);
+  const [noted, setNoted] = useState(0);
+  useEffect(() => void api.noted().then(setKnown, () => {}), []);
+  const has = (r: Answered) =>
+    known!.some((k) => k.lon === r.lon && k.lat === r.lat && k.amps === wholeOf(r) && k.volts === (r.volts ?? 480));
+  const news = known ? answered.filter((r) => wholeOf(r) && !has(r)) : [];
+  const remember = () =>
+    api.jot(news.map((r) => ({ lon: r.lon, lat: r.lat, amps: wholeOf(r)!, volts: r.volts, words: r.quote }))).then(
+      (k) => (setNoted(news.length), setKnown(k), onLearned()),
+      (e) => onWrong(e.message),
+    );
+  return { news, remember, noted };
 }
 
 // The address the way the broker typed it, so they can find the row in their own list
@@ -415,7 +450,8 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster, need
     all = roomy.filter(runsAll).length,
     helped = roomy.filter((r) => !runsAll(r) && isAll(r.service.helped)).length,
     guessed = answered.filter((r) => r.service.by === "size").length,
-    filed = answered.filter((r) => !["typed", "share", "size"].includes(r.service.by)).length,
+    noted = answered.filter((r) => r.service.by === "noted").length,
+    filed = answered.filter((r) => !["typed", "share", "size", "noted"].includes(r.service.by)).length,
     off = answered.filter((r) => r.how === "town").length;
   const n = rows.length,
     each = (k: number, one: string, more: string) => (k === 1 ? one : more);
@@ -433,6 +469,7 @@ function told(answered: Answered[], { rows, left, guessed: names }: Roster, need
         ? `Your list has no amps, so ${each(guessed, "this is", "these are")} a guess from size.`
         : `${said(guessed)} ${each(guessed, "has", "have")} no amps in your list, so ${each(guessed, "that one is", "those are")} a guess from size.`,
     );
+  if (noted) out.push(`${said(noted)} ${each(noted, "goes", "go")} by the amps you noted before.`);
   if (filed) out.push(`${said(filed)} ${each(filed, "goes", "go")} by a number on record, such as a city permit.`);
   if (n > 1 && off) out.push(`${said(off)} ${each(off, "isn't", "aren't")} on the map.`);
   if (names)

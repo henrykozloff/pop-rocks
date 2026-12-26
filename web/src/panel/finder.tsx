@@ -178,6 +178,7 @@ const about = (sqft: number) =>
   sqft < 1000 ? "none of it" : `about ${count(Math.floor(sqft / 1000) * 1000)} square feet`;
 
 const GOING: Partial<Record<Match["by"], string>> = {
+  noted: "noted amps",
   permit: "city permit",
   part: "city permit",
   listing: "listing",

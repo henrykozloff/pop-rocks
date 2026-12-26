@@ -277,7 +277,7 @@ export type Service = {
   amps: number;
   volts: number;
   known: boolean;
-  by: "typed" | "share" | "permit" | "part" | "listing" | "contract" | "least" | "meter" | "size"; // where the amps come from. A share is an even part
+  by: "typed" | "noted" | "share" | "permit" | "part" | "listing" | "contract" | "least" | "meter" | "size"; // where the amps come from. A share is an even part
   // of the amps someone gave for the whole building, and the last one is a guess
   note: string; // what to do about them, under the box
   usual: number; // and what it goes back to when someone clears the number they typed
@@ -436,6 +436,7 @@ type Answered = Omit<Compared, "ids" | "suite"> & {
   share_of: number | null;
   listed: number | null;
   small: boolean;
+  quote: string; // the words in the list that say its amps
 };
 export type Roster = { kind: string; rows: Ranked[]; aside?: string[][]; left: number; guessed?: string };
 
@@ -623,3 +624,10 @@ export const note = (ids: number[], words: string) =>
 export type Plated = { amps: number | null; volts: number | null; main: number | null };
 export const power = (ids: number[], said: Plated) => get<Saved[]>("api/saved/power", post({ ids, ...said }));
 export const forget = (id: number) => get<Saved[]>(`api/saved/${id}`, { method: "DELETE" });
+// The amps they know a building has, which every search goes by from then on. `words` is what the flyer or list said
+export type Known = { lon: number; lat: number; amps: number; volts: number | null; words: string };
+export type Noted = Omit<Known, "words"> & { name: string; city: string; state: string; sqft: number; day: string };
+export const noted = () => get<Noted[]>("api/noted");
+export const jot = (rows: Known[]) => get<Noted[]>("api/noted", post({ rows }));
+export const strike = ({ lon, lat }: { lon: number; lat: number }) =>
+  get<Noted[]>(`api/noted?${query({ lon, lat })}`, { method: "DELETE" });

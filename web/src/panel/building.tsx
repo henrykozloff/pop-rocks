@@ -47,6 +47,7 @@ type Props = {
   onFocus: (system: string | null) => void;
   onMoment: (m: Moment | ((m: Moment) => Moment)) => void;
   onFit: (change: Partial<Fit>) => void;
+  onJot: (amps: number | null) => void; // what the whole building has, for every search from now on
   onOpen: (at: { lon: number; lat: number }) => void;
   onFind: () => void;
   onOwner: (id: number) => void;
@@ -73,6 +74,7 @@ export function BuildingReport({
   onFocus,
   onMoment,
   onFit,
+  onJot,
   onOpen,
   onFind,
   onOwner,
@@ -147,7 +149,7 @@ export function BuildingReport({
         {service.by !== "typed" && <p className="unsure">{unsure(service)}</p>}
         <p>{tight(isAll(now) ? site.answer.why.replace(/ Whatever it can't reach.*/, "") : site.answer.why)}</p>
         {!site.wants && robots(site.kind) && <p>{robots(site.kind)}</p>}
-        <Amps service={service} read={read} onFit={onFit} />
+        <Amps service={service} read={read} onFit={onFit} onJot={onJot} />
       </section>
       {site.record && <Facts {...site.record} />}
 
@@ -426,6 +428,7 @@ function Space({ whole, space: taken, service, onFit }: SpaceProps) {
 // Where the amps on a saved picture come from
 const FROM = {
   typed: "",
+  noted: ", as noted by hand",
   share: "",
   size: ", our guess from its size",
   permit: ", from a city permit",
@@ -447,6 +450,7 @@ const rounded = (amps: number, has: number) => {
 // How far off the answer could be, since real services run from about half the guess to twice it
 export const unsure = ({ by, ifs: [half, twice] }: Service) => {
   if (by === "share") return "This rests on an even share of the building's amps. The lease can promise more or less.";
+  if (by === "noted") return "This rests on the amps noted for it by hand.";
   if (by === "permit") return "This rests on a real number, the amps on a city permit.";
   if (by === "part")
     return "This rests on a city permit that may be for only a part of the building, so it could have more.";
@@ -462,6 +466,7 @@ export const unsure = ({ by, ifs: [half, twice] }: Service) => {
 
 const CAME = {
   share: "an even share",
+  noted: "the amps you noted",
   permit: "the city permit",
   part: "a city permit",
   listing: "its listing",
@@ -473,9 +478,10 @@ const CAME = {
 
 // The one number no public map has. It starts at what is usual, and anyone who knows better types it in. Someone who
 // takes part of a building has two of them: what the whole building has, and what their space gets of it
-type AmpsProps = { service: Service; read: Read | null; onFit: (change: Partial<Fit>) => void };
-function Amps({ service, read, onFit }: AmpsProps) {
+type AmpsProps = { service: Service; read: Read | null } & Pick<Props, "onFit" | "onJot">;
+function Amps({ service, read, onFit, onJot }: AmpsProps) {
   const { main, known, usual, usual_by, amps, volts, paper } = service;
+  const whole = main ? main.known && main.amps : known && amps; // what they typed for all of it
   const box = useRef<HTMLInputElement>(null);
   return (
     <div className="amps">
@@ -515,6 +521,16 @@ function Amps({ service, read, onFit }: AmpsProps) {
       {known && amps !== usual && (
         <button type="button" className="text" onClick={() => (box.current!.focus(), onFit({ amps: null }))}>
           Go back to {main ? CAME.share : `${CAME[usual_by]}${paper}`}, {ampsAt(usual, volts, null, main ? "" : paper)}
+        </button>
+      )}
+      {whole && !(usual_by === "noted" && whole === usual) && (
+        <button type="button" className="text" onClick={() => onJot(whole)}>
+          Remember {main ? `the building's ${count(whole)} amps` : "these amps"} in every search
+        </button>
+      )}
+      {service.by === "noted" && (
+        <button type="button" className="text" onClick={() => onJot(null)}>
+          Forget the amps you noted
         </button>
       )}
       {read && (read.quote || read.also.length > 0) && (

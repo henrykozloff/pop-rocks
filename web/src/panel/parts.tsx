@@ -561,6 +561,7 @@ export function asText(s: Site, m: Moment, top: string[], end: string) {
 // How sure the amps of a building are, as the words before them
 export const IT = {
   typed: "It has",
+  noted: "By your notes it has",
   share: "An even share gives it",
   permit: "A city permit gives it",
   part: "A city permit gives it at least",
@@ -576,6 +577,7 @@ export function holds({ amps, volts, known, main, by, paper }: Service, wants: s
   const all = ampsAt(amps, volts, wants, known || main ? "" : paper);
   if (known) return `Has ${all}`;
   if (main) return `Gets ${all} as an even share`;
+  if (by === "noted") return `Has ${all}, as noted by hand${paper}`;
   if (by === "permit") return `Has ${all}, going by a city permit${paper}`;
   if (by === "part") return `Likely has ${all} or more, going by a city permit${paper}`;
   if (by === "listing") return `Has ${all}, going by its listing${paper}`;

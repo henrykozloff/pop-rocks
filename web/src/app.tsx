@@ -311,7 +311,8 @@ export function App() {
     setPage(changed);
   };
   // The same building with other automation or another service: the page stays, and only its numbers change
-  const refit = (change: Partial<Fit>) => {
+  // `first` is what has to be written down before the new numbers can come
+  const refit = (change: Partial<Fit>, first?: () => Promise<unknown>) => {
     if (page.view !== "building") return;
     const next = (want.current = { ...want.current, ...change });
     setKind(next.kind);
@@ -322,7 +323,7 @@ export function App() {
     const told: Told = { ...("by" in change && { by }), ...("wants" in change && !("kind" in change) && { wants }) };
     run(
       READING.building,
-      () => api.building(page.site, next),
+      async () => (await first?.(), api.building(page.site, next)),
       (site) =>
         swap({
           ...page,
@@ -331,6 +332,20 @@ export function App() {
           told: { ...page.told, ...told },
           read: "amps" in change || "main" in change ? null : page.read, // someone knows better than the listing
         }),
+    );
+  };
+  // What somebody noted counts everywhere from now on, so every screen from before has old numbers
+  const old = useRef(new Set<Page>());
+  const [news, setNews] = useState(0);
+  const learned = () => ((old.current = new Set(trail.current.values())), setNews((n) => n + 1));
+  // The amps of the whole building on the page go into every search, or out of them again
+  const jot = (amps: number | null) => {
+    if (page.view !== "building") return;
+    const { lon, lat } = page.site,
+      { volts, main } = want.current,
+      words = page.read?.quote ?? "";
+    refit(amps ? (main ? { main: null } : { amps: null }) : {}, () =>
+      (amps ? api.jot([{ lon, lat, amps, volts, words }]) : api.strike({ lon, lat })).then(learned),
     );
   };
   // Buildings for a need. Changing it on the list keeps the page, and only its rows change
@@ -443,12 +458,14 @@ export function App() {
   useEffect(() => {
     const said = carry.current;
     carry.current = null;
-    const was = page.view === "find" ? page.need : "by" in page ? page : null;
-    if (!was || !said || !Object.entries(said).some(([k, v]) => was[k as keyof Told] !== v)) return;
+    const was = page.view === "find" ? page.need : "by" in page ? page : null,
+      aged = old.current.delete(page);
+    if (aged && page.view === "building") refit({});
+    if (!was || !(aged || Object.entries(said ?? {}).some(([k, v]) => was[k as keyof Told] !== v))) return;
     if (page.view === "find") find({ ...page.need, ...said });
-    if (page.view === "ranked") rank(page.text, said, true);
-    if (page.view === "saved") line(said);
-    if (page.view === "owner") openOwner(page.held.id, said);
+    if (page.view === "ranked") rank(page.text, said ?? {}, true);
+    if (page.view === "saved") line(said ?? {});
+    if (page.view === "owner") openOwner(page.held.id, said ?? {});
   }, [page]);
   // A client who wants "10 acres near Reno, 5 MW" has a plant in mind that fits on them
   const plotFor = ({ kind: runs, wants, where, sqft }: Message): Ask => ({
@@ -580,7 +597,7 @@ export function App() {
     );
     stage.current?.map.floor.show(kind).catch(() => {});
     return () => void (live = false);
-  }, [kind]);
+  }, [kind, news]);
 
   // The dots answer while the plant is still being sized
   useEffect(() => {
@@ -887,6 +904,7 @@ export function App() {
               onOpen={openLine}
               onLight={(id) => stage.current?.map.light(id)}
               onBook={toBook}
+              onLearned={learned}
               onBack={() => goTo("start")}
             />
           )}
@@ -957,7 +975,7 @@ export function App() {
               dropped={dropped}
               onPutBack={putBack}
               onNote={(ids, words) => change(api.note(ids, words))}
-              onPower={(ids, said) => change(api.power(ids, said))}
+              onPower={(ids, said) => change(api.power(ids, said).then((s) => (learned(), s)))}
               onLight={(id) => stage.current?.map.light(id)}
               found={beside}
               onFound={setBeside}
@@ -987,6 +1005,7 @@ export function App() {
               onFocus={(s) => stage.current?.plan.focus(s)}
               onMoment={setMoment}
               onFit={refit}
+              onJot={jot}
               onPrint={toPaper}
               onPicture={toPicture}
             />

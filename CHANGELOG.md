@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.0 (December 2026)
+
+- Pop Rocks remembers the amps you learn. Type a building's service, or let a flyer or a listing fill it in, press "Remember these amps in every search", and from then on that building starts from your number everywhere, with the day you noted it
+- A list or a stack of flyers does it for every building in it at once. It only takes amps your list states for a whole building on the map, never a suite's own, a whole park's or a guess
+- A plate you type under a saved building counts in every search too
+- The buildings you noted download as a list from the saved page. A colleague opens it in their Pop Rocks and keeps them with one press
+- A list you see after noting amps, or go back to, is worked out again with them
+
 ## 2.7.0 (December 2026)
 
 - A sheet for the tour, from the saved buildings: one PDF with the stops in driving order on a map, a link that opens the drive in Google Maps, and half a page for each building with room to write. Buildings too far apart for one day become several drives

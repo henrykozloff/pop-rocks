@@ -333,9 +333,11 @@ ONLY_OURS = re.compile(
 LINES = "Your list"  # what a spreadsheet of ours calls the lines of a list that came without columns
 AMPS_OURS, SAID_BY = "amps it has", "where those amps come from"
 AMPS = re.compile(r"\d[\d,]*")
-TYPED = re.compile(r"you typed them|even share of the (?:[\d,]+ )?amps (?:you typed|in your list)|your list", re.I)
+TYPED = re.compile(
+    r"you typed them|even share of the (?:[\d,]+ )?amps (?:you typed|in your list|noted)|your list|noted by hand", re.I
+)
 SAID = re.compile(
-    r"you typed them|your list|(?:an )?even share of .*|a city permit.*|its (?:own|power) .*|what its meter .*|guessed .*",
+    r"you typed them|your list|noted by hand.*|(?:an )?even share of .*|a city permit.*|its (?:own|power) .*|what its meter .*|guessed .*",
     re.I,
 )
 # The link to the map that each of those rows has, which says exactly where the building is
