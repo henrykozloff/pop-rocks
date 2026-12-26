@@ -6,7 +6,7 @@
 
 **How much automation can this building power?**
 
-<a href="https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="docs/download-mac.svg" alt="Download now for Mac"></a>&nbsp;&nbsp;<picture><img src="docs/windows-soon.svg" alt="Windows is coming soon"></picture>
+<a href="https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg"><img src="docs/download-mac.svg" alt="Download now for Mac"></a>&nbsp;&nbsp;<a href="https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-windows-x64.exe"><img src="docs/download-windows.svg" alt="Download now for Windows"></a>
 
 The Mac button is for Apple chips, M1 or newer. An older Mac with an Intel chip needs [this one](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg).
 
@@ -28,7 +28,7 @@ It is a personal project, built to show how far public data, Python and three.js
 | --- | --- |
 | Mac with an Apple chip (M1 or newer) | [PopRocks-mac-arm64.dmg](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-arm64.dmg) |
 | Mac with an Intel chip | [PopRocks-mac-x64.dmg](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-mac-x64.dmg) |
-| Windows 10 or 11 | PopRocks-windows-x64.exe, which comes with the next release |
+| Windows 10 or 11 | [PopRocks-windows-x64.exe](https://github.com/henrykozloff/pop-rocks/releases/latest/download/PopRocks-windows-x64.exe) |
 
 **On a Mac,** open the file, drag Pop Rocks into Applications and open it from there. It needs macOS 14 or later. The apple menu, then About This Mac, says which chip you have. The downloads are signed and checked by Apple, so they open with a double click, and the first time takes a minute or two.
 
